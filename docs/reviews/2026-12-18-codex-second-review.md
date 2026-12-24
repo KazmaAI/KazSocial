@@ -12,20 +12,20 @@ Paths use these abbreviations.
 |---|---|
 | EN | `docs/10-developer-guide.md` |
 | AR | `docs/10-developer-guide.ar.md` |
-| N | `templates/network/kazmax_place_network/` |
-| C | `templates/channel/kazmax_desk_channel/` |
+| N | `templates/network/kazsocial_place_network/` |
+| C | `templates/channel/kazsocial_desk_channel/` |
 | GEN | `scripts/new_module.py` |
-| K | `src/kazmax/kernel/` |
-| M | `src/kazmax/modules/` |
-| T | `src/kazmax/testing/` |
-| O | `src/kazmax/options/` |
-| P | `src/kazmax/modules/profiles/services/profiles.py` |
-| SQL7 | `src/kazmax/modules/profiles/migrations/0007_add_module.sql` |
-| SQL8 | `src/kazmax/modules/profiles/migrations/0008_module_return.sql` |
+| K | `src/kazsocial/kernel/` |
+| M | `src/kazsocial/modules/` |
+| T | `src/kazsocial/testing/` |
+| O | `src/kazsocial/options/` |
+| P | `src/kazsocial/modules/profiles/services/profiles.py` |
+| SQL7 | `src/kazsocial/modules/profiles/migrations/0007_add_module.sql` |
+| SQL8 | `src/kazsocial/modules/profiles/migrations/0008_module_return.sql` |
 
 | # | Verdict | Evidence |
 |---|---|---|
-| 1 | **partly** | `src/kazmax/__init__.py:74–77` constructs adapters, and `M/runtime/services/host.py:24–63` implements intake. EN:866–913 still omits composition, dependencies and dispatch. The working test rebuilds the registry and constructs the services itself at `tests/test_step11_proof.py:211–244`. |
+| 1 | **partly** | `src/kazsocial/__init__.py:74–77` constructs adapters, and `M/runtime/services/host.py:24–63` implements intake. EN:866–913 still omits composition, dependencies and dispatch. The working test rebuilds the registry and constructs the services itself at `tests/test_step11_proof.py:211–244`. |
 | 2 | **partly** | EN:626–633 and `N/adapters/network.py:87–93` have the correct types. `O/gates.py:350–359` falls through to verdict validation when `floors` returns verdicts. I reproduced a clean contract result with `floors` returning `FloorVerdict`. |
 | 3 | **not settled** | EN:249–256 mentions an action map without naming or demonstrating `ACTION_METHODS`. `M/flows/services/loop.py:129–140,225–228,305–319` still supplies only the two shared action IDs. There is no working entry point for an arbitrary newly declared action. |
 | 4 | **partly** | `M/governor/services/decide.py:105–122,236–271` checks missing and duplicate IDs. It accepts extra floors owned by any non-network module. `T/network.py:63–64` still rejects zero floors despite EN:630–631 expressly allowing them. |
@@ -519,11 +519,11 @@ Neither guide explains method-level `Status.WIRED`, `ACTION_METHODS`, the five a
 **`K/gates.py:635–650`**  
 **`pyproject.toml:23–24`**
 
-The checker obtains valid decisions from `docs/04-decisions.md` relative to its installed Python file. The KazmaX wheel packages `src/kazmax`, excluding that repository-level document.
+The checker obtains valid decisions from `docs/04-decisions.md` relative to its installed Python file. The KazSocial wheel packages `src/kazsocial`, excluding that repository-level document.
 
 **Failure.** An external module with a valid frozen fingerprint and decided number passes against an editable checkout. In a clean wheel installation, the checker reads an empty decision list and refuses the same contract.
 
-**Fix.** Package the authoritative decision metadata as a versioned resource. Define how an independently maintained module can record a contract decision without editing KazmaX's repository.
+**Fix.** Package the authoritative decision metadata as a versioned resource. Define how an independently maintained module can record a contract decision without editing KazSocial's repository.
 
 ### 40. [check] The checker can report success for an unseen table
 

@@ -16,9 +16,9 @@ import pytest
 import test_inbound_events as inbound
 import test_private_approval as private
 import test_runtime_repair as repair
-from kazmax.kernel.errors import PolicyRefused
-from kazmax.kernel.ids import new_id
-from kazmax.modules.conversations.ports import (
+from kazsocial.kernel.errors import PolicyRefused
+from kazsocial.kernel.ids import new_id
+from kazsocial.modules.conversations.ports import (
     EventEffect,
     IntakeCursor,
     IntakeReceive,
@@ -30,8 +30,8 @@ from kazmax.modules.conversations.ports import (
     PublicationState,
     Visibility,
 )
-from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
-from kazmax.modules.runtime.services.host import Host
+from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazsocial.modules.runtime.services.host import Host
 from test_private_approval import ready, run  # noqa: F401  (the module fixture)
 
 

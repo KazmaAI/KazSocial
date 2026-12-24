@@ -10,16 +10,16 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.kernel.effects import Outcome
-from kazmax.kernel.errors import RefusedBeforeEffect
-from kazmax.kernel.ids import TenantId
-from kazmax.modules.conversations.ports import (
+from kazsocial.kernel.effects import Outcome
+from kazsocial.kernel.errors import RefusedBeforeEffect
+from kazsocial.kernel.ids import TenantId
+from kazsocial.modules.conversations.ports import (
     EventEffect, OutgoingContent, ProposedAction, ReplyToken, ReplyTokenState, verifying_with,
 )
-from kazmax.modules.governor.ports import JudgedAction
-from kazmax.testing.permits import _permit_for_check
-from kazmax_line_network import simulator as line
-from kazmax_line_network.adapters.network import LineNetwork
+from kazsocial.modules.governor.ports import JudgedAction
+from kazsocial.testing.permits import _permit_for_check
+from kazsocial_line_network import simulator as line
+from kazsocial_line_network.adapters.network import LineNetwork
 
 AT = 1_700_000_000_000
 

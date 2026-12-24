@@ -10,12 +10,12 @@ value reached the adapter through its config mapping.
 
 ## What was built
 
-- `SettingReader` in [src/kazmax/modules/profiles/ports.py](../src/kazmax/modules/profiles/ports.py):
+- `SettingReader` in [src/kazsocial/modules/profiles/ports.py](../src/kazsocial/modules/profiles/ports.py):
   `async def value(self, ctx: Context, setting_id: str) -> SettingValue`, and
   `SettingRefused` (a `RefusedBeforeEffect`). Option `profiles.settings.read`.
 - `OrganisationSettings` in
-  [src/kazmax/modules/profiles/adapters/settings.py](../src/kazmax/modules/profiles/adapters/settings.py).
-  No cache. It reads through `kazmax_tenant_settings_json` under the
+  [src/kazsocial/modules/profiles/adapters/settings.py](../src/kazsocial/modules/profiles/adapters/settings.py).
+  No cache. It reads through `kazsocial_tenant_settings_json` under the
   organisation's row security. No migration.
 - `build_registry` puts a reader scoped to each adapter's module in
   `config["settings"]` when it has a database.
@@ -77,7 +77,7 @@ Not read, and why:
 
 ## The module check
 
-`python -m kazmax.testing` calls a wired method with no database, so it has no
+`python -m kazsocial.testing` calls a wired method with no database, so it has no
 settings reader, and a method that refuses without one fails the check. The
 adapter supplies a stand-in through `for_check`, as Slack's does. Both guides
 say so.
@@ -100,5 +100,5 @@ say so.
 - The Mastodon request counter is in memory, per process.
 - The connection store should use `slack.link.code_minutes`, never longer than
   `CODE_TTL`.
-- `python -m kazmax.testing mastodon.network` reports `mastodon.send_private
+- `python -m kazsocial.testing mastodon.network` reports `mastodon.send_private
   has no binding`, before and after this work.

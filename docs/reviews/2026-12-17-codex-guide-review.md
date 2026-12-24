@@ -1,6 +1,6 @@
 # Codex review of the developer guide, 17 Dec 2026
 
-Read-only review by Codex (codex-cli 0.177.4) of docs/10, templates/, scripts/new_module.py and src/kazmax/testing at d788a5e, without reading examples/. Kept as the record. Paths are relative to the repository root.
+Read-only review by Codex (codex-cli 0.177.4) of docs/10, templates/, scripts/new_module.py and src/kazsocial/testing at d788a5e, without reading examples/. Kept as the record. Paths are relative to the repository root.
 
 I reviewed both guides, both starters, the generator, the checker and the relevant runtime code. I also ran isolated, in-memory checks with Python bytecode generation disabled. I did not run Docker, install anything, write files, access the internet or read `examples/`.
 
@@ -12,25 +12,25 @@ For brevity, these references are relative to the repository root.
 |---|---|
 | EN | `docs/10-developer-guide.md` |
 | AR | `docs/10-developer-guide.ar.md` |
-| N | `templates/network/kazmax_place_network/` |
-| C | `templates/channel/kazmax_place_channel/` |
-| K | `src/kazmax/kernel/` |
-| M | `src/kazmax/modules/` |
-| T | `src/kazmax/testing/` |
-| O | `src/kazmax/options/` |
+| N | `templates/network/kazsocial_place_network/` |
+| C | `templates/channel/kazsocial_place_channel/` |
+| K | `src/kazsocial/kernel/` |
+| M | `src/kazsocial/modules/` |
+| T | `src/kazsocial/testing/` |
+| O | `src/kazsocial/options/` |
 | GEN | `scripts/new_module.py` |
 
 ## Critical — prevents a working integration or compromises its safeguards
 
-1. **Missing — How an installed adapter becomes operational.** EN:27–33,503–511. Entry-point discovery registers declarations. Nothing shown constructs the adapter, supplies its dependencies or connects it to a running agent. `kazmax.start` returns registries, modules and migrations. `FlowService` and `Governor` receive their network through their constructors. An outside developer needs a documented composition and dispatch mechanism.
+1. **Missing — How an installed adapter becomes operational.** EN:27–33,503–511. Entry-point discovery registers declarations. Nothing shown constructs the adapter, supplies its dependencies or connects it to a running agent. `kazsocial.start` returns registries, modules and migrations. `FlowService` and `Governor` receive their network through their constructors. An outside developer needs a documented composition and dispatch mechanism.
    
-   Evidence — `src/kazmax/__init__.py:35–72`, `K/loader.py:65–82`, `M/flows/services/loop.py:40–53`, `M/governor/services/decide.py:63–85`.
+   Evidence — `src/kazsocial/__init__.py:35–72`, `K/loader.py:65–82`, `M/flows/services/loop.py:40–53`, `M/governor/services/decide.py:63–85`.
 
 2. **Wrong — The guide and checker prescribe the wrong return type for `floors`.** EN:562 says “Return one `FloorVerdict` per id in `FLOORS` from `floors` and `check`.” `NetworkPort.floors` returns `tuple[NetworkFloor, ...]`. Only `check` returns verdicts. The starter implements the wrong contract, and the checker rejects the correct one while the option is a stub.
 
    Evidence — `M/conversations/ports.py:435–443,803–809`, `N/adapters/network.py:97–100`, `O/gates.py:241–260`.
 
-3. **Wrong — Declaring a new action does not dispatch it.** EN:176–178 says “Perform it the same way as publish: KazmaX issues the permit and journals the call.” The working flow explicitly dispatches `conversations.reply` and `conversations.send_private`. There is no corresponding dispatch for a newly declared like, follow or publish action.
+3. **Wrong — Declaring a new action does not dispatch it.** EN:176–178 says “Perform it the same way as publish: KazSocial issues the permit and journals the call.” The working flow explicitly dispatches `conversations.reply` and `conversations.send_private`. There is no corresponding dispatch for a newly declared like, follow or publish action.
 
    Evidence — `M/flows/services/loop.py:125–136,221–224,347–388`, `K/registry.py:53–72`.
 
@@ -120,7 +120,7 @@ For brevity, these references are relative to the repository root.
 
     Evidence — `T/support.py:52–67,106–116,160–165`, `O/gates.py:279–302,432–444`, `K/gates.py:227–250,656–670`.
 
-25. **Missing — The check command can destroy an existing Docker container.** EN:536–537 mentions cleanup but omits the unconditional `docker rm -f kazmax-module-check` before starting. Running two checks concurrently can destroy the other's database. An unrelated container with that name is also removed.
+25. **Missing — The check command can destroy an existing Docker container.** EN:536–537 mentions cleanup but omits the unconditional `docker rm -f kazsocial-module-check` before starting. Running two checks concurrently can destroy the other's database. An unrelated container with that name is also removed.
 
     Evidence — `T/check.py:384–394,771–774`.
 
@@ -188,7 +188,7 @@ For brevity, these references are relative to the repository root.
     - An explicit starter test command. Repository pytest discovery defaults to `tests`.
     - Sequential `0001_name.sql` migration filenames and the prohibition on changing applied migrations.
     - Building a wheel, checking its packaged manifest, SQL and profiles, and testing a clean non-editable installation.
-    - The distinction between KazmaX's distribution version `0.0.0` and kernel version `0.1.0`. The guide calls `kernel` the range of KazmaX itself.
+    - The distinction between KazSocial's distribution version `0.0.0` and kernel version `0.1.0`. The guide calls `kernel` the range of KazSocial itself.
 
     Evidence — `pyproject.toml:5–28`, both starter `pyproject.toml:5–19`, `K/gates.py:314–324`, `M/storage/services/migrations.py:102–113`, `K/versions.py:15–19`, `K/loader.py:65–81`.
 
@@ -197,7 +197,7 @@ For brevity, these references are relative to the repository root.
     | Guide sentence | Two readings and actual behaviour |
     |---|---|
     | “A profile that lists it is refused.” EN:41–42 | Any mention of a held ID, or enabling it only. A held option can appear in `options_off`. `T/profiles.py:118–133`. |
-    | “An outside package is not scanned by KazmaX's import gate.” EN:648 | No import inspection, or exemption from the repository SDK gate. The checker still scans imports between modules. `T/support.py:60–64`, `K/gates.py:197–221`. |
+    | “An outside package is not scanned by KazSocial's import gate.” EN:648 | No import inspection, or exemption from the repository SDK gate. The checker still scans imports between modules. `T/support.py:60–64`, `K/gates.py:197–221`. |
     | “Keeping private text needs a consent record.” EN:447 | Every temporary write, or continued retention. The shared database permits bounded temporary storage with a valid expiry. The Postgres cleanup methods remain stubs. `M/conversations/migrations/0001_conversations.sql:548–578`, `M/conversations/adapters/postgres.py:183–187`. |
     | “The starter raises `NotWired` when the header is absent.” EN:281–283 | Both starters, or the network starter only. The channel method takes a separate secret and tests its value without looking for a header. `N/adapters/network.py:22–29`, `C/adapters/channel.py:18–24`. |
 

@@ -7,9 +7,9 @@ from conftest import SampleTree
 
 from types import SimpleNamespace
 
-from kazmax.kernel.errors import ConfigError, RefusedBeforeEffect
-from kazmax.kernel.loader import find_modules
-from kazmax.kernel.registry import (
+from kazsocial.kernel.errors import ConfigError, RefusedBeforeEffect
+from kazsocial.kernel.loader import find_modules
+from kazsocial.kernel.registry import (
     RegistryKind, build_registries, registries_at_start, registry_problems, require, table_owners,
 )
 
@@ -17,8 +17,8 @@ EVENTS = '''"""Events."""
 
 from __future__ import annotations
 
-from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.registry import Declaration
+from kazsocial.kernel.i18n import Bilingual as B
+from kazsocial.kernel.registry import Declaration
 
 EVENTS = (
     Declaration("memory.fact_added", B("Fact added", "أُضيفت معلومة")),
@@ -30,8 +30,8 @@ KINDS = '''"""Kinds."""
 
 from __future__ import annotations
 
-from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.registry import Declaration
+from kazsocial.kernel.i18n import Bilingual as B
+from kazsocial.kernel.registry import Declaration
 
 NETWORKS = (Declaration("x.network", B("X", "إكس")),)
 FLOW_TRIGGERS = (Declaration("x.summon", B("A summon", "استدعاء")),)
@@ -55,8 +55,8 @@ def test_metrics_are_collected_as_their_own_kind(sample_tree: SampleTree) -> Non
 
 from __future__ import annotations
 
-from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.registry import Declaration
+from kazsocial.kernel.i18n import Bilingual as B
+from kazsocial.kernel.registry import Declaration
 
 METRICS = (Declaration("analytics.impressions", B("Impressions", "مرات الظهور")),)
 '''
@@ -102,7 +102,7 @@ def test_an_id_already_declared_outside_the_modules_is_a_problem(sample_tree: Sa
 
 def test_a_malformed_declaration_is_a_problem(sample_tree: SampleTree) -> None:
     body = ('"""Events."""\n\nfrom __future__ import annotations\n\n'
-            'from kazmax.kernel.registry import Declaration\n\n'
+            'from kazsocial.kernel.registry import Declaration\n\n'
             'EVENTS = ("memory.plain_text", object())\n')
     sample_tree.add("memory", files={"events.py": body, "permissions.py": '"""No list."""\n'})
     found = _problems(sample_tree)
@@ -133,7 +133,7 @@ def test_each_table_has_the_module_that_creates_it(sample_tree: SampleTree) -> N
 
 
 def test_a_module_outside_the_repository_is_accepted(tmp_path, monkeypatch) -> None:
-    """An entry point in ``kazmax.modules`` is read like a built-in module.
+    """An entry point in ``kazsocial.modules`` is read like a built-in module.
 
     Until profiles exist, every installed module is enabled. One that is
     installed and turned off is refused. Nothing is read from a process-wide
@@ -149,8 +149,8 @@ def test_a_module_outside_the_repository_is_accepted(tmp_path, monkeypatch) -> N
         encoding="utf-8",
     )
     (folder / "kinds.py").write_text(
-        '"""Kinds."""\nfrom kazmax.kernel.i18n import Bilingual as B\n'
-        'from kazmax.kernel.registry import Declaration\n'
+        '"""Kinds."""\nfrom kazsocial.kernel.i18n import Bilingual as B\n'
+        'from kazsocial.kernel.registry import Declaration\n'
         'NETWORKS = (Declaration("outside.network", B("Outside", "خارج")),)\n'
         'ACTION_KINDS = (Declaration("outside.publish", B("Publish", "نشر")),)\n'
         'TOOLS = (Declaration("outside.tool.read", B("Read", "قراءة")),)\n',
@@ -158,8 +158,8 @@ def test_a_module_outside_the_repository_is_accepted(tmp_path, monkeypatch) -> N
     )
     # The action kind needs the option that owns it. Startup refuses a kind with none.
     (folder / "options.py").write_text(
-        '"""Options."""\nfrom kazmax.kernel.i18n import Bilingual as B\n'
-        'from kazmax.kernel.options import Option\n'
+        '"""Options."""\nfrom kazsocial.kernel.i18n import Bilingual as B\n'
+        'from kazsocial.kernel.options import Option\n'
         'OPTIONS = (\n'
         '    Option("outside.tool.read", "outside", B("Read", "قراءة"), '
         '"py:outside_net.kinds:TOOLS"),\n'
@@ -175,7 +175,7 @@ def test_a_module_outside_the_repository_is_accepted(tmp_path, monkeypatch) -> N
             message="no", reason="unregistered_network")
     require(registries, RegistryKind.ACTION_KINDS, "outside.publish",
             message="no", reason="unregistered_action")
-    from kazmax.modules.governor.kinds import require_tool
+    from kazsocial.modules.governor.kinds import require_tool
 
     require_tool(registries, "outside.tool.read")
     turned_off = registries_at_start(modules, enabled=frozenset())

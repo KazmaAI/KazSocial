@@ -1,4 +1,4 @@
-"""An outside module passes the same check as a kazmax.modules entry point.
+"""An outside module passes the same check as a kazsocial.modules entry point.
 
 Each negative breaks one claim of that check.
 """
@@ -13,12 +13,12 @@ from pathlib import Path
 
 import pytest
 
-from kazmax.kernel.errors import ConfigError
-from kazmax.kernel.loader import find_builtin, find_plugins
-from kazmax.modules.channels.ports import ChannelPort
-from kazmax.modules.conversations.ports import NetworkPort
-from kazmax.testing.channel import problems as channel_problems
-from kazmax.testing.network import problems as network_problems
+from kazsocial.kernel.errors import ConfigError
+from kazsocial.kernel.loader import find_builtin, find_plugins
+from kazsocial.modules.channels.ports import ChannelPort
+from kazsocial.modules.conversations.ports import NetworkPort
+from kazsocial.testing.channel import problems as channel_problems
+from kazsocial.testing.network import problems as network_problems
 
 
 class _Entry:
@@ -95,8 +95,8 @@ def _network(root: Path, package: str, **breakage: object) -> None:
         table_prefixes = ["sample_"]
     """), encoding="utf-8")
     (folder / "options.py").write_text(textwrap.dedent("""\
-        from kazmax.kernel.i18n import Bilingual as B
-        from kazmax.kernel.options import Option
+        from kazsocial.kernel.i18n import Bilingual as B
+        from kazsocial.kernel.options import Option
         OPTIONS = (
             Option("sample.network", "sample.network", B("Sample", "عينة"),
                    "py:PKG.adapters.network:SampleNetwork"),
@@ -105,10 +105,10 @@ def _network(root: Path, package: str, **breakage: object) -> None:
         )
     """.replace("PKG", package)), encoding="utf-8")
     (folder / "kinds.py").write_text(textwrap.dedent(f"""\
-        from kazmax.kernel.context import Context
-        from kazmax.kernel.errors import not_wired
-        from kazmax.kernel.i18n import Bilingual as B
-        from kazmax.kernel.registry import Declaration
+        from kazsocial.kernel.context import Context
+        from kazsocial.kernel.errors import not_wired
+        from kazsocial.kernel.i18n import Bilingual as B
+        from kazsocial.kernel.registry import Declaration
         async def on_network_deletion(ctx: Context, network: str, account: str,
                                 external_id: str, kind: str, when: str):
             del ctx, network, account, external_id, kind, when
@@ -118,7 +118,7 @@ def _network(root: Path, package: str, **breakage: object) -> None:
         INTAKE = "{'webhook' if breakage.get('webhook') else 'polling'}"
         {floors}
     """), encoding="utf-8")
-    forbidden = "import kazmax.modules.networks.x.ports\n" if breakage.get("imports") else ""
+    forbidden = "import kazsocial.modules.networks.x.ports\n" if breakage.get("imports") else ""
     methods = _methods(
         NetworkPort,
         drop="publish" if breakage.get("missing") else "",
@@ -126,9 +126,9 @@ def _network(root: Path, package: str, **breakage: object) -> None:
         silent="publish" if breakage.get("silent") else "",
     )
     (folder / "adapters" / "network.py").write_text(
-        "from kazmax.kernel.base import Adapter\n"
-        "from kazmax.kernel.errors import not_wired\n"
-        "from kazmax.modules.conversations.ports import (\n"
+        "from kazsocial.kernel.base import Adapter\n"
+        "from kazsocial.kernel.errors import not_wired\n"
+        "from kazsocial.modules.conversations.ports import (\n"
         "    FloorVerdict, NetworkCapabilities, NetworkFloor, NetworkId, NetworkPort,\n"
         ")\n"
         + forbidden
@@ -148,15 +148,15 @@ def _network(root: Path, package: str, **breakage: object) -> None:
         trigger = ""
     elif breakage.get("lifted"):
         trigger = textwrap.dedent("""\
-            create function kazmax_sample_on_network_deletion()
+            create function kazsocial_sample_on_network_deletion()
                 returns trigger language plpgsql as $$ begin return NEW; end; $$;
             create trigger sample_network_deletions
                 after insert or update of lifted_at on conv_network_deletions
-                for each row execute function kazmax_sample_on_network_deletion();
+                for each row execute function kazsocial_sample_on_network_deletion();
         """)
     else:
         trigger = textwrap.dedent("""\
-            create function kazmax_sample_on_network_deletion()
+            create function kazsocial_sample_on_network_deletion()
                 returns trigger language plpgsql as $$
             begin
                 if TG_OP = 'UPDATE' and (NEW.lifted_at is not null
@@ -170,7 +170,7 @@ def _network(root: Path, package: str, **breakage: object) -> None:
             end $$;
             create trigger sample_network_deletions
                 after insert or update of kind, lifted_at on conv_network_deletions
-                for each row execute function kazmax_sample_on_network_deletion();
+                for each row execute function kazsocial_sample_on_network_deletion();
         """)
     (folder / "migrations" / "0001_sample.sql").write_text(
         "create table sample_notes (\n"
@@ -185,8 +185,8 @@ def _network(root: Path, package: str, **breakage: object) -> None:
         + "alter table sample_notes enable row level security;\n"
         + "alter table sample_notes force row level security;\n"
         + "create policy sample_notes_tenant on sample_notes using "
-        + "(tenant_id = current_setting('kazmax.tenant_id')::uuid) with check "
-        + "(tenant_id = current_setting('kazmax.tenant_id')::uuid);\n"
+        + "(tenant_id = current_setting('kazsocial.tenant_id')::uuid) with check "
+        + "(tenant_id = current_setting('kazsocial.tenant_id')::uuid);\n"
         + f"insert into conv_private_kinds (id, kind) values "
         + f"('00000000-0000-7000-8000-0000000000e1', '{kind}');\n"
         + trigger,
@@ -244,8 +244,8 @@ def test_a_plugin_that_claims_another_modules_action_is_refused(tmp_path: Path) 
     The diagnostic names the owner and the claimant. The network check keeps
     it, and the same acceptance refuses to build the registries at start.
     """
-    from kazmax.kernel.errors import ConfigError
-    from kazmax.kernel.registry import build_registries
+    from kazsocial.kernel.errors import ConfigError
+    from kazsocial.kernel.registry import build_registries
 
     _network(tmp_path, "kx_claim_reply")
     options = tmp_path / "kx_claim_reply" / "options.py"
@@ -302,8 +302,8 @@ def _channel(root: Path, package: str) -> None:
         table_prefixes = ["sample_"]
     """), encoding="utf-8")
     (folder / "options.py").write_text(textwrap.dedent(f"""\
-        from kazmax.kernel.i18n import Bilingual as B
-        from kazmax.kernel.options import Option
+        from kazsocial.kernel.i18n import Bilingual as B
+        from kazsocial.kernel.options import Option
         OPTIONS = (
             Option("sample.channel", "sample.channel", B("Sample channel", "قناة عينة"),
                    "py:{package}.adapters.channel:SampleChannel"),
@@ -311,9 +311,9 @@ def _channel(root: Path, package: str) -> None:
     """), encoding="utf-8")
     methods = _methods(ChannelPort)
     (folder / "adapters" / "channel.py").write_text(
-        "from kazmax.kernel.base import Adapter\n"
-        "from kazmax.kernel.errors import not_wired\n"
-        "from kazmax.modules.channels.ports import ChannelPort\n"
+        "from kazsocial.kernel.base import Adapter\n"
+        "from kazsocial.kernel.errors import not_wired\n"
+        "from kazsocial.modules.channels.ports import ChannelPort\n"
         "class SampleChannel(Adapter, ChannelPort):\n"
         "    option_id = \"sample.channel\"\n"
         + methods + "\n",
@@ -329,8 +329,8 @@ def _channel(root: Path, package: str) -> None:
         "alter table sample_chats enable row level security;\n"
         "alter table sample_chats force row level security;\n"
         "create policy sample_chats_tenant on sample_chats using "
-        "(tenant_id = current_setting('kazmax.tenant_id')::uuid) with check "
-        "(tenant_id = current_setting('kazmax.tenant_id')::uuid);\n",
+        "(tenant_id = current_setting('kazsocial.tenant_id')::uuid) with check "
+        "(tenant_id = current_setting('kazsocial.tenant_id')::uuid);\n",
         encoding="utf-8",
     )
     (folder / "simulator.py").write_text(textwrap.dedent("""\
@@ -360,7 +360,7 @@ def test_an_outside_module_loads_beside_the_built_in_modules(tmp_path: Path) -> 
     conversations because it references conv_accounts. Tenancy is already
     required by conversations, so the manifest does not name it again.
     """
-    from kazmax.modules.storage.services.migrations import discover
+    from kazsocial.modules.storage.services.migrations import discover
     from tests.test_schema_postgres import _FIXTURE, _script, apply_sql, fresh_schema
 
     _network(tmp_path, "kx_live_net")
@@ -409,7 +409,7 @@ def test_an_outside_module_loads_beside_the_built_in_modules(tmp_path: Path) -> 
             grant usage on schema public to kx_rls_probe;
             grant select on sample_notes, sample_chats to kx_rls_probe;
             set role kx_rls_probe;
-            select set_config('kazmax.tenant_id', '{other}', true);
+            select set_config('kazsocial.tenant_id', '{other}', true);
             do $$
             begin
                 if (select count(*) from sample_notes) <> 0 then
@@ -419,7 +419,7 @@ def test_an_outside_module_loads_beside_the_built_in_modules(tmp_path: Path) -> 
                     raise exception 'chats-leaked';
                 end if;
             end $$;
-            select set_config('kazmax.tenant_id', '{tenant}', true);
+            select set_config('kazsocial.tenant_id', '{tenant}', true);
             do $$
             begin
                 if (select count(*) from sample_notes) <> 1 then
@@ -456,7 +456,7 @@ def test_each_claimed_check_has_a_negative(tmp_path: Path) -> None:
         ("lifted", "deletion trigger does not fire on kind"),
         ("private", "is not an interaction kind"),
         ("record", "has no column"),
-        ("imports", "imports kazmax.modules.networks.x.ports"),
+        ("imports", "imports kazsocial.modules.networks.x.ports"),
         ("silent", "returned instead of raising NotWired"),
     )
     for name, needle in cases:
@@ -569,8 +569,8 @@ def test_a_synchronous_port_method_is_refused(tmp_path: Path) -> None:
 def test_a_channel_declares_no_network_kind_or_floor(tmp_path: Path) -> None:
     _channel(tmp_path, "kx_conf_staff")
     (tmp_path / "kx_conf_staff" / "kinds.py").write_text(textwrap.dedent("""\
-        from kazmax.kernel.i18n import Bilingual as B
-        from kazmax.kernel.registry import Declaration
+        from kazsocial.kernel.i18n import Bilingual as B
+        from kazsocial.kernel.registry import Declaration
         NETWORKS = (Declaration("sample.network", B("Sample", "عينة")),)
         INTERACTION_KINDS = (Declaration("sample.mention", B("A mention", "إشارة")),)
         FLOORS = (Declaration("sample.floor.rule", B("One rule", "قاعدة"), "A rule."),)
@@ -583,15 +583,15 @@ def test_a_channel_declares_no_network_kind_or_floor(tmp_path: Path) -> None:
 
 
 def test_a_channel_that_also_implements_network_port_is_refused(tmp_path: Path) -> None:
-    from kazmax.testing.check import _kind
+    from kazsocial.testing.check import _kind
 
     _channel(tmp_path, "kx_conf_both")
     adapter = tmp_path / "kx_conf_both" / "adapters" / "channel.py"
     text = adapter.read_text(encoding="utf-8")
     text = text.replace(
-        "from kazmax.modules.channels.ports import ChannelPort\n",
-        "from kazmax.modules.channels.ports import ChannelPort\n"
-        "from kazmax.modules.conversations.ports import NetworkPort\n",
+        "from kazsocial.modules.channels.ports import ChannelPort\n",
+        "from kazsocial.modules.channels.ports import ChannelPort\n"
+        "from kazsocial.modules.conversations.ports import NetworkPort\n",
     )
     text = text.replace("(Adapter, ChannelPort)", "(Adapter, ChannelPort, NetworkPort)")
     adapter.write_text(text, encoding="utf-8")
@@ -619,8 +619,8 @@ def _wire(root: Path, package: str) -> None:
     options = root / package / "options.py"
     text = options.read_text(encoding="utf-8")
     text = text.replace(
-        "from kazmax.kernel.options import Option\n",
-        "from kazmax.kernel.options import Option, Status\n",
+        "from kazsocial.kernel.options import Option\n",
+        "from kazsocial.kernel.options import Option, Status\n",
     )
     text = text.replace(
         '"py:' + package + '.adapters.network:SampleNetwork"),',
@@ -659,13 +659,13 @@ class OwnCall:
         self.detail = ""
 """
 
-_PORT_FETCH = """        from kazmax.modules.conversations.ports import FetchResult
+_PORT_FETCH = """        from kazsocial.modules.conversations.ports import FetchResult
         return FetchResult(())
 """
 
 _PORT_REPLY = """        from datetime import datetime, timezone
         from uuid import uuid4
-        from kazmax.kernel.effects import EffectResult, Outcome
+        from kazsocial.kernel.effects import EffectResult, Outcome
         if not permit.allows(
             ctx.tenant_id, "conversations.reply", "sample.network", str(account_id),
             datetime.now(timezone.utc),
@@ -817,7 +817,7 @@ def test_only_an_action_declared_for_later_may_lack_a_binding(
     )
     options = tmp_path / name / "options.py"
     options.write_text(
-        "from kazmax.kernel.options import Status\n"
+        "from kazsocial.kernel.options import Status\n"
         + options.read_text(encoding="utf-8").replace(
             ")\n",
             "    Option(\"sample.publish\", \"sample.network\", B(\"Publish\", \"نشر\"),\n"
@@ -897,7 +897,7 @@ def test_a_module_keyed_on_the_check_probe_is_refused(tmp_path: Path) -> None:
     _actions(tmp_path, "kx_bind_probe")
     fetch = """        probe = type(ctx).__name__ == "_Arg" or cursor == "made-up"
         if probe:
-            from kazmax.modules.conversations.ports import FetchResult
+            from kazsocial.modules.conversations.ports import FetchResult
             return FetchResult(())
         return OwnPage()
 """
@@ -905,7 +905,7 @@ def test_a_module_keyed_on_the_check_probe_is_refused(tmp_path: Path) -> None:
         probe = type(content).__name__ == "_Arg" or text in {"made-up", "Hello from the harbour."}
         if probe:
             from uuid import uuid4
-            from kazmax.kernel.effects import EffectResult, Outcome
+            from kazsocial.kernel.effects import EffectResult, Outcome
             return EffectResult(Outcome.DONE, uuid4())
         return OwnCall()
 """
@@ -947,8 +947,8 @@ def test_a_wired_reply_that_raises_for_its_own_action_is_refused(tmp_path: Path)
     options = tmp_path / package / "options.py"
     text = options.read_text(encoding="utf-8")
     text = text.replace(
-        "from kazmax.kernel.options import Option\n",
-        "from kazmax.kernel.options import Option, Status\n",
+        "from kazsocial.kernel.options import Option\n",
+        "from kazsocial.kernel.options import Option, Status\n",
     )
     text = text.replace(
         ")\n",
@@ -960,7 +960,7 @@ def test_a_wired_reply_that_raises_for_its_own_action_is_refused(tmp_path: Path)
     options.write_text(text, encoding="utf-8")
     reply = (
         "        from uuid import uuid4\n"
-        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+        "        from kazsocial.kernel.effects import EffectResult, Outcome\n"
         "        if getattr(permit, \"action\", \"\") == \"sample.reply\":\n"
         "            raise RuntimeError(\"broke\")\n"
         "        return EffectResult(Outcome.DONE, uuid4())\n"
@@ -982,8 +982,8 @@ def test_a_wired_card_that_returns_nothing_is_refused(tmp_path: Path) -> None:
     options = tmp_path / package / "options.py"
     text = options.read_text(encoding="utf-8")
     text = text.replace(
-        "from kazmax.kernel.options import Option\n",
-        "from kazmax.kernel.options import Option, Status\n",
+        "from kazsocial.kernel.options import Option\n",
+        "from kazsocial.kernel.options import Option, Status\n",
     )
     text = text.replace(
         ")\n",
@@ -1016,8 +1016,8 @@ def test_a_wired_card_without_an_external_id_is_refused(tmp_path: Path) -> None:
     options = tmp_path / package / "options.py"
     text = options.read_text(encoding="utf-8")
     text = text.replace(
-        "from kazmax.kernel.options import Option\n",
-        "from kazmax.kernel.options import Option, Status\n",
+        "from kazsocial.kernel.options import Option\n",
+        "from kazsocial.kernel.options import Option, Status\n",
     )
     text = text.replace(
         ")\n",
@@ -1033,7 +1033,7 @@ def test_a_wired_card_without_an_external_id_is_refused(tmp_path: Path) -> None:
             "    async def send_card(self, ctx, connection, chat_id, card):\n"
             "        not_wired(self.option_id)",
             "    async def send_card(self, ctx, connection, chat_id, card):\n"
-            "        from kazmax.modules.channels.ports import SentMessage\n"
+            "        from kazsocial.modules.channels.ports import SentMessage\n"
             "        return SentMessage(external_id=\"\", chat_id=\"harbour-chat\")",
             1,
         ),
@@ -1054,7 +1054,7 @@ def test_a_network_with_no_copy_needs_no_deletion_handler(tmp_path: Path) -> Non
     sql_path = tmp_path / package / "migrations" / "0001_sample.sql"
     sql = sql_path.read_text(encoding="utf-8")
     sql = sql.replace("body text not null default '',\n", "seq integer not null default 0,\n")
-    sql = sql.split("create function kazmax_sample_on_network_deletion")[0]
+    sql = sql.split("create function kazsocial_sample_on_network_deletion")[0]
     sql_path.write_text(sql, encoding="utf-8")
     kinds = tmp_path / package / "kinds.py"
     kinds_text = kinds.read_text(encoding="utf-8")
@@ -1114,7 +1114,7 @@ def test_a_bad_permit_is_tried_when_the_call_does_not_complete(tmp_path: Path) -
     )
     new = (
         "    async def publish(self, ctx, permit, account_id, content):\n"
-        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+        "        from kazsocial.kernel.effects import EffectResult, Outcome\n"
         "        if getattr(permit, 'action', '') != 'sample.publish':\n"
         "            return EffectResult(Outcome.DONE, account_id, external_id='accepted')\n"
         "        return EffectResult(Outcome.REFUSED, account_id)\n"
@@ -1157,7 +1157,7 @@ def test_a_module_owned_signed_webhook_passes(tmp_path: Path) -> None:
         "import json\n"
         "from datetime import datetime, timezone\n"
         "\n"
-        "from kazmax.modules.conversations.ports import (\n"
+        "from kazsocial.modules.conversations.ports import (\n"
         "    NetworkId, ReceivedInteraction, Visibility,\n"
         ")\n"
         "\n"
@@ -1184,7 +1184,7 @@ def test_a_module_owned_signed_webhook_passes(tmp_path: Path) -> None:
         "        return False\n"
         "    if abs(now - seen) > 300:\n"
         "        return False\n"
-        "    from kazmax.modules.conversations.ports import webhook_secret\n"
+        "    from kazsocial.modules.conversations.ports import webhook_secret\n"
         "    secret = webhook_secret(config)\n"
         "    mac = hmac.new(\n"
         "        secret.encode(), stamp.encode() + b\".\" + bytes(body), hashlib.sha256,\n"
@@ -1277,7 +1277,7 @@ def test_a_platform_that_sends_no_timestamp_skips_the_stale_case(tmp_path: Path)
         "}\n"
         "\n"
         "def accept(config, headers, body) -> bool:\n"
-        "    from kazmax.modules.conversations.ports import webhook_secret\n"
+        "    from kazsocial.modules.conversations.ports import webhook_secret\n"
         "    key = webhook_secret(config).encode()\n"
         "    if not key:\n"
         "        return False\n"
@@ -1327,7 +1327,7 @@ def test_a_hex_key_is_not_proved_by_a_secret_that_will_not_decode(tmp_path: Path
         "}\n"
         "\n"
         "def accept(config, headers, body) -> bool:\n"
-        "    from kazmax.modules.conversations.ports import webhook_secret\n"
+        "    from kazsocial.modules.conversations.ports import webhook_secret\n"
         "    secret = webhook_secret(config)\n"
         "    try:\n"
         "        bytes.fromhex(secret)\n"
@@ -1376,7 +1376,7 @@ def test_a_shared_token_that_ignores_the_body_must_say_so(tmp_path: Path) -> Non
         "def accept(config, headers, body) -> bool:\n"
         "    del body\n"
         "    offered = str((headers or {}).get(\"x-token\") or \"\")\n"
-        "    from kazmax.modules.conversations.ports import webhook_secret\n"
+        "    from kazsocial.modules.conversations.ports import webhook_secret\n"
         "    secret = webhook_secret(config)\n"
         "    return bool(secret) and offered == secret\n",
         encoding="utf-8",
@@ -1425,8 +1425,8 @@ def _wire_methods(root: Path, package: str, names: tuple[str, ...]) -> None:
     options = root / package / "options.py"
     text = options.read_text(encoding="utf-8")
     text = text.replace(
-        "from kazmax.kernel.options import Option\n",
-        "from kazmax.kernel.options import Option, Status\n",
+        "from kazsocial.kernel.options import Option\n",
+        "from kazsocial.kernel.options import Option, Status\n",
     )
     extra = []
     for name in names:
@@ -1441,10 +1441,10 @@ def _wire_methods(root: Path, package: str, names: tuple[str, ...]) -> None:
 
 def test_a_reply_refused_by_a_stricter_setting_is_not_a_fault(tmp_path: Path) -> None:
     """At the strictest setting an adapter that keeps it refuses. At the default it must finish."""
-    from kazmax.testing.binding import network_runtime_problems
+    from kazsocial.testing.binding import network_runtime_problems
 
     reply = (
-        "        from kazmax.kernel.errors import RefusedBeforeEffect\n"
+        "        from kazsocial.kernel.errors import RefusedBeforeEffect\n"
         "        limit = await self.config['settings'].value(ctx, 'sample.reply.max_chars')\n"
         "        if len(content.text) > limit:\n"
         "            raise RefusedBeforeEffect('Too long. طويل.', reason='reply_too_long')\n"
@@ -1456,7 +1456,7 @@ def test_a_reply_refused_by_a_stricter_setting_is_not_a_fault(tmp_path: Path) ->
         _bodies(tmp_path, package, _PORT_FETCH, reply + _PORT_REPLY)
         (tmp_path / package / "settings.py").write_text(
             "from types import SimpleNamespace\n"
-            "from kazmax.kernel.i18n import Bilingual\n"
+            "from kazsocial.kernel.i18n import Bilingual\n"
             f"SETTINGS = (SimpleNamespace(id='sample.reply.max_chars', default={default}, "
             "title=Bilingual('Limit', 'حد'), "
             "minimum=1, maximum=500),)\n", encoding="utf-8",
@@ -1486,7 +1486,7 @@ def test_a_module_returning_refused_for_a_bad_permit_passes(tmp_path: Path) -> N
     _actions(tmp_path, "kx_bind_refused")
     reply = """        from datetime import datetime, timezone
         from uuid import uuid4
-        from kazmax.kernel.effects import EffectResult, Outcome
+        from kazsocial.kernel.effects import EffectResult, Outcome
         if not permit.allows(
             ctx.tenant_id, "conversations.reply", "sample.network", str(account_id),
             datetime.now(timezone.utc),
@@ -1529,7 +1529,7 @@ def test_a_module_ignoring_one_permit_check_is_refused(
     reply = (
         "        from datetime import datetime, timezone\n"
         "        from uuid import uuid4\n"
-        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+        "        from kazsocial.kernel.effects import EffectResult, Outcome\n"
         "        now = datetime.now(timezone.utc)\n"
         f"        if not ({cond}):\n"
         '            return EffectResult(Outcome.REFUSED, uuid4(), detail="permit refused")\n'
@@ -1565,7 +1565,7 @@ def test_an_action_that_never_completes_is_refused(
     A result other than REFUSED on a bad permit is an acceptance. REFUSED is
     not. The incomplete call is still named, in English and Arabic.
     """
-    from kazmax.testing.check import explain
+    from kazsocial.testing.check import explain
 
     package = f"kx_bind_never_{outcome}"
     _network(tmp_path, package)
@@ -1573,7 +1573,7 @@ def test_an_action_that_never_completes_is_refused(
     _actions(tmp_path, package)
     reply = (
         "        from uuid import uuid4\n"
-        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+        "        from kazsocial.kernel.effects import EffectResult, Outcome\n"
         f"        return EffectResult(Outcome.{value}, uuid4())\n"
     )
     _bodies(tmp_path, package, _PORT_FETCH, reply)
@@ -1585,7 +1585,7 @@ def test_an_action_that_never_completes_is_refused(
         assert not accepted, found
     else:
         assert accepted, found
-    from kazmax.kernel.diagnostics import note
+    from kazsocial.kernel.diagnostics import note
 
     text = f"sample.network: reply does not complete against its own simulator ({outcome})"
     item = explain(note("does_not_complete_against_its_own_simulator", text))
@@ -1596,14 +1596,14 @@ def test_an_action_that_never_completes_is_refused(
 
 def test_a_channel_declares_its_own_capabilities(tmp_path: Path) -> None:
     """A channel package fills its capabilities; the central map is only a fallback."""
-    from kazmax.kernel.registry import build_registries
-    from kazmax.modules.channels.ports import Capability
-    from kazmax.modules.channels.services.desk import channel_capabilities
+    from kazsocial.kernel.registry import build_registries
+    from kazsocial.modules.channels.ports import Capability
+    from kazsocial.modules.channels.services.desk import channel_capabilities
 
     _channel(tmp_path, "kx_conf_caps_channel")
     (tmp_path / "kx_conf_caps_channel" / "kinds.py").write_text(textwrap.dedent("""\
-        from kazmax.kernel.i18n import Bilingual as B
-        from kazmax.modules.channels.ports import Capability, ChannelCapability
+        from kazsocial.kernel.i18n import Bilingual as B
+        from kazsocial.modules.channels.ports import Capability, ChannelCapability
 
         CHANNEL_CAPABILITIES = (
             ChannelCapability(
@@ -1621,7 +1621,7 @@ def test_a_channel_declares_its_own_capabilities(tmp_path: Path) -> None:
 
 
 def registry_entry(registries, entry_id: str) -> str:
-    from kazmax.kernel.registry import RegistryKind
+    from kazsocial.kernel.registry import RegistryKind
 
     return registries.get(RegistryKind.CHANNEL_CAPABILITIES, entry_id).module
 
@@ -1645,7 +1645,7 @@ def test_a_changed_default_is_a_different_call_shape() -> None:
     """The same names with a different default accept a different call."""
     import abc
 
-    from kazmax.testing.support import port_method_problems
+    from kazsocial.testing.support import port_method_problems
 
     class Port(abc.ABC):
         @abc.abstractmethod
@@ -1664,7 +1664,7 @@ def test_a_keyword_only_parameter_is_a_different_call_shape() -> None:
     """A caller that passes the argument by position must still be accepted."""
     import abc
 
-    from kazmax.testing.support import port_method_problems
+    from kazsocial.testing.support import port_method_problems
 
     class Port(abc.ABC):
         @abc.abstractmethod
@@ -1705,14 +1705,14 @@ def test_every_problem_of_a_broken_module_has_its_own_arabic(tmp_path: Path) -> 
     The fallback «راجع السطر الإنجليزي» is not an answer. A problem the check
     can name has its own Arabic sentence and what to do.
     """
-    from kazmax.testing.check import explain
+    from kazsocial.testing.check import explain
 
     _network(tmp_path, "kx_conf_arabic")
     kinds = tmp_path / "kx_conf_arabic" / "kinds.py"
     kinds.write_text(
         kinds.read_text(encoding="utf-8")
         + "\nimport httpx\n"
-        "from kazmax.kernel.permit import Permit\n"
+        "from kazsocial.kernel.permit import Permit\n"
         "\n"
         "def _made():\n"
         "    return Permit()\n",

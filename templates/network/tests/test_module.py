@@ -6,10 +6,10 @@ import asyncio
 
 import pytest
 
-from kazmax.kernel.errors import NotWired
-from kazmax_place_network.adapters.network import PlaceNetwork
-from kazmax_place_network.checks import empty_secret_refused
-from kazmax_place_network.simulator import PlaceSimulator
+from kazsocial.kernel.errors import NotWired
+from kazsocial_place_network.adapters.network import PlaceNetwork
+from kazsocial_place_network.checks import empty_secret_refused
+from kazsocial_place_network.simulator import PlaceSimulator
 
 
 def test_an_empty_secret_is_refused() -> None:
@@ -28,7 +28,7 @@ def test_a_stub_method_raises_not_wired() -> None:
 
 
 def test_floors_check_and_capabilities_answer() -> None:
-    from kazmax.modules.conversations.ports import (
+    from kazsocial.modules.conversations.ports import (
         FloorVerdict, NetworkCapabilities, NetworkFloor, ProposedAction,
     )
 
@@ -78,9 +78,9 @@ def demo_add_module() -> None:
     """Add one module to an organisation that already has a profile."""
     import json
 
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import add_module, load_registered
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import add_module, load_registered
 
     modules = find_modules()
     registries = registries_at_start(modules)
@@ -89,7 +89,7 @@ def demo_add_module() -> None:
 
     def query(sql: str) -> str:
         """The organisation's settings and choices, as the database returns them."""
-        if "kazmax_tenant_option_choices_json" in sql:
+        if "kazsocial_tenant_option_choices_json" in sql:
             return "[]"
         return json.dumps([
             {"key": key, "value": value}
@@ -101,7 +101,7 @@ def demo_add_module() -> None:
         "00000000-0000-7000-8000-000000000010", written.append, query=query,
     )
     assert resolved.id
-    assert "kazmax_add_module" in written[0]
+    assert "kazsocial_add_module" in written[0]
     assert "governor.public_approval" not in written[0]
 
 
@@ -115,9 +115,9 @@ def test_the_add_module_example_runs() -> None:
 
 def demo_apply_profile() -> None:
     """Apply one profile to an organisation. The input it declares is supplied."""
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
 
     modules = find_modules()
     registries = registries_at_start(modules)
@@ -128,7 +128,7 @@ def demo_apply_profile() -> None:
         "00000000-0000-7000-8000-000000000010", written.append,
         supplied={"privacy.residency.region": "sa"},
     )
-    assert "kazmax_apply_profile" in written[0]
+    assert "kazsocial_apply_profile" in written[0]
 
 
 if __name__ == "guide_example":
@@ -145,17 +145,17 @@ def demo_walkthrough() -> None:
     from datetime import datetime, timezone
     from uuid import uuid4
 
-    from kazmax.kernel.context import Actor, ActorKind, Context
-    from kazmax.kernel.ids import TenantId, WorkspaceId
-    from kazmax.kernel.registry import Registries, Registered, RegistryKind, registries_at_start
-    from kazmax.modules.conversations.ports import (
+    from kazsocial.kernel.context import Actor, ActorKind, Context
+    from kazsocial.kernel.ids import TenantId, WorkspaceId
+    from kazsocial.kernel.registry import Registries, Registered, RegistryKind, registries_at_start
+    from kazsocial.modules.conversations.ports import (
         AccountStatus, ConnectedAccount, ConnectedAccountId, FetchResult, IntakeBatch,
         NetworkId, ReceivedInteraction, Visibility,
     )
-    from kazmax.modules.runtime.services.host import Host
-    from kazmax.modules.runtime.services.registry import AdapterRegistry
-    from kazmax_place_network.adapters.network import PlaceNetwork
-    from kazmax_place_network.simulator import PlaceSimulator
+    from kazsocial.modules.runtime.services.host import Host
+    from kazsocial.modules.runtime.services.registry import AdapterRegistry
+    from kazsocial_place_network.adapters.network import PlaceNetwork
+    from kazsocial_place_network.simulator import PlaceSimulator
 
     class AlwaysOpen:
         """The organisation has the module and its network option on."""
@@ -202,7 +202,7 @@ def demo_walkthrough() -> None:
         """The starter with one capability wired: fetching new interactions."""
 
         async def fetch_new(self, ctx, account_id, cursor):
-            # account_id is KazmaX's internal id. The platform wants its own.
+            # account_id is KazSocial's internal id. The platform wants its own.
             account = await self.config["accounts"].get_account(ctx, account_id)
             start = 0 if cursor is None else int(cursor)
             events = self.config["simulator"].fetch()
@@ -225,7 +225,7 @@ def demo_walkthrough() -> None:
 
     base = registries_at_start()
     extra = () if "place.network" in base.ids(RegistryKind.OPTIONS) else (
-        Registered(RegistryKind.OPTIONS, "place.network", "kazmax_place_network", None),
+        Registered(RegistryKind.OPTIONS, "place.network", "kazsocial_place_network", None),
     )
     registries = Registries(base.entries + extra)
     account = ConnectedAccount(
@@ -269,14 +269,14 @@ def test_the_profile_runs_one_reply_route() -> None:
     import asyncio
     from uuid import uuid4
 
-    from kazmax.kernel.effects import EffectResult, Outcome
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import RegistryKind, registries_at_start
-    from kazmax.modules.profiles.services.profiles import examine, load_registered
-    from kazmax.modules.runtime.services.registry import AdapterRegistry
-    from kazmax_place_network.adapters.network import PlaceNetwork
-    from kazmax_place_network.kinds import ACTION_METHODS
-    from kazmax_place_network.simulator import PlaceSimulator
+    from kazsocial.kernel.effects import EffectResult, Outcome
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import RegistryKind, registries_at_start
+    from kazsocial.modules.profiles.services.profiles import examine, load_registered
+    from kazsocial.modules.runtime.services.registry import AdapterRegistry
+    from kazsocial_place_network.adapters.network import PlaceNetwork
+    from kazsocial_place_network.kinds import ACTION_METHODS
+    from kazsocial_place_network.simulator import PlaceSimulator
 
     modules = find_modules()
     registries = registries_at_start(modules)
@@ -325,7 +325,7 @@ def test_the_starter_enforces_the_organisations_reply_limit() -> None:
     from types import SimpleNamespace
     from uuid import uuid4
 
-    from kazmax.kernel.errors import RefusedBeforeEffect
+    from kazsocial.kernel.errors import RefusedBeforeEffect
 
     stricter, other = SimpleNamespace(tenant_id=uuid4()), SimpleNamespace(tenant_id=uuid4())
 

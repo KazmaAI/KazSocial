@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 
 import test_private_approval as private
-from kazmax.kernel.effects import Outcome
-from kazmax.kernel.errors import RefusedBeforeEffect
-from kazmax.modules.storage.ports import CouldNotTell
+from kazsocial.kernel.effects import Outcome
+from kazsocial.kernel.errors import RefusedBeforeEffect
+from kazsocial.modules.storage.ports import CouldNotTell
 from test_private_approval import ready, run  # noqa: F401
 
 

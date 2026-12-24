@@ -16,18 +16,18 @@ from pathlib import Path
 
 import pytest
 
-from kazmax.kernel.errors import NotWired
-from kazmax.kernel.i18n import Bilingual
-from kazmax.kernel.loader import find_builtin, find_plugins
-from kazmax.kernel.options import Option
-from kazmax.kernel.registry import Declaration, RegistryKind
-from kazmax.modules.channels.ports import ChannelPort
-from kazmax.modules.security import ports as security
-from kazmax.options.gates import stub_problems
-from kazmax.options.model import Status
-from kazmax.testing.channel import _registry_problems
-from kazmax.testing.channel import problems as channel_problems
-from kazmax.testing.network import problems as network_problems
+from kazsocial.kernel.errors import NotWired
+from kazsocial.kernel.i18n import Bilingual
+from kazsocial.kernel.loader import find_builtin, find_plugins
+from kazsocial.kernel.options import Option
+from kazsocial.kernel.registry import Declaration, RegistryKind
+from kazsocial.modules.channels.ports import ChannelPort
+from kazsocial.modules.security import ports as security
+from kazsocial.options.gates import stub_problems
+from kazsocial.options.model import Status
+from kazsocial.testing.channel import _registry_problems
+from kazsocial.testing.channel import problems as channel_problems
+from kazsocial.testing.network import problems as network_problems
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -72,7 +72,7 @@ class _Copy:
              "--title-ar", "نهر", "--into", str(into)],
             check=True, capture_output=True,
         )
-        self.package = f"kazmax_{name}_{kind}"
+        self.package = f"kazsocial_{name}_{kind}"
         self.id = f"{name}ch.channel" if kind == "channel" else f"{name}.network"
         sys.path.insert(0, str(into))
         importlib.invalidate_caches()
@@ -334,7 +334,7 @@ def test_slack_1_and_3_a_staff_channel_declares_no_floors(
 
 def test_slack_2_the_sample_declaration_in_the_guide_builds() -> None:
     """The printed declaration is real code and records a page and a date."""
-    from kazmax.kernel.i18n import Bilingual as B
+    from kazsocial.kernel.i18n import Bilingual as B
 
     printed = {}
     for language, path in _GUIDE_TEXT.items():
@@ -355,7 +355,7 @@ def test_slack_2_the_sample_declaration_in_the_guide_builds() -> None:
 def test_slack_4_storage_is_required_for_tenants_and_an_unrequired_port_is_refused(
     channel: _Copy,
 ) -> None:
-    from kazmax.kernel.gates import import_problems
+    from kazsocial.kernel.gates import import_problems
 
     root = channel.module.path
     sql = "\n".join(p.read_text(encoding="utf-8") for p in (root / "migrations").glob("*.sql"))
@@ -368,12 +368,12 @@ def test_slack_4_storage_is_required_for_tenants_and_an_unrequired_port_is_refus
 
     assert "conversations" not in channel.module.manifest.requires
     extra = root / "extra_import.py"
-    extra.write_text("from kazmax.modules.conversations.ports import NetworkPort\n", encoding="utf-8")
+    extra.write_text("from kazsocial.modules.conversations.ports import NetworkPort\n", encoding="utf-8")
     try:
         found = [i for i in import_problems(channel.installed) if i.startswith(channel.package)]
     finally:
         extra.unlink()
-    assert any("kazmax.modules.conversations.ports" in item for item in found), found
+    assert any("kazsocial.modules.conversations.ports" in item for item in found), found
 
     for language, text in (("en", _flat("en")), ("ar", _flat("ar"))):
         assert text.count("`storage`") >= 2, language

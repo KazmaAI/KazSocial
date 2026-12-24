@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kazsocial.fullname" . }}
+  labels:
+    {{- include "kazsocial.labels" . | nindent 4 }}
+data:
+  KAZSOCIAL_DEPLOYMENT__MODE: kubernetes
+  KAZSOCIAL_DEPLOYMENT__PUBLIC_URL: {{ .Values.publicUrl | quote }}
+  KAZSOCIAL_DATABASE__HOST: {{ .Values.database.host | quote }}
+  KAZSOCIAL_DATABASE__PORT: {{ .Values.database.port | quote }}
+  KAZSOCIAL_DATABASE__NAME: {{ .Values.database.name | quote }}
+  KAZSOCIAL_DATABASE__SSLMODE: {{ .Values.database.sslmode | quote }}
+  KAZSOCIAL_OPTIONS__SECRETSTOREPORT: {{ .Values.secrets.storeOption | quote }}
+  KAZSOCIAL_OPTIONS__KEYMANAGEMENTPORT: {{ .Values.secrets.kmsOption | quote }}
+  KAZSOCIAL_SECRETS__MASTER_KEY_PATH: /run/secrets/kazsocial/master_key
+  KAZSOCIAL_DATABASE__PASSWORD_FILE: /run/secrets/kazsocial/db_password
+  {{- range $port, $option := .Values.options }}
+  KAZSOCIAL_OPTIONS__{{ upper $port }}: {{ $option | quote }}
+  {{- end }}

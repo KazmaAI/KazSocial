@@ -11,17 +11,17 @@ from pathlib import Path
 
 import pytest
 
-from kazmax.kernel.errors import NotWired
-from kazmax.modules.agent import ports as agent_ports
-from kazmax.modules.flows.ports import FlowRunStatus
-from kazmax.modules.flows.services.loop import FlowService
-from kazmax.modules.flows.services.rules import (
+from kazsocial.kernel.errors import NotWired
+from kazsocial.modules.agent import ports as agent_ports
+from kazsocial.modules.flows.ports import FlowRunStatus
+from kazsocial.modules.flows.services.loop import FlowService
+from kazsocial.modules.flows.services.rules import (
     may_start_answer,
     outward_is_allowed,
     private_send_is_allowed,
     tag_is_allowed,
 )
-from kazmax.options.registry import all_options
+from kazsocial.options.registry import all_options
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,7 +58,7 @@ def test_an_unknown_outcome_is_not_answered_again() -> None:
 
 def test_the_agent_does_not_import_flows() -> None:
     assert not hasattr(agent_ports, "RunTrigger")
-    agent = ROOT / "src" / "kazmax" / "modules" / "agent"
+    agent = ROOT / "src" / "kazsocial" / "modules" / "agent"
     for path in agent.rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
@@ -68,11 +68,11 @@ def test_the_agent_does_not_import_flows() -> None:
                 names = [node.module or ""]
             else:
                 continue
-            assert not any(name.startswith("kazmax.modules.flows") for name in names), path
+            assert not any(name.startswith("kazsocial.modules.flows") for name in names), path
 
 
 def test_the_run_loop_is_not_wired() -> None:
-    from kazmax.kernel.options import Status
+    from kazsocial.kernel.options import Status
 
     declared = {opt.id for opt in all_options()}
     wired = {opt.id for opt in all_options() if opt.status is Status.WIRED}

@@ -1,4 +1,4 @@
-"""The gates that hold KazmaX together: catalogue, code, schema and layering.
+"""The gates that hold KazSocial together: catalogue, code, schema and layering.
 
 Each gate runs on the real repository and on a deliberately broken sample
 (its negative control), so a gate that stops seeing problems fails too.
@@ -11,15 +11,15 @@ from pathlib import Path
 
 import pytest
 
-from kazmax.kernel.context import Context
-from kazmax.kernel.i18n import Bilingual
-from kazmax.modules.storage.services.migrations import schema_sql
-from kazmax.options import anchors, gates
-from kazmax.testing.permits import _permit_for_check
-from kazmax.options.catalog_doc import render
-from kazmax.options.model import Area, Option, Status
-from kazmax.options.registry import AREA_MODULES, all_options, by_id
-from kazmax.kernel.base import Adapter, Port, pure, tenantless
+from kazsocial.kernel.context import Context
+from kazsocial.kernel.i18n import Bilingual
+from kazsocial.modules.storage.services.migrations import schema_sql
+from kazsocial.options import anchors, gates
+from kazsocial.testing.permits import _permit_for_check
+from kazsocial.options.catalog_doc import render
+from kazsocial.options.model import Area, Option, Status
+from kazsocial.options.registry import AREA_MODULES, all_options, by_id
+from kazsocial.kernel.base import Adapter, Port, pure, tenantless
 
 ROOT = gates.REPO_ROOT
 SRC = gates.PACKAGE_ROOT
@@ -28,7 +28,7 @@ B = Bilingual("Sample", "عينة")
 
 @pytest.fixture(scope="module")
 def modules():
-    return gates.import_all("kazmax")
+    return gates.import_all("kazsocial")
 
 
 @pytest.fixture(scope="module")
@@ -45,14 +45,14 @@ def test_catalogue_has_no_problems() -> None:
 
 def test_catalogue_checker_catches_broken_options() -> None:
     bad = (
-        Option("Bad Id", Area.CORE, B, "py:kazmax.kernel.ids:new_id"),
-        Option("core.dup", Area.CORE, B, "py:kazmax.kernel.ids:new_id"),
-        Option("core.dup", Area.CORE, B, "py:kazmax.kernel.ids:new_id"),
-        Option("core.missing", Area.CORE, B, "py:kazmax.kernel.ids:nothing_here"),
+        Option("Bad Id", Area.CORE, B, "py:kazsocial.kernel.ids:new_id"),
+        Option("core.dup", Area.CORE, B, "py:kazsocial.kernel.ids:new_id"),
+        Option("core.dup", Area.CORE, B, "py:kazsocial.kernel.ids:new_id"),
+        Option("core.missing", Area.CORE, B, "py:kazsocial.kernel.ids:nothing_here"),
         Option("core.table", Area.CORE, B, "table:no_such_table"),
         Option("core.xop", Area.CORE, B, "xop:noSuchOperation"),
         Option("core.kind", Area.CORE, B, "file:README.md"),
-        Option("core.req", Area.CORE, B, "py:kazmax.kernel.ids:new_id", requires=("core.absent",)),
+        Option("core.req", Area.CORE, B, "py:kazsocial.kernel.ids:new_id", requires=("core.absent",)),
     )
     found = anchors.problems(bad, tables=frozenset(), xops=frozenset())
     for needle in ("Bad Id", "declared twice", "core.missing", "no_such_table", "noSuchOperation",
@@ -76,7 +76,7 @@ def test_every_area_has_options() -> None:
 
 
 def test_empty_area_is_caught() -> None:
-    assert "tenancy" in gates.empty_areas([Option("core.x", Area.CORE, B, "py:kazmax.kernel.ids:new_id")])
+    assert "tenancy" in gates.empty_areas([Option("core.x", Area.CORE, B, "py:kazsocial.kernel.ids:new_id")])
 
 
 def test_catalogue_document_is_current() -> None:
@@ -158,7 +158,7 @@ def test_every_stub_raises_not_wired_with_its_id(modules) -> None:
 
 def test_a_built_in_wired_verifier_is_proved(monkeypatch) -> None:
     """Telegram is wired and built in. The signed-webhook proof still runs."""
-    from kazmax.modules.channels.telegram.adapters.telegram import TelegramChannel
+    from kazsocial.modules.channels.telegram.adapters.telegram import TelegramChannel
 
     seen: list[str] = []
     original = gates._signed_webhook_problems
@@ -281,7 +281,7 @@ def _service_returns() -> int:
 
 
 def _service_raises() -> None:
-    from kazmax.kernel.errors import not_wired
+    from kazsocial.kernel.errors import not_wired
     not_wired("sample.stub")
 
 
@@ -320,17 +320,17 @@ def test_layering(sources) -> None:
 
 def test_layering_checker_catches_forbidden_imports() -> None:
     found = gates.layering_problems({
-        "kazmax.services.sample": (
-            "from kazmax.modules.channels.adapters.teams import TeamsChannel\n", False),
-        "kazmax.adapters.x.sample": (
-            "from kazmax.modules.channels.adapters import x\nfrom . import y\n", False),
-        "kazmax.kernel.sample": ("import kazmax.modules.storage.ports\n", False),
-        "kazmax.newpkg.sample": ("", False),
+        "kazsocial.services.sample": (
+            "from kazsocial.modules.channels.adapters.teams import TeamsChannel\n", False),
+        "kazsocial.adapters.x.sample": (
+            "from kazsocial.modules.channels.adapters import x\nfrom . import y\n", False),
+        "kazsocial.kernel.sample": ("import kazsocial.modules.storage.ports\n", False),
+        "kazsocial.newpkg.sample": ("", False),
     })
-    assert any("services.sample:1 imports kazmax.modules.channels.adapters.teams" in p for p in found)
-    assert any("adapters.x.sample:1 imports kazmax.modules.channels.adapters" in p for p in found)
+    assert any("services.sample:1 imports kazsocial.modules.channels.adapters.teams" in p for p in found)
+    assert any("adapters.x.sample:1 imports kazsocial.modules.channels.adapters" in p for p in found)
     assert not any("adapters.x.sample:2" in p for p in found)
-    assert any("kernel.sample:1 imports kazmax.modules.storage.ports" in p for p in found)
+    assert any("kernel.sample:1 imports kazsocial.modules.storage.ports" in p for p in found)
     assert any("newpkg.sample: its package has no layer" in p for p in found)
 
 
@@ -340,10 +340,10 @@ def test_no_third_party_import_at_module_top(sources) -> None:
 
 def test_third_party_checker_catches_top_import() -> None:
     found = gates.third_party_top_imports({
-        "kazmax.x.a": ("import httpx\n\ndef f():\n    import psycopg\n", False),
-        "kazmax.x.b": ("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import httpx\n", False),
+        "kazsocial.x.a": ("import httpx\n\ndef f():\n    import psycopg\n", False),
+        "kazsocial.x.b": ("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    import httpx\n", False),
     })
-    assert found == ["kazmax.x.a:1 imports httpx at module top"]
+    assert found == ["kazsocial.x.a:1 imports httpx at module top"]
 
 
 def test_outside_packages_only_in_adapters_and_sdks_only_in_their_home(sources) -> None:
@@ -352,18 +352,18 @@ def test_outside_packages_only_in_adapters_and_sdks_only_in_their_home(sources) 
 
 def test_outside_package_checker_catches_misplaced_imports() -> None:
     found = gates.outside_package_problems({
-        "kazmax.modules.networks.x.services.publishing": ("async def f():\n    import xdk\n", False),
-        "kazmax.modules.channels.adapters.teams": (
+        "kazsocial.modules.networks.x.services.publishing": ("async def f():\n    import xdk\n", False),
+        "kazsocial.modules.channels.adapters.teams": (
             "async def f():\n    import xdk.client\n    import httpx\n", False),
-        "kazmax.modules.networks.x.adapters.client_xdk": ("async def f():\n    import xdk\n", False),
-        "kazmax.modules.networks.x.ports": ("import json\n", False),
+        "kazsocial.modules.networks.x.adapters.client_xdk": ("async def f():\n    import xdk\n", False),
+        "kazsocial.modules.networks.x.ports": ("import json\n", False),
     })
     assert found == [
-        "kazmax.modules.channels.adapters.teams:2 imports xdk.client: "
-        "only kazmax.modules.networks.x.adapters may use it",
-        "kazmax.modules.channels.adapters.teams:3 imports httpx: "
-        "only kazmax.modules.security.adapters may use it",
-        "kazmax.modules.networks.x.services.publishing:2 imports xdk: outside packages only in adapters",
+        "kazsocial.modules.channels.adapters.teams:2 imports xdk.client: "
+        "only kazsocial.modules.networks.x.adapters may use it",
+        "kazsocial.modules.channels.adapters.teams:3 imports httpx: "
+        "only kazsocial.modules.security.adapters may use it",
+        "kazsocial.modules.networks.x.services.publishing:2 imports xdk: outside packages only in adapters",
     ]
 
 
@@ -374,16 +374,16 @@ def test_no_module_outside_security_adapters_opens_a_socket(sources) -> None:
 def test_socket_checker_catches_a_connection_outside_security_adapters() -> None:
     opened = "import asyncio\n\nasync def f():\n    await asyncio.open_connection('127.0.0.1', 9)\n"
     found = gates.socket_problems({
-        "kazmax.modules.channels.telegram.adapters.telegram": ("import urllib.request\n", False),
-        "kazmax.modules.models.adapters.extra": ("import socket\nimport http.client\n", False),
-        "kazmax.modules.models.adapters.ollama": (opened, False),
-        "kazmax.modules.security.adapters.http": (opened, False),
+        "kazsocial.modules.channels.telegram.adapters.telegram": ("import urllib.request\n", False),
+        "kazsocial.modules.models.adapters.extra": ("import socket\nimport http.client\n", False),
+        "kazsocial.modules.models.adapters.ollama": (opened, False),
+        "kazsocial.modules.security.adapters.http": (opened, False),
     })
     assert found == [
-        "kazmax.modules.channels.telegram.adapters.telegram:1 imports urllib.request",
-        "kazmax.modules.models.adapters.extra:1 imports socket",
-        "kazmax.modules.models.adapters.extra:2 imports http.client",
-        "kazmax.modules.models.adapters.ollama:4 calls asyncio.open_connection",
+        "kazsocial.modules.channels.telegram.adapters.telegram:1 imports urllib.request",
+        "kazsocial.modules.models.adapters.extra:1 imports socket",
+        "kazsocial.modules.models.adapters.extra:2 imports http.client",
+        "kazsocial.modules.models.adapters.ollama:4 calls asyncio.open_connection",
     ]
 
 
@@ -433,11 +433,11 @@ def test_every_rule_table_a_guard_reads_is_protected() -> None:
 def test_rule_table_checker_catches_a_table_without_truncate() -> None:
     sql = (
         "create table unprotected (id uuid primary key);\n"
-        "create function kazmax_require_rules() returns void as $$ begin end $$;\n"
-        "create function kazmax_sample() returns void as $$\n"
-        "begin perform kazmax_require_rules(); perform 1 from unprotected; end $$;\n"
+        "create function kazsocial_require_rules() returns void as $$ begin end $$;\n"
+        "create function kazsocial_sample() returns void as $$\n"
+        "begin perform kazsocial_require_rules(); perform 1 from unprotected; end $$;\n"
         "create trigger unprotected_touch before update on unprotected\n"
-        "    for each row execute function kazmax_touch_updated_at();\n"
+        "    for each row execute function kazsocial_touch_updated_at();\n"
     )
     found = gates.rule_table_gaps(sql)
     for event in ("insert", "delete", "truncate"):

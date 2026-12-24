@@ -15,14 +15,14 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.kernel.errors import ConfigError
-from kazmax.kernel.i18n import Locale
-from kazmax.modules.channels.ports import ChannelConnection, OutgoingMessage
-from kazmax.modules.channels.telegram.adapters.telegram import TelegramChannel
-from kazmax.modules.models.adapters.ollama import OllamaProvider
-from kazmax.modules.models.ports import ChatMessage, ChatRequest, ContentPart, MessageRole, PartKind
-from kazmax.modules.security.adapters.http import PinnedHttpClient, _retarget
-from kazmax.modules.security.ports import OutboundRequest, OutboundResponse
+from kazsocial.kernel.errors import ConfigError
+from kazsocial.kernel.i18n import Locale
+from kazsocial.modules.channels.ports import ChannelConnection, OutgoingMessage
+from kazsocial.modules.channels.telegram.adapters.telegram import TelegramChannel
+from kazsocial.modules.models.adapters.ollama import OllamaProvider
+from kazsocial.modules.models.ports import ChatMessage, ChatRequest, ContentPart, MessageRole, PartKind
+from kazsocial.modules.security.adapters.http import PinnedHttpClient, _retarget
+from kazsocial.modules.security.ports import OutboundRequest, OutboundResponse
 
 _TOKEN = "bot-token-not-in-urls"
 
@@ -71,7 +71,7 @@ def _logs():
 
     handler = _Grab()
     loggers = []
-    for name in ("kazmax.http", "httpx", "httpcore"):
+    for name in ("kazsocial.http", "httpx", "httpcore"):
         logger = logging.getLogger(name)
         logger.setLevel(logging.INFO)
         logger.addHandler(handler)
@@ -287,8 +287,8 @@ def test_a_slow_send_cannot_still_be_in_flight_when_it_is_stale() -> None:
     from datetime import datetime, timedelta, timezone
     from uuid import uuid4
 
-    from kazmax.kernel.effects import IN_FLIGHT_S
-    from kazmax.modules.effects.ports import (
+    from kazsocial.kernel.effects import IN_FLIGHT_S
+    from kazsocial.modules.effects.ports import (
         EffectId, EffectRecord, EffectStatus, delivery_is_stale,
     )
 

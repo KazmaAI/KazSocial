@@ -60,7 +60,7 @@ Holds now:
 - Every draft for the old words is superseded: discarded, never sent. A
   pending or approved, unclaimed approval is superseded, the waiting run is
   refused and its answer slot freed, and staff are told. The handoff reads it
-  too (`kazmax_dispatch_revoked`: `edited`). A draft written from the old words
+  too (`kazsocial_dispatch_revoked`: `edited`). A draft written from the old words
   after the edit arrived is superseded as it is stored.
 - The work is queued again; work already claimed runs again when its claim
   ends. A message already answered (a run done or unknown) gets no second

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Restore a snapshot into a database, through the "restore" role (kazmax.db.backup.BackupRunner).
+# Restore a snapshot into a database, through the "restore" role (kazsocial.db.backup.BackupRunner).
 # The forget ledger is replayed after the restore, so nothing forgotten comes back.
 #
 #   deploy/backup/restore.sh <snapshot> <target database>

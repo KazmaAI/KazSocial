@@ -20,30 +20,30 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from uuid import uuid4
 
-from kazmax import start
-from kazmax.composition import RuntimeNeeds, build_runtime, prepare_runtime_role
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.i18n import Locale
-from kazmax.kernel.ids import new_id
-from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
-from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
-from kazmax.modules.identity.adapters.users_postgres import PostgresUserStore
-from kazmax.modules.models.adapters.ollama import OllamaProvider
-from kazmax.modules.networks.x.adapters.simulator import FakeX
-from kazmax.modules.networks.x.ports import XPostRef
-from kazmax.modules.networks.x.services.mentions import XMentionService
-from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-from kazmax.modules.security.adapters.http import PinnedHttpClient
-from kazmax.modules.security.adapters.vault import BuiltinVault
-from kazmax.modules.security.ports import SecretValue
-from kazmax.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
-from kazmax.modules.tenancy.adapters.authz_postgres import PostgresRoleStore
-from kazmax.modules.tenancy.adapters.tenancy_postgres import (
+from kazsocial import start
+from kazsocial.composition import RuntimeNeeds, build_runtime, prepare_runtime_role
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.i18n import Locale
+from kazsocial.kernel.ids import new_id
+from kazsocial.modules.channels.ports import ChannelConnection, ChannelConnectionId
+from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazsocial.modules.identity.adapters.users_postgres import PostgresUserStore
+from kazsocial.modules.models.adapters.ollama import OllamaProvider
+from kazsocial.modules.networks.x.adapters.simulator import FakeX
+from kazsocial.modules.networks.x.ports import XPostRef
+from kazsocial.modules.networks.x.services.mentions import XMentionService
+from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+from kazsocial.modules.security.adapters.http import PinnedHttpClient
+from kazsocial.modules.security.adapters.vault import BuiltinVault
+from kazsocial.modules.security.ports import SecretValue
+from kazsocial.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
+from kazsocial.modules.tenancy.adapters.authz_postgres import PostgresRoleStore
+from kazsocial.modules.tenancy.adapters.tenancy_postgres import (
     PostgresMemberStore,
     PostgresOrgStore,
     PostgresTenantStore,
 )
-from kazmax.modules.tenancy.ports import (
+from kazsocial.modules.tenancy.ports import (
     GrantId,
     Principal,
     PrincipalKind,
@@ -124,7 +124,7 @@ async def main(owner: str, key_file: Path) -> None:
     #    A role belongs to the whole Postgres server, so this example makes one of
     #    its own and never changes another installation's. Drop it when you are
     #    done. A real installation keeps one name and one password.
-    role = f"kazmax_example_{secrets.token_hex(8)}"
+    role = f"kazsocial_example_{secrets.token_hex(8)}"
     password = secrets.token_hex(16)
     await prepare_runtime_role(migrator, role, password)
     connections.values["secret://app"] = f"{owner} user={role} password={password}"

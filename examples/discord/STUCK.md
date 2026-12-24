@@ -1,6 +1,6 @@
 # Where the developer guide left me stuck
 
-Each item is marked **guide** (KazmaX's documentation or tools should answer
+Each item is marked **guide** (KazSocial's documentation or tools should answer
 it) or **platform** (only Discord can answer it). Nobody was at the keyboard,
 so every unclear point took the stricter reading.
 
@@ -13,7 +13,7 @@ so every unclear point took the stricter reading.
 - **Expected:** a list of `Capability` members so a new chat app can declare
   what it really supports.
 - **Did:** the starter uses only `Capability.BUTTONS` and `Capability.WEBHOOKS`,
-  and the guide links to `src/kazmax/modules/channels/ports.py`, which the
+  and the guide links to `src/kazsocial/modules/channels/ports.py`, which the
   brief did not let me read. Discord has buttons, select menus, modals,
   threads, files, reactions and edits. I declared only the two capabilities the
   starter names, because I could not verify the other members exist.
@@ -25,7 +25,7 @@ so every unclear point took the stricter reading.
 - **Expected:** the guide would list the `ChannelPort` methods as it lists the
   `NetworkPort` methods.
 - **Did:** it does not. I used the method names in
-  `templates/channel/kazmax_desk_channel/adapters/channel.py`. I could not
+  `templates/channel/kazsocial_desk_channel/adapters/channel.py`. I could not
   read the port itself. Which methods a staff channel must implement, and
   which are optional, is therefore unknown.
 
@@ -58,7 +58,7 @@ so every unclear point took the stricter reading.
 - **Did:** the documented `OutgoingCard` fields are `title`, `body`, `locale`,
   `facts`, `buttons`, `text_fallback`, `image_ref`, `thread_ref`, `expires_at`.
   Nothing carries a draft or version. I put the binding in each button's
-  payload (`kazmax:<draft>:<version>:<approve|reject>`) and refuse a card whose
+  payload (`kazsocial:<draft>:<version>:<approve|reject>`) and refuse a card whose
   buttons disagree or carry no version. The footer of the sent message shows
   the draft and version.
 
@@ -109,7 +109,7 @@ so every unclear point took the stricter reading.
 - **Section:** the third-party rule in section 1, and the signature check in
   section 3.
 - **Expected:** the guide would name a permitted way to check Ed25519, or a
-  KazmaX helper.
+  KazSocial helper.
 - **Did:** it names none. The environment has no `nacl` and no `cryptography`.
   I wrote a pure-Python Ed25519 verifier in `ed25519.py` with `hashlib` only,
   and cross-check a signature with OpenSSL in a test when OpenSSL is present.
@@ -210,7 +210,7 @@ so every unclear point took the stricter reading.
   problem list.
 - **Expected:** a refusal (an unbound card) would be a clear value or its own
   error.
-- **Did:** `python -m kazmax.testing` reported "raised ValueError, not
+- **Did:** `python -m kazsocial.testing` reported "raised ValueError, not
   NotWired" for `send_card`. The check accepts only an answer or `NotWired`,
   so an unbound card now raises `NotWired`, even though the method is wired
   for a bound card. The guide's problem table does not mention this case.
@@ -245,7 +245,7 @@ Repository files:
   and Messenger as floors".
 - `templates/channel/` - all 17 files of the channel starter the guide tells me
   to copy: `.gitignore`, `pyproject.toml`, `tests/test_module.py`, and the
-  `kazmax_desk_channel/` package (`module.toml`, `kinds.py`, `options.py`,
+  `kazsocial_desk_channel/` package (`module.toml`, `kinds.py`, `options.py`,
   `settings.py`, `ports.py`, `profiles.py`, `profiles/desk.profile.toml`,
   `checks.py`, `http_call.py`, `simulator.py`, `adapters/channel.py`,
   `migrations/0001_chats.sql`, and the two `__init__.py` files).

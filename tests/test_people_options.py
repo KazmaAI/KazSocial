@@ -16,18 +16,18 @@ from pathlib import Path
 
 import pytest
 
-import kazmax
-from kazmax.kernel.i18n import Bilingual
-from kazmax.options.anchors import problems
+import kazsocial
+from kazsocial.kernel.i18n import Bilingual
+from kazsocial.options.anchors import problems
 from conftest import PEOPLE_MODULES, people_options
 
-from kazmax.options.model import Area, Option
+from kazsocial.options.model import Area, Option
 
 #: The people options, with those that moved into the people modules.
 OPTIONS = people_options()
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = Path(kazmax.__file__).resolve().parent
+PACKAGE = Path(kazsocial.__file__).resolve().parent
 #: Areas by prefix; an option that moved into a module carries the module's id as its area.
 PREFIX_AREAS: dict[str, frozenset[str]] = {
     "tenancy.": frozenset({Area.TENANCY}),
@@ -86,8 +86,8 @@ def test_options_use_people_prefixes_in_their_areas() -> None:
 
 def test_prefix_check_negative_control() -> None:
     sample = (
-        Option("memory.facts", Area.MEMORY, Bilingual("x", "س"), "py:kazmax:__name__"),
-        Option("channel.telegram", Area.IDENTITY, Bilingual("x", "س"), "py:kazmax:__name__"),
+        Option("memory.facts", Area.MEMORY, Bilingual("x", "س"), "py:kazsocial:__name__"),
+        Option("channel.telegram", Area.IDENTITY, Bilingual("x", "س"), "py:kazsocial:__name__"),
     )
     assert len(prefix_problems(sample)) == 2
 
@@ -116,20 +116,21 @@ def test_file_rules(path: Path) -> None:
             modules = [node.module or ""]
         for module in modules:
             top = module.split(".")[0]
-            assert top in ("kazmax", "__future__") or top in sys.stdlib_module_names, f"third-party: {module}"
+            assert top in ("kazsocial",
+                "__future__") or top in sys.stdlib_module_names, f"third-party: {module}"
 
 
 def _namespace_entries() -> list[tuple[str, str, Bilingual]]:
     """(option id, anchor, title) of every entry of the namespaces that carry their own option."""
-    from kazmax.api.contract import Sdks
-    from kazmax.api.groups import ApiGroups
-    from kazmax.modules.tenancy.services.roles import BuiltinRoles
-    from kazmax.modules.i18n.services.locales import FutureLocales
-    from kazmax.modules.channels.services.commands import Commands
-    from kazmax.ui.accessibility import A11yRules
-    from kazmax.ui.components import Components
-    from kazmax.ui.features import UiFeatures
-    from kazmax.ui.pages import Pages
+    from kazsocial.api.contract import Sdks
+    from kazsocial.api.groups import ApiGroups
+    from kazsocial.modules.tenancy.services.roles import BuiltinRoles
+    from kazsocial.modules.i18n.services.locales import FutureLocales
+    from kazsocial.modules.channels.services.commands import Commands
+    from kazsocial.ui.accessibility import A11yRules
+    from kazsocial.ui.components import Components
+    from kazsocial.ui.features import UiFeatures
+    from kazsocial.ui.pages import Pages
 
     out: list[tuple[str, str, Bilingual]] = []
     namespaces = (BuiltinRoles, ApiGroups, Sdks, Pages, UiFeatures, Components, Commands, FutureLocales,
@@ -160,12 +161,12 @@ def test_namespace_entries_match_their_options() -> None:
 
 
 def test_i18n_follows_the_core_enums() -> None:
-    from kazmax.kernel.i18n import CalendarSystem, NumeralSystem
-    from kazmax.modules.i18n.services.numerals import DIGITS
+    from kazsocial.kernel.i18n import CalendarSystem, NumeralSystem
+    from kazsocial.modules.i18n.services.numerals import DIGITS
 
     assert set(DIGITS) == set(NumeralSystem)
     by_anchor = {opt.anchor: opt for opt in OPTIONS}
     for calendar in CalendarSystem:
         assert calendar.cldr, calendar
         if calendar is not CalendarSystem.GREGORIAN:
-            assert f"py:kazmax.kernel.i18n:CalendarSystem.{calendar.name}" in by_anchor, calendar
+            assert f"py:kazsocial.kernel.i18n:CalendarSystem.{calendar.name}" in by_anchor, calendar

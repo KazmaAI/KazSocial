@@ -40,7 +40,7 @@ turning commit flushing off changed nothing. So each path is split by read point
 into eight shards, 24 tests in all. One process for each shard, six at a time,
 each with its own database, took 53 to 89 s a shard and 324 s in all on this
 machine. With six shards they took up to 166 s when it was busy. A read is failed from its first and second occurrence;
-`KAZMAX_TELL_OCCURRENCES=4` raises that, and was not run on the final code.
+`KAZSOCIAL_TELL_OCCURRENCES=4` raises that, and was not run on the final code.
 
 It was checked to still catch: with `check_circuit` answering a plain deny for a
 failed read, four of the then 18 shards failed across the three paths.
@@ -64,7 +64,7 @@ That file was outside this branch's first brief; it is its own commit.
   intake item drafts again on each try, so unused drafts can collect.
 - A drain that could not tell leaves the attempt count as it was. Its growing
   wait has its own number (`conv_intake_work.unread_tries`), up to an hour.
-- An exception from an adapter's check that is not a KazmaX error counts as
+- An exception from an adapter's check that is not a KazSocial error counts as
   "could not tell", not as a refusal.
 - A closed chat desk (`channels.desk`) no longer ends a waiting run at once.
   The run waits until the request expires.
@@ -102,7 +102,7 @@ That file was outside this branch's first brief; it is its own commit.
   told, and a person can resolve it.
 
 - The audit log's port and service are still stubs. The two new changes write
-  entries with `kazmax_audit_append`; nothing verifies the chain yet.
+  entries with `kazsocial_audit_append`; nothing verifies the chain yet.
 - A retention policy with `deletion_wins` still overrides a legal hold. That is
   the policy's design, and the policy row can be changed.
 - `LegalHoldService.place` and `release` are still stubs. The rules are in the

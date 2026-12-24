@@ -16,8 +16,8 @@ from test_start import ready, run  # noqa: F401 - ready is the fixture
 
 
 def _ctx(tenant: str):
-    from kazmax.kernel.context import Actor, ActorKind, Context
-    from kazmax.kernel.ids import TenantId
+    from kazsocial.kernel.context import Actor, ActorKind, Context
+    from kazsocial.kernel.ids import TenantId
 
     return Context(
         tenant_id=TenantId(UUID(tenant)), actor=Actor(ActorKind.SYSTEM, uuid4()),
@@ -33,7 +33,7 @@ async def _tenant(ready: SimpleNamespace, tenant: str, slug: str) -> None:
 
 
 async def _member(ready: SimpleNamespace, tenant: str) -> str:
-    from kazmax.kernel.ids import new_id
+    from kazsocial.kernel.ids import new_id
 
     user, member = new_id(), new_id()
     await ready.migrator.execute(
@@ -49,7 +49,7 @@ async def _member(ready: SimpleNamespace, tenant: str) -> str:
 
 
 async def _connection(ready: SimpleNamespace, tenant: str, kind: str) -> str:
-    from kazmax.kernel.ids import new_id
+    from kazsocial.kernel.ids import new_id
 
     connection = new_id()
     await ready.migrator.execute(
@@ -61,7 +61,7 @@ async def _connection(ready: SimpleNamespace, tenant: str, kind: str) -> str:
 
 
 async def _setting(ready: SimpleNamespace, tenant: str, key: str, value: str) -> None:
-    from kazmax.kernel.ids import new_id
+    from kazsocial.kernel.ids import new_id
 
     await ready.migrator.execute(
         "insert into tenant_settings (id, tenant_id, key, value) values "
@@ -76,8 +76,8 @@ async def _value(ready: SimpleNamespace, ctx, sql: str, params=()):
 
 def _slack_registries():
     """The real Slack declarations for its channel option and its link-code setting."""
-    from kazmax.kernel.registry import Registered, Registries, RegistryKind
-    from kazmax_slack_channel.settings import SETTINGS as SLACK_SETTINGS
+    from kazsocial.kernel.registry import Registered, Registries, RegistryKind
+    from kazsocial_slack_channel.settings import SETTINGS as SLACK_SETTINGS
 
     slack = next(item for item in SLACK_SETTINGS if item.id == "slack.link.code_minutes")
     return Registries((
@@ -92,9 +92,9 @@ def test_a_link_code_follows_the_modules_declared_minutes(ready: SimpleNamespace
 
 
 async def _code_minutes(ready: SimpleNamespace) -> None:
-    from kazmax.kernel.errors import ConfigError
-    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
-    from kazmax.modules.profiles.adapters.settings import OrganisationSettings
+    from kazsocial.kernel.errors import ConfigError
+    from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazsocial.modules.profiles.adapters.settings import OrganisationSettings
 
     registries = _slack_registries()
     tenants = {
@@ -149,7 +149,7 @@ async def _code_minutes(ready: SimpleNamespace) -> None:
         await issued(tenants["unset"])
 
     # A value that is not a positive whole number refuses: no code is made.
-    from kazmax.modules.profiles.ports import SettingRefused
+    from kazsocial.modules.profiles.ports import SettingRefused
 
     with pytest.raises(SettingRefused):
         await issued(tenants["broken"])
@@ -171,7 +171,7 @@ async def _code_minutes(ready: SimpleNamespace) -> None:
 def test_no_channel_store_code_names_a_platform() -> None:
     source = (
         Path(__file__).resolve().parents[1]
-        / "src" / "kazmax" / "modules" / "channels" / "adapters" / "store_postgres.py"
+        / "src" / "kazsocial" / "modules" / "channels" / "adapters" / "store_postgres.py"
     ).read_text(encoding="utf-8")
     assert "slack" not in source.lower()
     assert "link.code_minutes" in source
@@ -179,7 +179,7 @@ def test_no_channel_store_code_names_a_platform() -> None:
 
 # --- the Bluesky example counts its own rate limits -----------------------------
 
-_BSKY = Path(__file__).resolve().parents[1] / "examples" / "bluesky" / "kazmax_bluesky_network"
+_BSKY = Path(__file__).resolve().parents[1] / "examples" / "bluesky" / "kazsocial_bluesky_network"
 _CLOCK = datetime(2026, 12, 23, 10, 7, 30, tzinfo=timezone.utc)
 
 
@@ -192,8 +192,8 @@ class _Limits:
     async def value(self, ctx, setting_id: str):
         del ctx
         if setting_id not in self.values:
-            from kazmax.kernel.i18n import Bilingual
-            from kazmax.modules.profiles.ports import SettingRefused
+            from kazsocial.kernel.i18n import Bilingual
+            from kazsocial.modules.profiles.ports import SettingRefused
 
             raise SettingRefused(
                 Bilingual("That setting is not declared.", "هذا الإعداد غير معلن."),
@@ -218,7 +218,7 @@ class _Http:
 
 
 def _permit(ctx, account):
-    from kazmax.kernel.permit import Permit
+    from kazsocial.kernel.permit import Permit
 
     issued = datetime.now(timezone.utc) - timedelta(seconds=5)
     return Permit(  # type: ignore[arg-type]
@@ -229,7 +229,7 @@ def _permit(ctx, account):
 
 
 def _adapter(http, limits, database, now=_CLOCK):
-    from kazmax_bluesky_network.adapters.network import BlueskyNetwork
+    from kazsocial_bluesky_network.adapters.network import BlueskyNetwork
 
     return BlueskyNetwork({
         "http": http, "base_url": "http://127.0.0.1", "allow_private": True,
@@ -248,12 +248,12 @@ async def _bluesky_schema(ready: SimpleNamespace) -> None:
             )
     # The deployment grants the app role its access; this test setup does it here.
     await ready.migrator.execute(
-        "grant select, insert, update, delete on bluesky_rate_counts, bluesky_notes to kazmax_app"
+        "grant select, insert, update, delete on bluesky_rate_counts, bluesky_notes to kazsocial_app"
     )
 
 
 async def _account(ready: SimpleNamespace, tenant: str, slug: str) -> str:
-    from kazmax.kernel.ids import new_id
+    from kazsocial.kernel.ids import new_id
 
     workspace, account = new_id(), new_id()
     await _tenant(ready, tenant, slug)
@@ -275,7 +275,7 @@ def test_the_rate_limits_are_counted_in_the_database_for_every_one(ready: Simple
 
 
 async def _counted(ready: SimpleNamespace) -> None:
-    from kazmax_bluesky_network.ports import RateLimited
+    from kazsocial_bluesky_network.ports import RateLimited
 
     await _bluesky_schema(ready)
     tenant = "00000000-0000-7000-8000-00000000e401"
@@ -320,7 +320,7 @@ def test_the_platforms_own_headers_win_when_stricter(ready: SimpleNamespace) -> 
 
 
 async def _headers(ready: SimpleNamespace) -> None:
-    from kazmax_bluesky_network.ports import RateLimited
+    from kazsocial_bluesky_network.ports import RateLimited
 
     await _bluesky_schema(ready)
     tenant = "00000000-0000-7000-8000-00000000e402"
@@ -365,9 +365,9 @@ def test_a_count_or_limit_that_cannot_be_read_refuses_the_send(ready: SimpleName
 
 
 async def _unreadable(ready: SimpleNamespace) -> None:
-    from kazmax.kernel.errors import RefusedBeforeEffect
-    from kazmax.modules.profiles.ports import SettingRefused
-    from kazmax.modules.storage.ports import could_not_tell
+    from kazsocial.kernel.errors import RefusedBeforeEffect
+    from kazsocial.modules.profiles.ports import SettingRefused
+    from kazsocial.modules.storage.ports import could_not_tell
 
     await _bluesky_schema(ready)
     tenant = "00000000-0000-7000-8000-00000000e404"
@@ -397,7 +397,7 @@ async def _unreadable(ready: SimpleNamespace) -> None:
     class _NoLimit(_Limits):
         async def value(self, ctx, setting_id: str):
             del ctx, setting_id
-            from kazmax.kernel.i18n import Bilingual
+            from kazsocial.kernel.i18n import Bilingual
 
             raise SettingRefused(
                 Bilingual("It could not be read.", "تعذّرت قراءته."),
@@ -405,7 +405,7 @@ async def _unreadable(ready: SimpleNamespace) -> None:
             )
 
     http = _Http()
-    from kazmax_bluesky_network.adapters.network import BlueskyNetwork
+    from kazsocial_bluesky_network.adapters.network import BlueskyNetwork
 
     adapter = BlueskyNetwork({
         "http": http, "base_url": "http://127.0.0.1", "allow_private": True,
@@ -430,7 +430,7 @@ def test_a_sent_reply_stays_sent_when_its_headers_cannot_be_recorded(ready: Simp
 
 
 async def _sent_then_unrecorded(ready: SimpleNamespace) -> None:
-    from kazmax.kernel.effects import Outcome
+    from kazsocial.kernel.effects import Outcome
 
     await _bluesky_schema(ready)
     tenant = "00000000-0000-7000-8000-00000000e405"
@@ -482,10 +482,10 @@ def test_history_is_one_connections_events_newest_first_and_paged(
 
 
 async def _history(ready: SimpleNamespace) -> None:
-    from kazmax.kernel.ids import new_id
-    from kazmax.kernel.paging import PageRequest
-    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelStore
-    from kazmax.modules.channels.ports import MessageKind
+    from kazsocial.kernel.ids import new_id
+    from kazsocial.kernel.paging import PageRequest
+    from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelStore
+    from kazsocial.modules.channels.ports import MessageKind
 
     tenant = "00000000-0000-7000-8000-00000000e501"
     other = "00000000-0000-7000-8000-00000000e502"

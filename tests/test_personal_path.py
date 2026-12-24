@@ -1,7 +1,7 @@
 """The Personal path on the simulator. No live X, Telegram or model host.
 
 A disposable pgvector Postgres 18 publishes its port on 127.0.0.1, unless
-KAZMAX_TEST_DATABASE names one. The model is a fake Ollama on 127.0.0.1.
+KAZSOCIAL_TEST_DATABASE names one. The model is a fake Ollama on 127.0.0.1.
 """
 
 from __future__ import annotations
@@ -16,38 +16,38 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.effects import Outcome
-from kazmax.kernel.errors import PolicyRefused
-from kazmax.kernel.ids import TenantId, new_id
-from kazmax.modules.agent.services.drafting import DraftingService
-from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
-from kazmax.modules.conversations.ports import Draft, DraftId, DraftState, DraftVersion, ProposedAction
-from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
-from kazmax.modules.effects.ports import EffectIntent, Reconciliation
-from kazmax.modules.effects.services.service import EffectService
-from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
-from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
-from kazmax.modules.flows.services.loop import FlowService
-from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
-from kazmax.modules.governor.adapters.postgres import PostgresCircuitStore, PostgresDecisionLog
-from kazmax.modules.governor.ports import (
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.effects import Outcome
+from kazsocial.kernel.errors import PolicyRefused
+from kazsocial.kernel.ids import TenantId, new_id
+from kazsocial.modules.agent.services.drafting import DraftingService
+from kazsocial.modules.conversations.adapters.postgres import PostgresConversationStore
+from kazsocial.modules.conversations.ports import Draft, DraftId, DraftState, DraftVersion, ProposedAction
+from kazsocial.modules.effects.adapters.effects import PostgresEffectJournal
+from kazsocial.modules.effects.ports import EffectIntent, Reconciliation
+from kazsocial.modules.effects.services.service import EffectService
+from kazsocial.modules.flows.adapters.postgres import PostgresFlowStore
+from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazsocial.modules.flows.services.loop import FlowService
+from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
+from kazsocial.modules.governor.adapters.postgres import PostgresCircuitStore, PostgresDecisionLog
+from kazsocial.modules.governor.ports import (
     CheckStep, Circuit, CircuitId, CircuitMode, CrisisLevel, CrisisMode, KillScope,
     Outcome as DecisionOutcome, UseKind,
 )
-from kazmax.modules.governor.services.decide import Governor
-from kazmax.modules.models.adapters.ollama import OllamaProvider
-from kazmax.modules.security.adapters.http import PinnedHttpClient
-from kazmax.modules.networks.x.adapters.network import XNetwork
-from kazmax.modules.networks.x.adapters.simulator import FakeX
-from kazmax.modules.networks.x.ports import XAccountId, XPostRef
-from kazmax.modules.networks.x.services.mentions import XMentionService
-from kazmax.modules.networks.x.services.messages import XDirectMessageService
-from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-from kazmax.modules.storage.adapters.postgres import PostgresDatabase
+from kazsocial.modules.governor.services.decide import Governor
+from kazsocial.modules.models.adapters.ollama import OllamaProvider
+from kazsocial.modules.security.adapters.http import PinnedHttpClient
+from kazsocial.modules.networks.x.adapters.network import XNetwork
+from kazsocial.modules.networks.x.adapters.simulator import FakeX
+from kazsocial.modules.networks.x.ports import XAccountId, XPostRef
+from kazsocial.modules.networks.x.services.mentions import XMentionService
+from kazsocial.modules.networks.x.services.messages import XDirectMessageService
+from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
 
-_CONTAINER = f"kazmax-pg18-path-{uuid4().hex[:10]}"
+_CONTAINER = f"kazsocial-pg18-path-{uuid4().hex[:10]}"
 _REF = "secret://00000000-0000-7000-8000-0000000000e1"
 _APP_REF = "secret://00000000-0000-7000-8000-0000000000e2"
 _TENANT = "00000000-0000-7000-8000-0000000000c1"
@@ -55,10 +55,10 @@ _WORKSPACE = "00000000-0000-7000-8000-0000000000c2"
 
 
 def _listen() -> SimpleNamespace:
-    named = os.environ.get("KAZMAX_TEST_DATABASE")
+    named = os.environ.get("KAZSOCIAL_TEST_DATABASE")
     if named:
         return SimpleNamespace(admin=named, container=None, owned=False)
-    password = "kazmax-test-password"
+    password = "kazsocial-test-password"
     # A name of its own for each start: Docker may still be removing the last one.
     name = f"{_CONTAINER}-{uuid4().hex[:6]}"
     proc = subprocess.run(
@@ -83,31 +83,31 @@ def _listen() -> SimpleNamespace:
 
 @pytest.fixture(scope="module")
 def ready():
-    from kazmax import start
+    from kazsocial import start
 
     target = _listen()
     database = run(_wait_and_create(target.admin))
     vault = MemoryVault({_REF: database})
     migrator_config = {"dsn_ref": _REF, "secrets": vault}
-    from kazmax.modules.storage.adapters.postgres import PostgresMigrator
+    from kazsocial.modules.storage.adapters.postgres import PostgresMigrator
 
     migrator = PostgresMigrator(migrator_config)
     try:
         started = run(start(migrator, migrator))
         app_password = "app-password-not-in-config"
-        exists = run(migrator.fetch_text("select 1 from pg_roles where rolname = 'kazmax_app'"))
+        exists = run(migrator.fetch_text("select 1 from pg_roles where rolname = 'kazsocial_app'"))
         role = (
-            f"alter role kazmax_app password '{app_password}' nosuperuser nobypassrls"
+            f"alter role kazsocial_app password '{app_password}' nosuperuser nobypassrls"
             if exists == "1"
-            else f"create role kazmax_app login password '{app_password}' nosuperuser nobypassrls"
+            else f"create role kazsocial_app login password '{app_password}' nosuperuser nobypassrls"
         )
         run(migrator.execute(role))
-        run(migrator.execute("grant usage on schema public to kazmax_app"))
+        run(migrator.execute("grant usage on schema public to kazsocial_app"))
         run(migrator.execute(
-            "grant select, insert, update, delete on all tables in schema public to kazmax_app"
+            "grant select, insert, update, delete on all tables in schema public to kazsocial_app"
         ))
-        run(migrator.execute("grant execute on all functions in schema public to kazmax_app"))
-        vault._values[_APP_REF] = _as_role(database, "kazmax_app", app_password)
+        run(migrator.execute("grant execute on all functions in schema public to kazsocial_app"))
+        vault._values[_APP_REF] = _as_role(database, "kazsocial_app", app_password)
         app = PostgresDatabase({"dsn_ref": _APP_REF, "secrets": vault})
         yield SimpleNamespace(migrator=migrator, started=started, app=app)
     finally:
@@ -163,7 +163,7 @@ async def _path(ready: SimpleNamespace) -> None:
     migrator = ready.migrator
     role = await migrator.fetch_text(
         "select case when rolsuper or rolbypassrls then 'bad' else 'ok' end "
-        "from pg_roles where rolname = 'kazmax_app'"
+        "from pg_roles where rolname = 'kazsocial_app'"
     )
     assert role == "ok"
     await migrator.execute(
@@ -184,7 +184,7 @@ async def _path(ready: SimpleNamespace) -> None:
     ctx = _ctx()
     setting = await ready.app.transaction(
         ctx, lambda session: session.fetch_value(
-            "select kazmax_tenant_setting_text(%s, 'governor.public_approval')", (ctx.tenant_id,),
+            "select kazsocial_tenant_setting_text(%s, 'governor.public_approval')", (ctx.tenant_id,),
         ),
     )
     assert setting == "none"
@@ -425,7 +425,7 @@ async def _refuses(
         assert opted.value.policy_id == "conversations.floor.private_opt_out"
 
     await api.sim_fail_next(ctx, "reply", __import__(
-        "kazmax.modules.networks.x.ports", fromlist=["XSimFault"],
+        "kazsocial.modules.networks.x.ports", fromlist=["XSimFault"],
     ).XSimFault.TIMEOUT_AFTER_SEND)
     timed = await api.sim_inject_mention(ctx, account_id, "leo", "timeout @madeup")
     await mentions.poll(ctx, account_id)
@@ -452,7 +452,7 @@ async def _refuses(
     async def boom(_record):
         raise AssertionError("an unknown outcome was retried")
 
-    from kazmax.kernel.permit import Permit
+    from kazsocial.kernel.permit import Permit
 
     issue_time = datetime.now(timezone.utc)
     permit = Permit(
@@ -478,10 +478,10 @@ async def _refuses(
     )
     assert settled == "reconciled_done"
 
-    quote = await _value(ready, ctx, "select kazmax_action_is_public(%s)", ("x.quote",))
-    image = await _value(ready, ctx, "select kazmax_action_is_public(%s)", ("instagram.publish.image",))
+    quote = await _value(ready, ctx, "select kazsocial_action_is_public(%s)", ("x.quote",))
+    image = await _value(ready, ctx, "select kazsocial_action_is_public(%s)", ("instagram.publish.image",))
     private_flag = await _value(
-        ready, ctx, "select kazmax_action_is_public(%s)", ("conversations.send_private",),
+        ready, ctx, "select kazsocial_action_is_public(%s)", ("conversations.send_private",),
     )
     assert quote is True
     assert image is True
@@ -560,7 +560,7 @@ async def _value(ready, ctx, sql: str, params=()):
 
 
 async def _interaction(ready, ctx, account, handle: str, kind: str, external: str, text: str):
-    from kazmax.modules.conversations.ports import (
+    from kazsocial.modules.conversations.ports import (
         IntakeCursor, IntakeReceive, Interaction, InteractionId, NetworkPerson, Visibility,
     )
 

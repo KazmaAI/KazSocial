@@ -13,10 +13,10 @@ from uuid import UUID
 
 import pytest
 
-import kazmax.modules.networks.x.ports as x_ports
-from kazmax.options.anchors import ID_PATTERN, problems
-from kazmax.modules.networks.x.options import OPTIONS
-from kazmax.kernel.base import Port, is_tenantless
+import kazsocial.modules.networks.x.ports as x_ports
+from kazsocial.options.anchors import ID_PATTERN, problems
+from kazsocial.modules.networks.x.options import OPTIONS
+from kazsocial.kernel.base import Port, is_tenantless
 
 ARCHITECTURE = Path(__file__).resolve().parents[1] / "docs" / "06-architecture.md"
 PREFIXES = (
@@ -101,9 +101,9 @@ def test_weighted_length_reports_what_remains() -> None:
 def test_ports_import_only_the_core_and_ports() -> None:
     tree = ast.parse(Path(x_ports.__file__).read_text(encoding="utf-8"))
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("kazmax"):
-            module_port = node.module.startswith("kazmax.modules.") and node.module.endswith(".ports")
-            assert node.module.startswith(("kazmax.kernel", "kazmax.ports")) or module_port, node.module
+        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("kazsocial"):
+            module_port = node.module.startswith("kazsocial.modules.") and node.module.endswith(".ports")
+            assert node.module.startswith(("kazsocial.kernel", "kazsocial.ports")) or module_port, node.module
 
 
 # -- options ---------------------------------------------------------------
@@ -153,11 +153,11 @@ def test_requires_name_declared_x_options() -> None:
 
 
 def test_every_py_anchor_resolves_to_x_code() -> None:
-    allowed = ("py:kazmax.modules.networks.x.ports:", "py:kazmax.modules.networks.x.adapters.",
-               "py:kazmax.modules.networks.x.services.",
-               "py:kazmax.modules.networks.x.options:",
-               "py:kazmax.modules.networks.x.kinds:",
-               "py:kazmax.modules.networks.x.tools.")
+    allowed = ("py:kazsocial.modules.networks.x.ports:", "py:kazsocial.modules.networks.x.adapters.",
+               "py:kazsocial.modules.networks.x.services.",
+               "py:kazsocial.modules.networks.x.options:",
+               "py:kazsocial.modules.networks.x.kinds:",
+               "py:kazsocial.modules.networks.x.tools.")
     for opt in OPTIONS:
         if opt.anchor.startswith("py:"):
             assert opt.anchor.startswith(allowed), opt.anchor
@@ -179,8 +179,8 @@ def test_catalogue_counts() -> None:
 
 def test_x_network_its_trigger_its_floors_and_its_quota_are_registered() -> None:
     """x.network is the id. A bare x is not. The quota metric is not shared."""
-    from kazmax.kernel.loader import find_builtin
-    from kazmax.kernel.registry import RegistryKind, build_registries
+    from kazsocial.kernel.loader import find_builtin
+    from kazsocial.kernel.registry import RegistryKind, build_registries
 
     reg = build_registries(find_builtin())
     assert reg.get(RegistryKind.NETWORKS, "x.network").module == "networks.x"
@@ -205,8 +205,8 @@ def test_x_network_its_trigger_its_floors_and_its_quota_are_registered() -> None
         "x.floor.user_initiated_list",
     }
     assert x_floors <= set(reg.ids(RegistryKind.FLOORS))
-    from kazmax.modules.networks.x.adapters.network import _DECLARED_FLOORS
-    from kazmax.modules.networks.x.kinds import FLOORS
+    from kazsocial.modules.networks.x.adapters.network import _DECLARED_FLOORS
+    from kazsocial.modules.networks.x.kinds import FLOORS
 
     assert tuple(item.id for item in FLOORS) == _DECLARED_FLOORS
 
@@ -233,8 +233,8 @@ _ACTION_FLOORS = (
 
 def test_every_outward_x_rule_has_a_floor() -> None:
     """Every action-limiting rule in docs/08 names a registered floor."""
-    from kazmax.kernel.loader import find_builtin
-    from kazmax.kernel.registry import RegistryKind, build_registries
+    from kazsocial.kernel.loader import find_builtin
+    from kazsocial.kernel.registry import RegistryKind, build_registries
 
     doc = Path(__file__).resolve().parents[1] / "docs" / "08-modules.md"
     section = doc.read_text(encoding="utf-8").split("### X's rules as floors", 1)[1]
@@ -252,7 +252,7 @@ def test_every_outward_x_rule_has_a_floor() -> None:
 
 def test_the_automated_label_floor_passes_only_when_the_label_is_present() -> None:
     """Unknown and absent do not satisfy x.floor.automated_label."""
-    from kazmax.modules.networks.x.ports import XLabelState, automated_label_confirmed
+    from kazsocial.modules.networks.x.ports import XLabelState, automated_label_confirmed
 
     assert automated_label_confirmed(XLabelState.PRESENT)
     assert not automated_label_confirmed(XLabelState.ABSENT)
@@ -261,8 +261,8 @@ def test_the_automated_label_floor_passes_only_when_the_label_is_present() -> No
 
 def test_only_x_account_details_references_conv_accounts() -> None:
     """An x_ foreign key may point at conv_accounts only from x_account_details."""
-    from kazmax.kernel.loader import find_builtin
-    from kazmax.kernel.sql import module_sql, table_bodies
+    from kazsocial.kernel.loader import find_builtin
+    from kazsocial.kernel.sql import module_sql, table_bodies
 
     module = next(item for item in find_builtin() if item.id == "networks.x")
     sql = module_sql(module.path)
@@ -281,14 +281,14 @@ def test_every_x_table_has_a_matching_record() -> None:
     """Every x_ table has a record that names it and matches its columns."""
     import dataclasses
 
-    from kazmax.kernel import gates
-    from kazmax.kernel.loader import find_builtin
-    from kazmax.kernel.sql import module_sql, table_bodies
+    from kazsocial.kernel import gates
+    from kazsocial.kernel.loader import find_builtin
+    from kazsocial.kernel.sql import module_sql, table_bodies
 
     modules = find_builtin()
     module = next(item for item in modules if item.id == "networks.x")
     tables = {name for name in table_bodies(module_sql(module.path)) if name.startswith("x_")}
-    ports = __import__("kazmax.modules.networks.x.ports", fromlist=["ports"])
+    ports = __import__("kazsocial.modules.networks.x.ports", fromlist=["ports"])
     named: dict[str, str] = {}
     for cls in vars(ports).values():
         if isinstance(cls, type) and dataclasses.is_dataclass(cls) and cls.__module__ == ports.__name__:

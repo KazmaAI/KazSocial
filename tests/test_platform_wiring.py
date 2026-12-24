@@ -13,23 +13,23 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.modules.storage.adapters.cache.null import NullCache
-from kazmax.config.settings import DEFAULT_OPTIONS, Settings, defaults
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import ConfigError
-from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.ids import TenantId
-from kazmax.options.registry import by_id
-from kazmax.options.model import Area, Option
-from kazmax.plugins.entry_points import discover
-from kazmax.plugins.wiring import adapter_class, build_adapter
-from kazmax.modules.storage.ports import tenant_key
-from kazmax.modules.security.ports import MASK, SecretRefId, SecretValue, parse_secret_uri
+from kazsocial.modules.storage.adapters.cache.null import NullCache
+from kazsocial.config.settings import DEFAULT_OPTIONS, Settings, defaults
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import ConfigError
+from kazsocial.kernel.i18n import Bilingual as B
+from kazsocial.kernel.ids import TenantId
+from kazsocial.options.registry import by_id
+from kazsocial.options.model import Area, Option
+from kazsocial.plugins.entry_points import discover
+from kazsocial.plugins.wiring import adapter_class, build_adapter
+from kazsocial.modules.storage.ports import tenant_key
+from kazsocial.modules.security.ports import MASK, SecretRefId, SecretValue, parse_secret_uri
 
 OWN = tuple(name for name in (
-    "kazmax.db", "kazmax.modules.storage", "kazmax.config", "kazmax.events", "kazmax.plugins",
-    "kazmax.modules.scheduling", "kazmax.modules.effects", "kazmax.modules.plugins",
-    "kazmax.modules.privacy.services",
+    "kazsocial.db", "kazsocial.modules.storage", "kazsocial.config", "kazsocial.events", "kazsocial.plugins",
+    "kazsocial.modules.scheduling", "kazsocial.modules.effects", "kazsocial.modules.plugins",
+    "kazsocial.modules.privacy.services",
 ) if importlib.util.find_spec(name) is not None)
 BY_ID = by_id()
 
@@ -46,14 +46,16 @@ def test_every_platform_module_imports() -> None:
 
 
 def test_wiring_finds_the_adapter_through_its_anchor() -> None:
-    options = {"cache.none": _option("cache.none", "py:kazmax.modules.storage.adapters.cache.null:NullCache")}
+    options = {
+        "cache.none": _option("cache.none", "py:kazsocial.modules.storage.adapters.cache.null:NullCache")}
     assert adapter_class("cache.none", options=options) is NullCache
     built = build_adapter("cache.none", {"ttl": 5}, options=options)
     assert isinstance(built, NullCache) and built.config == {"ttl": 5}
 
 
 def test_wiring_refuses_a_mismatched_or_missing_adapter() -> None:
-    wrong = {"cache.other": _option("cache.other", "py:kazmax.modules.storage.adapters.cache.null:NullCache")}
+    wrong = {
+        "cache.other": _option("cache.other", "py:kazsocial.modules.storage.adapters.cache.null:NullCache")}
     with pytest.raises(ConfigError):
         adapter_class("cache.other", options=wrong)
     table = {"cache.table": _option("cache.table", "table:jobs")}
@@ -65,15 +67,15 @@ def test_wiring_refuses_a_mismatched_or_missing_adapter() -> None:
 
 def test_wiring_works_for_every_platform_adapter_option() -> None:
     for opt in BY_ID.values():
-        if opt.anchor.startswith("py:kazmax.adapters.") or (
-                opt.anchor.startswith("py:kazmax.modules.") and ".adapters." in opt.anchor):
+        if opt.anchor.startswith("py:kazsocial.adapters.") or (
+                opt.anchor.startswith("py:kazsocial.modules.") and ".adapters." in opt.anchor):
             assert adapter_class(opt.id, options=BY_ID).option_id == opt.id
 
 
 def test_entry_point_discovery_loads_nothing() -> None:
     found = discover()
     assert isinstance(found, list)
-    assert all(info.group in ("kazmax.adapters", "kazmax.options") for info in found)
+    assert all(info.group in ("kazsocial.adapters", "kazsocial.options") for info in found)
 
 
 def test_default_options_are_declared_and_implement_their_port() -> None:

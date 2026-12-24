@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from kazmax.modules.effects.permit import needs_permit
+from kazsocial.modules.effects.permit import needs_permit
 
 
 def test_network_actions_need_a_permit_and_staff_deliveries_do_not() -> None:
@@ -28,7 +28,7 @@ def _permit(tenant, account, **changes):
     from datetime import datetime, timedelta, timezone
     from uuid import uuid4
 
-    from kazmax.kernel.permit import Permit
+    from kazsocial.kernel.permit import Permit
 
     now = datetime.now(timezone.utc)
     fields = dict(
@@ -47,8 +47,8 @@ def test_a_permit_binds_every_field_the_intent_carries() -> None:
     """
     from uuid import uuid4
 
-    from kazmax.modules.effects.ports import EffectIntent
-    from kazmax.modules.effects.services.service import _bound_permit
+    from kazsocial.modules.effects.ports import EffectIntent
+    from kazsocial.modules.effects.services.service import _bound_permit
 
     tenant, account, interaction, draft = uuid4(), uuid4(), uuid4(), uuid4()
     intent = EffectIntent(

@@ -15,11 +15,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from kazmax.kernel.errors import PolicyRefused
-from kazmax.kernel.ids import new_id
-from kazmax.kernel.loader import find_builtin
-from kazmax.kernel.registry import table_owners
-from kazmax.modules.conversations.ports import DraftVersion
+from kazsocial.kernel.errors import PolicyRefused
+from kazsocial.kernel.ids import new_id
+from kazsocial.kernel.loader import find_builtin
+from kazsocial.kernel.registry import table_owners
+from kazsocial.modules.conversations.ports import DraftVersion
 
 import test_runtime_repair as repair
 from test_runtime_repair import ready, run  # noqa: F401  (ready is the fixture)
@@ -224,8 +224,8 @@ def test_a_send_that_slips_past_the_checks_is_refused_at_the_publication(ready) 
         await ready.migrator.execute(
             "update conv_drafts set source_erased_at = now(), source_erased_cause = 'expired' "
             f"where id = '{case['draft']}'")
-        from kazmax.kernel.errors import RefusedBeforeEffect
-        from kazmax.modules.conversations.ports import Publication, PublicationState
+        from kazsocial.kernel.errors import RefusedBeforeEffect
+        from kazsocial.modules.conversations.ports import Publication, PublicationState
 
         with pytest.raises(RefusedBeforeEffect):
             await world.store.record_publication(world.ctx, Publication(

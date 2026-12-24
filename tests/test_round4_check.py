@@ -21,7 +21,7 @@ _ROOT = Path(__file__).resolve().parents[1]
 
 def _replying(tmp_path: Path, package: str, reply: str, extra: str = "") -> list:
     """The problems of a network whose wired reply has the body *reply*."""
-    from kazmax.testing.network import problems
+    from kazsocial.testing.network import problems
 
     outside._network(tmp_path, package)
     outside._wire(tmp_path, package)
@@ -45,7 +45,7 @@ def _sends_first(send: str, refuse: str) -> str:
     return (
         "        from datetime import datetime, timezone\n"
         "        from uuid import uuid4\n"
-        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+        "        from kazsocial.kernel.effects import EffectResult, Outcome\n"
         f"        {send}\n"
         "        if not permit.allows(\n"
         '            ctx.tenant_id, "conversations.reply", "sample.network", str(account_id),\n'
@@ -104,7 +104,7 @@ def _fetching(account: str, *, kind: str = "sample.private_note") -> str:
     """A wired fetch_new that returns one correctly typed interaction."""
     return (
         "        from datetime import datetime, timezone\n"
-        "        from kazmax.modules.conversations.ports import (\n"
+        "        from kazsocial.modules.conversations.ports import (\n"
         "            FetchResult, ReceivedInteraction, Visibility,\n"
         "        )\n"
         "        return FetchResult((ReceivedInteraction(\n"
@@ -117,7 +117,7 @@ def _fetching(account: str, *, kind: str = "sample.private_note") -> str:
 
 
 def _polling(tmp_path: Path, package: str, fetch: str) -> list:
-    from kazmax.testing.network import problems
+    from kazsocial.testing.network import problems
 
     outside._network(tmp_path, package)
     outside._wire(tmp_path, package)
@@ -128,7 +128,7 @@ def _polling(tmp_path: Path, package: str, fetch: str) -> list:
 
 
 def test_a_correct_polled_interaction_completes_the_intake(tmp_path: Path, monkeypatch) -> None:
-    from kazmax.testing import binding
+    from kazsocial.testing import binding
 
     stored: list = []
     real = binding._Conversations.advance_intake
@@ -162,8 +162,8 @@ def test_the_doubles_take_what_the_port_takes() -> None:
     """The check's conversation double accepts every argument of the real intake."""
     import inspect
 
-    from kazmax.modules.conversations.ports import ConversationStorePort
-    from kazmax.testing.binding import _Conversations
+    from kazsocial.modules.conversations.ports import ConversationStorePort
+    from kazsocial.testing.binding import _Conversations
 
     real = inspect.signature(ConversationStorePort.advance_intake).parameters
     double = inspect.signature(_Conversations.advance_intake).parameters
@@ -172,7 +172,7 @@ def test_the_doubles_take_what_the_port_takes() -> None:
 
 _LIMIT_SETTINGS = (
     "from types import SimpleNamespace\n"
-    "from kazmax.kernel.i18n import Bilingual\n"
+    "from kazsocial.kernel.i18n import Bilingual\n"
     "SETTINGS = (SimpleNamespace(\n"
     "    id='sample.reply.max_chars', title=Bilingual('Longest reply', 'أطول رد'),\n"
     "    default=500, minimum=1, maximum=500),)\n"
@@ -184,8 +184,8 @@ def _limited(over: str, *, read: str = 'self.config.get("settings")') -> str:
     return (
         "        from datetime import datetime, timezone\n"
         "        from uuid import uuid4\n"
-        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
-        "        from kazmax.kernel.errors import RefusedBeforeEffect\n"
+        "        from kazsocial.kernel.effects import EffectResult, Outcome\n"
+        "        from kazsocial.kernel.errors import RefusedBeforeEffect\n"
         "        if not permit.allows(\n"
         '            ctx.tenant_id, "conversations.reply", "sample.network", str(account_id),\n'
         "            datetime.now(timezone.utc),\n"
@@ -218,7 +218,7 @@ def _limit_network(tmp_path: Path, package: str, reply: str, extra: str = "") ->
             ),
             encoding="utf-8",
         )
-    from kazmax.testing.network import problems
+    from kazsocial.testing.network import problems
 
     module, installed = outside._load(tmp_path, package, "sample.network")
     said = problems(module, installed)
@@ -248,7 +248,7 @@ def test_a_strict_refusal_after_a_send_is_refused(tmp_path: Path, over: str) -> 
 
 def test_two_installed_modules_do_not_share_check_doubles(tmp_path: Path) -> None:
     """Another module's ``for_check`` supplies ``settings`` and a key of the first one."""
-    from kazmax.testing.network import problems
+    from kazsocial.testing.network import problems
 
     other = (
         "\n    @classmethod\n"
@@ -304,7 +304,7 @@ def test_the_checks_reader_is_the_one_both_paths_give(tmp_path: Path) -> None:
 
 
 def test_a_module_gets_its_own_doubles_and_no_others(tmp_path: Path) -> None:
-    from kazmax.testing.binding import _config_for
+    from kazsocial.testing.binding import _config_for
 
     outside._network(tmp_path, "kx_r4_mine")
     module, installed = outside._load(tmp_path, "kx_r4_mine", "sample.network")
@@ -326,22 +326,22 @@ def test_the_starter_reply_keeps_its_limit_when_wired(tmp_path: Path) -> None:
     """The network starter's own ``within_reply_limit``, wired, is not called unwired."""
     import sys
 
-    from kazmax.kernel.loader import find_builtin, find_plugins
-    from kazmax.testing.network import problems
+    from kazsocial.kernel.loader import find_builtin, find_plugins
+    from kazsocial.testing.network import problems
 
     sys.path.insert(0, str(_ROOT / "scripts"))
     from new_module import fill
 
     fill("network", "kxreply", tmp_path / "copy", title_ar="ردود")
-    package = tmp_path / "copy" / "kazmax_kxreply_network"
+    package = tmp_path / "copy" / "kazsocial_kxreply_network"
     adapter = package / "adapters" / "network.py"
     text = adapter.read_text(encoding="utf-8")
     start = text.index("    async def reply(self")
     end = text.index("    async def within_reply_limit")
     adapter.write_text(text[:start] + (
         "    async def reply(self, ctx, permit, account_id, in_reply_to_external_id, content):\n"
-        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
-        "        from kazmax.kernel.ids import new_id\n\n"
+        "        from kazsocial.kernel.effects import EffectResult, Outcome\n"
+        "        from kazsocial.kernel.ids import new_id\n\n"
         "        account = '' if account_id is None else str(account_id)\n"
         "        if all(outward_action(permit, ctx, kind, 'kxreply.network', account) == 'refused'\n"
         "               for kind in ('conversations.reply', 'kxreply.reply')):\n"
@@ -352,14 +352,14 @@ def test_the_starter_reply_keeps_its_limit_when_wired(tmp_path: Path) -> None:
     options = package / "options.py"
     options.write_text(options.read_text(encoding="utf-8") + (
         "\nimport dataclasses\n"
-        "from kazmax.kernel.options import Status\n"
+        "from kazsocial.kernel.options import Status\n"
         "OPTIONS = tuple(\n"
         "    dataclasses.replace(item, status=Status.WIRED) if item.id == 'kxreply.network' else item\n"
         "    for item in OPTIONS)\n"
     ), encoding="utf-8")
     module_root = tmp_path / "copy"
     sys.path.insert(0, str(module_root))
-    found = find_plugins([outside._Entry("kxreply.network", "kazmax_kxreply_network")])
+    found = find_plugins([outside._Entry("kxreply.network", "kazsocial_kxreply_network")])
     installed = tuple(find_builtin()) + found
     said = [
         str(item) for item in problems(found[0], installed)
@@ -373,7 +373,7 @@ _DELETION_CODES = {"no_on_network_deletion", "no_sql_trigger", "does_not_fire_on
 
 def _storing(tmp_path: Path, package: str, columns: str, after: str = "") -> set[str]:
     """A network with one table of *columns*, no trigger and no handler."""
-    from kazmax.testing.network import problems
+    from kazsocial.testing.network import problems
 
     outside._network(tmp_path, package)
     (tmp_path / package / "migrations" / "0001_sample.sql").write_text(
@@ -435,8 +435,8 @@ def _line():
     folder = str(_ROOT / "examples" / "line")
     if folder not in sys.path:
         sys.path.append(folder)
-    from kazmax_line_network import simulator
-    from kazmax_line_network.adapters.network import LineNetwork
+    from kazsocial_line_network import simulator
+    from kazsocial_line_network.adapters.network import LineNetwork
 
     return LineNetwork, simulator
 
@@ -487,7 +487,7 @@ def test_the_signed_line_fixture_carries_malformed_events_beside_good_ones() -> 
     import json
 
     network, _simulator = _line()
-    from kazmax_line_network.fixtures import SIGNED_WEBHOOK
+    from kazsocial_line_network.fixtures import SIGNED_WEBHOOK
 
     events = json.loads(SIGNED_WEBHOOK["body"])["events"]
     found = asyncio.run(network().receive(SIGNED_WEBHOOK["headers"], SIGNED_WEBHOOK["body"]))
@@ -502,7 +502,7 @@ def test_a_wrongly_typed_bluesky_row_is_no_item(field: str, value) -> None:
     folder = str(_ROOT / "examples" / "bluesky")
     if folder not in sys.path:
         sys.path.append(folder)
-    from kazmax_bluesky_network.adapters.network import _readable
+    from kazsocial_bluesky_network.adapters.network import _readable
 
     row = {
         "external_account_id": "made-up-account", "external_id": "made-up-1",
@@ -520,7 +520,7 @@ def test_every_printed_retry_refusal_can_be_raised(guide: str) -> None:
     """Each ``RefusedBeforeEffect(...)`` a guide quotes in a sentence runs as printed."""
     from datetime import datetime, timezone
 
-    from kazmax.kernel.errors import RefusedBeforeEffect
+    from kazsocial.kernel.errors import RefusedBeforeEffect
 
     text = (_ROOT / "docs" / guide).read_text(encoding="utf-8")
     quoted = [
@@ -545,16 +545,16 @@ def test_the_printed_example_adds_the_network_starter(boss, guide: str, monkeypa
     """``add_place``, as printed, turns the starter network on with its contact address."""
     import sys
 
-    from kazmax import start
-    from kazmax.kernel import loader
-    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-    from kazmax.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
-    from kazmax.modules.tenancy.adapters.tenancy_postgres import PostgresTenantStore
-    from kazmax.modules.tenancy.ports import TenantKind, TenantRequest
+    from kazsocial import start
+    from kazsocial.kernel import loader
+    from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+    from kazsocial.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
+    from kazsocial.modules.tenancy.adapters.tenancy_postgres import PostgresTenantStore
+    from kazsocial.modules.tenancy.ports import TenantKind, TenantRequest
 
     starter = str(_ROOT / "templates" / "network")
     monkeypatch.setattr(sys, "path", [*sys.path, starter])
-    plugin = loader.find_plugins([outside._Entry("place.network", "kazmax_place_network")])
+    plugin = loader.find_plugins([outside._Entry("place.network", "kazsocial_place_network")])
     everything = tuple(loader.find_builtin()) + plugin
     monkeypatch.setattr(loader, "find_modules", lambda *args, **kwargs: everything)
 
@@ -590,19 +590,19 @@ def test_the_printed_example_adds_the_network_starter(boss, guide: str, monkeypa
         import psycopg
 
         async with await psycopg.AsyncConnection.connect(boss.owner) as conn:
-            await conn.execute("select set_config('kazmax.tenant_id', %s, false)", (tenant,))
+            await conn.execute("select set_config('kazsocial.tenant_id', %s, false)", (tenant,))
             row = await (await conn.execute(
                 "select enabled from profile_modules where module_id = 'place.network'")).fetchone()
             assert row is not None and row[0] is True
 
     run(check())
-    for name in [name for name in sys.modules if name.startswith("kazmax_place_network")]:
+    for name in [name for name in sys.modules if name.startswith("kazsocial_place_network")]:
         del sys.modules[name]
 
 
 _STORED_SEND = (
     "        from uuid import uuid4\n"
-    "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+    "        from kazsocial.kernel.effects import EffectResult, Outcome\n"
     "        from datetime import datetime, timezone\n"
     "        import json\n"
     "        if not permit.allows(\n"
@@ -632,7 +632,7 @@ _NEEDS = '    runtime_needs = {"store": ("get_account",)}\n'
 
 
 def _stored(tmp_path: Path, package: str, *, needs: str = _NEEDS) -> list:
-    from kazmax.testing.network import problems
+    from kazsocial.testing.network import problems
 
     outside._network(tmp_path, package)
     (tmp_path / package / "fixtures.py").write_text(_STORED_FIXTURES, encoding="utf-8")
@@ -659,7 +659,7 @@ def test_a_service_the_adapter_never_declared_is_not_lent(tmp_path: Path) -> Non
 
 
 def test_a_raising_wired_method_names_the_key_the_file_and_the_line(tmp_path: Path) -> None:
-    from kazmax.testing.check import explain
+    from kazsocial.testing.check import explain
 
     found = _stored(tmp_path, "kx_r4_where", needs="")
     adapter = tmp_path / "kx_r4_where" / "adapters" / "network.py"
@@ -680,7 +680,7 @@ def test_a_setting_with_a_maximum_and_no_default_answers_the_maximum() -> None:
     """A limit a profile sets is a number under the check, not None."""
     from types import SimpleNamespace
 
-    from kazmax.options.gates import StandInSettings
+    from kazsocial.options.gates import StandInSettings
 
     reader = StandInSettings(())
     reader._default, reader._strict = {}, {}
@@ -699,16 +699,16 @@ def test_a_setting_with_a_maximum_and_no_default_answers_the_maximum() -> None:
 
 
 def test_only_a_network_or_channel_adapter_is_lent_anything() -> None:
-    from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
-    from kazmax.options.gates import lent_stand_ins
+    from kazsocial.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+    from kazsocial.options.gates import lent_stand_ins
 
     assert lent_stand_ins(PostgresTenantRoutes) == {}
 
 
 def _whole_check(tmp_path: Path, package: str, monkeypatch, closed: bool) -> list:
     """``check`` of a sample network with no trigger; *closed* limits its text."""
-    from kazmax.kernel import loader
-    from kazmax.testing.check import check
+    from kazsocial.kernel import loader
+    from kazsocial.testing.check import check
 
     outside._network(tmp_path, package, trigger=True)
     if closed:
@@ -784,8 +784,8 @@ def test_the_printed_command_lists_what_is_taken(guide: str) -> None:
 
 @pytest.mark.parametrize("guide", ["10-developer-guide.md", "10-developer-guide.ar.md"])
 def test_the_printed_private_flow_sends_the_private_action(guide: str) -> None:
-    from kazmax.kernel.loader import find_builtin
-    from kazmax.modules.flows.services.loop import _NETWORK_ACTION
+    from kazsocial.kernel.loader import find_builtin
+    from kazsocial.modules.flows.services.loop import _NETWORK_ACTION
 
     text = (_ROOT / "docs" / guide).read_text(encoding="utf-8")
     blocks = [block for block in re.findall(r"```python\n(.*?)```", text, re.DOTALL)
@@ -817,7 +817,7 @@ def test_the_stand_in_database_never_answers_half_a_row(sql: str, found: object)
     """A real row holds every column asked for. A row that ROWS gives in part is not found."""
     import asyncio
 
-    from kazmax.options.gates import _StandInSession
+    from kazsocial.options.gates import _StandInSession
 
     session = _StandInSession({"t_rows": {"state": "sent"}})
     assert asyncio.run(session.fetch_one(sql)) == found

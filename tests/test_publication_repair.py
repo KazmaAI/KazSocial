@@ -136,7 +136,7 @@ def test_one_organisation_bounded_and_two_workers(ready) -> None:  # noqa: F811
 def test_the_reconciliation_pass_runs_it(ready) -> None:  # noqa: F811
     async def scenario() -> None:
         world = await _unwritten(ready, "repair-host")
-        from kazmax.modules.runtime.services.host import Host
+        from kazsocial.modules.runtime.services.host import Host
 
         host = Host(None, world.flows._conversations, world.flows, effects=world.flows._effects)
         assert await host.reconcile_due(world.ctx) == 0

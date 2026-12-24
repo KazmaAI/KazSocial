@@ -1,13 +1,13 @@
 # Lessons from Kazma
 
-These are the mistakes and fixes that cost Kazma the most. KazmaX should
+These are the mistakes and fixes that cost Kazma the most. KazSocial should
 start with them already in place.
 
 ## 1. Adding multi-tenancy late is the most expensive change
 
 Kazma began as a single-operator agent. Making it safe for more than one
 person (Spaces) took four stages, and touched every store, route, tool and
-background job. KazmaX puts the tenant in every row, every query and every
+background job. KazSocial puts the tenant in every row, every query and every
 job from the first commit.
 
 ## 2. Every X mention is hostile input
@@ -20,7 +20,7 @@ It is never stored as something the organisation, or a member, said.
 ## 3. A side effect with an unknown outcome is never retried
 
 If a post request times out, the post may or may not exist. Retrying it can
-post twice. KazmaX records every side effect before and after it runs, and an
+post twice. KazSocial records every side effect before and after it runs, and an
 unknown outcome is checked on X or shown to a person, never retried blindly.
 A tool that refuses before it does anything says so explicitly, so the
 difference is always known.
@@ -30,7 +30,7 @@ difference is always known.
 A deleted fact has to be gone from the main store, the search index, every
 mirror and every backup, and no writer may bring it back. Kazma keeps a forget
 ledger that every writer checks first. Fewer copies make this easier, which
-is why KazmaX keeps memory in one Postgres database.
+is why KazSocial keeps memory in one Postgres database.
 
 ## 5. Arabic and English are equal from day one
 
@@ -44,7 +44,7 @@ is why KazmaX keeps memory in one Postgres database.
   كريم, and "علي" forgot لعلي. Kazma's `kazma-core/kazma_core/memory/mention_match.py` matches
   only the exact form by default.
 - **Keep one fold in one place.** Kazma grew several private copies of its
-  text fold across its memory modules. KazmaX has one normaliser that every
+  text fold across its memory modules. KazSocial has one normaliser that every
   part uses.
 - Test everything that reads or answers in a language in both languages.
 

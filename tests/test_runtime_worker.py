@@ -14,21 +14,21 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import KillSwitchEngaged
-from kazmax.kernel.ids import TenantId
-from kazmax.kernel.registry import RegistryKind
-from kazmax.modules.conversations.ports import (
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.effects import EffectResult, Outcome
+from kazsocial.kernel.errors import KillSwitchEngaged
+from kazsocial.kernel.ids import TenantId
+from kazsocial.kernel.registry import RegistryKind
+from kazsocial.modules.conversations.ports import (
     AccountStatus, IntakeClaim, IntakeWorkStatus, InteractionId, NetworkId,
 )
-from kazmax.modules.effects.ports import (
+from kazsocial.modules.effects.ports import (
     EffectId, EffectIntent, EffectRecord, EffectStatus, JournalClaim,
 )
-from kazmax.modules.effects.services.service import EffectService
-from kazmax.modules.flows.services.loop import FlowService
-from kazmax.modules.runtime.services.host import Host
-from kazmax.modules.runtime.services.worker import RuntimeWorker
+from kazsocial.modules.effects.services.service import EffectService
+from kazsocial.modules.flows.services.loop import FlowService
+from kazsocial.modules.runtime.services.host import Host
+from kazsocial.modules.runtime.services.worker import RuntimeWorker
 from test_start import run
 
 
@@ -452,9 +452,9 @@ class _OpenSession:
 
     async def fetch_value(self, sql, args):
         del args
-        if "kazmax_tenant_active" in sql:
+        if "kazsocial_tenant_active" in sql:
             return True
-        if "profile_modules" in sql or "kazmax_option_enabled" in sql:
+        if "profile_modules" in sql or "kazsocial_option_enabled" in sql:
             return True
         return None
 
@@ -695,8 +695,8 @@ class _SendingFlows:
         self.attempts = 0
 
     async def run(self, ctx, interaction_id):
-        from kazmax.modules.effects.ports import STALE_EFFECT
-        from kazmax.testing.permits import _permit_for_check
+        from kazsocial.modules.effects.ports import STALE_EFFECT
+        from kazsocial.testing.permits import _permit_for_check
 
         self.attempts += 1
         intent = EffectIntent(
@@ -806,7 +806,7 @@ def test_work_stored_by_another_process_is_served_within_the_idle_check() -> Non
 
 def test_the_worker_idle_check_is_a_declared_bounded_setting() -> None:
     """W10: the idle wait is a declared setting, and a value outside it is clamped."""
-    from kazmax.modules.runtime.settings import SETTINGS, idle_seconds
+    from kazsocial.modules.runtime.settings import SETTINGS, idle_seconds
 
     setting = next(item for item in SETTINGS if item.id == "runtime.worker.idle_s")
     assert setting.minimum is not None and setting.maximum is not None
@@ -921,7 +921,7 @@ def test_a_slow_unit_does_not_hold_the_next_batch() -> None:
         clock = _Clock()
         host, flows = _Host(), _Flows()
         slow, storing, newcomer = _ctx(), _ctx(), _ctx()
-        # Storage names every organisation that exists, as kazmax_tenant_ids() does.
+        # Storage names every organisation that exists, as kazsocial_tenant_ids() does.
         known = [slow.tenant_id, storing.tenant_id]
         hold = asyncio.Event()
         host.hold = {str(slow.tenant_id): hold}
@@ -1332,7 +1332,7 @@ def test_an_organisation_that_is_gone_leaves_no_housekeeping_state() -> None:
 
 def test_start_runs_the_private_text_cleanup() -> None:
     """Second 16: the worker, started, clears expired private text; no request path does."""
-    from kazmax.modules.conversations.services.private import PrivateTextService
+    from kazsocial.modules.conversations.services.private import PrivateTextService
 
     async def scenario() -> None:
         class _Store:

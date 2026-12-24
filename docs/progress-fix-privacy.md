@@ -69,8 +69,8 @@ The `gap:` entries of `tests/text_columns.toml`:
 
 After the review corrections the same test files ran in four parallel parts,
 each with its own database: 95, 209, 67 (3 deletion-proof skips without
-`KAZMAX_TEST_PG_CONTAINER`, which pass with it) and 274 passed. The catalogue
-is current. `python -m kazmax.testing` passed for `slack.channel`,
+`KAZSOCIAL_TEST_PG_CONTAINER`, which pass with it) and 274 passed. The catalogue
+is current. `python -m kazsocial.testing` passed for `slack.channel`,
 `discord.channel` and `bluesky.network` before the corrections.
 `mastodon.network` fails it with `no_binding` for `mastodon.send_private`, with
 and without this branch's change. The whole suite and

@@ -11,7 +11,7 @@ name exactly the reads found on each path, so a new read fails until a decision
 is written for it.
 
 A read made several times on a path is failed from its first and from its second
-occurrence. ``KAZMAX_TELL_OCCURRENCES`` raises that number for a longer sweep.
+occurrence. ``KAZSOCIAL_TELL_OCCURRENCES`` raises that number for a longer sweep.
 
 The time is database round trips, one walk after another: nothing here sleeps,
 the waits are moved by SQL. So each path is split by read point into shards.
@@ -33,21 +33,21 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.ids import TenantId, new_id
-from kazmax.modules.channels.ports import ChannelConnection
-from kazmax.modules.conversations.ports import (
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.effects import EffectResult, Outcome
+from kazsocial.kernel.ids import TenantId, new_id
+from kazsocial.modules.channels.ports import ChannelConnection
+from kazsocial.modules.conversations.ports import (
     FetchResult,
     NetworkId,
     ReceivedInteraction,
     Visibility,
 )
-from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
-from kazmax.modules.models.adapters.ollama import OllamaProvider
-from kazmax.modules.networks.x.adapters.simulator import FakeX
-from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-from kazmax.modules.security.adapters.http import PinnedHttpClient
+from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazsocial.modules.models.adapters.ollama import OllamaProvider
+from kazsocial.modules.networks.x.adapters.simulator import FakeX
+from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+from kazsocial.modules.security.adapters.http import PinnedHttpClient
 from test_company_path import _model, _serve, ready  # noqa: F401  (the module fixture)
 from test_start import MemoryVault, run
 
@@ -60,7 +60,7 @@ _HEALED_ROUNDS = 6
 #: The read points of one path are dealt out to this many tests.
 _SHARDS = 8
 #: A read made many times is failed from its first, second, ... occurrence.
-_MAX_OCCURRENCES = int(os.environ.get("KAZMAX_TELL_OCCURRENCES", "2"))
+_MAX_OCCURRENCES = int(os.environ.get("KAZSOCIAL_TELL_OCCURRENCES", "2"))
 
 
 # -- the reads, found from the code ------------------------------------------------
@@ -70,7 +70,7 @@ _CARRIERS = frozenset({
     "work", "read", "_value", "_flag", "_setting", "_option_enabled", "operation_open",
     "operation_open_in", "_sql_true", "transaction", "<lambda>", "<genexpr>", "<listcomp>",
 })
-_READ_OF = re.compile(r"(kazmax_\w+)|\bfrom\s+(\w+)|\bupdate\s+(\w+)|\binto\s+(\w+)", re.I)
+_READ_OF = re.compile(r"(kazsocial_\w+)|\bfrom\s+(\w+)|\bupdate\s+(\w+)|\binto\s+(\w+)", re.I)
 
 
 def _read_point(sql: str) -> str:
@@ -80,7 +80,7 @@ def _read_point(sql: str) -> str:
     while frame is not None and len(names) < 2:
         path = frame.f_code.co_filename.replace("\\", "/")
         name = frame.f_code.co_name
-        if "/src/kazmax/" in path and "/storage/adapters/" not in path and name not in _CARRIERS:
+        if "/src/kazsocial/" in path and "/storage/adapters/" not in path and name not in _CARRIERS:
             label = f"{Path(path).stem}.{name}"
             # An adapter method that only hands on to the SQL of the same name.
             if not names or names[-1].split(".")[-1] != name:
@@ -96,13 +96,13 @@ class _Injected(SimpleNamespace):
 
 
 #: The lease of one approved reply: from here its send is under way.
-_LEASE = "loop._lease_completion<loop._complete_leased|kazmax_lease_completion_of"
+_LEASE = "loop._lease_completion<loop._complete_leased|kazsocial_lease_completion_of"
 #: What the runtime reads to look for more work while a send is under way. One of
 #: these that fails starts nothing more, and does not cut that send off.
 _LOOKS = frozenset({
-    "flow_sql.due_completions<loop.look|kazmax_due_approval_completions",
+    "flow_sql.due_completions<loop.look|kazsocial_due_approval_completions",
     "flow_sql.waiting_runs_without_cards<loop.look|flow_runs",
-    "loop.expire<loop.look|kazmax_expire_due_approvals",
+    "loop.expire<loop.look|kazsocial_expire_due_approvals",
 })
 
 
@@ -215,7 +215,7 @@ class _World:
         self._secrets: dict = {}
 
     async def build(self, model_port: int, channel_port: int) -> None:
-        from kazmax.composition import RuntimeNeeds, build_runtime
+        from kazsocial.composition import RuntimeNeeds, build_runtime
 
         ready = self.ready
         tenant, workspace = uuid4(), uuid4()
@@ -362,7 +362,7 @@ class _World:
 
     async def round(self) -> None:
         """One poll and one worker pass, as the runtime runs them, with every wait over."""
-        from kazmax.modules.runtime.services.worker import RuntimeWorker
+        from kazsocial.modules.runtime.services.worker import RuntimeWorker
 
         await self.clocks_run_out()
         self.reads.watching = True
@@ -565,51 +565,51 @@ def test_a_failed_read_neither_ends_nor_releases_nor_sends(
 # ASIDE: the read serves the next poll or bookkeeping, not this reply. The reply
 #   that is already decided may go out while it fails, still exactly once.
 _PRIVATE_GATE = frozenset("""
-decide.check_circuit<decide.recheck|kazmax_tenant_setting_text
-decide.check_feature<decide.recheck|kazmax_option_enabled
-decide.check_feature<decide.recheck|kazmax_profile_read_lock
+decide.check_circuit<decide.recheck|kazsocial_tenant_setting_text
+decide.check_feature<decide.recheck|kazsocial_option_enabled
+decide.check_feature<decide.recheck|kazsocial_profile_read_lock
 decide.check_feature<decide.recheck|profile_modules
 flow_sql.get_flow<loop._changed_meanwhile|flows
-decide.check_approval<decide.recheck|kazmax_action_visibility
-decide.check_approval<decide.recheck|kazmax_tenant_setting_text
-loop._revoked<loop.act|kazmax_dispatch_revoked
-ports.tenant_active<loop._active|kazmax_tenant_active
-ports.tenant_active<composition.draft_reply|kazmax_tenant_active
-ports.tenant_active<composition.engaged_for|kazmax_tenant_active
-ports.tenant_active<host._operational|kazmax_tenant_active
-ports.tenant_active<host.organisation_active|kazmax_tenant_active
-decide.check_approval<decide.decide|kazmax_action_visibility
-decide.check_approval<decide.decide|kazmax_tenant_setting_text
-decide.check_circuit<decide.decide|kazmax_tenant_setting_text
-decide.check_feature<decide.decide|kazmax_option_enabled
-decide.check_feature<decide.decide|kazmax_profile_read_lock
+decide.check_approval<decide.recheck|kazsocial_action_visibility
+decide.check_approval<decide.recheck|kazsocial_tenant_setting_text
+loop._revoked<loop.act|kazsocial_dispatch_revoked
+ports.tenant_active<loop._active|kazsocial_tenant_active
+ports.tenant_active<composition.draft_reply|kazsocial_tenant_active
+ports.tenant_active<composition.engaged_for|kazsocial_tenant_active
+ports.tenant_active<host._operational|kazsocial_tenant_active
+ports.tenant_active<host.organisation_active|kazsocial_tenant_active
+decide.check_approval<decide.decide|kazsocial_action_visibility
+decide.check_approval<decide.decide|kazsocial_tenant_setting_text
+decide.check_circuit<decide.decide|kazsocial_tenant_setting_text
+decide.check_feature<decide.decide|kazsocial_option_enabled
+decide.check_feature<decide.decide|kazsocial_profile_read_lock
 decide.check_feature<decide.decide|profile_modules
-decide.check_feature<loop._outward_open|kazmax_option_enabled
-decide.check_feature<loop._outward_open|kazmax_profile_read_lock
+decide.check_feature<loop._outward_open|kazsocial_option_enabled
+decide.check_feature<loop._outward_open|kazsocial_profile_read_lock
 decide.check_feature<loop._outward_open|profile_modules
 flow_sql.claim_delivery<loop.slot|flow_runs
-flow_sql.claim_delivery<loop.slot|kazmax_claim_delivery
+flow_sql.claim_delivery<loop.slot|kazsocial_claim_delivery
 flow_sql.get_flow<loop.run|flows
 flow_sql.list_flows<loop.match|flows
 flow_sql.next_card_attempt_at<loop._next_resume_at|flow_runs
-flow_sql.next_reconciliation_at<loop._next_resume_at|kazmax_unresolved_effects
+flow_sql.next_reconciliation_at<loop._next_resume_at|kazsocial_unresolved_effects
 flow_sql.runs_for_interaction<loop._runs_for_interaction|flow_runs
 flow_sql.runs_for_interaction<network._slot_held|flow_runs
 flow_sql.waiting_runs_without_cards<loop.look|flow_runs
-host._operational<host.account_open|kazmax_option_enabled
-host._operational<host.account_open|kazmax_profile_read_lock
+host._operational<host.account_open|kazsocial_option_enabled
+host._operational<host.account_open|kazsocial_profile_read_lock
 host._operational<host.account_open|profile_modules
-host._operational<host.poll|kazmax_option_enabled
-host._operational<host.poll|kazmax_profile_read_lock
+host._operational<host.poll|kazsocial_option_enabled
+host._operational<host.poll|kazsocial_profile_read_lock
 host._operational<host.poll|profile_modules
 journal_sql.begin<service.perform|effect_journal
 journal_sql.finish<service.perform|effect_journal
-flow_sql.due_completions<loop.look|kazmax_due_approval_completions
-loop._next_resume_at<host.next_work_at|kazmax_next_approval_completion_at
-loop._next_resume_at<host.next_work_at|kazmax_next_approval_expiry
-loop._private_problem<loop._execute_route|kazmax_private_send_allowed
-loop._private_problem<loop._final_gate|kazmax_private_send_allowed
-loop.expire<loop.look|kazmax_expire_due_approvals
+flow_sql.due_completions<loop.look|kazsocial_due_approval_completions
+loop._next_resume_at<host.next_work_at|kazsocial_next_approval_completion_at
+loop._next_resume_at<host.next_work_at|kazsocial_next_approval_expiry
+loop._private_problem<loop._execute_route|kazsocial_private_send_allowed
+loop._private_problem<loop._final_gate|kazsocial_private_send_allowed
+loop.expire<loop.look|kazsocial_expire_due_approvals
 network._label<network._check|x_account_details
 network._posts_remaining<network._quota|x_quota_ledger
 network._posts_remaining<network.capabilities|x_quota_ledger
@@ -627,18 +627,18 @@ store.policies<decide.check_moderation|moderation_policies
 store_sql._hold_ids<store_sql.advance_intake|?
 store_sql._observe_person<store_sql.advance_intake|conv_people
 store_sql._opt_out_words<store_sql._record_opt_outs|conv_opt_out_words
-store_sql._retained_private<store_sql.advance_intake|kazmax_private_text_max_age
+store_sql._retained_private<store_sql.advance_intake|kazsocial_private_text_max_age
 store_sql.advance_intake<host._keep|conv_accounts
 store_sql.advance_intake<host._keep|conv_interactions
 store_sql.advance_intake<host._keep|conv_private_kinds
-store_sql.advance_intake<host._keep|kazmax_option_enabled
-store_sql.advance_intake<host._keep|kazmax_profile_read_lock
+store_sql.advance_intake<host._keep|kazsocial_option_enabled
+store_sql.advance_intake<host._keep|kazsocial_profile_read_lock
 store_sql.advance_intake<host._keep|profile_modules
 store_sql.claim_intake_work<host.drain|conv_intake_work
 store_sql.due_intake_accounts<host.due_accounts|conv_intake_work
 store_sql.finish_intake_work<host.drain|conv_intake_work
 store_sql.finish_intake_work<host.drain|conv_interactions
-store_sql.finish_intake_work<host.drain|kazmax_release_interaction_text
+store_sql.finish_intake_work<host.drain|kazsocial_release_interaction_text
 store_sql.get_account<decide._issue_permit|conv_accounts
 store_sql.get_account<decide.check_feature|conv_accounts
 store_sql.get_account<decide.check_network_floors|conv_accounts
@@ -650,17 +650,17 @@ store_sql.get_account<host.poll|conv_accounts
 store_sql.get_account<loop._record|conv_accounts
 store_sql.get_account<loop.match|conv_accounts
 store_sql.get_interaction<decide._stored|conv_interactions
-store_sql.get_interaction<decide._stored|kazmax_read_interaction_text
+store_sql.get_interaction<decide._stored|kazsocial_read_interaction_text
 store_sql.get_interaction<host._hand|conv_interactions
-store_sql.get_interaction<host._hand|kazmax_read_interaction_text
+store_sql.get_interaction<host._hand|kazsocial_read_interaction_text
 store_sql.get_interaction<loop._final_gate|conv_interactions
-store_sql.get_interaction<loop._final_gate|kazmax_read_interaction_text
+store_sql.get_interaction<loop._final_gate|kazsocial_read_interaction_text
 store_sql.get_interaction<loop.match|conv_interactions
-store_sql.get_interaction<loop.match|kazmax_read_interaction_text
+store_sql.get_interaction<loop.match|kazsocial_read_interaction_text
 store_sql.get_interaction<loop.run|conv_interactions
-store_sql.get_interaction<loop.run|kazmax_read_interaction_text
+store_sql.get_interaction<loop.run|kazsocial_read_interaction_text
 store_sql.get_interaction<network._asked|conv_interactions
-store_sql.get_interaction<network._asked|kazmax_read_interaction_text
+store_sql.get_interaction<network._asked|kazsocial_read_interaction_text
 store_sql.get_person<decide._blocked|conv_people
 store_sql.get_person<decide._stored|conv_people
 store_sql.get_person<dispatch.network_target|conv_people
@@ -672,67 +672,67 @@ store_sql.get_person<network._check|conv_people
 store_sql.intake_cursor<host.poll|conv_intake_cursors
 store_sql.next_intake_work_at<host.next_work_at|conv_intake_work
 store_sql.record_publication<loop.act|conv_drafts
-store_sql.release_interaction_text<loop._release_inbound|kazmax_release_interaction_text
+store_sql.release_interaction_text<loop._release_inbound|kazsocial_release_interaction_text
 store_sql.take_reply_token<loop.act|conv_reply_tokens
 store_sql.versions<loop._record|conv_draft_versions
 """.split())
 _PRIVATE_ASIDE = frozenset("""
 flow_sql.restore_slot<loop._deliver|flow_answers
 store_sql._unsettled<store_sql.settle_publications|conv_publications
-loop._record_due_executions<loop.look|kazmax_record_due_executions
+loop._record_due_executions<loop.look|kazsocial_record_due_executions
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
 """.split())
 _ASK_GATE = frozenset("""
-ports.tenant_active<loop._active|kazmax_tenant_active
-ports.tenant_active<composition.draft_reply|kazmax_tenant_active
-ports.tenant_active<composition.engaged_for|kazmax_tenant_active
-ports.tenant_active<host._operational|kazmax_tenant_active
-ports.tenant_active<host.organisation_active|kazmax_tenant_active
+ports.tenant_active<loop._active|kazsocial_tenant_active
+ports.tenant_active<composition.draft_reply|kazsocial_tenant_active
+ports.tenant_active<composition.engaged_for|kazsocial_tenant_active
+ports.tenant_active<host._operational|kazsocial_tenant_active
+ports.tenant_active<host.organisation_active|kazsocial_tenant_active
 composition._stored<composition.desk_for|channel_connections
 composition._stored<composition.send_card|channel_connections
 decide._open_request<desk._request_id|approval_requests
-decide._open_request<desk._request_id|kazmax_resolve_approval_policy
+decide._open_request<desk._request_id|kazsocial_resolve_approval_policy
 decide._permitting_request<decide.check_approval|approval_requests
-decide.check_approval<decide.decide|kazmax_action_visibility
-decide.check_approval<decide.decide|kazmax_tenant_setting_text
-decide.check_circuit<decide.decide|kazmax_tenant_setting_text
-decide.check_feature<decide.decide|kazmax_option_enabled
-decide.check_feature<decide.decide|kazmax_profile_read_lock
+decide.check_approval<decide.decide|kazsocial_action_visibility
+decide.check_approval<decide.decide|kazsocial_tenant_setting_text
+decide.check_circuit<decide.decide|kazsocial_tenant_setting_text
+decide.check_feature<decide.decide|kazsocial_option_enabled
+decide.check_feature<decide.decide|kazsocial_profile_read_lock
 decide.check_feature<decide.decide|profile_modules
 desk._insert_card<desk.act|channel_approval_cards
-desk._may_review<desk.send_card|kazmax_member_may_review
+desk._may_review<desk.send_card|kazsocial_member_may_review
 desk._open<desk._require_open|channel_connections
-desk._open<desk._require_open|kazmax_option_enabled
-desk._open<desk._require_open|kazmax_profile_read_lock
+desk._open<desk._require_open|kazsocial_option_enabled
+desk._open<desk._require_open|kazsocial_profile_read_lock
 desk._open<desk._require_open|profile_modules
 desk._open_in<desk._insert_card|channel_connections
-desk._open_in<desk._insert_card|kazmax_option_enabled
-desk._open_in<desk._insert_card|kazmax_profile_read_lock
+desk._open_in<desk._insert_card|kazsocial_option_enabled
+desk._open_in<desk._insert_card|kazsocial_profile_read_lock
 desk._open_in<desk._insert_card|profile_modules
 flow_sql.get_flow<loop.run|flows
 flow_sql.get_run<loop._wait|flow_runs
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
 flow_sql.list_flows<loop.match|flows
 flow_sql.next_card_attempt_at<loop._next_resume_at|flow_runs
-flow_sql.next_reconciliation_at<loop._next_resume_at|kazmax_unresolved_effects
+flow_sql.next_reconciliation_at<loop._next_resume_at|kazsocial_unresolved_effects
 flow_sql.runs_for_interaction<loop._runs_for_interaction|flow_runs
 flow_sql.runs_for_interaction<loop._wait|flow_runs
 flow_sql.runs_for_interaction<network._slot_held|flow_runs
 flow_sql.waiting_runs_without_cards<loop.look|flow_runs
-host._operational<host.account_open|kazmax_option_enabled
-host._operational<host.account_open|kazmax_profile_read_lock
+host._operational<host.account_open|kazsocial_option_enabled
+host._operational<host.account_open|kazsocial_profile_read_lock
 host._operational<host.account_open|profile_modules
-host._operational<host.poll|kazmax_option_enabled
-host._operational<host.poll|kazmax_profile_read_lock
+host._operational<host.poll|kazsocial_option_enabled
+host._operational<host.poll|kazsocial_profile_read_lock
 host._operational<host.poll|profile_modules
 journal_sql.begin<service.perform|effect_journal
 journal_sql.finish<service.perform|effect_journal
-loop._latest_request<loop._adopt_request|kazmax_latest_request
-flow_sql.due_completions<loop.look|kazmax_due_approval_completions
-loop._next_resume_at<host.next_work_at|kazmax_next_approval_completion_at
-loop._next_resume_at<host.next_work_at|kazmax_next_approval_expiry
-loop._record_due_executions<loop.look|kazmax_record_due_executions
-loop.expire<loop.look|kazmax_expire_due_approvals
+loop._latest_request<loop._adopt_request|kazsocial_latest_request
+flow_sql.due_completions<loop.look|kazsocial_due_approval_completions
+loop._next_resume_at<host.next_work_at|kazsocial_next_approval_completion_at
+loop._next_resume_at<host.next_work_at|kazsocial_next_approval_expiry
+loop._record_due_executions<loop.look|kazsocial_record_due_executions
+loop.expire<loop.look|kazsocial_expire_due_approvals
 network._label<network._check|x_account_details
 network._posts_remaining<network._quota|x_quota_ledger
 rule_sql.blackout_periods<decide.check_quota|blackout_periods
@@ -741,7 +741,7 @@ rule_sql.crisis_mode<decide.check_quota|crisis_modes
 rule_sql.engaged_for<decide.check_stop_all|kill_switches
 rule_sql.engaged_for<desk._require_clear|kill_switches
 desk._stored_workspaces<desk._require_clear|channel_connections
-desk._stored_workspaces<desk._require_clear|kazmax_account_workspace
+desk._stored_workspaces<desk._require_clear|kazsocial_account_workspace
 rule_sql.engaged_for<service.perform|kill_switches
 rule_sql.posting_caps<decide.check_quota|posting_caps
 rule_sql.quiet_hours<decide.check_quota|quiet_hours
@@ -754,14 +754,14 @@ store_sql._observe_person<store_sql.advance_intake|conv_people
 store_sql.advance_intake<host._keep|conv_accounts
 store_sql.advance_intake<host._keep|conv_interactions
 store_sql.advance_intake<host._keep|conv_private_kinds
-store_sql.advance_intake<host._keep|kazmax_option_enabled
-store_sql.advance_intake<host._keep|kazmax_profile_read_lock
+store_sql.advance_intake<host._keep|kazsocial_option_enabled
+store_sql.advance_intake<host._keep|kazsocial_profile_read_lock
 store_sql.advance_intake<host._keep|profile_modules
 store_sql.claim_intake_work<host.drain|conv_intake_work
 store_sql.due_intake_accounts<host.due_accounts|conv_intake_work
 store_sql.finish_intake_work<host.drain|conv_intake_work
 store_sql.finish_intake_work<host.drain|conv_interactions
-store_sql.finish_intake_work<host.drain|kazmax_release_interaction_text
+store_sql.finish_intake_work<host.drain|kazsocial_release_interaction_text
 store_sql.get_account<composition.desk_for|conv_accounts
 store_sql.get_account<decide._open_request|conv_accounts
 store_sql.get_account<decide.check_feature|conv_accounts
@@ -776,15 +776,15 @@ store_sql.get_account<loop.match|conv_accounts
 store_sql.get_account<network._check|conv_accounts
 store_sql.get_draft<loop._resend_cards|conv_drafts
 store_sql.get_interaction<decide._stored|conv_interactions
-store_sql.get_interaction<decide._stored|kazmax_read_interaction_text
+store_sql.get_interaction<decide._stored|kazsocial_read_interaction_text
 store_sql.get_interaction<host._hand|conv_interactions
-store_sql.get_interaction<host._hand|kazmax_read_interaction_text
+store_sql.get_interaction<host._hand|kazsocial_read_interaction_text
 store_sql.get_interaction<loop.match|conv_interactions
-store_sql.get_interaction<loop.match|kazmax_read_interaction_text
+store_sql.get_interaction<loop.match|kazsocial_read_interaction_text
 store_sql.get_interaction<loop.run|conv_interactions
-store_sql.get_interaction<loop.run|kazmax_read_interaction_text
+store_sql.get_interaction<loop.run|kazsocial_read_interaction_text
 store_sql.get_interaction<network._check|conv_interactions
-store_sql.get_interaction<network._check|kazmax_read_interaction_text
+store_sql.get_interaction<network._check|kazsocial_read_interaction_text
 store_sql.get_person<decide._blocked|conv_people
 store_sql.get_person<decide._stored|conv_people
 store_sql.get_person<host._hand|conv_people
@@ -793,7 +793,7 @@ store_sql.get_person<loop._record|conv_people
 store_sql.get_person<network._check|conv_people
 store_sql.intake_cursor<host.poll|conv_intake_cursors
 store_sql.next_intake_work_at<host.next_work_at|conv_intake_work
-store_sql.release_interaction_text<loop._release_inbound|kazmax_release_interaction_text
+store_sql.release_interaction_text<loop._release_inbound|kazsocial_release_interaction_text
 store_sql.versions<loop._record|conv_draft_versions
 store_sql.versions<loop._resend_cards|conv_draft_versions
 """.split())
@@ -801,32 +801,32 @@ _ASK_ASIDE = frozenset("""
 store_sql._unsettled<store_sql.settle_publications|conv_publications
 """.split())
 _APPROVED_GATE = frozenset("""
-decide.check_circuit<decide.recheck|kazmax_tenant_setting_text
-decide.check_feature<decide.recheck|kazmax_option_enabled
-decide.check_feature<decide.recheck|kazmax_profile_read_lock
+decide.check_circuit<decide.recheck|kazsocial_tenant_setting_text
+decide.check_feature<decide.recheck|kazsocial_option_enabled
+decide.check_feature<decide.recheck|kazsocial_profile_read_lock
 decide.check_feature<decide.recheck|profile_modules
 flow_sql.get_flow<loop._changed_meanwhile|flows
-decide._request_permits<decide.recheck|kazmax_request_permits
-loop._revoked<loop.act|kazmax_dispatch_revoked
-ports.tenant_active<loop._active|kazmax_tenant_active
-ports.tenant_active<composition.engaged_for|kazmax_tenant_active
-ports.tenant_active<host.organisation_active|kazmax_tenant_active
+decide._request_permits<decide.recheck|kazsocial_request_permits
+loop._revoked<loop.act|kazsocial_dispatch_revoked
+ports.tenant_active<loop._active|kazsocial_tenant_active
+ports.tenant_active<composition.engaged_for|kazsocial_tenant_active
+ports.tenant_active<host.organisation_active|kazsocial_tenant_active
 decide._claim_approval<decide.permit|approval_requests
 decide._permitting_request<decide.check_approval|approval_requests
-decide._request_permits<decide._permitting_request|kazmax_request_permits
-decide.check_circuit<decide.decide|kazmax_tenant_setting_text
-decide.check_feature<decide.decide|kazmax_option_enabled
-decide.check_feature<decide.decide|kazmax_profile_read_lock
+decide._request_permits<decide._permitting_request|kazsocial_request_permits
+decide.check_circuit<decide.decide|kazsocial_tenant_setting_text
+decide.check_feature<decide.decide|kazsocial_option_enabled
+decide.check_feature<decide.decide|kazsocial_profile_read_lock
 decide.check_feature<decide.decide|profile_modules
-decide.check_feature<loop._outward_open|kazmax_option_enabled
-decide.check_feature<loop._outward_open|kazmax_profile_read_lock
+decide.check_feature<loop._outward_open|kazsocial_option_enabled
+decide.check_feature<loop._outward_open|kazsocial_profile_read_lock
 decide.check_feature<loop._outward_open|profile_modules
 flow_sql.claim_delivery<loop.slot|flow_runs
-flow_sql.claim_delivery<loop.slot|kazmax_claim_delivery
+flow_sql.claim_delivery<loop.slot|kazsocial_claim_delivery
 flow_sql.finish_waiting<loop._finish_waiting|flow_runs
 flow_sql.get_flow<loop._waiting_flow|flows
 flow_sql.next_card_attempt_at<loop._next_resume_at|flow_runs
-flow_sql.next_reconciliation_at<loop._next_resume_at|kazmax_unresolved_effects
+flow_sql.next_reconciliation_at<loop._next_resume_at|kazsocial_unresolved_effects
 flow_sql.runs_for_interaction<loop._publish_approved|flow_runs
 flow_sql.runs_for_interaction<loop._waiting_run|flow_runs
 flow_sql.runs_for_interaction<network._slot_held|flow_runs
@@ -834,15 +834,15 @@ flow_sql.waiting_runs_without_cards<loop.look|flow_runs
 flow_sql.waiting_state<loop._waiting|flow_runs
 journal_sql.begin<service.perform|effect_journal
 journal_sql.finish<service.perform|effect_journal
-loop._approval_lapsed<loop._end_if_lapsed|kazmax_approval_lapsed
-loop._approval_lapsed<loop.act|kazmax_approval_lapsed
-loop._dispatch_completion<loop._complete_leased|kazmax_dispatch_approval_completion
-flow_sql.due_completions<loop.look|kazmax_due_approval_completions
-loop._lease_completion<loop._complete_leased|kazmax_lease_completion_of
-loop._next_resume_at<host.next_work_at|kazmax_next_approval_completion_at
-loop._next_resume_at<host.next_work_at|kazmax_next_approval_expiry
-loop._request_state<loop._adopt_request|kazmax_request_state
-loop.expire<loop.look|kazmax_expire_due_approvals
+loop._approval_lapsed<loop._end_if_lapsed|kazsocial_approval_lapsed
+loop._approval_lapsed<loop.act|kazsocial_approval_lapsed
+loop._dispatch_completion<loop._complete_leased|kazsocial_dispatch_approval_completion
+flow_sql.due_completions<loop.look|kazsocial_due_approval_completions
+loop._lease_completion<loop._complete_leased|kazsocial_lease_completion_of
+loop._next_resume_at<host.next_work_at|kazsocial_next_approval_completion_at
+loop._next_resume_at<host.next_work_at|kazsocial_next_approval_expiry
+loop._request_state<loop._adopt_request|kazsocial_request_state
+loop.expire<loop.look|kazsocial_expire_due_approvals
 network._label<network._check|x_account_details
 network._posts_remaining<network._quota|x_quota_ledger
 rule_sql.blackout_periods<decide.check_quota|blackout_periods
@@ -866,13 +866,13 @@ store_sql.get_account<loop._record|conv_accounts
 store_sql.get_account<network._check|conv_accounts
 store_sql.get_draft<loop._publish_approved|conv_drafts
 store_sql.get_interaction<decide._stored|conv_interactions
-store_sql.get_interaction<decide._stored|kazmax_read_interaction_text
+store_sql.get_interaction<decide._stored|kazsocial_read_interaction_text
 store_sql.get_interaction<loop._final_gate|conv_interactions
-store_sql.get_interaction<loop._final_gate|kazmax_read_interaction_text
+store_sql.get_interaction<loop._final_gate|kazsocial_read_interaction_text
 store_sql.get_interaction<loop._publish_approved|conv_interactions
-store_sql.get_interaction<loop._publish_approved|kazmax_read_interaction_text
+store_sql.get_interaction<loop._publish_approved|kazsocial_read_interaction_text
 store_sql.get_interaction<network._check|conv_interactions
-store_sql.get_interaction<network._check|kazmax_read_interaction_text
+store_sql.get_interaction<network._check|kazsocial_read_interaction_text
 store_sql.get_person<decide._blocked|conv_people
 store_sql.get_person<decide._stored|conv_people
 store_sql.get_person<loop._person_closed|conv_people
@@ -880,7 +880,7 @@ store_sql.get_person<loop._record|conv_people
 store_sql.get_person<network._check|conv_people
 store_sql.next_intake_work_at<host.next_work_at|conv_intake_work
 store_sql.record_publication<loop.act|conv_drafts
-store_sql.release_interaction_text<loop._release_inbound|kazmax_release_interaction_text
+store_sql.release_interaction_text<loop._release_inbound|kazsocial_release_interaction_text
 store_sql.take_reply_token<loop.act|conv_reply_tokens
 store_sql.versions<loop._publish_approved|conv_draft_versions
 store_sql.versions<loop._record|conv_draft_versions
@@ -891,14 +891,14 @@ store_sql.advance_intake<host._keep|conv_private_kinds
 store_sql.due_intake_accounts<host.due_accounts|conv_intake_work
 flow_sql.restore_slot<loop._deliver|flow_answers
 store_sql._unsettled<store_sql.settle_publications|conv_publications
-ports.tenant_active<host._operational|kazmax_tenant_active
-host._operational<host.poll|kazmax_option_enabled
-host._operational<host.poll|kazmax_profile_read_lock
+ports.tenant_active<host._operational|kazsocial_tenant_active
+host._operational<host.poll|kazsocial_option_enabled
+host._operational<host.poll|kazsocial_profile_read_lock
 host._operational<host.poll|profile_modules
-loop._record_due_executions<loop.look|kazmax_record_due_executions
+loop._record_due_executions<loop.look|kazsocial_record_due_executions
 store_sql.advance_intake<host._keep|conv_accounts
-store_sql.advance_intake<host._keep|kazmax_option_enabled
-store_sql.advance_intake<host._keep|kazmax_profile_read_lock
+store_sql.advance_intake<host._keep|kazsocial_option_enabled
+store_sql.advance_intake<host._keep|kazsocial_profile_read_lock
 store_sql.advance_intake<host._keep|profile_modules
 store_sql.get_account<host.poll|conv_accounts
 store_sql.intake_cursor<host.poll|conv_intake_cursors

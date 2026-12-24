@@ -16,10 +16,10 @@ import time
 
 import pytest
 
-from kazmax.kernel.errors import ConfigError, DeliveryNotStarted, DeliveryUnknown
-from kazmax.modules.security.adapters import http as http_module
-from kazmax.modules.security.adapters.http import PinnedHttpClient, _kind, _permitted
-from kazmax.modules.security.ports import OutboundRequest, OutboundResponse
+from kazsocial.kernel.errors import ConfigError, DeliveryNotStarted, DeliveryUnknown
+from kazsocial.modules.security.adapters import http as http_module
+from kazsocial.modules.security.adapters.http import PinnedHttpClient, _kind, _permitted
+from kazsocial.modules.security.ports import OutboundRequest, OutboundResponse
 
 from test_start import run
 
@@ -280,7 +280,7 @@ def test_no_query_and_no_user_info_is_logged() -> None:
                 found.append(record.getMessage())
 
         handler = _Grab()
-        names = ("kazmax.http", "httpx", "httpcore.http11", "httpcore.connection")
+        names = ("kazsocial.http", "httpx", "httpcore.http11", "httpcore.connection")
         before = {name: logging.getLogger(name).level for name in names}
         for name in names:
             logging.getLogger(name).addHandler(handler)
@@ -380,9 +380,9 @@ _ODD = [
 
 
 def _parsers():
-    from kazmax.modules.channels.telegram.adapters.telegram import TelegramChannel
-    from kazmax_discord_channel.adapters.channel import DiscordChannel
-    from kazmax_slack_channel.adapters.channel import SlackChannel
+    from kazsocial.modules.channels.telegram.adapters.telegram import TelegramChannel
+    from kazsocial_discord_channel.adapters.channel import DiscordChannel
+    from kazsocial_slack_channel.adapters.channel import SlackChannel
 
     return [TelegramChannel({}), SlackChannel({}), DiscordChannel({})]
 
@@ -424,9 +424,9 @@ def test_an_ordinary_body_is_still_read() -> None:
     b'"external_account_id":"a"}]}',
 ])
 def test_bluesky_reads_an_odd_answer_without_an_item(raw: bytes) -> None:
-    from kazmax_bluesky_network.adapters.network import BlueskyNetwork
+    from kazsocial_bluesky_network.adapters.network import BlueskyNetwork
 
-    from kazmax.kernel.errors import NotWired
+    from kazsocial.kernel.errors import NotWired
 
     class _Http:
         async def request(self, ctx, request):
@@ -445,7 +445,7 @@ def test_bluesky_reads_an_odd_answer_without_an_item(raw: bytes) -> None:
 
 @pytest.mark.parametrize("raw", [b"5", b"{}", b"\xff", _DEEP, b"[5,null]"])
 def test_mastodon_reads_an_odd_answer_without_an_item(raw: bytes) -> None:
-    from kazmax_mastodon_network.adapters.network import _mentions, _object, _visibility
+    from kazsocial_mastodon_network.adapters.network import _mentions, _object, _visibility
 
     assert _mentions(raw) == []
     assert _object(raw) == {}

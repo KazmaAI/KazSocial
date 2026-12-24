@@ -12,9 +12,9 @@ import pytest
 import test_gap_events as events
 import test_gap_webhook as webhooks
 import test_inbound_events as inbound
-from kazmax.kernel.errors import PolicyRefused, RefusedBeforeEffect
-from kazmax.kernel.ids import new_id
-from kazmax.modules.conversations.ports import (
+from kazsocial.kernel.errors import PolicyRefused, RefusedBeforeEffect
+from kazsocial.kernel.ids import new_id
+from kazsocial.modules.conversations.ports import (
     AccountStatus,
     FetchResult,
     IntakeCursor,

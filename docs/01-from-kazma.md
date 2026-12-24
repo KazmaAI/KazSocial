@@ -1,12 +1,12 @@
-# What KazmaX takes from Kazma
+# What KazSocial takes from Kazma
 
 Kazma's copyright belongs to the same author, so code copied from it can be
-published under KazmaX's own licence. Paths below are relative to the
+published under KazSocial's own licence. Paths below are relative to the
 [Kazma repository](https://github.com/Mubder/kazma) as of December 2026
 (main at `f47f7e72e`). `core/` means `kazma-core/kazma_core/` and `gw/`
 means `kazma-gateway/kazma_gateway/`.
 
-## Why KazmaX does not import Kazma
+## Why KazSocial does not import Kazma
 
 Kazma's parts are not libraries. They are tied into the rest of Kazma:
 
@@ -17,7 +17,7 @@ Kazma's parts are not libraries. They are tied into the rest of Kazma:
 
 Memory was once its own package (`kazma-memory`), and it was folded into the
 core on purpose. Using any of these parts means running all of Kazma. So
-KazmaX copies code where the logic stands on its own, and rewrites the rest
+KazSocial copies code where the logic stands on its own, and rewrites the rest
 from the design.
 
 ## 1. Copy the code (mature, mostly standalone logic)
@@ -79,7 +79,7 @@ The ideas are proven and measured. The storage is not worth copying.
 | People and entities | `core/memory/entity_resolution.py` |
 | Final forgetting, with a ledger every writer checks first | `core/memory/forget.py`, `core/memory/forget_journal.py` |
 
-**Storage in KazmaX:** a single Postgres database with pgvector, and the
+**Storage in KazSocial:** a single Postgres database with pgvector, and the
 tenant in every row. Kazma keeps memory in SQLite and Chroma, with mirrors in
 Postgres and Neo4j: many copies to keep in step, and every forget has to
 reach all of them.

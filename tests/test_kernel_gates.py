@@ -13,11 +13,13 @@ from pathlib import Path
 import pytest
 from conftest import SampleTree
 
-from kazmax.kernel import gates
-from kazmax.kernel.loader import find_builtin
-from kazmax.kernel.registry import RegistryKind, action_option_problems, build_registries, registry_problems
-from kazmax.options.anchors import legacy_tables
-from kazmax.options.registry import area_options
+from kazsocial.kernel import gates
+from kazsocial.kernel.loader import find_builtin
+from kazsocial.kernel.registry import (
+    RegistryKind, action_option_problems, build_registries, registry_problems,
+)
+from kazsocial.options.anchors import legacy_tables
+from kazsocial.options.registry import area_options
 
 SRC = Path(gates.__file__).resolve().parents[1]
 ROOT = SRC.parents[1]
@@ -41,19 +43,20 @@ def test_the_kernel_imports_only_the_kernel(sources) -> None:
 
 
 def test_nothing_outside_testing_imports_it() -> None:
-    """Production code does not import kazmax.testing. The check package stays a check."""
+    """Production code does not import kazsocial.testing. The check package stays a check."""
     assert gates.testing_import_problems(SRC) == []
 
 
 def test_kernel_import_checker_catches_module_imports() -> None:
     found = gates.kernel_import_problems({
-        "kazmax.kernel.sample": ("from kazmax.modules.memory.ports import Fact\n", False),
-        "kazmax.kernel.other": ("import kazmax.services.memory\n", False),
-        "kazmax.kernel.fine": ("from kazmax.kernel.errors import ConfigError\nfrom . import loader\n", False),
-        "kazmax.services.other": ("from kazmax.adapters import x\n", False),
+        "kazsocial.kernel.sample": ("from kazsocial.modules.memory.ports import Fact\n", False),
+        "kazsocial.kernel.other": ("import kazsocial.services.memory\n", False),
+        "kazsocial.kernel.fine": ("from kazsocial.kernel.errors import ConfigError\nfrom . import loader\n",
+            False),
+        "kazsocial.services.other": ("from kazsocial.adapters import x\n", False),
     })
-    assert found == ["kazmax.kernel.other:1 imports kazmax.services.memory",
-                     "kazmax.kernel.sample:1 imports kazmax.modules.memory.ports"]
+    assert found == ["kazsocial.kernel.other:1 imports kazsocial.services.memory",
+                     "kazsocial.kernel.sample:1 imports kazsocial.modules.memory.ports"]
 
 
 # -- module shape -------------------------------------------------------------
@@ -110,13 +113,13 @@ def test_import_checker_catches_imports_across_module_boundaries(sample_tree: Sa
     sample_tree.add("models")
     sample_tree.add("agent")
     sample_tree.add("memory", requires=["conversations"], optional=["models"], files={
-        "ports.py": f'"""P."""\nfrom kazmax.kernel.errors import ConfigError\n'
+        "ports.py": f'"""P."""\nfrom kazsocial.kernel.errors import ConfigError\n'
                     f"from {pkg}.conversations.ports import Person\n",
         "services/__init__.py": '"""S."""\n',
         "services/internals.py": f'"""S."""\nfrom {pkg}.conversations.services import x\n',
         "services/undeclared.py": f'"""S."""\nfrom {pkg}.agent.ports import Run\n',
-        "services/legacy.py": '"""S."""\nfrom kazmax.services.memory import writer\n',
-        "services/contract.py": '"""S."""\nfrom kazmax.ports.base import Port\n',
+        "services/legacy.py": '"""S."""\nfrom kazsocial.services.memory import writer\n',
+        "services/contract.py": '"""S."""\nfrom kazsocial.ports.base import Port\n',
         "services/relative.py": '"""S."""\nfrom . import internals\nfrom ..ports import Fact\n',
         "services/package.py": f'"""S."""\nfrom {pkg}.conversations import ports\n',
         "adapters/__init__.py": '"""A."""\n',
@@ -128,7 +131,7 @@ def test_import_checker_catches_imports_across_module_boundaries(sample_tree: Sa
     assert found == [
         f"{m}.adapters.eager:2 imports {pkg}.models.ports at import time, but models is optional",
         f"{m}.services.internals:2 imports {pkg}.conversations.services",
-        f"{m}.services.legacy:2 imports kazmax.services.memory",
+        f"{m}.services.legacy:2 imports kazsocial.services.memory",
         f"{m}.services.package:2 imports {pkg}.conversations",
         f"{m}.services.undeclared:2 imports {pkg}.agent.ports",
     ]
@@ -165,7 +168,7 @@ def test_sdk_checker_catches_misplaced_outside_packages(sample_tree: SampleTree)
 
 def test_no_module_starts_a_child_process() -> None:
     """No module starts a process. There is no allow-list: none is justified."""
-    root = Path(__file__).resolve().parents[1] / "src" / "kazmax" / "modules"
+    root = Path(__file__).resolve().parents[1] / "src" / "kazsocial" / "modules"
     files = {
         path.relative_to(root.parents[2]).as_posix(): path.read_text(encoding="utf-8")
         for path in sorted(root.rglob("*.py"))
@@ -185,15 +188,15 @@ def test_a_child_process_is_caught() -> None:
         "    system('psql')\n"
         "    asyncio.create_subprocess_exec('psql')\n"
     )
-    found = gates.subprocess_problems({"src/kazmax/modules/storage/adapters/postgres.py": sample})
+    found = gates.subprocess_problems({"src/kazsocial/modules/storage/adapters/postgres.py": sample})
     assert found == [
-        "src/kazmax/modules/storage/adapters/postgres.py:1 imports subprocess",
-        "src/kazmax/modules/storage/adapters/postgres.py:2 imports os.system",
-        "src/kazmax/modules/storage/adapters/postgres.py:7 calls asyncio.create_subprocess_exec",
+        "src/kazsocial/modules/storage/adapters/postgres.py:1 imports subprocess",
+        "src/kazsocial/modules/storage/adapters/postgres.py:2 imports os.system",
+        "src/kazsocial/modules/storage/adapters/postgres.py:7 calls asyncio.create_subprocess_exec",
     ]
     assert gates.subprocess_problems(
-        {"src/kazmax/modules/storage/adapters/postgres.py": sample},
-        allow=("src/kazmax/modules/storage/adapters/postgres.py",),
+        {"src/kazsocial/modules/storage/adapters/postgres.py": sample},
+        allow=("src/kazsocial/modules/storage/adapters/postgres.py",),
     ) == []
 
 
@@ -204,14 +207,14 @@ def test_no_print_or_breakpoint_outside_a_named_entry_point(sources) -> None:
 
 def test_debug_output_gate_has_a_negative_control() -> None:
     found = gates.debug_output_problems({
-        "kazmax.modules.memory.services.recall": ('print("x")\nbreakpoint()\n', False),
-        "kazmax.kernel.other": ('import builtins\nbuiltins.print("y")\n', False),
-        "kazmax.testing.check": ('print("the report")\n', True),
+        "kazsocial.modules.memory.services.recall": ('print("x")\nbreakpoint()\n', False),
+        "kazsocial.kernel.other": ('import builtins\nbuiltins.print("y")\n', False),
+        "kazsocial.testing.check": ('print("the report")\n', True),
     })
     assert found == [
-        "kazmax.kernel.other:2 calls print()",
-        "kazmax.modules.memory.services.recall:1 calls print()",
-        "kazmax.modules.memory.services.recall:2 calls breakpoint()",
+        "kazsocial.kernel.other:2 calls print()",
+        "kazsocial.modules.memory.services.recall:1 calls print()",
+        "kazsocial.modules.memory.services.recall:2 calls breakpoint()",
     ]
 
 
@@ -356,18 +359,18 @@ def test_sql_dependency_checker_catches_an_upward_call_and_trigger(sample_tree: 
     sample_tree.add("networks.x", layer=6, requires=["conversations"], files={
         "migrations/0001_x.sql":
             "create table x_posts (id uuid primary key);\n"
-            "create function kazmax_x_delete_post() returns void language sql as $$ select 1 $$;\n",
+            "create function kazsocial_x_delete_post() returns void language sql as $$ select 1 $$;\n",
     })
     sample_tree.add("conversations", layer=3, requires=["storage"], files={
         "migrations/0001_conversations.sql":
             "create table conv_network_deletions (id uuid primary key);\n"
-            "select kazmax_x_delete_post();\n"
+            "select kazsocial_x_delete_post();\n"
             "create trigger conv_x after insert on x_posts "
-            "for each row execute function kazmax_x_delete_post();\n",
+            "for each row execute function kazsocial_x_delete_post();\n",
     })
     found = gates.sql_dependency_problems(sample_tree.modules())
     assert found == [
-        "conversations: migrations calls kazmax_x_delete_post, a function of networks.x",
+        "conversations: migrations calls kazsocial_x_delete_post, a function of networks.x",
         "conversations: migrations places a trigger on x_posts, a table of networks.x",
     ]
 
@@ -555,7 +558,7 @@ def test_a_docstring_does_not_change_a_contract() -> None:
 
 def test_the_packaged_decisions_match_the_document() -> None:
     """The wheel carries the decided numbers, and the document agrees."""
-    from kazmax.kernel.decisions import DECIDED, DECISIONS_VERSION
+    from kazsocial.kernel.decisions import DECIDED, DECISIONS_VERSION
 
     assert DECISIONS_VERSION >= 1
     assert DECIDED == gates.decided_numbers(DECISIONS)
@@ -594,40 +597,42 @@ def test_only_the_governor_makes_permits(sources) -> None:
 
 def test_permit_checker_catches_permits_made_elsewhere() -> None:
     found = gates.permit_problems({
-        "kazmax.modules.memory.services.x": (
-            "from kazmax.kernel.permit import Permit\np = Permit(1, 2)\n", False),
-        "kazmax.modules.flows.services.y": ("import kazmax.kernel.permit as kp\nq = kp.Permit()\n", False),
-        "kazmax.modules.governor.services.issue": ("r = Permit()\n", False),
-        "kazmax.kernel.permit": ("class Permit:\n    pass\n", False),
+        "kazsocial.modules.memory.services.x": (
+            "from kazsocial.kernel.permit import Permit\np = Permit(1, 2)\n", False),
+        "kazsocial.modules.flows.services.y": ("import kazsocial.kernel.permit as kp\nq = kp.Permit()\n",
+            False),
+        "kazsocial.modules.governor.services.issue": ("r = Permit()\n", False),
+        "kazsocial.kernel.permit": ("class Permit:\n    pass\n", False),
     })
-    assert found == ["kazmax.modules.flows.services.y:2 creates a Permit; only governor may",
-                     "kazmax.modules.memory.services.x:2 creates a Permit; only governor may"]
+    assert found == ["kazsocial.modules.flows.services.y:2 creates a Permit; only governor may",
+                     "kazsocial.modules.memory.services.x:2 creates a Permit; only governor may"]
 
 
 def test_a_module_cannot_import_the_check_permit_factory() -> None:
     found = gates.permit_problems({
-        "kazmax.modules.memory.services.x": (
-            "from kazmax.testing.permits import _permit_for_check\n"
+        "kazsocial.modules.memory.services.x": (
+            "from kazsocial.testing.permits import _permit_for_check\n"
             "p = _permit_for_check()\n",
             False,
         ),
-        "kazmax.modules.governor.services.issue": (
+        "kazsocial.modules.governor.services.issue": (
             "import importlib\n"
-            "importlib.import_module('kazmax.testing.permits')\n",
+            "importlib.import_module('kazsocial.testing.permits')\n",
             False,
         ),
     })
     assert found == [
-        "kazmax.modules.governor.services.issue:2 obtains a Permit from the check factory; only governor may",
-        "kazmax.modules.memory.services.x:1 obtains a Permit from the check factory; only governor may",
-        "kazmax.modules.memory.services.x:2 obtains a Permit from the check factory; only governor may",
+        "kazsocial.modules.governor.services.issue:2 obtains a Permit from the check factory; only governor "
+            "may",
+        "kazsocial.modules.memory.services.x:1 obtains a Permit from the check factory; only governor may",
+        "kazsocial.modules.memory.services.x:2 obtains a Permit from the check factory; only governor may",
     ]
 
 
 def test_a_helper_that_builds_a_permit_fails() -> None:
     aliased = gates.permit_problems({
-        "kazmax.modules.flows.services.y": (
-            "from kazmax.kernel.permit import Permit as Leave\n"
+        "kazsocial.modules.flows.services.y": (
+            "from kazsocial.kernel.permit import Permit as Leave\n"
             "def _issue():\n"
             "    return Leave()\n"
             "p = _issue()\n",
@@ -635,45 +640,45 @@ def test_a_helper_that_builds_a_permit_fails() -> None:
         ),
     })
     passed = gates.permit_problems({
-        "kazmax.modules.flows.services.y": (
+        "kazsocial.modules.flows.services.y": (
             "def issue(build):\n"
             "    return build()\n"
             "p = issue(Permit)\n",
             False,
         ),
     })
-    assert aliased == ["kazmax.modules.flows.services.y:3 creates a Permit; only governor may"]
-    assert passed == ["kazmax.modules.flows.services.y:3 creates a Permit; only governor may"]
+    assert aliased == ["kazsocial.modules.flows.services.y:3 creates a Permit; only governor may"]
+    assert passed == ["kazsocial.modules.flows.services.y:3 creates a Permit; only governor may"]
 
 
 def test_no_public_function_outside_the_governor_returns_a_permit() -> None:
     found = gates.permit_problems({
-        "kazmax.options.sample": (
-            "from kazmax.kernel.permit import Permit\n"
+        "kazsocial.options.sample": (
+            "from kazsocial.kernel.permit import Permit\n"
             "def _mint():\n"
             "    return Permit()\n"
             "def issue():\n"
             "    return _mint()\n",
             False,
         ),
-        "kazmax.testing.permits": (
-            "from kazmax.kernel.permit import Permit\n"
+        "kazsocial.testing.permits": (
+            "from kazsocial.kernel.permit import Permit\n"
             "def _permit_for_check():\n"
             "    return Permit()\n",
             False,
         ),
-        "kazmax.testing.permits.public": (
-            "from kazmax.kernel.permit import Permit\n"
+        "kazsocial.testing.permits.public": (
+            "from kazsocial.kernel.permit import Permit\n"
             "def permit_for_check():\n"
             "    return Permit()\n",
             False,
         ),
     })
     assert found == [
-        "kazmax.options.sample:3 creates a Permit; only governor may",
-        "kazmax.options.sample:4 a public function returns a new Permit; only governor may",
-        "kazmax.testing.permits.public:2 a public function returns a new Permit; only governor may",
-        "kazmax.testing.permits.public:3 creates a Permit; only governor may",
+        "kazsocial.options.sample:3 creates a Permit; only governor may",
+        "kazsocial.options.sample:4 a public function returns a new Permit; only governor may",
+        "kazsocial.testing.permits.public:2 a public function returns a new Permit; only governor may",
+        "kazsocial.testing.permits.public:3 creates a Permit; only governor may",
     ]
 
 
@@ -692,9 +697,9 @@ def test_a_record_sees_a_column_and_a_check_added_later() -> None:
 
 
 def _layer_module(folder: Path, module_id: str, layer: int, source: str, kinds: str = "") -> object:
-    from kazmax.kernel.i18n import Bilingual
-    from kazmax.kernel.loader import ModuleInfo
-    from kazmax.kernel.manifest import ModuleManifest
+    from kazsocial.kernel.i18n import Bilingual
+    from kazsocial.kernel.loader import ModuleInfo
+    from kazsocial.kernel.manifest import ModuleManifest
 
     folder.mkdir(parents=True)
     (folder / "adapters").mkdir()
@@ -739,11 +744,11 @@ def test_a_platform_is_its_port_or_its_declaration_not_its_id(tmp_path: Path) ->
 
 def test_an_outward_action_needs_a_binding_and_an_approval_does_not(tmp_path: Path) -> None:
     """sample.publish is outward even without the word approval. A governor gate is not."""
-    from kazmax.kernel.i18n import Bilingual
-    from kazmax.kernel.loader import ModuleInfo
-    from kazmax.kernel.manifest import ModuleManifest
-    from kazmax.kernel.options import Option
-    from kazmax.kernel.registry import (
+    from kazsocial.kernel.i18n import Bilingual
+    from kazsocial.kernel.loader import ModuleInfo
+    from kazsocial.kernel.manifest import ModuleManifest
+    from kazsocial.kernel.options import Option
+    from kazsocial.kernel.registry import (
         Declaration, Registered, Registries, RegistryKind, unbound_action_sentences,
     )
 
@@ -786,10 +791,10 @@ def test_hand_written_cryptography_is_refused(tmp_path: Path) -> None:
 
     The positive controls, and the security adapters, are not.
     """
-    from kazmax.kernel.i18n import Bilingual
-    from kazmax.kernel.loader import ModuleInfo, find_modules
-    from kazmax.kernel.manifest import ModuleManifest
-    from kazmax.testing.check import explain
+    from kazsocial.kernel.i18n import Bilingual
+    from kazsocial.kernel.loader import ModuleInfo, find_modules
+    from kazsocial.kernel.manifest import ModuleManifest
+    from kazsocial.testing.check import explain
 
     order = (
         "7237005577332262213973186563042994240857116359379907606001950938285454250989"
@@ -871,7 +876,7 @@ def test_hand_written_cryptography_is_refused(tmp_path: Path) -> None:
     (home / "signing.py").write_text("shared = pow(base, secret, modulus)\n", encoding="utf-8")
     adapters = ModuleInfo(
         ModuleManifest(id="security.adapters", version="0.0.0", title=title, layer=1, kernel="0.1.0"),
-        "kazmax.modules.security.adapters", home, builtin=False,
+        "kazsocial.modules.security.adapters", home, builtin=False,
     )
     assert gates.crypto_problems([adapters]) == []
     assert gates.crypto_problems(find_modules()) == []

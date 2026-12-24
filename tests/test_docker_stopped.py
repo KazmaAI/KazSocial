@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from kazmax.testing import check as checker
+from kazsocial.testing import check as checker
 
 _STOPPED = (
     'error during connect: Get "http://%2F%2F.%2Fpipe%2Fdocker_engine": '
@@ -18,7 +18,7 @@ def test_a_stopped_docker_is_one_sentence_and_not_a_module_fault(
 
     monkeypatch.setattr(checker, "_start", stopped)
     checker._state["notice"] = ""
-    found = checker._database_body("kazmax-module-check-gone", (), ())
+    found = checker._database_body("kazsocial-module-check-gone", (), ())
     notice = checker._state["notice"]
     assert found == []
     assert "\n" not in notice
@@ -33,7 +33,7 @@ def test_a_stopped_docker_is_one_sentence_and_not_a_module_fault(
 
     monkeypatch.setattr(checker, "_start", missing)
     checker._state["notice"] = ""
-    image = checker._database_body("kazmax-module-check-gone", (), ())
+    image = checker._database_body("kazsocial-module-check-gone", (), ())
     assert image
     assert checker._state["notice"] == ""
 

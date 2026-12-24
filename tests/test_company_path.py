@@ -17,31 +17,31 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import PolicyRefused
-from kazmax.kernel.ids import TenantId, new_id
-from kazmax.modules.channels.ports import ChannelConnection
-from kazmax.modules.channels.services.desk import ApprovalDesk
-from kazmax.modules.channels.telegram.adapters.telegram import TelegramChannel
-from kazmax.modules.conversations.ports import DraftVersion
-from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
-from kazmax.modules.effects.services.service import EffectService
-from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
-from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
-from kazmax.modules.governor.adapters.postgres import PostgresDecisionLog
-from kazmax.modules.governor.ports import Decision, DecisionId, Outcome as DecisionOutcome
-from kazmax.modules.models.adapters.ollama import OllamaProvider
-from kazmax.modules.networks.x.adapters.simulator import FakeX
-from kazmax.modules.networks.x.ports import XAccountId
-from kazmax.modules.networks.x.services.mentions import XMentionService
-from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-from kazmax.modules.security.adapters.http import PinnedHttpClient
-from kazmax.modules.security.ports import redact_secrets
-from kazmax.modules.storage.adapters.postgres import PostgresDatabase
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import PolicyRefused
+from kazsocial.kernel.ids import TenantId, new_id
+from kazsocial.modules.channels.ports import ChannelConnection
+from kazsocial.modules.channels.services.desk import ApprovalDesk
+from kazsocial.modules.channels.telegram.adapters.telegram import TelegramChannel
+from kazsocial.modules.conversations.ports import DraftVersion
+from kazsocial.modules.effects.adapters.effects import PostgresEffectJournal
+from kazsocial.modules.effects.services.service import EffectService
+from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
+from kazsocial.modules.governor.adapters.postgres import PostgresDecisionLog
+from kazsocial.modules.governor.ports import Decision, DecisionId, Outcome as DecisionOutcome
+from kazsocial.modules.models.adapters.ollama import OllamaProvider
+from kazsocial.modules.networks.x.adapters.simulator import FakeX
+from kazsocial.modules.networks.x.ports import XAccountId
+from kazsocial.modules.networks.x.services.mentions import XMentionService
+from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+from kazsocial.modules.security.adapters.http import PinnedHttpClient
+from kazsocial.modules.security.ports import redact_secrets
+from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
 from test_personal_path import _Rules
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
 
-_CONTAINER = f"kazmax-pg18-company-{uuid4().hex[:10]}"
+_CONTAINER = f"kazsocial-pg18-company-{uuid4().hex[:10]}"
 _REF = "secret://00000000-0000-7000-8000-0000000000e3"
 _APP_REF = "secret://00000000-0000-7000-8000-0000000000e4"
 _TENANT = "00000000-0000-7000-8000-0000000000b1"
@@ -51,10 +51,10 @@ _HOOK = "hook-secret-not-a-token"
 
 
 def _listen() -> SimpleNamespace:
-    named = os.environ.get("KAZMAX_TEST_DATABASE")
+    named = os.environ.get("KAZSOCIAL_TEST_DATABASE")
     if named:
         return SimpleNamespace(admin=named, container=None, owned=False)
-    password = "kazmax-test-password"
+    password = "kazsocial-test-password"
     # A name of its own for each start: Docker may still be removing the last one.
     name = f"{_CONTAINER}-{uuid4().hex[:6]}"
     proc = subprocess.run(
@@ -79,8 +79,8 @@ def _listen() -> SimpleNamespace:
 
 @pytest.fixture(scope="module")
 def ready():
-    from kazmax import start
-    from kazmax.modules.storage.adapters.postgres import PostgresMigrator
+    from kazsocial import start
+    from kazsocial.modules.storage.adapters.postgres import PostgresMigrator
 
     target = _listen()
     database = run(_wait_and_create(target.admin))
@@ -89,19 +89,19 @@ def ready():
     try:
         started = run(start(migrator, migrator))
         app_password = "app-password-not-in-config"
-        exists = run(migrator.fetch_text("select 1 from pg_roles where rolname = 'kazmax_app'"))
+        exists = run(migrator.fetch_text("select 1 from pg_roles where rolname = 'kazsocial_app'"))
         role = (
-            f"alter role kazmax_app password '{app_password}' nosuperuser nobypassrls"
+            f"alter role kazsocial_app password '{app_password}' nosuperuser nobypassrls"
             if exists == "1"
-            else f"create role kazmax_app login password '{app_password}' nosuperuser nobypassrls"
+            else f"create role kazsocial_app login password '{app_password}' nosuperuser nobypassrls"
         )
         run(migrator.execute(role))
-        run(migrator.execute("grant usage on schema public to kazmax_app"))
+        run(migrator.execute("grant usage on schema public to kazsocial_app"))
         run(migrator.execute(
-            "grant select, insert, update, delete on all tables in schema public to kazmax_app"
+            "grant select, insert, update, delete on all tables in schema public to kazsocial_app"
         ))
-        run(migrator.execute("grant execute on all functions in schema public to kazmax_app"))
-        vault._values[_APP_REF] = _as_role(database, "kazmax_app", app_password)
+        run(migrator.execute("grant execute on all functions in schema public to kazsocial_app"))
+        vault._values[_APP_REF] = _as_role(database, "kazsocial_app", app_password)
         app = PostgresDatabase({"dsn_ref": _APP_REF, "secrets": vault})
         yield SimpleNamespace(migrator=migrator, started=started, app=app)
     finally:
@@ -151,7 +151,7 @@ async def _path(ready: SimpleNamespace) -> None:
         trace_id="company", workspace_id=UUID(_WORKSPACE),
     )
     setting = await _value(
-        ready, ctx, "select kazmax_tenant_setting_text(%s, 'governor.public_approval')", (ctx.tenant_id,),
+        ready, ctx, "select kazsocial_tenant_setting_text(%s, 'governor.public_approval')", (ctx.tenant_id,),
     )
     assert setting == "required"
     members = await _staff(ready)
@@ -184,7 +184,7 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
         f"secret://{bot_ref}": _TOKEN,
         f"secret://{hook_ref}": _HOOK,
     })
-    from kazmax.composition import RuntimeNeeds, build_runtime
+    from kazsocial.composition import RuntimeNeeds, build_runtime
 
     runtime = build_runtime(RuntimeNeeds(
         database=ready.app, registries=ready.started.registries, modules=ready.started.modules,
@@ -474,8 +474,8 @@ async def _connection(ready):
 
 
 async def _link_codes(ready: SimpleNamespace) -> None:
-    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
-    from kazmax.modules.channels.ports import ChatType
+    from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazsocial.modules.channels.ports import ChatType
 
     tenant = "00000000-0000-7000-8000-0000000000c1"
     user, member = new_id(), new_id()
@@ -526,8 +526,8 @@ async def _link_codes(ready: SimpleNamespace) -> None:
 
 
 async def telegram_send_refused(channel, connection) -> None:
-    from kazmax.modules.channels.ports import OutgoingMessage
-    from kazmax.kernel.i18n import Locale
+    from kazsocial.modules.channels.ports import OutgoingMessage
+    from kazsocial.kernel.i18n import Locale
 
     broken = TelegramChannel({
         "base_url": "http://127.0.0.1:1", "secrets": channel.config["secrets"],
@@ -590,11 +590,12 @@ async def _published(ready, ctx) -> int:
 
 
 async def _permits(ready, ctx, request) -> bool:
-    return await _value(ready, ctx, "select kazmax_request_permits(%s, %s)", (ctx.tenant_id, request)) is True
+    return await _value(ready, ctx, "select kazsocial_request_permits(%s, %s)",
+        (ctx.tenant_id, request)) is True
 
 
 async def _mention(ready, api, mentions, ctx, account_id, handle, text):
-    from kazmax.modules.networks.x.ports import XPostRef
+    from kazsocial.modules.networks.x.ports import XPostRef
 
     other = await api.sim_inject_post(ctx, "sam", "a post")
     post = await api.sim_inject_mention(
@@ -608,9 +609,9 @@ async def _mention(ready, api, mentions, ctx, account_id, handle, text):
 
 
 async def _two_channels(ready: SimpleNamespace) -> None:
-    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
-    from kazmax.modules.channels.ports import ChatType, SentMessage
-    from kazmax.modules.conversations.ports import DraftId, InteractionId
+    from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazsocial.modules.channels.ports import ChatType, SentMessage
+    from kazsocial.modules.conversations.ports import DraftId, InteractionId
 
     tenant = "00000000-0000-7000-8000-0000000000c3"
     user, member = new_id(), new_id()
@@ -713,7 +714,7 @@ class _ChannelRegs:
     """The two made-up channels, so the desk can see that each option is on."""
 
     def __init__(self) -> None:
-        from kazmax.kernel.registry import RegistryKind
+        from kazsocial.kernel.registry import RegistryKind
 
         self.entries = tuple(
             SimpleNamespace(
@@ -734,7 +735,7 @@ class _QuietDb:
 
             async def fetch_value(self, sql, args):
                 del args
-                if "kazmax_account_workspace" in sql:
+                if "kazsocial_account_workspace" in sql:
                     return new_id()  # the desk stops the card of an unstored account
                 if "select workspace_id from channel_connections" in sql:
                     return None

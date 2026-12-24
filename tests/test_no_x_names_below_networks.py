@@ -16,7 +16,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "src" / "kazmax"
+SRC = ROOT / "src" / "kazsocial"
 
 # (path relative to the repository, token, the step that removes it).
 # Step 8 cleared this list. A later step adds a row only for a name it
@@ -321,19 +321,19 @@ def test_the_checker_catches_an_x_enum_and_a_check() -> None:
 def test_sql_literals_catch_a_platform_id_and_skip_a_shared_word() -> None:
     """An SQL literal names a platform. The word reply does not. A network file is out of scope."""
     named = 'SQL = "update cards set channel = \'channel.telegram\' where id = %s"\n'
-    shared = ROOT / "src" / "kazmax" / "modules" / "channels" / "services" / "desk.py"
+    shared = ROOT / "src" / "kazsocial" / "modules" / "channels" / "services" / "desk.py"
     assert any("channel.telegram" in hit for hit in _python_sql_hits(shared, named))
     plain = 'SQL = "update cards set kind = \'reply\' where id = %s"\n'
     assert _python_sql_hits(shared, plain) == []
     prose = 'NOTE = "channel.telegram is not sql"\n'
     assert _python_sql_hits(shared, prose) == []
-    network = ROOT / "src" / "kazmax" / "modules" / "networks" / "x" / "adapters" / "network.py"
+    network = ROOT / "src" / "kazsocial" / "modules" / "networks" / "x" / "adapters" / "network.py"
     assert _python_sql_hits(network, named) == []
-    filed = ROOT / "src" / "kazmax" / "modules" / "channels" / "migrations" / "0001_channels.sql"
+    filed = ROOT / "src" / "kazsocial" / "modules" / "channels" / "migrations" / "0001_channels.sql"
     literal = "insert into t (network) values ('x.network');\n"
     assert any("x.network" in hit for hit in _sql_file_hits(filed, literal))
     assert _sql_file_hits(filed, "insert into t (kind) values ('reply');\n") == []
-    own = ROOT / "src" / "kazmax" / "modules" / "networks" / "x" / "migrations" / "0001_x_accounts.sql"
+    own = ROOT / "src" / "kazsocial" / "modules" / "networks" / "x" / "migrations" / "0001_x_accounts.sql"
     assert _sql_file_hits(own, "insert into t (network) values ('x.network');\n") == []
 
 

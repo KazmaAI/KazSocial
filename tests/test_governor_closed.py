@@ -7,15 +7,15 @@ from datetime import datetime, time, timedelta, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.ids import TenantId
-from kazmax.kernel.registry import RegistryKind
-from kazmax.modules.conversations.ports import FloorVerdict, ProposedAction
-from kazmax.modules.governor.ports import (
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.ids import TenantId
+from kazsocial.kernel.registry import RegistryKind
+from kazsocial.modules.conversations.ports import FloorVerdict, ProposedAction
+from kazsocial.modules.governor.ports import (
     BlackoutPeriod, BlackoutReason, CheckStep, Circuit, CircuitId, CircuitMode, CrisisLevel,
     CrisisMode, Decision, Outcome, PostingCaps, QuietAction, QuietHours, UseKind,
 )
-from kazmax.modules.governor.services.decide import Governor
+from kazsocial.modules.governor.services.decide import Governor
 
 
 
@@ -191,16 +191,16 @@ class _Db:
             async def fetch_value(self, sql, args):
                 db.sqls.append(sql)
                 db.args.append(args)
-                if "kazmax_option_enabled" in sql:
+                if "kazsocial_option_enabled" in sql:
                     option = db.values.get("option")
                     if isinstance(option, dict):
                         return option.get(args[1])
                     return option
                 if "profile_modules" in sql:
                     return db.values.get("module", True)
-                if "kazmax_tenant_setting_text" in sql:
+                if "kazsocial_tenant_setting_text" in sql:
                     return db.values.get(args[1])
-                if "kazmax_action_visibility" in sql:
+                if "kazsocial_action_visibility" in sql:
                     if "visibility" in db.values:
                         return db.values["visibility"]
                     flag = db.values.get("public")
@@ -209,7 +209,7 @@ class _Db:
                     if flag is False:
                         return "unknown"
                     return None
-                if "kazmax_action_is_public" in sql:
+                if "kazsocial_action_is_public" in sql:
                     return db.values.get("public")
                 if "governor_decisions" in sql:
                     return db.values.get("count")
@@ -280,9 +280,9 @@ def test_a_disabled_reply_option_does_not_grant_while_the_network_stays_on() -> 
     The review's failure: the feature step reads only the network option, so
     a disabled reply option still grants.
     """
-    from kazmax.kernel.loader import find_builtin
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.conversations.ports import AccountStatus
+    from kazsocial.kernel.loader import find_builtin
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.conversations.ports import AccountStatus
 
     registries = registries_at_start(find_builtin())
     people = _People()
@@ -332,7 +332,7 @@ def test_public_actions_come_from_the_registry_function() -> None:
     governor = _governor(database=database)
     decision = _run(governor.check_approval(_ctx(), _proposed(uuid4(), action="x.quote")))
     assert decision is not None and decision.outcome is Outcome.ASK
-    assert any("kazmax_action_visibility" in sql for sql in database.sqls)
+    assert any("kazsocial_action_visibility" in sql for sql in database.sqls)
     private = _Db({"visibility": "private", "governor.private_approval": "none"})
     governor = _governor(
         database=private, registries=_Reg(public=(), private=("conversations.reply",)),

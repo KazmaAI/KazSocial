@@ -9,12 +9,12 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.kernel.errors import NotWired
-from kazmax.kernel.loader import find_modules
-from kazmax.kernel.registry import registries_at_start
-from kazmax.modules.profiles.adapters.settings import OrganisationSettings
-from kazmax_slack_channel.adapters.channel import SlackChannel
-from kazmax_slack_channel.checks import (
+from kazsocial.kernel.errors import NotWired
+from kazsocial.kernel.loader import find_modules
+from kazsocial.kernel.registry import registries_at_start
+from kazsocial.modules.profiles.adapters.settings import OrganisationSettings
+from kazsocial_slack_channel.adapters.channel import SlackChannel
+from kazsocial_slack_channel.checks import (
     another_post_allowed,
     empty_secret_refused,
     is_vault_reference,
@@ -22,8 +22,8 @@ from kazmax_slack_channel.checks import (
     timestamp_within_window,
     version_shown,
 )
-from kazmax_slack_channel.http_call import post_json
-from kazmax_slack_channel.simulator import SlackChannelSimulator
+from kazsocial_slack_channel.http_call import post_json
+from kazsocial_slack_channel.simulator import SlackChannelSimulator
 
 
 class _FakeHttp:
@@ -106,7 +106,7 @@ def test_a_blank_signature_is_refused() -> None:
 
 
 def test_a_current_signature_is_accepted() -> None:
-    from kazmax_slack_channel.checks import slack_signature
+    from kazsocial_slack_channel.checks import slack_signature
 
     secret = "not-a-real-secret"
     body = b'{"type":"message"}'
@@ -263,11 +263,11 @@ class _CardSession:
 
 def test_a_replayed_signed_request_changes_nothing() -> None:
     """The signature verifies a replay; the desk decides one card once."""
-    from kazmax.kernel.context import Actor, ActorKind, Context
-    from kazmax.kernel.ids import TenantId
-    from kazmax.modules.channels.ports import ChannelConnection
-    from kazmax.modules.channels.services.desk import ApprovalDesk
-    from kazmax_slack_channel.checks import slack_signature
+    from kazsocial.kernel.context import Actor, ActorKind, Context
+    from kazsocial.kernel.ids import TenantId
+    from kazsocial.modules.channels.ports import ChannelConnection
+    from kazsocial.modules.channels.services.desk import ApprovalDesk
+    from kazsocial_slack_channel.checks import slack_signature
     import uuid
 
     secret = "not-a-real-secret"

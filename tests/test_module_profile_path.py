@@ -16,13 +16,13 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "quill"
-PACKAGE = f"kazmax_{NAME}_network"
+PACKAGE = f"kazsocial_{NAME}_network"
 
 
 @pytest.fixture(scope="module")
 def starter(tmp_path_factory):
     """One copied network starter, loaded as an installed module."""
-    from kazmax.kernel.loader import find_builtin, find_plugins
+    from kazsocial.kernel.loader import find_builtin, find_plugins
 
     dest = tmp_path_factory.mktemp("path") / "module"
     done = subprocess.run(
@@ -47,7 +47,7 @@ def starter(tmp_path_factory):
 
 def _problems(starter, circuit: str | None) -> list:
     """The profile report, with the starter's circuit mode replaced by *circuit*."""
-    from kazmax.testing.profiles import profile_problems
+    from kazsocial.testing.profiles import profile_problems
 
     original = starter.profile.read_text(encoding="utf-8")
     try:
@@ -83,9 +83,9 @@ def test_a_profile_that_admits_no_author_is_refused_and_names_the_setting(
 
 
 def _built(module_config):
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.runtime.services.registry import build_registry
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.runtime.services.registry import build_registry
 
     modules = find_modules()
     return build_registry(
@@ -125,7 +125,7 @@ def test_a_module_id_configures_every_adapter_of_that_module_and_the_adapter_id_
     {"x.network": {"settings": object()}},
 ])
 def test_a_configuration_that_reaches_nothing_or_replaces_the_settings_is_refused(wrong) -> None:
-    from kazmax.kernel.errors import ConfigError
+    from kazsocial.kernel.errors import ConfigError
 
     with pytest.raises(ConfigError) as caught:
         _built(wrong)
@@ -133,10 +133,10 @@ def test_a_configuration_that_reaches_nothing_or_replaces_the_settings_is_refuse
 
 
 def test_build_runtime_takes_the_same_configuration_and_refuses_it_with_a_registry() -> None:
-    from kazmax.composition import RuntimeNeeds, build_runtime
-    from kazmax.kernel.errors import ConfigError
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
+    from kazsocial.composition import RuntimeNeeds, build_runtime
+    from kazsocial.kernel.errors import ConfigError
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
 
     modules = find_modules()
     needs = dict(
@@ -152,9 +152,9 @@ def test_build_runtime_takes_the_same_configuration_and_refuses_it_with_a_regist
 
 def test_add_module_refuses_a_profile_the_database_would_refuse() -> None:
     """``channels`` ships no profile, so naming one is refused before any write."""
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import (
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import (
         ProfileRefused, add_module, load_registered,
     )
 
@@ -171,7 +171,7 @@ def test_add_module_refuses_a_profile_the_database_would_refuse() -> None:
 
 
 def test_a_call_that_never_completes_names_the_file_and_the_method(tmp_path: Path) -> None:
-    from kazmax.testing.network import problems as network_problems
+    from kazsocial.testing.network import problems as network_problems
     from test_outside_conformance import (
         _PORT_FETCH, _actions, _bodies, _load, _network, _wire_methods,
     )
@@ -182,7 +182,7 @@ def test_a_call_that_never_completes_names_the_file_and_the_method(tmp_path: Pat
     _actions(tmp_path, package)
     _bodies(tmp_path, package, _PORT_FETCH,
             "        from uuid import uuid4\n"
-            "        from kazmax.kernel.effects import EffectResult, Outcome\n"
+            "        from kazsocial.kernel.effects import EffectResult, Outcome\n"
             "        return EffectResult(Outcome.REFUSED, uuid4())\n")
     module, installed = _load(tmp_path, package, "sample.network")
     found = [item for item in network_problems(module, installed)
@@ -197,12 +197,12 @@ def test_a_call_that_never_completes_names_the_file_and_the_method(tmp_path: Pat
 @pytest.mark.parametrize("guide", ["docs/10-developer-guide.md", "docs/10-developer-guide.ar.md"])
 def test_each_guide_prints_the_names_the_check_uses(guide: str) -> None:
     """A developer with only the guide finds every name the check asks for."""
-    from kazmax.testing.binding import _config
+    from kazsocial.testing.binding import _config
 
     text = (ROOT / guide).read_text(encoding="utf-8")
     for name in (
         "`for_check`", "`PRIVATE_ACTIONS`", "`SIGNED_WEBHOOK`", "`reveal_connection(ref)`",
-        "templates/network/kazmax_place_network/fixtures.py",
+        "templates/network/kazsocial_place_network/fixtures.py",
     ):
         assert name in text, name
     for key in [*_config(), "settings"]:
@@ -221,10 +221,10 @@ def _webhook_report(starter, monkeypatch, *, sign: bool) -> list:
     import json
     from dataclasses import replace
 
-    from kazmax.kernel.options import Status
-    from kazmax.modules.conversations.ports import webhook_secret
-    from kazmax.options.gates import stub_problems
-    from kazmax.testing.permits import _permit_for_check
+    from kazsocial.kernel.options import Status
+    from kazsocial.modules.conversations.ports import webhook_secret
+    from kazsocial.options.gates import stub_problems
+    from kazsocial.testing.permits import _permit_for_check
 
     adapter = importlib.import_module(f"{PACKAGE}.adapters.network")
     fixtures = importlib.import_module(f"{PACKAGE}.fixtures")
@@ -269,7 +269,7 @@ def test_a_wired_webhook_network_must_say_how_to_sign_a_body(starter, monkeypatc
 def test_every_webhook_report_carries_a_code() -> None:
     import asyncio
 
-    from kazmax.options.gates import hostile_webhook_problems
+    from kazsocial.options.gates import hostile_webhook_problems
 
     class Careless:
         async def verify_webhook(self, headers, body):

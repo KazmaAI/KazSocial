@@ -17,7 +17,7 @@ from uuid import UUID, uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 
-_CONTAINER = f"kazmax-pg18-demo-{uuid4().hex[:10]}"
+_CONTAINER = f"kazsocial-pg18-demo-{uuid4().hex[:10]}"
 _REF = "secret://00000000-0000-7000-8000-0000000000a1"
 _TENANT = "00000000-0000-7000-8000-0000000000a2"
 _WORKSPACE = "00000000-0000-7000-8000-0000000000a3"
@@ -49,7 +49,7 @@ def main() -> int:
     _utf8_stdio()
     owned = False
     try:
-        password = "kazmax-demo-password"
+        password = "kazsocial-demo-password"
         _run_cmd(["docker", "rm", "-f", _CONTAINER])
         proc = _run_cmd(
             [
@@ -84,28 +84,28 @@ def _run(build):
 async def _demo(admin: str) -> int:
     import psycopg
 
-    from kazmax import start
-    from kazmax.kernel.context import Actor, ActorKind, Context
-    from kazmax.kernel.errors import PolicyRefused
-    from kazmax.kernel.ids import TenantId, new_id
-    from kazmax.modules.agent.services.drafting import DraftingService
-    from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
-    from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
-    from kazmax.modules.effects.services.service import EffectService
-    from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
-    from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
-    from kazmax.modules.flows.services.loop import FlowService
-    from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
-    from kazmax.modules.governor.adapters.postgres import PostgresCircuitStore, PostgresDecisionLog
-    from kazmax.modules.governor.services.decide import Governor
-    from kazmax.modules.models.adapters.ollama import OllamaProvider
-    from kazmax.modules.security.adapters.http import PinnedHttpClient
-    from kazmax.modules.networks.x.adapters.network import XNetwork
-    from kazmax.modules.networks.x.adapters.simulator import FakeX
-    from kazmax.modules.networks.x.ports import XAccountId
-    from kazmax.modules.networks.x.services.mentions import XMentionService
-    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-    from kazmax.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
+    from kazsocial import start
+    from kazsocial.kernel.context import Actor, ActorKind, Context
+    from kazsocial.kernel.errors import PolicyRefused
+    from kazsocial.kernel.ids import TenantId, new_id
+    from kazsocial.modules.agent.services.drafting import DraftingService
+    from kazsocial.modules.conversations.adapters.postgres import PostgresConversationStore
+    from kazsocial.modules.effects.adapters.effects import PostgresEffectJournal
+    from kazsocial.modules.effects.services.service import EffectService
+    from kazsocial.modules.flows.adapters.postgres import PostgresFlowStore
+    from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+    from kazsocial.modules.flows.services.loop import FlowService
+    from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
+    from kazsocial.modules.governor.adapters.postgres import PostgresCircuitStore, PostgresDecisionLog
+    from kazsocial.modules.governor.services.decide import Governor
+    from kazsocial.modules.models.adapters.ollama import OllamaProvider
+    from kazsocial.modules.security.adapters.http import PinnedHttpClient
+    from kazsocial.modules.networks.x.adapters.network import XNetwork
+    from kazsocial.modules.networks.x.adapters.simulator import FakeX
+    from kazsocial.modules.networks.x.ports import XAccountId
+    from kazsocial.modules.networks.x.services.mentions import XMentionService
+    from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+    from kazsocial.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
 
     dsn = await _ready(psycopg, admin)
     say("Postgres is ready.", "قاعدة البيانات جاهزة.")
@@ -220,11 +220,11 @@ async def _ready(psycopg, admin: str) -> str:
             current = str((await (await conn.execute("select current_database()")).fetchone())[0])
             if "test" not in current.lower():
                 exists = await conn.execute(
-                    "select 1 from pg_database where datname = %s", ("kazmax_test",),
+                    "select 1 from pg_database where datname = %s", ("kazsocial_test",),
                 )
                 if await exists.fetchone() is None:
-                    await conn.execute("create database kazmax_test")
-                admin = admin.replace("dbname=postgres", "dbname=kazmax_test")
+                    await conn.execute("create database kazsocial_test")
+                admin = admin.replace("dbname=postgres", "dbname=kazsocial_test")
                 continue
             return admin
         finally:
@@ -265,7 +265,7 @@ class _Rules:
         return ()
 
     async def crisis_mode(self, ctx, workspace_id):
-        from kazmax.modules.governor.ports import CrisisLevel, CrisisMode
+        from kazsocial.modules.governor.ports import CrisisLevel, CrisisMode
 
         del ctx
         return CrisisMode(workspace_id, CrisisLevel.NONE)

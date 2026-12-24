@@ -1,7 +1,7 @@
 # Progress: line-rebuild (the outside LINE module on the present contracts)
 
 Date: 2026-12-23. Branch `line-rebuild`, cut from `combine` (`d744650`). No file
-under `src/kazmax` and neither guide was changed.
+under `src/kazsocial` and neither guide was changed.
 
 ## What was built
 
@@ -23,8 +23,8 @@ under `src/kazmax` and neither guide was changed.
 - `examples/line/STUCK.md` is the outside developer's text, unchanged.
 
 Tests: `tests/test_line_example.py` (normal suite, needs Docker or
-`KAZMAX_TEST_DATABASE`) runs `examples/line/tests` and
-`python -m kazmax.testing line.network` in subprocesses. The module is not
+`KAZSOCIAL_TEST_DATABASE`) runs `examples/line/tests` and
+`python -m kazsocial.testing line.network` in subprocesses. The module is not
 installed: a `dist-info` in a temporary folder gives its entry point, so no
 other test sees it. `examples/line/tests/test_runtime.py` is the whole path on
 a new database: card, approval, one reply with the token once; expired token
@@ -76,7 +76,7 @@ limit.
 
 An unsend, erasure, block, opt-out, restriction or suspension is read once more
 after the reply token is taken, in one statement
-(`kazmax_dispatch_revoked`, `tests/test_round4_send.py`). An erased token stops
+(`kazsocial_dispatch_revoked`, `tests/test_round4_send.py`). An erased token stops
 the send and does not fall back to a push. No lock is held across the platform
 call, so one that commits after that read is not seen: while the adapter reads
 its own access token and writes the request, and while the request travels. A

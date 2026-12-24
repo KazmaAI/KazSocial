@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import NotWired, RefusedBeforeEffect
-from kazmax.kernel.ids import TenantId
-from kazmax.modules.networks.x.ports import XMonitorKind, XMonitorSpec, named_accounts
-from kazmax.modules.networks.x.services.monitors import XMonitorService
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import NotWired, RefusedBeforeEffect
+from kazsocial.kernel.ids import TenantId
+from kazsocial.modules.networks.x.ports import XMonitorKind, XMonitorSpec, named_accounts
+from kazsocial.modules.networks.x.services.monitors import XMonitorService
 
 
 def test_english_operators_name_an_account_when_grouped_quoted_or_negated() -> None:

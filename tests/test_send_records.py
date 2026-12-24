@@ -15,10 +15,10 @@ from uuid import UUID
 
 import pytest
 
-from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import PolicyRefused
-from kazmax.kernel.ids import new_id
-from kazmax.modules.conversations.ports import DraftVersion, ProposedAction
+from kazsocial.kernel.effects import EffectResult, Outcome
+from kazsocial.kernel.errors import PolicyRefused
+from kazsocial.kernel.ids import new_id
+from kazsocial.modules.conversations.ports import DraftVersion, ProposedAction
 
 import test_runtime_repair as repair
 from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
@@ -511,13 +511,13 @@ async def _pass(worker) -> None:
 
 def _restart(ready, world, database=None):
     """A new process: a new flow service, host and worker over the same storage."""
-    from kazmax.modules.channels.services.desk import ApprovalDesk
-    from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
-    from kazmax.modules.effects.services.service import EffectService
-    from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
-    from kazmax.modules.flows.services.loop import FlowService
-    from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
-    from kazmax.modules.runtime.services.worker import RuntimeWorker
+    from kazsocial.modules.channels.services.desk import ApprovalDesk
+    from kazsocial.modules.effects.adapters.effects import PostgresEffectJournal
+    from kazsocial.modules.effects.services.service import EffectService
+    from kazsocial.modules.flows.adapters.postgres import PostgresFlowStore
+    from kazsocial.modules.flows.services.loop import FlowService
+    from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
+    from kazsocial.modules.runtime.services.worker import RuntimeWorker
 
     database = ready.app if database is None else database
     config = {"database": database}
@@ -636,7 +636,7 @@ def test_a_worker_that_dies_is_recovered_with_at_most_one_send(ready, point) -> 
 
 @pytest.mark.parametrize("point", [None, "during_send_arrived", "during_send_not_arrived"])
 def test_two_workers_at_once_send_at_most_once_and_tell_once(ready, point) -> None:
-    from kazmax.modules.storage.adapters.postgres import PostgresDatabase
+    from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
 
     async def scenario() -> None:
         world = await _world(ready)

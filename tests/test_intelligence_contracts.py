@@ -22,13 +22,13 @@ from types import ModuleType
 import pytest
 from conftest import INTELLIGENCE_MODULES, contract_module, intelligence_options
 
-from kazmax.kernel.context import Context
-from kazmax.kernel.errors import NotWired, not_wired
-from kazmax.kernel.options import Status
-from kazmax.options import gates
-from kazmax.testing.permits import _permit_for_check
-from kazmax.options.anchors import resolve_py
-from kazmax.kernel.base import Adapter, Port
+from kazsocial.kernel.context import Context
+from kazsocial.kernel.errors import NotWired, not_wired
+from kazsocial.kernel.options import Status
+from kazsocial.options import gates
+from kazsocial.testing.permits import _permit_for_check
+from kazsocial.options.anchors import resolve_py
+from kazsocial.kernel.base import Adapter, Port
 
 PORT_MODULES = ("agent", "behaviour", "memory", "knowledge", "models", "tools", "moderation", "analytics",
                 "evals")
@@ -47,8 +47,8 @@ def _modules(prefix: str, names: Iterable[str]) -> list[ModuleType]:
             out.extend(gates.import_all(f"{prefix}.{name}"))
     kind = prefix.rsplit(".", 1)[1]
     for module in INTELLIGENCE_MODULES:
-        if importlib.util.find_spec(f"kazmax.modules.{module}.{kind}") is not None:
-            out.extend(gates.import_all(f"kazmax.modules.{module}.{kind}"))
+        if importlib.util.find_spec(f"kazsocial.modules.{module}.{kind}") is not None:
+            out.extend(gates.import_all(f"kazsocial.modules.{module}.{kind}"))
     return out
 
 
@@ -59,12 +59,12 @@ def ports() -> list[type[Port]]:
 
 @pytest.fixture(scope="module")
 def adapters() -> list[type[Adapter]]:
-    return gates.adapter_classes(_modules("kazmax.adapters", ADAPTER_PACKAGES))
+    return gates.adapter_classes(_modules("kazsocial.adapters", ADAPTER_PACKAGES))
 
 
 @pytest.fixture(scope="module")
 def service_modules() -> list[ModuleType]:
-    return _modules("kazmax.services", SERVICE_PACKAGES)
+    return _modules("kazsocial.services", SERVICE_PACKAGES)
 
 
 # -- ports and adapters ------------------------------------------------------
@@ -167,7 +167,7 @@ def test_options_anchored_to_methods_raise_their_own_id(service_modules) -> None
         if opt.status is Status.WIRED:
             continue
         target = opt.anchor.removeprefix("py:")
-        if target.startswith(("kazmax.services.", "kazmax.evals.")) or ".services." in target:
+        if target.startswith(("kazsocial.services.", "kazsocial.evals.")) or ".services." in target:
             assert callable(resolve_py(target)), opt.id
             assert raised.get(target) == opt.id, f"{opt.id} is anchored to {target}"
 

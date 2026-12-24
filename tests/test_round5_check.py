@@ -74,8 +74,8 @@ _MORE = [
 
 @pytest.mark.parametrize("what, setup, undo", _MORE, ids=[item[0] for item in _MORE])
 def test_a_role_holding_more_than_its_grants_is_refused(ready, what, setup, undo) -> None:
-    from kazmax.composition import prepare_runtime_role
-    from kazmax.kernel.errors import ConfigError
+    from kazsocial.composition import prepare_runtime_role
+    from kazsocial.kernel.errors import ConfigError
 
     name = f"role_more_{uuid4().hex[:8]}"
     group = f"{name}_g"
@@ -96,7 +96,7 @@ def test_a_role_holding_more_than_its_grants_is_refused(ready, what, setup, undo
 
 
 def test_a_role_in_a_harmless_group_is_prepared(ready) -> None:
-    from kazmax.composition import prepare_runtime_role
+    from kazsocial.composition import prepare_runtime_role
 
     name = f"role_fine_{uuid4().hex[:8]}"
 
@@ -117,7 +117,7 @@ _BODY = b'{"id": "made-up-1"}'
 
 #: Read where production gives it.
 _ACCOUNT_SECRET = (
-    "        from kazmax.modules.conversations.ports import webhook_secret\n"
+    "        from kazsocial.modules.conversations.ports import webhook_secret\n"
     "        secret = webhook_secret(self.config)\n"
 )
 #: Read the setting, which ignores every account's own secret.
@@ -130,7 +130,7 @@ def _hooked(
     said: str | None = "harbour-account", items: str = "",
 ) -> list:
     """The problems of a webhook network whose intake reports what is given here."""
-    from kazmax.testing.network import problems
+    from kazsocial.testing.network import problems
 
     outside._network(tmp_path, package, webhook=True)
     outside._wire_methods(tmp_path, package, ("verify_webhook", "receive"))
@@ -164,7 +164,7 @@ def _hooked(
         "    async def receive(self, headers, body):\n"
         "        import json\n"
         "        from datetime import datetime, timezone\n"
-        "        from kazmax.modules.conversations.ports import (\n"
+        "        from kazsocial.modules.conversations.ports import (\n"
         "            NetworkId, ReceivedInteraction, Visibility,\n"
         "        )\n"
         "        try:\n"
@@ -231,8 +231,8 @@ def test_an_item_that_names_no_account_is_the_signing_accounts(tmp_path: Path) -
 
 
 def test_the_check_lends_exactly_what_the_composition_lends() -> None:
-    from kazmax.composition import _LENDABLE
-    from kazmax.options.gates import _LENT
+    from kazsocial.composition import _LENDABLE
+    from kazsocial.options.gates import _LENT
 
     assert {name: set(calls) for name, calls in _LENT.items()} == {
         name: set(calls) for name, calls in _LENDABLE.items()
@@ -241,7 +241,7 @@ def test_the_check_lends_exactly_what_the_composition_lends() -> None:
 
 def _templated(tmp_path: Path, package: str, *, checks: bool) -> list:
     """The problems of a network that sends approved templates in send_private."""
-    from kazmax.testing.network import problems
+    from kazsocial.testing.network import problems
 
     outside._network(tmp_path, package)
     outside._wire(tmp_path, package)
@@ -256,8 +256,8 @@ def _templated(tmp_path: Path, package: str, *, checks: bool) -> list:
         "content):\n"
         "        from datetime import datetime, timezone\n"
         "        from uuid import uuid4\n"
-        "        from kazmax.kernel.effects import EffectResult, Outcome\n"
-        "        from kazmax.kernel.errors import RefusedBeforeEffect\n"
+        "        from kazsocial.kernel.effects import EffectResult, Outcome\n"
+        "        from kazsocial.kernel.errors import RefusedBeforeEffect\n"
         "        if not permit.allows(\n"
         "            ctx.tenant_id, 'conversations.reply', 'sample.network', str(account_id),\n"
         "            datetime.now(timezone.utc),\n"
@@ -304,8 +304,8 @@ create table wharf_setup (
 alter table wharf_setup enable row level security;
 alter table wharf_setup force row level security;
 create policy wharf_setup_tenant on wharf_setup
-    using (tenant_id = current_setting('kazmax.tenant_id')::uuid)
-    with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+    using (tenant_id = current_setting('kazsocial.tenant_id')::uuid)
+    with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
 """
 
 
@@ -321,7 +321,7 @@ def test_a_one_row_table_for_each_organisation_passes(tmp_path: Path) -> None:
          "--title-ar", "رصيف", "--into", str(copy)],
         check=True, capture_output=True, cwd=root,
     )
-    package = copy / "kazmax_wharf_network"
+    package = copy / "kazsocial_wharf_network"
     sql = package / "migrations" / "0001_notes.sql"
     text = sql.read_text(encoding="utf-8")
     assert "    unique (tenant_id, id)\n" in text
@@ -331,16 +331,16 @@ def test_a_one_row_table_for_each_organisation_passes(tmp_path: Path) -> None:
     sql.write_text(text + _ONE_ROW, encoding="utf-8")
     with (package / "fixtures.py").open("a", encoding="utf-8") as out:
         out.write("\nROWS = {'wharf_setup': {'mode': 'fast'}}\n")
-    info = tmp_path / "site" / "kazmax_wharf_network-0.1.0.dist-info"
+    info = tmp_path / "site" / "kazsocial_wharf_network-0.1.0.dist-info"
     info.mkdir(parents=True)
     (info / "METADATA").write_text(
-        "Metadata-Version: 2.1\nName: kazmax-wharf-network\nVersion: 0.1.0\n", encoding="utf-8")
+        "Metadata-Version: 2.1\nName: kazsocial-wharf-network\nVersion: 0.1.0\n", encoding="utf-8")
     (info / "entry_points.txt").write_text(
-        "[kazmax.modules]\nwharf.network = kazmax_wharf_network\n", encoding="utf-8")
+        "[kazsocial.modules]\nwharf.network = kazsocial_wharf_network\n", encoding="utf-8")
     env = {**os.environ, "PYTHONUTF8": "1",
            "PYTHONPATH": os.pathsep.join([str(info.parent), str(copy)])}
     done = subprocess.run(
-        [sys.executable, "-m", "kazmax.testing", "wharf.network"], cwd=root, env=env,
+        [sys.executable, "-m", "kazsocial.testing", "wharf.network"], cwd=root, env=env,
         capture_output=True, check=False, timeout=900,
     )
     out = done.stdout.decode("utf-8", "replace") + done.stderr.decode("utf-8", "replace")
@@ -363,26 +363,26 @@ def _new_module():
 def test_a_channel_installs_beside_a_network_of_the_same_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from kazmax.kernel.manifest import load_manifest
+    from kazsocial.kernel.manifest import load_manifest
 
     script = _new_module()
     network = tmp_path / "network"
     script.fill("network", "estuary", network, title_ar="مصب")
-    info = tmp_path / "site" / "kazmax_estuary_network-0.1.0.dist-info"
+    info = tmp_path / "site" / "kazsocial_estuary_network-0.1.0.dist-info"
     info.mkdir(parents=True)
     (info / "METADATA").write_text(
-        "Metadata-Version: 2.1\nName: kazmax-estuary-network\nVersion: 0.1.0\n", encoding="utf-8")
+        "Metadata-Version: 2.1\nName: kazsocial-estuary-network\nVersion: 0.1.0\n", encoding="utf-8")
     (info / "entry_points.txt").write_text(
-        "[kazmax.modules]\nestuary.network = kazmax_estuary_network\n", encoding="utf-8")
+        "[kazsocial.modules]\nestuary.network = kazsocial_estuary_network\n", encoding="utf-8")
     monkeypatch.syspath_prepend(str(network))
     monkeypatch.syspath_prepend(str(info.parent))
     channel = tmp_path / "channel"
     script.fill("channel", "estuary", channel, title_ar="مصب")
-    first = load_manifest(network / "kazmax_estuary_network" / "module.toml")
-    second = load_manifest(channel / "kazmax_estuary_channel" / "module.toml")
+    first = load_manifest(network / "kazsocial_estuary_network" / "module.toml")
+    second = load_manifest(channel / "kazsocial_estuary_channel" / "module.toml")
     assert (first.id, tuple(first.table_prefixes)) == ("estuary.network", ("estuary_",))
     assert (second.id, tuple(second.table_prefixes)) == ("estuarych.channel", ("estuarych_",))
-    sql = next((channel / "kazmax_estuary_channel" / "migrations").glob("*.sql"))
+    sql = next((channel / "kazsocial_estuary_channel" / "migrations").glob("*.sql"))
     assert "create table estuarych_chats" in sql.read_text(encoding="utf-8")
 
 
@@ -430,7 +430,7 @@ def _private_flow(guide: str):
 @pytest.mark.parametrize("guide", ["10-developer-guide.md", "10-developer-guide.ar.md"])
 def test_the_printed_private_flow_fits_the_network_starter(guide: str) -> None:
     flow, text = _private_flow(guide)
-    kinds = (_ROOT / "templates" / "network" / "kazmax_place_network" / "kinds.py").read_text(
+    kinds = (_ROOT / "templates" / "network" / "kazsocial_place_network" / "kinds.py").read_text(
         encoding="utf-8")
     assert f'Declaration("{flow.interaction_kind}"' in kinds
     for needed in ('("conversations.send_private", "send_private", "conversation")',
@@ -440,7 +440,7 @@ def test_the_printed_private_flow_fits_the_network_starter(guide: str) -> None:
 
 @pytest.mark.parametrize("guide", ["10-developer-guide.md", "10-developer-guide.ar.md"])
 def test_the_printed_private_flow_is_stored(resume_ready, guide: str) -> None:  # noqa: F811
-    from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
+    from kazsocial.modules.flows.adapters.postgres import PostgresFlowStore
 
     flow, _text = _private_flow(guide)
 
@@ -457,7 +457,7 @@ def test_the_printed_private_flow_is_stored(resume_ready, guide: str) -> None:  
 
 
 def test_a_modules_own_http_is_the_one_the_check_uses_and_counts() -> None:
-    from kazmax.options.gates import _adapter_config, _RecordingHttp
+    from kazsocial.options.gates import _adapter_config, _RecordingHttp
 
     class Simulated:
         asked: list = []
@@ -481,7 +481,7 @@ def test_a_modules_own_http_is_the_one_the_check_uses_and_counts() -> None:
 
 
 def test_the_runtime_drive_uses_the_modules_own_http() -> None:
-    from kazmax.testing.binding import _config_for
+    from kazsocial.testing.binding import _config_for
 
     class Simulated:
         async def request(self, ctx, request):
@@ -490,7 +490,7 @@ def test_the_runtime_drive_uses_the_modules_own_http() -> None:
     calls: list = []
     config = _config_for((), calls=calls)
     assert "http" in config
-    from kazmax.testing.binding import _take_double
+    from kazsocial.testing.binding import _take_double
 
     mine = Simulated()
     _take_double(config, "http", mine, calls)
@@ -499,9 +499,9 @@ def test_the_runtime_drive_uses_the_modules_own_http() -> None:
 
 
 def test_the_stand_ins_are_the_ports_own_types() -> None:
-    from kazmax.kernel.ids import new_id
-    from kazmax.modules.conversations.ports import ConnectedAccount, Interaction, NetworkPerson
-    from kazmax.options.gates import _LENT
+    from kazsocial.kernel.ids import new_id
+    from kazsocial.modules.conversations.ports import ConnectedAccount, Interaction, NetworkPerson
+    from kazsocial.options.gates import _LENT
 
     store = _LENT["store"]
     account = run(store["get_account"](None, new_id()))
@@ -512,8 +512,8 @@ def test_the_stand_ins_are_the_ports_own_types() -> None:
 
 
 def test_the_stand_in_vault_can_keep_and_drop_a_renewed_token() -> None:
-    from kazmax.modules.security.ports import SecretValue
-    from kazmax.options.gates import _StandInVault
+    from kazsocial.modules.security.ports import SecretValue
+    from kazsocial.options.gates import _StandInVault
 
     async def scenario() -> None:
         vault = _StandInVault()
@@ -535,7 +535,7 @@ def test_the_check_writes_ordinary_values_and_names_the_one_it_cannot(monkeypatc
     from datetime import datetime, timezone
     from types import SimpleNamespace
 
-    from kazmax.testing import check
+    from kazsocial.testing import check
 
     when = datetime(2026, 1, 2, tzinfo=timezone.utc)
     assert check._sql_text(1.5) == "'1.5'" and check._sql_text(None) == "null"
@@ -551,10 +551,10 @@ def test_the_check_writes_ordinary_values_and_names_the_one_it_cannot(monkeypatc
         assert all(part in text for part in ("fixtures.ROWS", "wharf_rows", "score", said)), text
 
 
-# -- Reddit 3: the install line names the KazmaX environment --------------------
+# -- Reddit 3: the install line names the KazSocial environment --------------------
 
 
-def test_the_install_line_installs_into_the_kazmax_environment(tmp_path: Path) -> None:
+def test_the_install_line_installs_into_the_kazsocial_environment(tmp_path: Path) -> None:
     import subprocess
 
     done = subprocess.run(
@@ -576,7 +576,7 @@ def test_the_install_line_installs_into_the_kazmax_environment(tmp_path: Path) -
 def test_the_check_says_what_it_is_doing_before_each_long_step(monkeypatch, capsys) -> None:
     from types import SimpleNamespace
 
-    from kazmax.testing import check
+    from kazsocial.testing import check
 
     def stop(name: str) -> None:
         assert "Starting a disposable PostgreSQL" in capsys.readouterr().out
@@ -586,12 +586,12 @@ def test_the_check_says_what_it_is_doing_before_each_long_step(monkeypatch, caps
     assert check._database((), ())
     module = SimpleNamespace(id="wharf.network")
     monkeypatch.setattr(check, "modules_under_check", lambda *_: ((module,), ()))
-    monkeypatch.setattr("kazmax.kernel.loader.find_plugins", lambda: (module,))
-    monkeypatch.setattr("kazmax.kernel.loader.find_builtin", lambda: ())
+    monkeypatch.setattr("kazsocial.kernel.loader.find_plugins", lambda: (module,))
+    monkeypatch.setattr("kazsocial.kernel.loader.find_builtin", lambda: ())
     said: list[str] = []
     monkeypatch.setattr(check, "_contract", lambda *_: said.append(capsys.readouterr().out) or [])
-    monkeypatch.setattr("kazmax.testing.profiles.profile_problems", lambda *_: [])
-    monkeypatch.setattr("kazmax.testing.profiles.profile_notice_items", lambda *_: [])
+    monkeypatch.setattr("kazsocial.testing.profiles.profile_problems", lambda *_: [])
+    monkeypatch.setattr("kazsocial.testing.profiles.profile_notice_items", lambda *_: [])
     monkeypatch.setattr(check, "_database", lambda *_: [])
     check._check(())
     assert "Checking wharf.network's code and running it" in said[0], said
@@ -611,7 +611,7 @@ def test_the_readme_links_the_developer_guide() -> None:
 
 
 def test_an_event_kind_that_is_a_message_kind_says_so(tmp_path: Path) -> None:
-    from kazmax.testing.network import _inbound_problems
+    from kazsocial.testing.network import _inbound_problems
 
     outside._network(tmp_path, "kx_r5_events")
     module, installed = outside._load(tmp_path, "kx_r5_events", "sample.network")
@@ -629,8 +629,8 @@ def test_an_event_kind_that_is_a_message_kind_says_so(tmp_path: Path) -> None:
 def test_the_check_says_when_nothing_can_send_or_receive(kind: str, noted: bool) -> None:
     from types import SimpleNamespace
 
-    from kazmax.kernel.options import Status
-    from kazmax.testing.check import _nothing_wired
+    from kazsocial.kernel.options import Status
+    from kazsocial.testing.check import _nothing_wired
 
     status = Status.STUB if kind == "stub" else Status.WIRED
     anchors = ("py:made_up.adapters.network:Net", "py:made_up.kinds:PUBLIC_ACTIONS")
@@ -643,8 +643,8 @@ def test_the_check_says_when_nothing_can_send_or_receive(kind: str, noted: bool)
 
 
 def test_the_intake_the_check_drives_can_seal_a_reply_token() -> None:
-    from kazmax.modules.security.ports import SecretValue
-    from kazmax.testing.binding import _Vault
+    from kazsocial.modules.security.ports import SecretValue
+    from kazsocial.testing.binding import _Vault
 
     sealed = run(_Vault({}).seal_value(None, SecretValue("made-up-token"), aad=b"a"))
     assert isinstance(sealed, bytes) and sealed

@@ -20,12 +20,12 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.kernel.errors import NotWired
-from kazmax.modules.profiles.ports import ProfileRefused
+from kazsocial.kernel.errors import NotWired
+from kazsocial.modules.profiles.ports import ProfileRefused
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "brine"
-PACKAGE = f"kazmax_{NAME}_network"
+PACKAGE = f"kazsocial_{NAME}_network"
 
 _GUIDES = {
     "en": ROOT / "docs" / "10-developer-guide.md",
@@ -78,9 +78,9 @@ def _copy(dest: Path, name: str) -> Path:
 
 
 def _load(dest: Path, name: str):
-    from kazmax.kernel.loader import find_builtin, find_plugins
+    from kazsocial.kernel.loader import find_builtin, find_plugins
 
-    package = f"kazmax_{name}_network"
+    package = f"kazsocial_{name}_network"
     sys.path.insert(0, str(dest))
     importlib.invalidate_caches()
     entry = SimpleNamespace(name=f"{name}.network", value=package)
@@ -89,7 +89,7 @@ def _load(dest: Path, name: str):
 
 
 def _unload(dest: Path, name: str) -> None:
-    package = f"kazmax_{name}_network"
+    package = f"kazsocial_{name}_network"
     if str(dest) in sys.path:
         sys.path.remove(str(dest))
     for key in list(sys.modules):
@@ -113,7 +113,7 @@ def starter(tmp_path_factory):
 
 
 def _check(starter) -> list[str]:
-    from kazmax.testing.network import problems
+    from kazsocial.testing.network import problems
 
     return problems(starter.module, starter.installed)
 
@@ -146,7 +146,7 @@ def _like(original, replacement):
 def test_floors_check_and_capabilities_answer_and_raising_is_refused(
     starter, monkeypatch,
 ) -> None:
-    from kazmax.modules.conversations.ports import (
+    from kazsocial.modules.conversations.ports import (
         FloorVerdict, NetworkCapabilities, NetworkFloor,
     )
 
@@ -188,9 +188,9 @@ def _listed_fields(language: str, cls: type) -> list[str]:
 
 
 def test_a_floor_gets_a_proposed_action_and_answers_with_verdicts(starter) -> None:
-    from kazmax.kernel.registry import build_registries
-    from kazmax.modules.conversations.ports import FloorVerdict, ProposedAction
-    from kazmax.modules.governor.services.decide import Governor
+    from kazsocial.kernel.registry import build_registries
+    from kazsocial.modules.conversations.ports import FloorVerdict, ProposedAction
+    from kazsocial.modules.governor.services.decide import Governor
 
     for cls in (FloorVerdict, ProposedAction):
         names = [item.name for item in fields(cls)]
@@ -238,7 +238,7 @@ def test_a_floor_gets_a_proposed_action_and_answers_with_verdicts(starter) -> No
 
 
 def test_the_intake_word_is_in_kinds_and_in_capabilities(starter, monkeypatch) -> None:
-    from kazmax.testing.network import _INTAKE
+    from kazsocial.testing.network import _INTAKE
 
     intake = starter.kinds.INTAKE
     caps = asyncio.run(starter.adapter().capabilities(None, None))
@@ -271,7 +271,7 @@ def test_the_intake_word_is_in_kinds_and_in_capabilities(starter, monkeypatch) -
 def test_reconcile_raises_until_wired_and_then_returns_an_effect_result(
     starter, monkeypatch,
 ) -> None:
-    from kazmax.kernel.effects import EffectResult, Outcome
+    from kazsocial.kernel.effects import EffectResult, Outcome
 
     adapter = starter.adapter()
     with pytest.raises(NotWired) as caught:
@@ -303,11 +303,11 @@ def test_reconcile_raises_until_wired_and_then_returns_an_effect_result(
 def test_a_value_equal_to_the_maximum_is_allowed_and_a_greater_one_is_not(
     tmp_path: Path,
 ) -> None:
-    from kazmax.testing.profiles import profile_problems
+    from kazsocial.testing.profiles import profile_problems
 
     name, maximum = "cove", 500
     dest = _copy(tmp_path / name, name)
-    package = dest / f"kazmax_{name}_network"
+    package = dest / f"kazsocial_{name}_network"
     settings = package / "settings.py"
     settings.write_text(
         settings.read_text(encoding="utf-8").replace(
@@ -340,9 +340,9 @@ def test_a_value_equal_to_the_maximum_is_allowed_and_a_greater_one_is_not(
 
 
 def test_the_contact_email_is_an_input_the_organisation_supplies(starter) -> None:
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-    from kazmax.testing.profiles import _SAFE, examine_profile, read_profile
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+    from kazsocial.testing.profiles import _SAFE, examine_profile, read_profile
 
     setting = next(s for s in starter.settings.SETTINGS if s.value_type == "email")
     assert setting.maximum is None and setting.minimum is None
@@ -390,8 +390,8 @@ def test_the_contact_email_is_an_input_the_organisation_supplies(starter) -> Non
 
 
 def test_the_python_deletion_handler_raises_until_wired(starter) -> None:
-    from kazmax.kernel.sql import module_sql
-    from kazmax.testing.network import _DELETION_TRIGGER
+    from kazsocial.kernel.sql import module_sql
+    from kazsocial.testing.network import _DELETION_TRIGGER
 
     handler = starter.kinds.on_network_deletion
     with pytest.raises(NotWired) as caught:
@@ -408,9 +408,9 @@ def test_the_python_deletion_handler_raises_until_wired(starter) -> None:
 
 
 def test_options_on_names_the_module_and_public_actions_and_no_table(starter) -> None:
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import load_registered
-    from kazmax.testing.profiles import examine_profile
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import load_registered
+    from kazsocial.testing.profiles import examine_profile
 
     registries = registries_at_start(starter.installed)
     profiles = load_registered(starter.installed)

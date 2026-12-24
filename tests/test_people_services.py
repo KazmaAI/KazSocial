@@ -21,25 +21,25 @@ from uuid import uuid4
 import pytest
 from conftest import PEOPLE_MODULES, allowed_import, people_options
 
-import kazmax
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import NotWired
-from kazmax.kernel.ids import TenantId
-from kazmax.options.anchors import resolve_py
-from kazmax.options.model import Status
-from kazmax.options.registry import all_options
+import kazsocial
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import NotWired
+from kazsocial.kernel.ids import TenantId
+from kazsocial.options.anchors import resolve_py
+from kazsocial.options.model import Status
+from kazsocial.options.registry import all_options
 
 #: The people options, with those that moved into the people modules.
 OPTIONS = people_options()
 
-PACKAGE = Path(kazmax.__file__).resolve().parent
+PACKAGE = Path(kazsocial.__file__).resolve().parent
 SERVICE_PACKAGES = (
-    "kazmax.modules.tenancy.services",
-    "kazmax.modules.identity.services",
-    "kazmax.modules.governor.services",
-    "kazmax.modules.channels.services",
+    "kazsocial.modules.tenancy.services",
+    "kazsocial.modules.identity.services",
+    "kazsocial.modules.governor.services",
+    "kazsocial.modules.channels.services",
 )
-STUB_MODULE_PACKAGES = (*SERVICE_PACKAGES, "kazmax.api", "kazmax.ui", "kazmax.modules.i18n")
+STUB_MODULE_PACKAGES = (*SERVICE_PACKAGES, "kazsocial.api", "kazsocial.ui", "kazsocial.modules.i18n")
 OPTIONS_BY_ID = {opt.id: opt for opt in OPTIONS}
 CTX = Context(TenantId(uuid4()), Actor(ActorKind.SYSTEM, uuid4()), "test-trace")
 #: Service methods that run before any organisation is known, so they take no context.
@@ -145,9 +145,9 @@ def _callable_stub_options() -> list[str]:
         if opt.status is not Status.STUB or not opt.anchor.startswith("py:"):
             continue
         module_name = opt.anchor[3:].partition(":")[0]
-        modules = tuple(f"kazmax.modules.{m}." for m in PEOPLE_MODULES)
+        modules = tuple(f"kazsocial.modules.{m}." for m in PEOPLE_MODULES)
         if module_name.endswith(".ports") or not module_name.startswith(
-                ("kazmax.services.", "kazmax.api.", "kazmax.ui.", *modules)):
+                ("kazsocial.services.", "kazsocial.api.", "kazsocial.ui.", *modules)):
             continue
         if inspect.isfunction(resolve_py(opt.anchor[3:])):
             out.append(opt.id)
@@ -218,8 +218,8 @@ def test_services_import_only_core_ports_and_services(name: str) -> None:
         else:
             continue
         top = module.split(".")[0]
-        if top == "__future__" or (top in sys.stdlib_module_names and top != "kazmax"):
+        if top == "__future__" or (top in sys.stdlib_module_names and top != "kazsocial"):
             continue
-        if not allowed_import(module, name, ("kazmax.kernel", "kazmax.ports", "kazmax.services")):
+        if not allowed_import(module, name, ("kazsocial.kernel", "kazsocial.ports", "kazsocial.services")):
             bad.append(module)
     assert bad == []

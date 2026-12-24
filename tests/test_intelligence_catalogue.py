@@ -9,9 +9,9 @@ from collections.abc import Iterable
 
 from conftest import intelligence_options
 
-from kazmax.kernel.i18n import Bilingual
-from kazmax.options import anchors, gates
-from kazmax.options.model import Area, Option, Status
+from kazsocial.kernel.i18n import Bilingual
+from kazsocial.options import anchors, gates
+from kazsocial.options.model import Area, Option, Status
 
 #: The intelligence options, with those that moved into the intelligence modules.
 OPTIONS = intelligence_options()
@@ -153,8 +153,8 @@ def test_ids_use_only_the_intelligence_prefixes() -> None:
 
 def test_prefix_checks_catch_a_foreign_option() -> None:
     title = Bilingual("Sample", "عينة")
-    bad = (Option("x.api.sample", Area.CHANNELS, title, "py:kazmax.kernel.ids:new_id"),
-           Option("memory.sample", Area.AGENT, title, "py:kazmax.kernel.ids:new_id"))
+    bad = (Option("x.api.sample", Area.CHANNELS, title, "py:kazsocial.kernel.ids:new_id"),
+           Option("memory.sample", Area.AGENT, title, "py:kazsocial.kernel.ids:new_id"))
     assert foreign_ids(bad) == ["x.api.sample"]
     assert wrong_areas(bad) == ["x.api.sample", "memory.sample"]
 

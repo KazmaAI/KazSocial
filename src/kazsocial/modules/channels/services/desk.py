@@ -1,0 +1,739 @@
+"""Approval cards on a chat channel. The token stays in the vault."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from uuid import UUID
+
+from kazsocial.kernel.context import Context
+from kazsocial.kernel.effects import EffectResult, Outcome
+from kazsocial.kernel.errors import (
+    ConfigError, KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect,
+)
+from kazsocial.kernel.i18n import Locale
+from kazsocial.kernel.ids import new_id
+from kazsocial.modules.effects.ports import EffectIntent, refusal_is_retryable
+from kazsocial.modules.storage.ports import tenant_active
+from kazsocial.modules.security.ports import parse_secret_uri
+from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
+from kazsocial.modules.channels.ports import (
+    Button, Capability, ChannelConnection, MessageKind, OutgoingCard,
+)
+from kazsocial.modules.conversations.ports import ProposedAction
+
+
+@dataclass(frozen=True, slots=True)
+class CardDelivery:
+    """One eligible reviewer's card and what the journal says became of it.
+
+    ``outcome`` is the stored effect outcome: done (sent), unknown (may have
+    been sent: never resent), or refused (not sent: the caller may retry it
+    under the same key). None means no card was attempted.
+    """
+
+    link_id: UUID
+    member_id: UUID
+    outcome: Outcome | None
+    detail: str = ""
+    #: True when a refusal provably never reached the chat app, so one more attempt may claim it.
+    retryable: bool = False
+
+
+def card_effect_key(request_id, link_id) -> str:
+    """One journal key for one approval request and one member link."""
+    return f"channel.card:{request_id}:{link_id}"
+
+
+#: A link code is what ``issue_code`` makes: eight lowercase hex characters.
+_LINK_CODE = re.compile(r"[0-9a-f]{8}")
+
+#: The card's words: title, approve, reject, and the text that does what they do.
+_CARD_WORDS: dict[Locale, tuple[str, str, str, str]] = {
+    Locale.EN: (
+        "Approve the reply", "Approve", "Reject",
+        'Reply "approve {card}" or "reject {card}".',
+    ),
+    Locale.AR: (
+        "اعتمد الرد", "موافقة", "رفض",
+        'أجب "موافقة {card}" أو "رفض {card}".',
+    ),
+}
+
+#: The words a text decision may start with, in both languages.
+_DECISION_WORDS = {
+    "approve": "approve", "موافقة": "approve", "reject": "reject", "رفض": "reject",
+}
+
+
+def approval_card(text: str, card_id, locale: Locale = Locale.EN, *, buttons: bool = True):
+    """The card for one draft, in the connection's language.
+
+    A chat app without buttons gets the text commands instead, so the card is
+    still decidable.
+    """
+    title, approve, reject, fallback = _CARD_WORDS.get(locale, _CARD_WORDS[Locale.EN])
+    return OutgoingCard(
+        title=title,
+        body=text,
+        locale=locale,
+        buttons=(
+            (
+                Button(label=approve, payload=f"approve:{card_id}"),
+                Button(label=reject, payload=f"reject:{card_id}"),
+            )
+            if buttons
+            else ()
+        ),
+        text_fallback=fallback.format(card=card_id),
+    )
+
+
+def decision_command(text: str) -> tuple[str, str] | None:
+    """``(action, card id)`` when a text message decides a card, in either language."""
+    words = (text or "").strip().split()
+    if len(words) != 2:
+        return None
+    action = _DECISION_WORDS.get(words[0].lower())
+    if action is None:
+        return None
+    try:
+        return action, str(UUID(words[1]))
+    except ValueError:
+        return None
+
+
+def channel_capabilities(kind: str, registries=None, option_id: str = "") -> frozenset:
+    """What the chat app supports: its module's declaration first, then the built-in map.
+
+    A channel package declares its capabilities in its own ``kinds.py``
+    (``CHANNEL_CAPABILITIES``). The central mapping answers only for a kind
+    that declares none, so a new app never edits a central file.
+    """
+    from kazsocial.kernel.registry import Registries, RegistryKind
+    from kazsocial.modules.channels.ports import CAPABILITIES, ChannelKind
+    from kazsocial.modules.profiles.ports import module_of
+
+    if isinstance(registries, Registries) and option_id:
+        owner = module_of(registries, option_id)
+        if owner is not None:
+            declared = frozenset(
+                entry.value.capability
+                for entry in registries.entries
+                if entry.kind is RegistryKind.CHANNEL_CAPABILITIES
+                and entry.module == owner
+                and getattr(entry.value, "capability", None) is not None
+            )
+            if declared:
+                return declared
+    name = str(kind).rsplit(".", 1)[-1]
+    try:
+        return CAPABILITIES.get(ChannelKind(name), frozenset())
+    except ValueError:
+        return frozenset()
+
+
+def _locale(value) -> Locale:
+    try:
+        return Locale(value)
+    except ValueError:
+        return Locale.EN
+
+
+def link_code(message) -> str | None:
+    """The one linking code a message carries, from its text or its command."""
+    words = (message.text or "").strip().split()
+    if getattr(message, "command", None):
+        words = [str(message.command), *(str(arg) for arg in message.args)]
+    if not words:
+        return None
+    if words[0].lower().lstrip("/") == "link":
+        words = words[1:]
+    if len(words) != 1 or _LINK_CODE.fullmatch(words[0].strip().lower()) is None:
+        return None
+    return words[0].strip().lower()
+
+
+def is_link_request(message) -> bool:
+    """Whether a message asks to link: a code, or a link command with a code."""
+    return link_code(message) is not None
+
+
+#: A press that is not counted. Fixed words: nothing of the database's.
+_NOT_ACTIVE = (
+    "Your decision was not counted: your membership is not active. "
+    "لم يُحتسب قرارك: عضويتك غير نشطة."
+)
+_MAY_NOT_DECIDE = (
+    "Your decision was not counted: you may not decide this request now. "
+    "لم يُحتسب قرارك: لا يمكنك البت في هذا الطلب الآن."
+)
+
+
+def _require_text(version) -> None:
+    """A draft erased with its source has no text: no request and no card for it."""
+    if not str(version.text).strip():
+        raise PolicyRefused(
+            "The source of this draft was erased. مُحي مصدر هذه المسودة.",
+            policy_id="approval.source_erased",
+        )
+
+
+class ApprovalDesk:
+    """Links a member with a one-time code, sends a card, and accepts it."""
+
+    def __init__(
+        self, database, channel, opener, executed, links=None, adapters=None, registries=None,
+        effects=None, wake=None,
+    ) -> None:
+        self._database = database
+        self._channel = channel
+        self._opener = opener
+        self._executed = executed
+        self._bound: ChannelConnection | None = None
+        self._adapters = adapters
+        self._registries = registries
+        self._effects = effects
+        self._given_links = links
+        self._store = links if links is not None else PostgresChannelLinks({"database": database})
+        self._wake = wake
+        self._cards_changed = None
+
+    @property
+    def connection(self) -> ChannelConnection | None:
+        return self._bound
+
+    @connection.setter
+    def connection(self, value: ChannelConnection | None) -> None:
+        """One desk serves one connection. A different one is refused, never swapped."""
+        if (
+            self._bound is not None and value is not None
+            and str(value.id) != str(self._bound.id)
+        ):
+            raise ConfigError(
+                "The desk is bound to another connection. المكتب مرتبط بقناة أخرى.",
+            )
+        self._bound = value
+
+    def _issue_store(self, connection: ChannelConnection) -> PostgresChannelLinks:
+        """The store that issues a code: the injected one, or one that can read the module's setting.
+
+        The channel adapter carries its own module-scoped settings reader, so the
+        declared link-code lifetime reaches the store. A store built here without
+        one keeps the store's upper bound when the module declares no setting.
+        """
+        if self._given_links is not None:
+            return self._given_links
+        channel = (
+            self._adapters.channel(str(connection.adapter))
+            if self._adapters is not None
+            else self._channel
+        )
+        settings = getattr(channel, "config", {}).get("settings")
+        return PostgresChannelLinks({
+            "database": self._database,
+            "registries": self._registries,
+            "settings": settings,
+        })
+
+    async def issue_code(self, ctx: Context, member_id) -> str:
+        """Return a code once. The row keeps only its hash."""
+        await self._require_open(ctx)
+        if not await tenant_active(self._database, ctx):
+            raise PolicyRefused(
+                "The organisation is suspended. الجهة موقوفة.", policy_id="tenancy.suspended",
+            )
+        connection = self._connection()
+        issued = await self._issue_store(connection).issue_code(
+            ctx, member_id, connection.kind, connection.id,
+        )
+        return issued.code
+
+    async def handshake(self, headers, query, body):
+        """The platform's challenge answer from this connection's adapter, or None."""
+        connection = self._connection()
+        return await self._adapter(connection).handshake(headers, query, body)
+
+    async def verified(self, ctx: Context, headers, body: bytes) -> bool:
+        """Whether the channel is open and the chat app signed this body. A failed read raises."""
+        if not await self._open(ctx):
+            return False
+        connection = self._connection()
+        channel = self._adapter(connection)
+        secret = await self._webhook_secret(ctx, connection, channel)
+        return await channel.verify_webhook(headers, body, secret) is True
+
+    async def receive(self, ctx: Context, headers, body: bytes) -> bool:
+        """A verified webhook links a code or decides a card.
+
+        True when the webhook verified, False when it was refused (a closed
+        channel or a bad signature). A bad secret changes nothing, and a
+        failed read raises.
+        """
+        if not await self.verified(ctx, headers, body):
+            return False
+        connection = self._connection()
+        channel = self._adapter(connection)
+        for message in await channel.parse_webhook(headers, body):
+            asks = (
+                message.kind is MessageKind.BUTTON_PRESS or (message.text and (
+                    decision_command(message.text) is not None or is_link_request(message)
+                ))
+            )
+            if asks and not await tenant_active(self._database, ctx):
+                # A suspended organisation accepts no press, decision or link.
+                return False
+            if message.kind is MessageKind.BUTTON_PRESS:
+                await self._press(ctx, connection, message)
+            elif message.text:
+                decision = decision_command(message.text)
+                if decision is not None:
+                    await self._decide(ctx, connection, message.sender_id, *decision)
+                else:
+                    await self._link(ctx, connection, message)
+        if self._wake is not None:
+            self._wake(ctx)
+        return True
+
+    async def open_request(
+        self, ctx: Context, interaction, draft, version, proposed=None, policy_id=None,
+    ):
+        """Open (or reuse) the request for this exact proposal. Returns its id.
+
+        The stop switch is asked before the request is opened. The proposal is
+        the original one: action, account, subject, draft, version and digest.
+        Nothing here names an action of its own.
+        """
+        await self._require_open(ctx)
+        _require_text(version)
+        if self._effects is None:
+            raise ConfigError("The approval card has no journal. بطاقة الاعتماد بلا سجل.")
+        await self._require_clear(ctx, self._effects, interaction)
+        return await self._request_id(
+            ctx, interaction, draft, version, policy_id, proposed,
+        )
+
+    async def send_card(
+        self, ctx: Context, interaction, request_id, draft, version,
+    ) -> tuple[CardDelivery, ...]:
+        """Send one journaled card per linked member. The stop switch is asked again.
+
+        Returns one delivery per eligible reviewer. A card already sent comes
+        back done and is not sent again; an unknown one is never resent; a
+        refused one did not go out, and the caller retries it under the same
+        request-and-link key.
+        """
+        if self._effects is None:
+            raise ConfigError("The approval card has no journal. بطاقة الاعتماد بلا سجل.")
+        _require_text(version)
+        effects = self._effects
+        delivered = []
+        # Asked before and after the reviewers are chosen: while nobody may act,
+        # "no reviewer" must not be recorded as every card sent.
+        await self._require_clear(ctx, effects, interaction)
+        for link in await self._links(ctx):
+            if not await self._may_review(ctx, link.member_id, request_id):
+                continue
+            await self._require_open(ctx)
+            workspace_id = await self._require_clear(ctx, effects, interaction)
+            result = await self._deliver_card(
+                ctx, effects, interaction, request_id, link, draft, version, workspace_id,
+            )
+            retryable = False
+            if result.outcome is Outcome.REFUSED:
+                stored = await effects.get(ctx, result.effect_id)
+                retryable = stored is not None and refusal_is_retryable(stored)
+            delivered.append(CardDelivery(
+                link.id, link.member_id, result.outcome, result.detail, retryable,
+            ))
+        await self._require_clear(ctx, effects, interaction)
+        return tuple(delivered)
+
+    async def open_card(
+        self, ctx: Context, interaction, draft, version, proposed=None, policy_id=None,
+    ) -> None:
+        """One request, then one journaled card to each linked member.
+
+        The journal key is the request and the link. An unknown outcome is not
+        sent again. A caller that must store its waiting run first calls
+        :meth:`open_request` and :meth:`send_card` around it.
+        """
+        request_id = await self.open_request(
+            ctx, interaction, draft, version, proposed, policy_id,
+        )
+        await self.send_card(ctx, interaction, request_id, draft, version)
+
+    async def mark_sent(self, ctx: Context, request_id) -> None:
+        await self._executed(ctx, request_id)
+
+    async def _webhook_secret(self, ctx: Context, connection, channel) -> str:
+        """The webhook secret, through SecretStorePort.resolve. The store has no reveal.
+
+        A reference that is absent, malformed or empty is a named refusal. A
+        failed read raises: it is never read as "no secret".
+        """
+        ref = connection.secret_refs.get("webhook_secret", "")
+        if not isinstance(ref, str) or not ref:
+            raise ConfigError(
+                "The connection has no webhook secret. الاتصال بلا سر خطاف ويب.",
+            )
+        vault = channel.config.get("secrets")
+        if vault is None:
+            raise ConfigError("No secret store is configured. لا متجر أسرار معدّا.")
+        try:
+            parsed = parse_secret_uri(ref)
+        except ConfigError as exc:
+            raise ConfigError(
+                "The webhook secret is not a secret:// reference. "
+                "سر خطاف الويب ليس مرجع secret://.",
+            ) from exc
+        value = await vault.resolve(ctx, parsed)
+        plain = value.reveal()
+        if not isinstance(plain, str) or not plain.strip():
+            raise ConfigError("The webhook secret is empty. سر خطاف الويب فارغ.")
+        return plain
+
+    async def _require_open(self, ctx: Context) -> None:
+        if not await self._open(ctx):
+            raise PolicyRefused(
+                "The channel is switched off. القناة متوقفة.", policy_id="channels.desk",
+            )
+
+    async def _open(self, ctx: Context) -> bool:
+        """The connection is active and its module and option are on.
+
+        A failed read raises: it is never answered as a closed channel.
+        """
+        from kazsocial.modules.profiles.ports import module_of, operation_open
+
+        connection = self._connection()
+        if connection.enabled is not True or self._database is None:
+            return False
+
+        async def read(session):
+            return await session.fetch_value(
+                "select status from channel_connections where id = %s", (connection.id,),
+            )
+
+        status = await self._database.transaction(ctx, read)
+        if status != "active":
+            return False
+        option_id = str(connection.adapter)
+        module_id = module_of(self._registries, option_id)
+        if self._registries is None or module_id is None:
+            return False
+        return await operation_open(self._database, ctx, module_id, option_id)
+
+    def _connection(self) -> ChannelConnection:
+        if self.connection is None:
+            raise RuntimeError("The channel is not connected.")
+        return self.connection
+
+    async def _require_clear(self, ctx, effects, interaction):
+        """The stop switch, before a request is opened and before a card is sent.
+
+        Returns the stored workspace of the account the card is about. The
+        context's own workspace is not trusted for that: a worker's names none,
+        or another one. A switch on any workspace the card touches stops it:
+        the account's, the chat connection's and the context's. A read that
+        did not happen stops it too.
+        """
+        account_id = getattr(interaction, "account_id", None)
+        try:
+            own, desk = await self._stored_workspaces(ctx, account_id)
+            for workspace_id in dict.fromkeys(
+                (own, desk, getattr(ctx, "workspace_id", None)),
+            ):
+                switch = await effects._kill_switches.engaged_for(
+                    ctx, workspace_id=workspace_id, account_id=account_id,
+                    action="channel.card", autonomous=True,
+                )
+                if switch is not None:
+                    break
+        except Exception as exc:
+            raise KillSwitchEngaged("unknown") from exc
+        if switch is not None:
+            raise KillSwitchEngaged(str(getattr(switch, "scope", "tenant")))
+        return own
+
+    async def _stored_workspaces(self, ctx, account_id):
+        """The workspaces of the account and of the chat connection, as stored."""
+        connection = self.connection
+        if self._database is None:
+            # Nothing is stored to read, and such a desk is closed: see _open.
+            return getattr(ctx, "workspace_id", None), None
+
+        async def work(session):
+            own = await session.fetch_value(
+                "select kazsocial_account_workspace(%s, %s)", (ctx.tenant_id, account_id),
+            )
+            desk = None if connection is None else await session.fetch_value(
+                "select workspace_id from channel_connections where id = %s",
+                (connection.id,),
+            )
+            return own, desk
+
+        own, desk = await self._database.transaction(ctx, work)
+        if own is None:
+            raise ConfigError("The account is not stored. الحساب غير مسجّل.")
+        return own, desk
+
+    async def _request_id(self, ctx, interaction, draft, version, policy_id=None, proposed=None):
+        """The opener returns the open request for this draft version.
+
+        ``policy_id`` is the flow's required policy. The opener refuses it when
+        that policy does not cover this account. ``proposed`` is the original
+        proposal; when it is absent the stored draft supplies its own action.
+        """
+        if self._opener is None:
+            raise ConfigError("The approval card has no request. بطاقة الاعتماد بلا طلب.")
+        if proposed is None:
+            proposed = ProposedAction(
+                action=getattr(draft, "action", ""), account_id=interaction.account_id,
+                interaction_id=interaction.id, person_id=interaction.person_id,
+                text=version.text,
+            )
+        return await self._opener(ctx, proposed, draft.id, version.number, policy_id)
+
+    async def _deliver_card(
+        self, ctx, effects, interaction, request_id, link, draft, version, workspace_id,
+    ):
+        """Claim the request-and-link key, then send. A stored outcome is not sent."""
+        text = version.text
+        intent = EffectIntent(
+            kind="channel.card", target=str(interaction.account_id),
+            idempotency_key=card_effect_key(request_id, link.id),
+            request_digest=hashlib.sha256(
+                f"{request_id}:{link.id}:{version.number}:{text}".encode(),
+            ).hexdigest(),
+            summary="An approval card.",
+            workspace_id=workspace_id,
+        )
+
+        async def act(record):
+            # The stored card's id: a retry finds the row of the first try, and
+            # its buttons must name that row.
+            card_id = await self._insert_card(
+                ctx, request_id, link, draft.id, version.number, new_id(),
+            )
+            if card_id is None:
+                # Closed for good: nothing is sent and it is not tried again.
+                return EffectResult(
+                    Outcome.REFUSED, record.id,
+                    detail="The card for this request is closed. بطاقة هذا الطلب مغلقة.",
+                )
+            connection = self._connection()
+            card = approval_card(
+                text, card_id, _locale(connection.default_locale),
+                buttons=Capability.BUTTONS in channel_capabilities(
+                    connection.kind, self._registries, str(connection.adapter),
+                ),
+            )
+            sent = await self._adapter(connection).send_card(
+                ctx, connection, str(link.direct_chat_id), card,
+            )
+            await self._note(ctx, link, sent.external_id, text, request_id)
+            return EffectResult(Outcome.DONE, record.id, sent.external_id)
+
+        return await effects.perform(ctx, intent, act, autonomous=True, retry_refused=True)
+
+    def _adapter(self, connection: ChannelConnection):
+        """The connection's own chat app. One injected adapter is the step 9 path."""
+        if self._adapters is not None:
+            return self._adapters.channel(str(connection.adapter))
+        if self._channel is None:
+            raise ConfigError("No channel adapter is configured. لا محول قناة.")
+        return self._channel
+
+    async def _link(self, ctx: Context, connection: ChannelConnection, message) -> None:
+        code = link_code(message)
+        if code is None:
+            return
+        if not await self._store.take_attempt(ctx, connection.kind, message.sender_id):
+            return
+        link = await self._store.redeem_code(
+            ctx, connection.id, code, message.sender_id, message.chat_type,
+            message.chat_id or "",
+        )
+        if link is not None:
+            await self.reviewers_changed(ctx)
+
+    async def reviewers_changed(self, ctx: Context) -> None:
+        """A member may decide approvals now: a link, a role grant or a delegation.
+
+        Every waiting run asks its eligible reviewers again. A card already
+        sent under its request-and-link key is not sent twice; only a reviewer
+        who was not asked yet receives one.
+        """
+        if self._cards_changed is not None:
+            await self._cards_changed(ctx)
+
+    async def _press(self, ctx: Context, connection: ChannelConnection, message) -> None:
+        payload = message.button_payload or ""
+        if ":" not in payload:
+            return
+        action, card_id = payload.split(":", 1)
+        await self._decide(ctx, connection, message.sender_id, action, card_id)
+
+    async def _decide(
+        self, ctx: Context, connection: ChannelConnection, sender_id: str, action: str,
+        card_id: str,
+    ) -> None:
+        """One decision, from a button press or a text command, for a linked member."""
+        if action not in {"approve", "reject"}:
+            return
+        status = "accepted" if action == "approve" else "rejected"
+
+        async def work(session):
+            link = await session.fetch_one(
+                "select id, member_id from channel_links where connection_id = %s "
+                "and external_user_id = %s and verified_at is not null and revoked_at is null",
+                (connection.id, sender_id),
+            )
+            if link is None:
+                return
+            card = await session.fetch_one(
+                "select link_id, member_id, status, expires_at, channel, "
+                "approval_request_id from channel_approval_cards where id = %s",
+                (card_id,),
+            )
+            same = (
+                card is not None
+                and str(card["member_id"]) == str(link["member_id"])
+                and str(card["link_id"]) == str(link["id"])
+            )
+            if not same or card["status"] != "pending":
+                return
+            expires = card["expires_at"]
+            if expires is not None and expires <= datetime.now(timezone.utc):
+                await session.execute(
+                    "update channel_approval_cards set status = 'expired' where id = %s "
+                    "and link_id = %s",
+                    (card_id, link["id"]),
+                )
+                return
+            # The rule the database would enforce, asked first: a member who may
+            # not decide gets a refusal, not the database's own error.
+            blocked = await session.fetch_value(
+                "select kazsocial_approval_block(%s, %s, %s)",
+                (ctx.tenant_id, link["member_id"], card["approval_request_id"]),
+            )
+            if blocked is not None:
+                return str(blocked)
+            await session.execute(
+                "update channel_approval_cards set status = %s where id = %s and link_id = %s "
+                "and channel = %s",
+                (status, card_id, link["id"], card["channel"]),
+            )
+
+        blocked = await self._database.transaction(ctx, work)
+        if blocked is not None:
+            raise PolicyRefused(
+                _NOT_ACTIVE if blocked == "the member is not active" else _MAY_NOT_DECIDE,
+                policy_id="approval.member",
+            )
+
+    async def _may_review(self, ctx, member_id, request_id) -> bool:
+        """True only when this member may decide this request.
+
+        A failed read raises, so the card is tried again instead of being
+        skipped for this reviewer in silence.
+        """
+
+        async def work(session):
+            return await session.fetch_value(
+                "select kazsocial_member_may_review(%s, %s, %s)",
+                (ctx.tenant_id, member_id, request_id),
+            )
+
+        return await self._database.transaction(ctx, work) is True
+
+    async def _links(self, ctx: Context):
+        connection = self._connection()
+        return await self._store.card_recipients(ctx, connection.id)
+
+    async def _insert_card(
+        self, ctx, request_id, link, draft_id, number, card_id,
+    ) -> str | None:
+        """Store this link's card, or reuse the open one, and return its id.
+
+        A card is stored before it is sent, so a try that failed left one. It is
+        reused while nobody has decided it, for the same version, and its day
+        starts again with this send. None when the stored one is closed.
+        """
+
+        async def work(session):
+            # The same transaction that writes the card rechecks the connection,
+            # its module and its option under the connection's lock: a removal
+            # that commits first wins, and no card is sent.
+            if not await self._open_in(session, ctx):
+                raise RefusedBeforeEffect(
+                    "The channel is switched off. القناة متوقفة.", reason="channel_closed",
+                )
+            channel_id = self._connection().adapter
+            return await session.fetch_value(
+                "insert into channel_approval_cards as card "
+                "(id, tenant_id, approval_request_id, link_id, "
+                "member_id, draft_id, draft_version, channel, expires_at) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, now() + interval '1 day') "
+                "on conflict (tenant_id, approval_request_id, link_id) do update "
+                "set expires_at = excluded.expires_at "
+                "where card.status = 'pending' and card.draft_version = excluded.draft_version "
+                "returning card.id",
+                (
+                    card_id, ctx.tenant_id, request_id, link.id, link.member_id,
+                    draft_id, number, channel_id,
+                ),
+            )
+
+        try:
+            stored = await self._database.transaction(ctx, work)
+        except RefusedBeforeEffect:
+            raise
+        except Exception as exc:
+            # Nothing has left yet. Said as a refusal, the card is claimed and
+            # tried again; raised as it is, the journal records an unknown
+            # send, and an unknown card is never sent.
+            raise RefusedBeforeEffect(
+                "The channel could not be read. تعذّرت قراءة القناة.",
+                reason="channel_unreadable",
+            ) from exc
+        return None if stored is None else str(stored)
+
+    async def _open_in(self, session, ctx: Context) -> bool:
+        """The connection is active and its module and option are on, in this transaction."""
+        from kazsocial.modules.profiles.ports import module_of, operation_open_in
+
+        connection = self._connection()
+        if connection.enabled is not True:
+            return False
+        status = await session.fetch_value(
+            "select status from channel_connections where id = %s for share",
+            (connection.id,),
+        )
+        if status != "active":
+            return False
+        option_id = str(connection.adapter)
+        module_id = module_of(self._registries, option_id)
+        if self._registries is None or module_id is None:
+            return False
+        return await operation_open_in(session, ctx, module_id, option_id)
+
+    async def _note(self, ctx, link, external_id, text, request_id) -> None:
+        connection = self._connection()
+
+        async def work(session):
+            await session.execute(
+                "insert into channel_messages (id, tenant_id, connection_id, direction, "
+                "external_chat_id, external_message_id, member_id, kind, body, "
+                "approval_request_id, sent_at) "
+                "values (%s, %s, %s, 'outbound', %s, %s, %s, 'card', %s, %s, now())",
+                (
+                    new_id(), ctx.tenant_id, connection.id, str(link.direct_chat_id),
+                    external_id, link.member_id, text, request_id,
+                ),
+            )
+
+        await self._database.transaction(ctx, work)

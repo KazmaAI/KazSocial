@@ -3,17 +3,17 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "kazmax-bluesky-network"
+name = "kazsocial-bluesky-network"
 version = "0.1.0"
-description = "A KazmaX network module. Copy it with scripts/new_module.py."
+description = "A KazSocial network module. Copy it with scripts/new_module.py."
 requires-python = ">=3.12"
-dependencies = ["kazmax"]
+dependencies = ["kazsocial"]
 
-[project.entry-points."kazmax.modules"]
-"bluesky.network" = "kazmax_bluesky_network"
+[project.entry-points."kazsocial.modules"]
+"bluesky.network" = "kazsocial_bluesky_network"
 
 [tool.setuptools.packages.find]
-include = ["kazmax_bluesky_network*"]
+include = ["kazsocial_bluesky_network*"]
 
 [tool.setuptools.package-data]
-kazmax_bluesky_network = ["module.toml", "migrations/*.sql", "profiles/*.toml"]
+kazsocial_bluesky_network = ["module.toml", "migrations/*.sql", "profiles/*.toml"]

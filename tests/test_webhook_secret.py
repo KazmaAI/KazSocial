@@ -9,11 +9,11 @@ from __future__ import annotations
 import asyncio
 import inspect
 
-from kazmax.kernel.base import Adapter
-from kazmax.kernel.errors import NotWired
-from kazmax.modules.channels.ports import ChannelConnection
-from kazmax.modules.channels.telegram.adapters.telegram import TelegramChannel
-from kazmax.options import gates
+from kazsocial.kernel.base import Adapter
+from kazsocial.kernel.errors import NotWired
+from kazsocial.modules.channels.ports import ChannelConnection
+from kazsocial.modules.channels.telegram.adapters.telegram import TelegramChannel
+from kazsocial.options import gates
 
 _NAMES = {"verify_webhook", "verify_signature", "hub_signature_matches"}
 
@@ -24,7 +24,7 @@ def test_an_empty_secret_refuses_every_webhook() -> None:
 
 async def _every() -> None:
     refused: list[str] = []
-    for module in gates.import_all("kazmax"):
+    for module in gates.import_all("kazsocial"):
         for obj in vars(module).values():
             if inspect.isfunction(obj) and obj.__name__ in _NAMES:
                 await _call(obj, f"{obj.__module__}.{obj.__name__}", refused)
@@ -39,10 +39,10 @@ async def _every() -> None:
                     continue
                 await _call(getattr(inst, name), f"{obj.__module__}.{obj.__name__}.{name}", refused)
     assert len(refused) >= 30
-    assert "kazmax.modules.channels.telegram.adapters.telegram.TelegramChannel.verify_webhook" in refused
-    assert "kazmax.modules.networks.instagram.adapters.network.hub_signature_matches" in refused
-    assert "kazmax.modules.networks.whatsapp.adapters.network.hub_signature_matches" in refused
-    assert "kazmax.modules.networks.messenger.adapters.network.hub_signature_matches" in refused
+    assert "kazsocial.modules.channels.telegram.adapters.telegram.TelegramChannel.verify_webhook" in refused
+    assert "kazsocial.modules.networks.instagram.adapters.network.hub_signature_matches" in refused
+    assert "kazsocial.modules.networks.whatsapp.adapters.network.hub_signature_matches" in refused
+    assert "kazsocial.modules.networks.messenger.adapters.network.hub_signature_matches" in refused
     channel = TelegramChannel()
     for headers in ({}, {"X-Telegram-Bot-Api-Secret-Token": ""}, {"X-Telegram-Bot-Api-Secret-Token": "x"}):
         assert await channel.verify_webhook(headers, b"{}", "") is False

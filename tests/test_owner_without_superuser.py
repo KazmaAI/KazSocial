@@ -17,15 +17,15 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax import start
-from kazmax.composition import prepare_runtime_role
-from kazmax.kernel.i18n import Locale
-from kazmax.modules.identity.adapters.users_postgres import PostgresUserStore
-from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-from kazmax.modules.storage.adapters import postgres
-from kazmax.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
-from kazmax.modules.tenancy.adapters.tenancy_postgres import PostgresTenantStore
-from kazmax.modules.tenancy.ports import TenantKind, TenantRequest
+from kazsocial import start
+from kazsocial.composition import prepare_runtime_role
+from kazsocial.kernel.i18n import Locale
+from kazsocial.modules.identity.adapters.users_postgres import PostgresUserStore
+from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+from kazsocial.modules.storage.adapters import postgres
+from kazsocial.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
+from kazsocial.modules.tenancy.adapters.tenancy_postgres import PostgresTenantStore
+from kazsocial.modules.tenancy.ports import TenantKind, TenantRequest
 from test_company_path import _listen
 from test_start import MemoryVault, _as_role, _wait_and_create, run
 
@@ -57,12 +57,12 @@ def boss():
                 )
                 await conn.execute("create database boss_test owner boss")
             async with await psycopg.AsyncConnection.connect(
-                admin.replace("dbname=kazmax_test", "dbname=boss_test"), autocommit=True,
+                admin.replace("dbname=kazsocial_test", "dbname=boss_test"), autocommit=True,
             ) as conn:
                 await conn.execute("create extension vector")
 
         run(make())
-        owner = _as_role(admin.replace("dbname=kazmax_test", "dbname=boss_test"),
+        owner = _as_role(admin.replace("dbname=kazsocial_test", "dbname=boss_test"),
                          "boss", "made-up-boss")
         vault = MemoryVault({_OWNER: owner})
         yield SimpleNamespace(owner=owner, vault=vault)
@@ -77,9 +77,9 @@ def test_an_owner_who_is_no_superuser_sets_the_database_up(boss) -> None:
         assert await migrator.fetch_text(
             "select rolsuper or rolbypassrls from pg_roles where rolname = current_user") == "f"
         await start(migrator, migrator)
-        await prepare_runtime_role(migrator, "kazmax_app", "made-up-app")
+        await prepare_runtime_role(migrator, "kazsocial_app", "made-up-app")
         # Again, as after an upgrade: the role exists now.
-        await prepare_runtime_role(migrator, "kazmax_app", "made-up-app")
+        await prepare_runtime_role(migrator, "kazsocial_app", "made-up-app")
 
         tenants = PostgresTenantStore({
             "database": PostgresDatabase({"dsn_ref": _OWNER, "secrets": boss.vault}),
@@ -88,7 +88,7 @@ def test_an_owner_who_is_no_superuser_sets_the_database_up(boss) -> None:
             name="Made Up Co", name_ar="شركة وهمية", slug="boss-made", kind=TenantKind.COMPANY,
             owner_email="owner@boss.example.test",
         ))
-        boss.vault._values[_APP] = _as_role(boss.owner, "kazmax_app", "made-up-app")
+        boss.vault._values[_APP] = _as_role(boss.owner, "kazsocial_app", "made-up-app")
         users = PostgresUserStore({
             "database": PostgresDatabase({"dsn_ref": _APP, "secrets": boss.vault}),
         })
@@ -133,10 +133,10 @@ def test_a_later_migration_reaches_stored_rows_and_forces_them_again(boss, tmp_p
         )
         await migrator.execute(written[0])
         stored = await migrator.fetch_text(
-            f"select kazmax_tenant_settings_json('{tenant.id}'::uuid)::text")
+            f"select kazsocial_tenant_settings_json('{tenant.id}'::uuid)::text")
         assert "governor.public_approval" in stored
         assert await migrator.fetch_text(
-            f"select kazmax_tenant_option_choices_json('{tenant.id}'::uuid)::text") != "[]"
+            f"select kazsocial_tenant_option_choices_json('{tenant.id}'::uuid)::text") != "[]"
 
         later = tmp_path / "9999_later.sql"
         later.write_text(
@@ -201,7 +201,7 @@ def test_the_printed_add_module_example_runs(boss, guide) -> None:
         import psycopg
 
         async with await psycopg.AsyncConnection.connect(boss.owner) as conn:
-            await conn.execute("select set_config('kazmax.tenant_id', %s, false)", (tenant,))
+            await conn.execute("select set_config('kazsocial.tenant_id', %s, false)", (tenant,))
             row = await (await conn.execute(
                 "select enabled from profile_modules where module_id = 'i18n'")).fetchone()
             assert row is not None and row[0] is True

@@ -6,11 +6,11 @@ the governor treated it as permission. The same shape check is the gate's.
 
 from __future__ import annotations
 
-from kazmax.kernel.i18n import Bilingual
-from kazmax.kernel.registry import Declaration
-from kazmax.modules.conversations.ports import FloorVerdict
-from kazmax.modules.governor.ports import Outcome
-from kazmax.options.gates import _decision_problems
+from kazsocial.kernel.i18n import Bilingual
+from kazsocial.kernel.registry import Declaration
+from kazsocial.modules.conversations.ports import FloorVerdict
+from kazsocial.modules.governor.ports import Outcome
+from kazsocial.options.gates import _decision_problems
 from test_governor_closed import _floor_decision
 
 
@@ -20,12 +20,12 @@ def test_the_string_false_does_not_grant() -> None:
     assert decision is not None
     assert decision.outcome is Outcome.DENY
     assert decision.step is not None
-    from kazmax.modules.conversations.ports import floor_verdict_problem
+    from kazsocial.modules.conversations.ports import floor_verdict_problem
     assert floor_verdict_problem(verdict) == "allowed"
 
 
 def test_only_a_real_true_verdict_grants() -> None:
-    from kazmax.modules.conversations.ports import floor_verdict_problem
+    from kazsocial.modules.conversations.ports import floor_verdict_problem
     assert floor_verdict_problem(FloorVerdict("sample.floor.one", True)) is None
     assert _floor_decision(("sample.floor.one",), (FloorVerdict("sample.floor.one", True),)) is None
     refused = FloorVerdict("sample.floor.one", False)
@@ -64,9 +64,9 @@ def test_floors_returns_network_floors_not_verdicts() -> None:
     The review's failure: the option gate validated a verdict tuple from
     ``floors`` as if it were the right answer.
     """
-    from kazmax.modules.conversations.ports import FloorVerdict
-    from kazmax.modules.networks.x.kinds import FLOORS
-    from kazmax.options.gates import _pure_result_problems
+    from kazsocial.modules.conversations.ports import FloorVerdict
+    from kazsocial.modules.networks.x.kinds import FLOORS
+    from kazsocial.options.gates import _pure_result_problems
 
     class Wrong:
         option_id = "x.network"
@@ -74,15 +74,15 @@ def test_floors_returns_network_floors_not_verdicts() -> None:
         def floors(self):
             return tuple(FloorVerdict(item.id, True) for item in FLOORS)
 
-    Wrong.__module__ = "kazmax.modules.networks.x.adapters.network"
+    Wrong.__module__ = "kazsocial.modules.networks.x.adapters.network"
     problems = _pure_result_problems(Wrong, "floors", Wrong().floors())
     assert problems, "a FloorVerdict tuple from floors was accepted"
 
 
 def test_floor_gap_names_a_missing_unknown_or_duplicate_verdict() -> None:
     """The verdicts must be exactly the declared floors, once each, all registered."""
-    from kazmax.kernel.registry import Registered, Registries, RegistryKind
-    from kazmax.modules.conversations.ports import floor_gap
+    from kazsocial.kernel.registry import Registered, Registries, RegistryKind
+    from kazsocial.modules.conversations.ports import floor_gap
 
     one = FloorVerdict("sample.floor.one", True)
     two = FloorVerdict("sample.floor.two", True)

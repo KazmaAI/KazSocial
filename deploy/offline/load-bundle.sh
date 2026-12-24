@@ -4,7 +4,7 @@
 set -eu
 
 bundle="${1:?bundle archive}"
-target="${2:-./kazmax-offline}"
+target="${2:-./kazsocial-offline}"
 mkdir -p "$target"
 tar -C "$target" -xf "$bundle"
 (cd "$target" && sha256sum --check --quiet SHA256SUMS)

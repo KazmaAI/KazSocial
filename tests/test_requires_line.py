@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from kazmax.kernel.gates import adapter_import_problems, option_requires_problems
+from kazsocial.kernel.gates import adapter_import_problems, option_requires_problems
 
 
 def test_a_required_module_and_an_adapter_import_name_the_line(sample_tree) -> None:
@@ -16,8 +16,8 @@ def test_a_required_module_and_an_adapter_import_name_the_line(sample_tree) -> N
     river = sample_tree.add("river.network", files={
         "options.py": (
             '"""Options."""\n'
-            "from kazmax.kernel.options import Option\n"
-            "from kazmax.kernel.i18n import Bilingual\n"
+            "from kazsocial.kernel.options import Option\n"
+            "from kazsocial.kernel.i18n import Bilingual\n"
             "OPTIONS = (\n"
             "    Option(\n"
             '        "river.network", "river.network", Bilingual("River", "نهر"),\n'

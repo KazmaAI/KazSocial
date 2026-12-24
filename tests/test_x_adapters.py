@@ -14,14 +14,14 @@ from uuid import uuid4
 
 import pytest
 
-import kazmax.modules.networks.x.adapters as x_adapters
-import kazmax.modules.networks.x.ports as x_ports
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import NotWired
-from kazmax.kernel.options import Status
-from kazmax.kernel.ids import TenantId
-from kazmax.modules.networks.x.options import OPTIONS
-from kazmax.kernel.base import Adapter, Port, is_tenantless
+import kazsocial.modules.networks.x.adapters as x_adapters
+import kazsocial.modules.networks.x.ports as x_ports
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import NotWired
+from kazsocial.kernel.options import Status
+from kazsocial.kernel.ids import TenantId
+from kazsocial.modules.networks.x.options import OPTIONS
+from kazsocial.kernel.base import Adapter, Port, is_tenantless
 
 #: Every X adapter, by option id. A new adapter is added here and in the area file.
 EXPECTED = {
@@ -195,9 +195,9 @@ def test_adapters_import_only_the_core_and_ports() -> None:
     for module in _modules():
         tree = ast.parse(inspect.getsource(module))
         for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("kazmax"):
-                module_port = node.module.startswith("kazmax.modules.") and node.module.endswith(".ports")
-                assert node.module.startswith(("kazmax.kernel", "kazmax.ports")) or module_port, (
+            if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("kazsocial"):
+                module_port = node.module.startswith("kazsocial.modules.") and node.module.endswith(".ports")
+                assert node.module.startswith(("kazsocial.kernel", "kazsocial.ports")) or module_port, (
                     module.__name__, node.module)
             if isinstance(node, ast.Import):
-                assert all(not a.name.startswith("kazmax.adapters") for a in node.names), module.__name__
+                assert all(not a.name.startswith("kazsocial.adapters") for a in node.names), module.__name__

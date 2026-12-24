@@ -11,11 +11,11 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.ids import TenantId
-from kazmax.modules.runtime.services import host as host_module
-from kazmax.modules.runtime.services.host import Host
-from kazmax.modules.runtime.services.worker import RuntimeWorker
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.ids import TenantId
+from kazsocial.modules.runtime.services import host as host_module
+from kazsocial.modules.runtime.services.host import Host
+from kazsocial.modules.runtime.services.worker import RuntimeWorker
 from test_start import run
 
 

@@ -13,30 +13,30 @@ import psycopg
 import pytest
 from psycopg.conninfo import make_conninfo
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.effects import Outcome
-from kazmax.kernel.errors import (
-    ConfigError, KazmaXError, KillSwitchEngaged, NotPermitted, NotWired, PolicyRefused,
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.effects import Outcome
+from kazsocial.kernel.errors import (
+    ConfigError, KazSocialError, KillSwitchEngaged, NotPermitted, NotWired, PolicyRefused,
 )
-from kazmax.kernel.i18n import Bilingual, Locale
-from kazmax.kernel.ids import MemberId, new_id
-from kazmax.kernel.paging import PageRequest
-from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
-from kazmax.modules.effects.ports import EffectId, EffectIntent
-from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
-from kazmax.modules.identity.adapters.users_postgres import PostgresUserStore
-from kazmax.modules.networks.x.adapters.network import XNetwork
-from kazmax.modules.networks.x.adapters.simulator import FakeX
-from kazmax.modules.storage.adapters.postgres import PostgresDatabase
-from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
-from kazmax.modules.storage.ports import RouteKind
-from kazmax.modules.tenancy.adapters.authz_postgres import PostgresRoleStore
-from kazmax.modules.tenancy.adapters.tenancy_postgres import (
+from kazsocial.kernel.i18n import Bilingual, Locale
+from kazsocial.kernel.ids import MemberId, new_id
+from kazsocial.kernel.paging import PageRequest
+from kazsocial.modules.channels.ports import ChannelConnection, ChannelConnectionId
+from kazsocial.modules.effects.ports import EffectId, EffectIntent
+from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazsocial.modules.identity.adapters.users_postgres import PostgresUserStore
+from kazsocial.modules.networks.x.adapters.network import XNetwork
+from kazsocial.modules.networks.x.adapters.simulator import FakeX
+from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
+from kazsocial.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+from kazsocial.modules.storage.ports import RouteKind
+from kazsocial.modules.tenancy.adapters.authz_postgres import PostgresRoleStore
+from kazsocial.modules.tenancy.adapters.tenancy_postgres import (
     PostgresMemberStore,
     PostgresOrgStore,
     PostgresTenantStore,
 )
-from kazmax.modules.tenancy.ports import (
+from kazsocial.modules.tenancy.ports import (
     GrantId,
     MemberStatus,
     Principal,
@@ -107,7 +107,7 @@ async def _grant(s, actor: Context, member_id, role_id, **more) -> RoleGrant:
 async def _may(ready, ctx: Context, member_id, permission: str) -> bool:
     async def work(session):
         return await session.fetch_value(
-            "select kazmax_member_may(%s, %s, %s)", (ctx.tenant_id, member_id, permission))
+            "select kazsocial_member_may(%s, %s, %s)", (ctx.tenant_id, member_id, permission))
 
     return await ready.app.transaction(ctx, work)
 
@@ -380,7 +380,7 @@ def test_an_address_is_never_logged_and_one_of_two_creations_wins(ready, caplog)
         assert (await s.users.get_user(winner.id)).email == winner.email
         assert await s.users.find_by_email("nobody@example.test") is None
         for bad in ("", "no-at-sign", "two words@example.test"):
-            with pytest.raises(KazmaXError) as refused:
+            with pytest.raises(KazSocialError) as refused:
                 await s.users.create_user(bad, "x", Locale.EN)
             assert not bad or bad not in str(refused.value)
 
@@ -393,7 +393,7 @@ def test_an_address_is_never_logged_and_one_of_two_creations_wins(ready, caplog)
 
 
 def _runtime(ready, **module_config):
-    from kazmax.composition import RuntimeNeeds, build_runtime
+    from kazsocial.composition import RuntimeNeeds, build_runtime
 
     return build_runtime(RuntimeNeeds(
         database=ready.app, registries=ready.started.registries, modules=ready.started.modules,
@@ -447,10 +447,10 @@ def test_what_the_caller_configured_is_kept_and_an_unknown_need_is_refused(
 
 
 def test_the_runtime_role_is_prepared_by_a_public_call(ready) -> None:
-    from kazmax.composition import prepare_runtime_role
+    from kazsocial.composition import prepare_runtime_role
 
     async def scenario() -> None:
-        name = f"kazmax_r_{uuid4().hex[:8]}"
+        name = f"kazsocial_r_{uuid4().hex[:8]}"
         for _ in range(2):  # a second call only changes the password
             await prepare_runtime_role(ready.migrator, name, "it's made up")
         assert await ready.migrator.fetch_text(
@@ -482,14 +482,14 @@ async def _world(ready, tmp_path, *, during_generation=None):
 
     The worker is not started: each test runs its passes itself.
     """
-    from kazmax.composition import RuntimeNeeds, build_runtime
-    from kazmax.modules.models.adapters.ollama import OllamaProvider
-    from kazmax.modules.networks.x.ports import XPostRef
-    from kazmax.modules.networks.x.services.mentions import XMentionService
-    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-    from kazmax.modules.security.adapters.http import PinnedHttpClient
-    from kazmax.modules.security.adapters.vault import BuiltinVault
-    from kazmax.modules.security.ports import SecretValue
+    from kazsocial.composition import RuntimeNeeds, build_runtime
+    from kazsocial.modules.models.adapters.ollama import OllamaProvider
+    from kazsocial.modules.networks.x.ports import XPostRef
+    from kazsocial.modules.networks.x.services.mentions import XMentionService
+    from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+    from kazsocial.modules.security.adapters.http import PinnedHttpClient
+    from kazsocial.modules.security.adapters.vault import BuiltinVault
+    from kazsocial.modules.security.ports import SecretValue
 
     spec = importlib.util.spec_from_file_location(
         "first_reply_world", Path(__file__).resolve().parents[1] / "scripts" / "first_reply.py")
@@ -799,7 +799,7 @@ def test_a_member_cannot_start_a_reply_for_a_suspended_organisation(ready, tmp_p
 
 
 def test_an_unread_status_is_neither_active_nor_suspended(ready, tmp_path) -> None:
-    from kazmax.modules.storage.ports import CouldNotTell, tenant_active
+    from kazsocial.modules.storage.ports import CouldNotTell, tenant_active
 
     class Silent:
         async def transaction(self, ctx, work):
@@ -869,9 +869,9 @@ class _Connection:
 
 async def _prepared(ready):
     """A role made by the public call, and the database as that role."""
-    from kazmax.composition import prepare_runtime_role
+    from kazsocial.composition import prepare_runtime_role
 
-    name = f"kazmax_n_{uuid4().hex[:8]}"
+    name = f"kazsocial_n_{uuid4().hex[:8]}"
     await prepare_runtime_role(ready.migrator, name, "made-up-password")
     admin = await ready.migrator.config["secrets"].reveal_connection(
         ready.migrator.config["dsn_ref"])
@@ -946,9 +946,9 @@ def test_a_temporary_table_does_not_answer_for_the_real_one(ready) -> None:
             await session.execute(
                 "insert into pg_temp.users (id, email_folded) values (%s, 'x')", (uuid4(),))
             active = await session.fetch_value(
-                "select kazmax_tenant_active(%s)", (ctx.tenant_id,))
+                "select kazsocial_tenant_active(%s)", (ctx.tenant_id,))
             found = await session.fetch_value(
-                "select count(*) from kazmax_find_user(null, 'x')")
+                "select count(*) from kazsocial_find_user(null, 'x')")
             await session.execute("drop table pg_temp.tenants")
             await session.execute("drop table pg_temp.users")
             return active, found
@@ -964,7 +964,7 @@ def test_a_reviewer_suspended_after_the_card_cannot_approve(ready, tmp_path, mon
         "first_reply_suspended", Path(__file__).resolve().parents[1] / "scripts" / "first_reply.py")
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
-    name = f"kazmax_test_suspend_{uuid4().hex[:8]}"
+    name = f"kazsocial_test_suspend_{uuid4().hex[:8]}"
     admin = ready.migrator.config["secrets"]
     seen: dict[str, object] = {}
     built, waited = script.build_runtime, script.until

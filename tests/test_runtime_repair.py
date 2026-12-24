@@ -17,15 +17,15 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import (
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.effects import EffectResult, Outcome
+from kazsocial.kernel.errors import (
     KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect, not_wired,
 )
-from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
-from kazmax.kernel.registry import RegistryKind
-from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
-from kazmax.modules.conversations.ports import (
+from kazsocial.kernel.ids import TenantId, WorkspaceId, new_id
+from kazsocial.kernel.registry import RegistryKind
+from kazsocial.modules.conversations.adapters.postgres import PostgresConversationStore
+from kazsocial.modules.conversations.ports import (
     AccountStatus,
     ConnectedAccount,
     ConnectedAccountId,
@@ -50,21 +50,21 @@ from kazmax.modules.conversations.ports import (
     ReplyWindow,
     Visibility,
 )
-from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
-from kazmax.modules.effects.ports import EffectStatus
-from kazmax.modules.effects.services.service import EffectService
-from kazmax.modules.flows.adapters.postgres import PostgresFlowStore
-from kazmax.modules.flows.ports import (
+from kazsocial.modules.effects.adapters.effects import PostgresEffectJournal
+from kazsocial.modules.effects.ports import EffectStatus
+from kazsocial.modules.effects.services.service import EffectService
+from kazsocial.modules.flows.adapters.postgres import PostgresFlowStore
+from kazsocial.modules.flows.ports import (
     AskKind, Flow, FlowAnswer, FlowApproval, FlowId, FlowRun, FlowRunId, FlowRunStatus, FlowStatus,
 )
-from kazmax.modules.flows.services.loop import FlowService, SendRecord
-from kazmax.modules.governor.ports import ApprovalPolicyId
-from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
-from kazmax.modules.governor.adapters.postgres import PostgresCircuitStore, PostgresDecisionLog
-from kazmax.modules.governor.services.decide import Governor
-from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-from kazmax.modules.runtime.services.host import Host
-from kazmax.modules.storage.adapters.postgres import PostgresDatabase
+from kazsocial.modules.flows.services.loop import FlowService, SendRecord
+from kazsocial.modules.governor.ports import ApprovalPolicyId
+from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
+from kazsocial.modules.governor.adapters.postgres import PostgresCircuitStore, PostgresDecisionLog
+from kazsocial.modules.governor.services.decide import Governor
+from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+from kazsocial.modules.runtime.services.host import Host
+from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
 from test_personal_path import _Rules
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create
 from test_start import run as _run
@@ -89,7 +89,7 @@ class _Admin:
         return getattr(self.migrator, name)
 
     async def _connection(self):
-        from kazmax.modules.storage.adapters.postgres import _open
+        from kazsocial.modules.storage.adapters.postgres import _open
 
         loop = asyncio.get_running_loop()
         if loop is not self._loop:
@@ -101,7 +101,7 @@ class _Admin:
         return self._conn
 
     async def execute(self, sql: str) -> None:
-        from kazmax.modules.storage.adapters.postgres import sql_statements
+        from kazsocial.modules.storage.adapters.postgres import sql_statements
 
         conn = await self._connection()
         async with self._lock:
@@ -145,7 +145,7 @@ def run(coro):
 
     return _run(closing())
 
-_CONTAINER = f"kazmax-pg18-repair-{uuid4().hex[:10]}"
+_CONTAINER = f"kazsocial-pg18-repair-{uuid4().hex[:10]}"
 _REF = "secret://00000000-0000-7000-8000-0000000000f1"
 _APP_REF = "secret://00000000-0000-7000-8000-0000000000f2"
 _TENANT = "00000000-0000-7000-8000-0000000000d1"
@@ -177,10 +177,10 @@ _CURSOR_LOCK = 14001415
 
 
 def _listen() -> SimpleNamespace:
-    named = os.environ.get("KAZMAX_TEST_DATABASE")
+    named = os.environ.get("KAZSOCIAL_TEST_DATABASE")
     if named:
         return SimpleNamespace(admin=named, container=None, owned=False)
-    password = "kazmax-test-password"
+    password = "kazsocial-test-password"
     # A name of its own for each start: Docker may still be removing the last one.
     name = f"{_CONTAINER}-{uuid4().hex[:6]}"
     proc = subprocess.run(
@@ -205,8 +205,8 @@ def _listen() -> SimpleNamespace:
 
 @pytest.fixture(scope="module")
 def ready():
-    from kazmax import start
-    from kazmax.modules.storage.adapters.postgres import PostgresMigrator
+    from kazsocial import start
+    from kazsocial.modules.storage.adapters.postgres import PostgresMigrator
 
     target = _listen()
     database = run(_wait_and_create(target.admin))
@@ -215,19 +215,19 @@ def ready():
     try:
         started = run(start(migrator, migrator))
         app_password = "app-password-not-in-config"
-        exists = run(migrator.fetch_text("select 1 from pg_roles where rolname = 'kazmax_app'"))
+        exists = run(migrator.fetch_text("select 1 from pg_roles where rolname = 'kazsocial_app'"))
         role = (
-            f"alter role kazmax_app password '{app_password}' nosuperuser nobypassrls"
+            f"alter role kazsocial_app password '{app_password}' nosuperuser nobypassrls"
             if exists == "1"
-            else f"create role kazmax_app login password '{app_password}' nosuperuser nobypassrls"
+            else f"create role kazsocial_app login password '{app_password}' nosuperuser nobypassrls"
         )
         run(migrator.execute(role))
-        run(migrator.execute("grant usage on schema public to kazmax_app"))
+        run(migrator.execute("grant usage on schema public to kazsocial_app"))
         run(migrator.execute(
-            "grant select, insert, update, delete on all tables in schema public to kazmax_app"
+            "grant select, insert, update, delete on all tables in schema public to kazsocial_app"
         ))
-        run(migrator.execute("grant execute on all functions in schema public to kazmax_app"))
-        vault._values[_APP_REF] = _as_role(database, "kazmax_app", app_password)
+        run(migrator.execute("grant execute on all functions in schema public to kazsocial_app"))
+        vault._values[_APP_REF] = _as_role(database, "kazsocial_app", app_password)
         app = PostgresDatabase({"dsn_ref": _APP_REF, "secrets": vault})
         _ADMIN.migrator = migrator
         yield SimpleNamespace(migrator=_ADMIN, started=started, app=app, vault=vault)
@@ -245,7 +245,7 @@ def _ctx() -> Context:
 
 async def _work(ctx, host, flows) -> int:
     """One real worker pass for this organisation, as the runtime runs it."""
-    from kazmax.modules.runtime.services.worker import RuntimeWorker
+    from kazsocial.modules.runtime.services.worker import RuntimeWorker
 
     worker = RuntimeWorker(host, flows, organisations=(ctx,))
     done = await worker.pass_once()
@@ -945,8 +945,8 @@ async def _disconnected_account(ready: SimpleNamespace) -> None:
 
 
 async def _disabled_connection(ready: SimpleNamespace) -> None:
-    from kazmax.modules.channels.ports import ChannelConnection
-    from kazmax.modules.channels.services.desk import ApprovalDesk
+    from kazsocial.modules.channels.ports import ChannelConnection
+    from kazsocial.modules.channels.services.desk import ApprovalDesk
 
     ctx, _store = await _access_world(ready)
     user, member, hook, connection = new_id(), new_id(), new_id(), new_id()
@@ -1158,10 +1158,10 @@ class _NoteTimeout:
 
 
 async def _card_once(ready: SimpleNamespace) -> None:
-    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
-    from kazmax.modules.channels.ports import ChannelConnection, SentMessage
-    from kazmax.modules.channels.services.desk import ApprovalDesk
-    from kazmax.modules.governor.ports import KillScope
+    from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazsocial.modules.channels.ports import ChannelConnection, SentMessage
+    from kazsocial.modules.channels.services.desk import ApprovalDesk
+    from kazsocial.modules.governor.ports import KillScope
 
     await ready.migrator.execute(
         "insert into tenants (id, slug, name_en, name_ar, kind) values "
@@ -1357,17 +1357,17 @@ async def _one_open_request(ready: SimpleNamespace) -> None:
     conn = await psycopg.AsyncConnection.connect(admin, autocommit=True)
     await conn.execute(f"select pg_advisory_lock({_REQUEST_LOCK})")
     await ready.migrator.execute(
-        "create or replace function kazmax_test_hold_request() returns trigger "
+        "create or replace function kazsocial_test_hold_request() returns trigger "
         "language plpgsql security definer as $$ begin "
         f"perform pg_advisory_lock({_REQUEST_LOCK}); "
         f"perform pg_advisory_unlock({_REQUEST_LOCK}); return new; end $$"
     )
     await ready.migrator.execute(
-        "drop trigger if exists kazmax_test_hold_request on approval_requests"
+        "drop trigger if exists kazsocial_test_hold_request on approval_requests"
     )
     await ready.migrator.execute(
-        "create trigger kazmax_test_hold_request before insert on approval_requests "
-        "for each row execute function kazmax_test_hold_request()"
+        "create trigger kazsocial_test_hold_request before insert on approval_requests "
+        "for each row execute function kazsocial_test_hold_request()"
     )
     barrier = asyncio.Barrier(2)
 
@@ -1388,9 +1388,9 @@ async def _one_open_request(ready: SimpleNamespace) -> None:
         if not first.done() or not second.done():
             await asyncio.gather(first, second, return_exceptions=True)
         await ready.migrator.execute(
-            "drop trigger if exists kazmax_test_hold_request on approval_requests"
+            "drop trigger if exists kazsocial_test_hold_request on approval_requests"
         )
-        await ready.migrator.execute("drop function if exists kazmax_test_hold_request()")
+        await ready.migrator.execute("drop function if exists kazsocial_test_hold_request()")
         await conn.close()
     assert results[0] == results[1]
     assert not isinstance(results[0], Exception)
@@ -1468,8 +1468,8 @@ class _HoldLinkUpdates:
 
 
 async def _one_redemption(ready: SimpleNamespace) -> None:
-    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
-    from kazmax.modules.channels.ports import ChatType
+    from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazsocial.modules.channels.ports import ChatType
 
     user, member, connection = new_id(), new_id(), new_id()
     await ready.migrator.execute(
@@ -1713,9 +1713,9 @@ def test_a_press_on_another_link_does_not_decide_the_card(ready: SimpleNamespace
 
 
 async def _desk_recipients(ready: SimpleNamespace) -> None:
-    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
-    from kazmax.modules.channels.ports import ChannelConnection, SentMessage
-    from kazmax.modules.channels.services.desk import ApprovalDesk
+    from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazsocial.modules.channels.ports import ChannelConnection, SentMessage
+    from kazsocial.modules.channels.services.desk import ApprovalDesk
 
     await ready.migrator.execute(
         "insert into tenants (id, slug, name_en, name_ar, kind) values "
@@ -1829,8 +1829,8 @@ async def _desk_recipients(ready: SimpleNamespace) -> None:
 
 
 async def _other_link(ready: SimpleNamespace) -> None:
-    from kazmax.modules.channels.ports import ChannelConnection
-    from kazmax.modules.channels.services.desk import ApprovalDesk
+    from kazsocial.modules.channels.ports import ChannelConnection
+    from kazsocial.modules.channels.services.desk import ApprovalDesk
 
     await ready.migrator.execute(
         "insert into tenants (id, slug, name_en, name_ar, kind) values "
@@ -2299,10 +2299,10 @@ async def _resume_org(ready: SimpleNamespace, *, hold: bool):
     them in SQL. Each call replaces them, and every helper that runs after it
     reads the current pair.
     """
-    from kazmax.modules.channels.ports import (
+    from kazsocial.modules.channels.ports import (
         ChannelConnection, ChatType, IncomingMessage, MessageKind,
     )
-    from kazmax.modules.channels.services.desk import ApprovalDesk
+    from kazsocial.modules.channels.services.desk import ApprovalDesk
 
     global _RESUME_TENANT, _RESUME_WORKSPACE
     _RESUME_TENANT = str(new_id())
@@ -2633,8 +2633,8 @@ async def _claimed_sends_once(ready: SimpleNamespace) -> None:
 
 async def _claim_without_send(ready: SimpleNamespace, world, label: str, text: str) -> dict:
     """Approve, then claim, and do not open a journal row."""
-    from kazmax.modules.governor.ports import Outcome as GovernorOutcome
-    from kazmax.modules.governor.ports import UseKind
+    from kazsocial.modules.governor.ports import Outcome as GovernorOutcome
+    from kazsocial.modules.governor.ports import UseKind
 
     case = await _waiting_reply(ready, world, label, text)
     await ready.migrator.execute(
@@ -3003,7 +3003,7 @@ def test_a_removal_that_commits_first_wins_over_the_intake_write(
 async def _removal_wins_the_intake_write(ready: SimpleNamespace, route: str) -> None:
     import psycopg
 
-    from kazmax.modules.profiles.services.profiles import load_registered, remove_module
+    from kazsocial.modules.profiles.services.profiles import load_registered, remove_module
 
     tenant, workspace = str(new_id()), str(new_id())
     ctx, store = await _skip_org(
@@ -3030,7 +3030,7 @@ async def _removal_wins_the_intake_write(ready: SimpleNamespace, route: str) -> 
     committed = False
     try:
         await holder.execute(
-            "select set_config('kazmax.tenant_id', %s, true)", (tenant,),
+            "select set_config('kazsocial.tenant_id', %s, true)", (tenant,),
         )
         await holder.execute(
             "select id from conv_accounts where id = %s for update", (account_id,),
@@ -3094,7 +3094,7 @@ async def _removal_waits_for_the_intake_profile_read(
 ) -> None:
     import psycopg
 
-    from kazmax.modules.profiles.services.profiles import load_registered, remove_module
+    from kazsocial.modules.profiles.services.profiles import load_registered, remove_module
 
     tenant, workspace = str(new_id()), str(new_id())
     ctx, store = await _skip_org(
@@ -3119,7 +3119,7 @@ async def _removal_waits_for_the_intake_profile_read(
     holder = await psycopg.AsyncConnection.connect(
         ready.vault._values[_APP_REF], autocommit=False,
     )
-    remover_name = f"kazmax-read-race-{uuid4().hex[:10]}"
+    remover_name = f"kazsocial-read-race-{uuid4().hex[:10]}"
     remover = await psycopg.AsyncConnection.connect(
         ready.vault._values[_APP_REF], autocommit=False, application_name=remover_name,
     )
@@ -3128,7 +3128,7 @@ async def _removal_waits_for_the_intake_profile_read(
     released = False
     removal_won = False
     try:
-        await holder.execute("select set_config('kazmax.tenant_id', %s, true)", (tenant,))
+        await holder.execute("select set_config('kazsocial.tenant_id', %s, true)", (tenant,))
         await holder.execute(
             "select id from conv_intake_cursors "
             "where tenant_id = %s and account_id = %s for update",
@@ -3154,7 +3154,7 @@ async def _removal_waits_for_the_intake_profile_read(
             await asyncio.sleep(0.05)
         assert waited is True, "the intake write never waited on the cursor row"
         assert task.done() is False
-        await remover.execute("select set_config('kazmax.tenant_id', %s, true)", (tenant,))
+        await remover.execute("select set_config('kazsocial.tenant_id', %s, true)", (tenant,))
         sqls: list[str] = []
         remove_module(
             "networks.x", ready.started.modules, ready.started.registries, tenant,
@@ -3230,8 +3230,8 @@ def test_a_removal_after_the_units_account_check_wins_over_the_drain(
 async def _removal_wins_the_drain(ready: SimpleNamespace) -> None:
     import psycopg
 
-    from kazmax.modules.profiles.services.profiles import load_registered, remove_module
-    from kazmax.modules.runtime.services.worker import RuntimeWorker
+    from kazsocial.modules.profiles.services.profiles import load_registered, remove_module
+    from kazsocial.modules.runtime.services.worker import RuntimeWorker
 
     tenant, workspace = str(new_id()), str(new_id())
     ctx, store = await _skip_org(
@@ -3276,7 +3276,7 @@ async def _removal_wins_the_drain(ready: SimpleNamespace) -> None:
     )
     try:
         await asyncio.wait_for(reached.wait(), 10)
-        await remover.execute("select set_config('kazmax.tenant_id', %s, true)", (tenant,))
+        await remover.execute("select set_config('kazsocial.tenant_id', %s, true)", (tenant,))
         sqls: list[str] = []
         remove_module(
             "networks.x", ready.started.modules, ready.started.registries, tenant,
@@ -3516,19 +3516,19 @@ async def _intake_is_one_transaction(ready: SimpleNamespace) -> None:
     # The interaction's insert fails, after the person and the thread are written.
     # A NUL in the text used to do this; intake removes it now.
     await ready.migrator.execute(
-        f"create function kazmax_test_fail_{tag}() returns trigger language plpgsql as "
+        f"create function kazsocial_test_fail_{tag}() returns trigger language plpgsql as "
         "$$ begin raise exception 'made-up write failure'; end $$"
     )
     await ready.migrator.execute(
         f"create trigger one_tx_{tag} before insert on conv_interactions for each row "
-        f"when (new.external_id = 'one-tx-{tag}') execute function kazmax_test_fail_{tag}()"
+        f"when (new.external_id = 'one-tx-{tag}') execute function kazsocial_test_fail_{tag}()"
     )
     try:
         with pytest.raises(Exception, match="made-up write failure"):
             await Host(_Intake((bad,)), world.store, _NoFlow()).poll(world.ctx, account_id)
     finally:
         await ready.migrator.execute(f"drop trigger one_tx_{tag} on conv_interactions")
-        await ready.migrator.execute(f"drop function kazmax_test_fail_{tag}()")
+        await ready.migrator.execute(f"drop function kazsocial_test_fail_{tag}()")
     assert await counts() == before
 
 
@@ -3600,7 +3600,7 @@ async def _one_thread_row(ready, world, account_id, now) -> None:
     committed = False
     try:
         await holder.execute(
-            "select set_config('kazmax.tenant_id', %s, true)", (_DM_TENANT,),
+            "select set_config('kazsocial.tenant_id', %s, true)", (_DM_TENANT,),
         )
         await holder.execute(
             "insert into conv_threads (id, tenant_id, account_id, network, external_id, "
@@ -4022,8 +4022,8 @@ def test_the_composition_clears_an_expired_private_text(ready: SimpleNamespace) 
 
 
 async def _composition_clears(ready: SimpleNamespace) -> None:
-    from kazmax.composition import RuntimeNeeds, build_runtime
-    from kazmax.modules.security.adapters.http import PinnedHttpClient
+    from kazsocial.composition import RuntimeNeeds, build_runtime
+    from kazsocial.modules.security.adapters.http import PinnedHttpClient
 
     ctx, store = await _skip_org(ready, _READ_TENANT, _READ_WORKSPACE, "keep-read")
     now = datetime.now(timezone.utc)
@@ -4173,7 +4173,7 @@ async def _read_clears_expired(ready: SimpleNamespace) -> None:
 
 
 async def _job_clears_expired(ready: SimpleNamespace) -> None:
-    from kazmax.modules.conversations.services.private import PrivateTextService
+    from kazsocial.modules.conversations.services.private import PrivateTextService
 
     ctx, store = await _skip_org(ready, _READ_TENANT, _READ_WORKSPACE, "keep-read")
     now = datetime.now(timezone.utc)
@@ -4329,7 +4329,7 @@ async def _two_reads_clear(ready: SimpleNamespace) -> None:
     task = None
     committed = False
     try:
-        await holder.execute("select set_config('kazmax.tenant_id', %s, true)", (_READ_TENANT,))
+        await holder.execute("select set_config('kazsocial.tenant_id', %s, true)", (_READ_TENANT,))
         await holder.execute(
             "select id from conv_interactions where id = %s for update", (interaction_id,),
         )
@@ -4338,7 +4338,7 @@ async def _two_reads_clear(ready: SimpleNamespace) -> None:
         for _ in range(50):
             waiting = await ready.migrator.fetch_text(
                 "select count(*)::text from pg_stat_activity "
-                "where wait_event_type = 'Lock' and query like '%%kazmax_read_interaction_text%%'"
+                "where wait_event_type = 'Lock' and query like '%%kazsocial_read_interaction_text%%'"
             )
             if waiting not in (None, "", "0"):
                 seen = True
@@ -4691,17 +4691,17 @@ async def _one_consistent_reconciliation(ready: SimpleNamespace) -> None:
     holder = await psycopg.AsyncConnection.connect(ready.vault._values[_REF], autocommit=True)
     await holder.execute(f"select pg_advisory_lock({_RECON_WRITE_LOCK})")
     await ready.migrator.execute(
-        "create or replace function kazmax_test_hold_reconcile() returns trigger "
+        "create or replace function kazsocial_test_hold_reconcile() returns trigger "
         "language plpgsql as $$ begin "
         f"perform pg_advisory_lock({_RECON_WRITE_LOCK}); "
         f"perform pg_advisory_unlock({_RECON_WRITE_LOCK}); return new; end $$"
     )
     await ready.migrator.execute(
-        "drop trigger if exists kazmax_test_hold_reconcile on effect_journal"
+        "drop trigger if exists kazsocial_test_hold_reconcile on effect_journal"
     )
     await ready.migrator.execute(
-        "create trigger kazmax_test_hold_reconcile before update on effect_journal "
-        "for each row execute function kazmax_test_hold_reconcile()"
+        "create trigger kazsocial_test_hold_reconcile before update on effect_journal "
+        "for each row execute function kazsocial_test_hold_reconcile()"
     )
     first = asyncio.create_task(host.settle(world.ctx, "x.network", world.account_a, UUID(effect)))
     second = asyncio.create_task(host.settle(world.ctx, "x.network", world.account_a, UUID(effect)))
@@ -4716,9 +4716,9 @@ async def _one_consistent_reconciliation(ready: SimpleNamespace) -> None:
         if not first.done() or not second.done():
             await asyncio.gather(first, second, return_exceptions=True)
         await ready.migrator.execute(
-            "drop trigger if exists kazmax_test_hold_reconcile on effect_journal"
+            "drop trigger if exists kazsocial_test_hold_reconcile on effect_journal"
         )
-        await ready.migrator.execute("drop function if exists kazmax_test_hold_reconcile()")
+        await ready.migrator.execute("drop function if exists kazsocial_test_hold_reconcile()")
         await holder.close()
     assert len(adapter.calls) == 2
     status, external, publication, published_as, run = await _effect_view(ready, world, planted)
@@ -4921,7 +4921,7 @@ def test_ordinary_text_does_not_use_up_linking_attempts(ready: SimpleNamespace) 
 
 
 async def _ordinary_text_keeps_attempts(ready: SimpleNamespace) -> None:
-    from kazmax.modules.channels.ports import ChatType, IncomingMessage, MessageKind
+    from kazsocial.modules.channels.ports import ChatType, IncomingMessage, MessageKind
 
     world = await _link_world(ready)
     message = IncomingMessage(
@@ -4944,7 +4944,7 @@ def test_an_attempt_window_resets_and_a_verified_link_clears_it(ready: SimpleNam
 
 
 async def _attempt_window(ready: SimpleNamespace) -> None:
-    from kazmax.modules.channels.ports import ChatType
+    from kazsocial.modules.channels.ports import ChatType
 
     world = await _link_world(ready)
     for _ in range(5):
@@ -4979,9 +4979,9 @@ async def _attempts(ready: SimpleNamespace, world, chat_user_id: str) -> int:
 
 
 async def _link_world(ready: SimpleNamespace):
-    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
-    from kazmax.modules.channels.ports import ChannelConnection
-    from kazmax.modules.channels.services.desk import ApprovalDesk
+    from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazsocial.modules.channels.ports import ChannelConnection
+    from kazsocial.modules.channels.services.desk import ApprovalDesk
 
     await ready.migrator.execute(
         "insert into tenants (id, slug, name_en, name_ar, kind) values "
@@ -5032,9 +5032,9 @@ def test_a_card_is_localised_and_falls_back_to_text_decisions(ready: SimpleNames
     An Arabic connection gets an Arabic card, a chat app without buttons gets
     none and a text fallback, and a text decision is read in both languages.
     """
-    from kazmax.kernel.i18n import Locale
-    from kazmax.modules.channels.ports import Capability
-    from kazmax.modules.channels.services.desk import (
+    from kazsocial.kernel.i18n import Locale
+    from kazsocial.modules.channels.ports import Capability
+    from kazsocial.modules.channels.services.desk import (
         approval_card, channel_capabilities, decision_command,
     )
 
@@ -5067,12 +5067,12 @@ def test_a_text_decision_decides_like_a_button_press(ready: SimpleNamespace) -> 
 
 
 async def _text_decision(ready: SimpleNamespace) -> None:
-    from kazmax.kernel.i18n import Locale
-    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
-    from kazmax.modules.channels.ports import (
+    from kazsocial.kernel.i18n import Locale
+    from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazsocial.modules.channels.ports import (
         ChannelConnection, ChatType, IncomingMessage, MessageKind,
     )
-    from kazmax.modules.channels.services.desk import ApprovalDesk
+    from kazsocial.modules.channels.services.desk import ApprovalDesk
 
     ctx, store = await _access_world(ready)
     member = await _member(ready, _ACCESS_TENANT, f"text-decide-{uuid4().hex[:6]}")
@@ -5202,9 +5202,9 @@ class _Drafting:
 
 def _outside_action(base):
     """The built-in registries plus one outside module's action declarations."""
-    from kazmax.kernel.i18n import Bilingual
-    from kazmax.kernel.options import Option
-    from kazmax.kernel.registry import Declaration, Registered, Registries
+    from kazsocial.kernel.i18n import Bilingual
+    from kazsocial.kernel.options import Option
+    from kazsocial.kernel.registry import Declaration, Registered, Registries
 
     kind = Declaration("placeext.like", Bilingual("Like a post", "إعجاب بمنشور"))
     option = Option(
@@ -5232,8 +5232,8 @@ def test_an_outside_modules_own_action_runs_through_the_flow(
 
 
 async def _outside_action_send(ready: SimpleNamespace) -> None:
-    from kazmax.modules.profiles.services.profiles import install_rules
-    from kazmax.modules.runtime.services.registry import AdapterRegistry
+    from kazsocial.modules.profiles.services.profiles import install_rules
+    from kazsocial.modules.runtime.services.registry import AdapterRegistry
 
     await ready.migrator.execute(
         "insert into tenants (id, slug, name_en, name_ar, kind) values "
@@ -5360,9 +5360,9 @@ def test_recovery_sends_the_modules_own_action_and_never_a_reply(
 
 
 async def _recovery_sends_the_own_action(ready: SimpleNamespace) -> None:
-    from kazmax.modules.governor.ports import Outcome as GovernorOutcome
-    from kazmax.modules.governor.ports import UseKind
-    from kazmax.modules.runtime.services.registry import AdapterRegistry
+    from kazsocial.modules.governor.ports import Outcome as GovernorOutcome
+    from kazsocial.modules.governor.ports import UseKind
+    from kazsocial.modules.runtime.services.registry import AdapterRegistry
 
     world = await _resume_org(ready, hold=False)
     registries = _outside_action(ready.started.registries)
@@ -5375,7 +5375,7 @@ async def _recovery_sends_the_own_action(ready: SimpleNamespace) -> None:
         "insert into profile_options (id, tenant_id, option_id, enabled) values "
         f"('{new_id()}', '{_RESUME_TENANT}', 'placeext.like.option', true)"
     )
-    from kazmax.modules.profiles.services.profiles import install_rules
+    from kazsocial.modules.profiles.services.profiles import install_rules
 
     await ready.migrator.execute(install_rules(registries, ready.started.modules))
     floors = tuple(
@@ -5477,10 +5477,10 @@ def test_the_desk_links_through_the_postgres_store() -> None:
     proved the desk used it. The session records the SQL the desk causes, so
     the insert into ``channel_links`` must come from that store.
     """
-    from kazmax.kernel.ids import MemberId
-    from kazmax.kernel.registry import Registered, Registries
-    from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
-    from kazmax.modules.channels.services.desk import ApprovalDesk
+    from kazsocial.kernel.ids import MemberId
+    from kazsocial.kernel.registry import Registered, Registries
+    from kazsocial.modules.channels.ports import ChannelConnection, ChannelConnectionId
+    from kazsocial.modules.channels.services.desk import ApprovalDesk
 
     class _Session:
         def __init__(self, seen: list[str]) -> None:
@@ -5525,7 +5525,7 @@ def base_rules(ready: SimpleNamespace):
     yield
 
     async def restore() -> None:
-        from kazmax.modules.profiles.services.profiles import install_rules
+        from kazsocial.modules.profiles.services.profiles import install_rules
 
         await ready.migrator.execute(
             install_rules(ready.started.registries, ready.started.modules)
@@ -5547,9 +5547,9 @@ def test_a_held_option_is_turned_off_and_never_operational(
 
 
 async def _held_option(ready: SimpleNamespace) -> None:
-    from kazmax.kernel.i18n import Bilingual
-    from kazmax.kernel.registry import Declaration, Registered, Registries, RegistryKind
-    from kazmax.modules.profiles.services.profiles import install_rules
+    from kazsocial.kernel.i18n import Bilingual
+    from kazsocial.kernel.registry import Declaration, Registered, Registries, RegistryKind
+    from kazsocial.modules.profiles.services.profiles import install_rules
 
     tenant, workspace = uuid4(), uuid4()
     await ready.migrator.execute(
@@ -5576,7 +5576,7 @@ async def _held_option(ready: SimpleNamespace) -> None:
         f"where tenant_id = '{tenant}' and option_id = '{held}'"
     ) == "false"
     assert await ready.migrator.fetch_text(
-        f"select kazmax_option_enabled('{tenant}', '{held}')"
+        f"select kazsocial_option_enabled('{tenant}', '{held}')"
     ) == "f"
     await ready.migrator.execute(
         "do $held$ begin "
@@ -5587,7 +5587,7 @@ async def _held_option(ready: SimpleNamespace) -> None:
     )
     with pytest.raises(Exception, match="held option is enabled"):
         await ready.migrator.fetch_text(
-            f"select kazmax_option_enabled('{tenant}', '{held}')"
+            f"select kazsocial_option_enabled('{tenant}', '{held}')"
         )
     # Leave no enabled held row behind: a later install with no tenant bound
     # would refuse because of this organisation's planted row.
@@ -5636,7 +5636,7 @@ async def _live_reconcile(ready: SimpleNamespace) -> None:
     holder = await psycopg.AsyncConnection.connect(ready.vault._values[_APP_REF])
     try:
         await holder.execute(
-            "select set_config('kazmax.tenant_id', %s, false)", (world.tenant,),
+            "select set_config('kazsocial.tenant_id', %s, false)", (world.tenant,),
         )
         await holder.execute(
             "select id from effect_journal where id = %s for update", (planted.effect,),
@@ -5736,8 +5736,8 @@ def test_a_flow_that_names_a_policy_is_not_satisfied_by_another(
 
 
 async def _policy_binding(ready: SimpleNamespace) -> None:
-    from kazmax.modules.conversations.ports import ProposedAction
-    from kazmax.modules.governor.ports import Outcome
+    from kazsocial.modules.conversations.ports import ProposedAction
+    from kazsocial.modules.governor.ports import Outcome
 
     async def propose(label: str):
         world = await _delivery_world(ready, label)
@@ -5809,9 +5809,9 @@ def test_recovery_settles_the_effect_of_the_claimed_version(
 
 
 async def _recovery_after_newer_version(ready: SimpleNamespace) -> None:
-    from kazmax.modules.conversations.ports import ProposedAction
-    from kazmax.modules.governor.ports import Outcome as GovernorOutcome
-    from kazmax.modules.governor.ports import UseKind
+    from kazsocial.modules.conversations.ports import ProposedAction
+    from kazsocial.modules.governor.ports import Outcome as GovernorOutcome
+    from kazsocial.modules.governor.ports import UseKind
 
     world = await _delivery_world(ready, "recover", hold=False)
     ctx = world.ctx
@@ -5916,9 +5916,9 @@ async def _completion_kept(ready: SimpleNamespace) -> None:
         ready.vault._values[_APP_REF], autocommit=False,
     )
     try:
-        await holder.execute("select set_config('kazmax.tenant_id', %s, true)", (str(tenant),))
+        await holder.execute("select set_config('kazsocial.tenant_id', %s, true)", (str(tenant),))
         found = (await (await holder.execute(
-            "select id from kazmax_lease_approval_completion(%s)", (tenant,),
+            "select id from kazsocial_lease_approval_completion(%s)", (tenant,),
         )).fetchone())[0]
         assert str(found) == str(event)
         await flows._resume_completed(ctx)
@@ -5985,7 +5985,7 @@ def test_a_transport_failure_records_an_honest_outcome(
 async def _transport_cell(
     ready: SimpleNamespace, name: str, error: str, outcome: Outcome, stored: str,
 ) -> None:
-    from kazmax.kernel import errors
+    from kazsocial.kernel import errors
 
     failure = (
         errors.DeliveryNotStarted("The request was not sent. الطلب لم يُرسل.")
@@ -6039,12 +6039,12 @@ class _RecordingChannel:
         self.attempts = 0
 
     async def send_card(self, ctx, connection, chat_id, card):
-        from kazmax.modules.channels.ports import SentMessage
+        from kazsocial.modules.channels.ports import SentMessage
 
         del ctx, connection
         self.attempts += 1
         if self.down:
-            from kazmax.kernel.errors import DeliveryNotStarted
+            from kazsocial.kernel.errors import DeliveryNotStarted
 
             raise DeliveryNotStarted("The chat app is down.")
         if self.failures:
@@ -6109,7 +6109,7 @@ class _PressCards:
         return bool(secret) and secret == self.secret
 
     async def parse_webhook(self, headers, body):
-        from kazmax.modules.channels.ports import ChatType, IncomingMessage, MessageKind
+        from kazsocial.modules.channels.ports import ChatType, IncomingMessage, MessageKind
 
         del headers, body
         return (IncomingMessage(
@@ -6119,7 +6119,7 @@ class _PressCards:
         ),)
 
     async def send_card(self, ctx, connection, chat_id, card):
-        from kazmax.modules.channels.ports import SentMessage
+        from kazsocial.modules.channels.ports import SentMessage
 
         del ctx, connection
         self.cards.append((str(chat_id), card.body))
@@ -6174,7 +6174,7 @@ def test_a_request_asks_every_connection_once(ready: SimpleNamespace) -> None:
 
 
 async def _every_connection(ready: SimpleNamespace) -> None:
-    from kazmax.composition import DeskDirectory
+    from kazsocial.composition import DeskDirectory
 
     world = await _card_world(ready)
     teams, teams_secret = await _second_channel(ready, "channel.teams", "teams")
@@ -6555,7 +6555,7 @@ def test_a_named_policy_survives_a_crash_at_each_card_step(ready: SimpleNamespac
 
 
 async def _named_policy_after_crash(ready: SimpleNamespace) -> None:
-    from kazmax.modules.governor.ports import Outcome as GovernorOutcome
+    from kazsocial.modules.governor.ports import Outcome as GovernorOutcome
 
     for point in ("open", "run", "mark"):
         world = await _card_world(ready, tag=f"named-{point}")
@@ -6684,7 +6684,7 @@ def test_a_refused_card_is_not_marked_sent_and_is_retried_under_its_key(
 
 
 async def _refused_card_retried(ready: SimpleNamespace) -> None:
-    from kazmax.kernel.errors import DeliveryNotStarted
+    from kazsocial.kernel.errors import DeliveryNotStarted
 
     world = await _card_world(ready)
     case = await _waiting_card_run(
@@ -6718,7 +6718,7 @@ def test_two_workers_retry_one_refused_card_once(ready: SimpleNamespace) -> None
 
 
 async def _two_workers_retry_once(ready: SimpleNamespace) -> None:
-    from kazmax.kernel.errors import DeliveryNotStarted
+    from kazsocial.kernel.errors import DeliveryNotStarted
 
     world = await _card_world(ready)
     case = await _waiting_card_run(
@@ -6757,7 +6757,7 @@ async def _unknown_card_reported(ready: SimpleNamespace, caplog) -> None:
     )
     link = await _resume_link(ready, world)
     await _card_effect_row(ready, case.account, case.request, link, "unknown")
-    with caplog.at_level(logging.WARNING, logger="kazmax.modules.flows.services.loop"):
+    with caplog.at_level(logging.WARNING, logger="kazsocial.modules.flows.services.loop"):
         await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
     assert world.channel.sent == []
     assert (await world.flows._waiting(world.ctx, SimpleNamespace(id=case.run))).cards_sent_at is not None
@@ -6790,7 +6790,7 @@ async def _late_reviewer_asked(ready: SimpleNamespace) -> None:
 
 
 async def _link_later(ready: SimpleNamespace, world, name: str) -> None:
-    from kazmax.modules.channels.ports import ChatType, IncomingMessage, MessageKind
+    from kazsocial.modules.channels.ports import ChatType, IncomingMessage, MessageKind
 
     member = await _member(ready, _RESUME_TENANT, f"late-{name}")
     role = new_id()
@@ -6841,8 +6841,8 @@ async def _card_faults(ready: SimpleNamespace, caplog) -> None:
     import logging
     from datetime import timedelta
 
-    from kazmax.kernel.errors import ConfigError
-    from kazmax.modules.flows.services import loop as flow_loop
+    from kazsocial.kernel.errors import ConfigError
+    from kazsocial.modules.flows.services import loop as flow_loop
 
     clock = [datetime.now(timezone.utc)]
     original = flow_loop._now
@@ -6883,7 +6883,7 @@ async def _card_faults(ready: SimpleNamespace, caplog) -> None:
             raise ConfigError("the database is down")
 
         world.store.get_draft = always
-        with caplog.at_level(logging.WARNING, logger="kazmax.modules.flows.services.loop"):
+        with caplog.at_level(logging.WARNING, logger="kazsocial.modules.flows.services.loop"):
             for _ in range(5):
                 await world.flows._drain_card(world.ctx, await _waiting_run(world, case.run))
                 clock[0] += timedelta(hours=2)
@@ -6912,7 +6912,7 @@ def test_a_short_outage_does_not_end_waiting_approvals(ready: SimpleNamespace) -
 async def _short_outage(ready: SimpleNamespace) -> None:
     from datetime import timedelta
 
-    from kazmax.modules.flows.services import loop as flow_loop
+    from kazsocial.modules.flows.services import loop as flow_loop
 
     clock = [datetime.now(timezone.utc)]
     original = flow_loop._now
@@ -6996,7 +6996,7 @@ def test_a_refused_card_waits_on_the_stored_delay(ready: SimpleNamespace) -> Non
 async def _refused_card_delay(ready: SimpleNamespace) -> None:
     from datetime import timedelta
 
-    from kazmax.modules.flows.services import loop as flow_loop
+    from kazsocial.modules.flows.services import loop as flow_loop
 
     clock = [datetime.now(timezone.utc)]
     original = flow_loop._now
@@ -7066,7 +7066,7 @@ async def _refused_by_the_app(ready: SimpleNamespace) -> None:
 
 
 def test_the_card_retry_delay_grows_to_an_hour() -> None:
-    from kazmax.modules.flows.services import loop as flow_loop
+    from kazsocial.modules.flows.services import loop as flow_loop
 
     assert [flow_loop._card_retry_delay(n) for n in (1, 2, 3)] == [1.0, 2.0, 4.0]
     assert flow_loop._card_retry_delay(20) == 3600.0
@@ -7096,7 +7096,7 @@ async def _subject_flow(ready: SimpleNamespace, caplog) -> None:
         await world.flows.update(world.ctx, flow)
     assert updated.value.policy_id == "flows.subject"
     await world.flows._store.create_flow(world.ctx, flow)
-    with caplog.at_level(logging.WARNING, logger="kazmax.modules.flows.services.loop"):
+    with caplog.at_level(logging.WARNING, logger="kazsocial.modules.flows.services.loop"):
         matched = await world.flows.match(world.ctx, case.interaction)
     assert str(flow.id) not in [str(item) for item in matched]
     assert any(str(flow.id) in record.getMessage() for record in caplog.records), (
@@ -7140,8 +7140,8 @@ def test_a_desk_is_bound_to_one_connection(ready: SimpleNamespace) -> None:
 
 
 async def _desk_bound_once(ready: SimpleNamespace) -> None:
-    from kazmax.kernel.errors import ConfigError
-    from kazmax.modules.channels.ports import ChannelConnection
+    from kazsocial.kernel.errors import ConfigError
+    from kazsocial.modules.channels.ports import ChannelConnection
 
     world = await _card_world(ready)
     first = world.desk.connection
@@ -7194,7 +7194,7 @@ async def _connection_removal_wins_the_card_write(ready: SimpleNamespace) -> Non
     committed = False
     try:
         await holder.execute(
-            "select set_config('kazmax.tenant_id', %s, true)", (_RESUME_TENANT,),
+            "select set_config('kazsocial.tenant_id', %s, true)", (_RESUME_TENANT,),
         )
         await holder.execute(
             "select id from channel_connections where id = %s for update",
@@ -7249,8 +7249,8 @@ def test_a_flow_scoped_to_a_circuit_matches_only_that_circuits_use(
 
 
 async def _circuit_scope_by_use(ready: SimpleNamespace) -> None:
-    from kazmax.modules.flows.ports import LimitScope
-    from kazmax.modules.governor.ports import Circuit, CircuitId, CircuitMode, UseKind
+    from kazsocial.modules.flows.ports import LimitScope
+    from kazsocial.modules.governor.ports import Circuit, CircuitId, CircuitMode, UseKind
 
     world = await _card_world(ready)
     case = await _card_facts(ready, world, "circuit-use", "Circuit wording.")
@@ -7385,7 +7385,7 @@ def test_an_approval_that_completes_before_the_run_names_it_sends_once(
 
 async def _approval_before_named(ready: SimpleNamespace) -> None:
     import psycopg
-    from kazmax.modules.governor.ports import Outcome as GovernorOutcome
+    from kazsocial.modules.governor.ports import Outcome as GovernorOutcome
 
     world = await _card_world(ready)
     case = await _waiting_card_run(
@@ -7467,8 +7467,8 @@ class _HttpSender:
 
     async def reply(self, ctx, permit, account_id, in_reply_to, content):
         del permit, account_id, in_reply_to
-        from kazmax.modules.security.adapters.http import PinnedHttpClient
-        from kazmax.modules.security.ports import OutboundRequest
+        from kazsocial.modules.security.adapters.http import PinnedHttpClient
+        from kazsocial.modules.security.ports import OutboundRequest
 
         self.calls += 1
         await PinnedHttpClient().request(ctx, OutboundRequest(
@@ -7626,9 +7626,9 @@ class _MatrixDrafter:
 
 def _outside_matrix(base):
     """The built-in registries plus one outside module's public and private actions."""
-    from kazmax.kernel.i18n import Bilingual
-    from kazmax.kernel.options import Option
-    from kazmax.kernel.registry import Declaration, Registered, Registries
+    from kazsocial.kernel.i18n import Bilingual
+    from kazsocial.kernel.options import Option
+    from kazsocial.kernel.registry import Declaration, Registered, Registries
 
     like = Declaration("placeext.like", Bilingual("Like a post", "إعجاب بمنشور"))
     note = Declaration("placeext.note", Bilingual("Note a person", "ملاحظة شخص"))
@@ -7658,7 +7658,7 @@ async def _matrix_world(
     action: str = "conversations.reply", outside: bool = False,
 ):
     """One isolated account, person, interaction and draft in the matrix tenant."""
-    from kazmax.modules.runtime.services.registry import AdapterRegistry
+    from kazsocial.modules.runtime.services.registry import AdapterRegistry
 
     _MATRIX_COUNT[0] += 1
     count = _MATRIX_COUNT[0]
@@ -7679,12 +7679,12 @@ async def _matrix_world(
         ready.started.registries, str(tenant), sqls.append,
     )
     await ready.migrator.execute(
-        f"select set_config('kazmax.tenant_id', '{tenant}', false);\n"
-        f"{sqls[0]}\nreset kazmax.tenant_id;"
+        f"select set_config('kazsocial.tenant_id', '{tenant}', false);\n"
+        f"{sqls[0]}\nreset kazsocial.tenant_id;"
     )
     registries = _outside_matrix(ready.started.registries) if outside else ready.started.registries
     if outside:
-        from kazmax.modules.profiles.services.profiles import install_rules
+        from kazsocial.modules.profiles.services.profiles import install_rules
 
         await ready.migrator.execute(install_rules(registries, ready.started.modules))
         await ready.migrator.execute(
@@ -7829,8 +7829,8 @@ async def _route_module_private(world):
 
 async def _matrix_waiting(world):
     """Open a request, store the waiting run, and return the parts a violation needs."""
-    from kazmax.modules.conversations.ports import ProposedAction
-    from kazmax.modules.governor.ports import UseKind
+    from kazsocial.modules.conversations.ports import ProposedAction
+    from kazsocial.modules.governor.ports import UseKind
 
     draft = await world.store.get_draft(world.ctx, world.draft_id)
     version = (await world.store.versions(world.ctx, world.draft_id))[-1]
@@ -7883,8 +7883,8 @@ async def _route_approved(world):
 
 
 async def _route_recovered(world):
-    from kazmax.modules.governor.ports import Outcome as GovernorOutcome
-    from kazmax.modules.governor.ports import UseKind
+    from kazsocial.modules.governor.ports import Outcome as GovernorOutcome
+    from kazsocial.modules.governor.ports import UseKind
 
     parts = await _matrix_waiting(world)
     world.request = parts.request
@@ -7952,7 +7952,7 @@ async def _v_module_off(world):
 
 
 async def _v_option_off(world):
-    from kazmax.modules.profiles.ports import option_for_action
+    from kazsocial.modules.profiles.ports import option_for_action
 
     option = option_for_action(world.ready.started.registries if world.action in (
         "conversations.reply", "conversations.send_private",
@@ -8013,7 +8013,7 @@ async def _v_closed_window(world):
 
 
 async def _policy_flow(world, named) -> None:
-    from kazmax.modules.governor.ports import ApprovalPolicyId
+    from kazsocial.modules.governor.ports import ApprovalPolicyId
 
     world.policy_flow = ApprovalPolicyId(UUID(str(named)))
 
@@ -8028,7 +8028,7 @@ async def _a_policy(world, policy) -> None:
 
 
 async def _v_other_policy(world):
-    from kazmax.modules.conversations.ports import ProposedAction
+    from kazsocial.modules.conversations.ports import ProposedAction
 
     named, other = new_id(), new_id()
     await _a_policy(world, other)
@@ -8367,9 +8367,9 @@ def test_a_private_draft_of_one_account_is_not_a_public_reply_of_another(
 
 
 async def _cross_account_draft(ready: SimpleNamespace) -> None:
-    from kazmax.kernel.errors import PolicyRefused
-    from kazmax.kernel.ids import WorkspaceId, new_id
-    from kazmax.modules.conversations.ports import (
+    from kazsocial.kernel.errors import PolicyRefused
+    from kazsocial.kernel.ids import WorkspaceId, new_id
+    from kazsocial.modules.conversations.ports import (
         AccountStatus, ConnectedAccount, ConnectedAccountId, ConversationId, IntakeCursor,
         IntakeReceive, Interaction, InteractionId, NetworkId, NetworkPerson, NetworkPersonId,
         ReplyWindow, Visibility,
@@ -8474,26 +8474,26 @@ async def _intake_order(ready: SimpleNamespace, table: str, column: str, label: 
         )
         for name in ("a", "b")
     )
-    await ready.migrator.execute("drop sequence if exists kazmax_test_intake_arrivals")
-    await ready.migrator.execute("create sequence kazmax_test_intake_arrivals")
+    await ready.migrator.execute("drop sequence if exists kazsocial_test_intake_arrivals")
+    await ready.migrator.execute("create sequence kazsocial_test_intake_arrivals")
     await ready.migrator.execute(
-        "grant usage, select on sequence kazmax_test_intake_arrivals to kazmax_app"
+        "grant usage, select on sequence kazsocial_test_intake_arrivals to kazsocial_app"
     )
     await ready.migrator.execute(
-        "create or replace function kazmax_test_intake_order() returns trigger "
+        "create or replace function kazsocial_test_intake_order() returns trigger "
         "language plpgsql as $$ begin "
-        "if current_setting('kazmax.test.intake_order', true) is distinct from 'arrived' then "
-        "perform set_config('kazmax.test.intake_order', 'arrived', true); "
-        "perform nextval('kazmax_test_intake_arrivals'); "
-        "while (select last_value from kazmax_test_intake_arrivals) < 2 loop "
+        "if current_setting('kazsocial.test.intake_order', true) is distinct from 'arrived' then "
+        "perform set_config('kazsocial.test.intake_order', 'arrived', true); "
+        "perform nextval('kazsocial_test_intake_arrivals'); "
+        "while (select last_value from kazsocial_test_intake_arrivals) < 2 loop "
         "perform pg_sleep(0.005); end loop; end if; "
         f"perform pg_advisory_xact_lock({_INTAKE_ORDER_LOCK}, hashtext(new.{column})); "
         "return new; end $$"
     )
-    await ready.migrator.execute(f"drop trigger if exists kazmax_test_intake_order on {table}")
+    await ready.migrator.execute(f"drop trigger if exists kazsocial_test_intake_order on {table}")
     await ready.migrator.execute(
-        f"create trigger kazmax_test_intake_order before insert on {table} "
-        "for each row execute function kazmax_test_intake_order()"
+        f"create trigger kazsocial_test_intake_order before insert on {table} "
+        "for each row execute function kazsocial_test_intake_order()"
     )
 
     def cursor(stream: str) -> IntakeCursor:
@@ -8515,9 +8515,9 @@ async def _intake_order(ready: SimpleNamespace, table: str, column: str, label: 
     try:
         results = await asyncio.gather(first, second, return_exceptions=True)
     finally:
-        await ready.migrator.execute(f"drop trigger if exists kazmax_test_intake_order on {table}")
-        await ready.migrator.execute("drop function if exists kazmax_test_intake_order()")
-        await ready.migrator.execute("drop sequence if exists kazmax_test_intake_arrivals")
+        await ready.migrator.execute(f"drop trigger if exists kazsocial_test_intake_order on {table}")
+        await ready.migrator.execute("drop function if exists kazsocial_test_intake_order()")
+        await ready.migrator.execute("drop sequence if exists kazsocial_test_intake_arrivals")
     failures = [result for result in results if isinstance(result, BaseException)]
     assert not failures, failures
 

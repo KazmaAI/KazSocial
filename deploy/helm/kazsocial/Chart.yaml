@@ -1,0 +1,7 @@
+apiVersion: v2
+name: kazsocial
+description: KazSocial, an AI agent on X with memory, controlled from chat apps.
+type: application
+version: 0.0.0
+appVersion: "0.0.0"
+keywords: [x, agent, approvals, arabic]

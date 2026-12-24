@@ -3,17 +3,17 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "kazmax-place-network"
+name = "kazsocial-place-network"
 version = "0.1.0"
-description = "A KazmaX network module. Copy it with scripts/new_module.py."
+description = "A KazSocial network module. Copy it with scripts/new_module.py."
 requires-python = ">=3.12"
-dependencies = ["kazmax"]
+dependencies = ["kazsocial"]
 
-[project.entry-points."kazmax.modules"]
-"place.network" = "kazmax_place_network"
+[project.entry-points."kazsocial.modules"]
+"place.network" = "kazsocial_place_network"
 
 [tool.setuptools.packages.find]
-include = ["kazmax_place_network*"]
+include = ["kazsocial_place_network*"]
 
 [tool.setuptools.package-data]
-kazmax_place_network = ["module.toml", "migrations/*.sql", "profiles/*.toml"]
+kazsocial_place_network = ["module.toml", "migrations/*.sql", "profiles/*.toml"]

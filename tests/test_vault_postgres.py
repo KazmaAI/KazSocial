@@ -13,8 +13,8 @@ _TENANT = "00000000-0000-7000-8000-00000000e101"
 
 
 def _ctx():
-    from kazmax.kernel.context import Actor, ActorKind, Context
-    from kazmax.kernel.ids import TenantId
+    from kazsocial.kernel.context import Actor, ActorKind, Context
+    from kazsocial.kernel.ids import TenantId
 
     return Context(
         tenant_id=TenantId(UUID(_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
@@ -32,8 +32,8 @@ def test_a_list_prefix_is_not_a_pattern(ready: SimpleNamespace) -> None:
 
 
 async def _prefix(ready: SimpleNamespace) -> None:
-    from kazmax.modules.security.adapters.vault import BuiltinVault
-    from kazmax.modules.security.ports import SecretValue
+    from kazsocial.modules.security.adapters.vault import BuiltinVault
+    from kazsocial.modules.security.ports import SecretValue
 
     await ready.migrator.execute(
         "insert into tenants (id, slug, name_en, name_ar, kind) values "
@@ -60,9 +60,9 @@ def test_a_destroyed_current_version_is_not_resolved_from_an_older_one(
 async def _destroyed_current(ready: SimpleNamespace) -> None:
     import pytest
 
-    from kazmax.kernel.errors import ConfigError
-    from kazmax.modules.security.adapters.vault import BuiltinVault
-    from kazmax.modules.security.ports import SecretRef, SecretValue
+    from kazsocial.kernel.errors import ConfigError
+    from kazsocial.modules.security.adapters.vault import BuiltinVault
+    from kazsocial.modules.security.ports import SecretRef, SecretValue
 
     await ready.migrator.execute(
         "insert into tenants (id, slug, name_en, name_ar, kind) values "
@@ -123,8 +123,8 @@ def test_two_rotations_at_once_give_two_versions(ready: SimpleNamespace) -> None
 async def _rotations(ready: SimpleNamespace) -> None:
     import asyncio
 
-    from kazmax.modules.security.adapters.vault import BuiltinVault
-    from kazmax.modules.security.ports import SecretValue
+    from kazsocial.modules.security.adapters.vault import BuiltinVault
+    from kazsocial.modules.security.ports import SecretValue
 
     await ready.migrator.execute(
         "insert into tenants (id, slug, name_en, name_ar, kind) values "
@@ -159,8 +159,8 @@ def test_two_first_uses_of_the_master_key_make_one_active_key(ready: SimpleNames
 async def _first_uses(ready: SimpleNamespace) -> None:
     import asyncio
 
-    from kazmax.modules.security.adapters.kms_local import LocalMasterKey
-    from kazmax.modules.security.ports import KeyPurpose
+    from kazsocial.modules.security.adapters.kms_local import LocalMasterKey
+    from kazsocial.modules.security.ports import KeyPurpose
 
     await ready.migrator.execute(
         "insert into tenants (id, slug, name_en, name_ar, kind) values "
@@ -198,12 +198,12 @@ def test_a_key_live_secrets_need_is_not_retired(ready: SimpleNamespace) -> None:
 async def _retire(ready: SimpleNamespace) -> None:
     import pytest
 
-    from kazmax.kernel.context import Actor, ActorKind, Context
-    from kazmax.kernel.errors import ConfigError
-    from kazmax.kernel.ids import TenantId
-    from kazmax.modules.security.adapters.kms_local import LocalMasterKey
-    from kazmax.modules.security.adapters.vault import BuiltinVault
-    from kazmax.modules.security.ports import KeyId, KeyPurpose, SecretValue
+    from kazsocial.kernel.context import Actor, ActorKind, Context
+    from kazsocial.kernel.errors import ConfigError
+    from kazsocial.kernel.ids import TenantId
+    from kazsocial.modules.security.adapters.kms_local import LocalMasterKey
+    from kazsocial.modules.security.adapters.vault import BuiltinVault
+    from kazsocial.modules.security.ports import KeyId, KeyPurpose, SecretValue
 
     tenant = "00000000-0000-7000-8000-00000000e102"
     await ready.migrator.execute(
@@ -241,8 +241,8 @@ def test_a_master_key_file_is_read_as_exactly_its_bytes(tmp_path) -> None:
 
     import pytest
 
-    from kazmax.kernel.errors import ConfigError
-    from kazmax.modules.security.adapters.kms_local import LocalMasterKey
+    from kazsocial.kernel.errors import ConfigError
+    from kazsocial.modules.security.adapters.kms_local import LocalMasterKey
 
     key = b"\n" + bytes(range(31))
     plain = Path(tmp_path) / "master.key"
@@ -266,9 +266,9 @@ def test_a_master_key_file_is_read_as_exactly_its_bytes(tmp_path) -> None:
 
 
 async def _sealed(ready: SimpleNamespace) -> None:
-    from kazmax.kernel.errors import ConfigError
-    from kazmax.modules.security.adapters.vault import BuiltinVault
-    from kazmax.modules.security.ports import SecretValue
+    from kazsocial.kernel.errors import ConfigError
+    from kazsocial.modules.security.adapters.vault import BuiltinVault
+    from kazsocial.modules.security.ports import SecretValue
 
     await ready.migrator.execute(
         "insert into tenants (id, slug, name_en, name_ar, kind) values "
@@ -316,13 +316,13 @@ def test_a_key_is_not_retired_while_a_secret_is_being_saved_with_it(ready: Simpl
 async def _retire_during_put(ready: SimpleNamespace) -> None:
     import asyncio
 
-    from kazmax.kernel.context import Actor, ActorKind, Context
-    from kazmax.kernel.errors import ConfigError
-    from kazmax.kernel.ids import TenantId
-    from kazmax.modules.security.adapters.cipher import AesGcmEnvelopeCipher
-    from kazmax.modules.security.adapters.kms_local import LocalMasterKey
-    from kazmax.modules.security.adapters.vault import BuiltinVault
-    from kazmax.modules.security.ports import KeyPurpose, SecretValue
+    from kazsocial.kernel.context import Actor, ActorKind, Context
+    from kazsocial.kernel.errors import ConfigError
+    from kazsocial.kernel.ids import TenantId
+    from kazsocial.modules.security.adapters.cipher import AesGcmEnvelopeCipher
+    from kazsocial.modules.security.adapters.kms_local import LocalMasterKey
+    from kazsocial.modules.security.adapters.vault import BuiltinVault
+    from kazsocial.modules.security.ports import KeyPurpose, SecretValue
 
     tenant = "00000000-0000-7000-8000-00000000e1d1"
     await ready.migrator.execute(

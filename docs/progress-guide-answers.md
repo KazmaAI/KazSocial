@@ -22,7 +22,7 @@ docs/09-progress.md is not edited here.
 
 - The channel webhook route and the `handshake` call (Slack 14).
 - Organisation settings reaching an adapter (Slack 20, Mastodon 7).
-- In `src/kazmax/options/gates.py`: the argument types (Slack 8), the signed
+- In `src/kazsocial/options/gates.py`: the argument types (Slack 8), the signed
   webhook requirement (Mastodon 5) and naming a bound action left off
   (Mastodon 11). The guides' "of the port's own types", "keep that refusal"
   and "each answer is the one reading the check accepts" are left as they were.
@@ -47,7 +47,7 @@ docs/09-progress.md is not edited here.
 | Slack 3 | settled | The guide answers it and the named test runs the code. | test_slack_1_and_3_a_staff_channel_declares_no_floors |
 | Slack 4 | settled | The guide answers it and the named test runs the code. | test_slack_4_storage_is_required_for_tenants_and_an_unrequired_port_is_refused |
 | Slack 6 | settled | The guide answers it and the named test runs the code. | test_slack_6_a_stub_send_card_raises_before_any_http |
-| Slack 8 | partly | Pure and stub arguments are proved. Missing: the check passes a str for `connection`, an OutgoingCard for `message` and strings for `file` and `commands`, not the port's types (src/kazmax/options/gates.py). | test_slack_8_the_check_calls_pure_methods_with_empty_values_and_stubs_with_real_ones |
+| Slack 8 | partly | Pure and stub arguments are proved. Missing: the check passes a str for `connection`, an OutgoingCard for `message` and strings for `file` and `commands`, not the port's types (src/kazsocial/options/gates.py). | test_slack_8_the_check_calls_pure_methods_with_empty_values_and_stubs_with_real_ones |
 | Slack 9 | settled | The guide answers it and the named test runs the code. | test_slack_9_a_missing_or_blank_header_is_false_and_never_not_wired |
 | Slack 10 | settled | The guide answers it and the named test runs the code. | test_the_copy_replaces_whole_sample_tokens_and_keeps_the_hyphenated_header |
 | Slack 11 | settled | The guide answers it and the named test runs the code. | test_slack_11_a_correct_signature_is_accepted_and_the_check_allows_it |
@@ -78,7 +78,7 @@ docs/09-progress.md is not edited here.
 | Mastodon 2 | settled | The guide answers it and the named test runs the code. | test_the_check_calls_a_stub_with_realistic_arguments |
 | Mastodon 3 | settled | The guide answers it and the named test runs the code. | test_not_wired_carries_the_class_option_id |
 | Mastodon 4 | settled | The guide answers it and the named test runs the code. | test_accept_challenge_and_receive_answer_and_never_raise_not_wired |
-| Mastodon 5 | partly | Missing: the check still asks for SIGNED_WEBHOOK when the class option is wired, even for a network whose intake is not webhook (src/kazmax/options/gates.py). | - |
+| Mastodon 5 | partly | Missing: the check still asks for SIGNED_WEBHOOK when the class option is wired, even for a network whose intake is not webhook (src/kazsocial/options/gates.py). | - |
 | Mastodon 7 | partly | Waiting on branch org-settings. | - |
 | Mastodon 8 | settled | The guide answers it and the named test runs the code. | test_the_token_reference_reaches_the_vault_through_the_composition_config |
 | Mastodon 11 | partly | The guides and the starter profile are fixed. Missing: the check does not name a bound action whose option the module's own profile leaves off. | test_the_starter_profile_turns_on_every_bound_action_and_an_off_one_is_refused |

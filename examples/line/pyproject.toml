@@ -3,17 +3,17 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "kazmax-line-network"
+name = "kazsocial-line-network"
 version = "0.1.0"
-description = "LINE Messaging API network module for KazmaX."
+description = "LINE Messaging API network module for KazSocial."
 requires-python = ">=3.12"
-dependencies = ["kazmax"]
+dependencies = ["kazsocial"]
 
-[project.entry-points."kazmax.modules"]
-"line.network" = "kazmax_line_network"
+[project.entry-points."kazsocial.modules"]
+"line.network" = "kazsocial_line_network"
 
 [tool.setuptools.packages.find]
-include = ["kazmax_line_network*"]
+include = ["kazsocial_line_network*"]
 
 [tool.setuptools.package-data]
-kazmax_line_network = ["module.toml", "migrations/*.sql", "profiles/*.toml"]
+kazsocial_line_network = ["module.toml", "migrations/*.sql", "profiles/*.toml"]

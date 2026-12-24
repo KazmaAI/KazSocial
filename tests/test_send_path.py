@@ -1,6 +1,6 @@
 """One send path: the record, the resolver, the executor, and the gates around them.
 
-The send path is `kazmax.modules.flows.services.loop.FlowService`. Every route
+The send path is `kazsocial.modules.flows.services.loop.FlowService`. Every route
 builds one `SendRecord` and hands it to `_execute`. These tests prove the
 structure that makes a route unable to skip a check, and the transport's honest
 outcomes.
@@ -13,15 +13,15 @@ from pathlib import Path
 
 import pytest
 
-from kazmax.kernel.errors import ConfigError, DeliveryNotStarted, DeliveryUnknown
-from kazmax.kernel.registry import (
+from kazsocial.kernel.errors import ConfigError, DeliveryNotStarted, DeliveryUnknown
+from kazsocial.kernel.registry import (
     Registries, Registered, RegistryKind, action_visibility_problems,
 )
-from kazmax.modules.conversations.ports import action_visibility
-from kazmax.modules.security.adapters.http import PinnedHttpClient
-from kazmax.modules.security.ports import OutboundRequest
+from kazsocial.modules.conversations.ports import action_visibility
+from kazsocial.modules.security.adapters.http import PinnedHttpClient
+from kazsocial.modules.security.ports import OutboundRequest
 
-_ROOT = Path(__file__).resolve().parents[1] / "src" / "kazmax"
+_ROOT = Path(__file__).resolve().parents[1] / "src" / "kazsocial"
 _SHARED_ACTIONS = ("conversations.reply", "conversations.send_private")
 #: The only files that may write a shared action id, and why.
 _LITERAL_ALLOWED = {
@@ -106,7 +106,7 @@ def _direct_send_calls(root: Path) -> list[str]:
 
 
 def test_only_the_named_declarations_write_a_shared_action_id() -> None:
-    """Every file in src/kazmax is covered, with a short named allow-list."""
+    """Every file in src/kazsocial is covered, with a short named allow-list."""
     assert _literal_offenders(_ROOT) == []
 
 
@@ -203,7 +203,7 @@ def test_registry_construction_refuses_a_doubled_or_missing_visibility() -> None
 def test_a_flow_that_requires_approval_is_never_allowed_alone() -> None:
     """A public action with no approval must still ask when the flow requires one."""
     from test_governor_closed import _Db, _governor, _proposed, _run, _ctx
-    from kazmax.modules.governor.ports import Outcome
+    from kazsocial.modules.governor.ports import Outcome
 
     database = _Db({"public": True, "governor.public_approval": "none"})
     governor = _governor(database=database)
@@ -216,7 +216,7 @@ def test_a_flow_that_requires_approval_is_never_allowed_alone() -> None:
 
 def test_the_governor_refuses_an_action_with_no_visibility() -> None:
     from test_governor_closed import _Db, _governor, _proposed, _run, _Reg, _ctx
-    from kazmax.modules.governor.ports import Outcome
+    from kazsocial.modules.governor.ports import Outcome
 
     governor = _governor(
         registries=_Reg(public=(), private=()), database=_Db({"public": False}),
@@ -273,9 +273,9 @@ def test_an_effect_that_needs_a_permit_does_not_run_without_one() -> None:
 
 
 async def _no_permit() -> None:
-    from kazmax.kernel.errors import PolicyRefused
-    from kazmax.modules.effects.ports import EffectIntent
-    from kazmax.modules.effects.services.service import EffectService
+    from kazsocial.kernel.errors import PolicyRefused
+    from kazsocial.modules.effects.ports import EffectIntent
+    from kazsocial.modules.effects.services.service import EffectService
 
     class _Switches:
         async def engaged_for(self, ctx, **kwargs):
@@ -316,9 +316,9 @@ def test_a_send_inside_the_callers_transaction_is_refused() -> None:
 
 
 async def _nested_send() -> None:
-    from kazmax.kernel.errors import ConfigError
-    from kazmax.modules.effects.ports import EffectIntent
-    from kazmax.modules.effects.services.service import EffectService
+    from kazsocial.kernel.errors import ConfigError
+    from kazsocial.modules.effects.ports import EffectIntent
+    from kazsocial.modules.effects.services.service import EffectService
 
     class _Switches:
         def __init__(self) -> None:
@@ -365,8 +365,8 @@ def test_a_release_without_an_owner_keeps_the_slot() -> None:
 async def _release_without_owner() -> None:
     from types import SimpleNamespace
 
-    from kazmax.kernel.errors import ConfigError
-    from kazmax.modules.flows.adapters import flow_sql
+    from kazsocial.kernel.errors import ConfigError
+    from kazsocial.modules.flows.adapters import flow_sql
 
     class Slot:
         deleted = False
@@ -377,7 +377,7 @@ async def _release_without_owner() -> None:
 
         async def fetch_value(self, sql, args):
             del args
-            if "kazmax_effect_settled" in sql:
+            if "kazsocial_effect_settled" in sql:
                 return True
             if "flow_runs" in sql:
                 return 0
@@ -409,9 +409,9 @@ async def _final_gate_deleted() -> None:
     from types import SimpleNamespace
     from uuid import uuid4
 
-    from kazmax.modules.conversations.ports import Visibility
-    from kazmax.modules.flows.services.loop import ActionSemantics, FlowService, SendRecord
-    from kazmax.modules.governor.ports import UseKind
+    from kazsocial.modules.conversations.ports import Visibility
+    from kazsocial.modules.flows.services.loop import ActionSemantics, FlowService, SendRecord
+    from kazsocial.modules.governor.ports import UseKind
 
     deleted = SimpleNamespace(
         id=uuid4(), account_id=uuid4(), person_id=None, conversation_id=None,
@@ -463,8 +463,8 @@ def test_a_link_command_redeems_its_code_not_the_command() -> None:
     from types import SimpleNamespace
     from uuid import uuid4
 
-    from kazmax.modules.channels.ports import ChatType, IncomingMessage, MessageKind
-    from kazmax.modules.channels.services.desk import ApprovalDesk
+    from kazsocial.modules.channels.ports import ChatType, IncomingMessage, MessageKind
+    from kazsocial.modules.channels.services.desk import ApprovalDesk
 
     class Links:
         def __init__(self) -> None:
@@ -495,10 +495,10 @@ def test_a_subject_scoped_flow_is_refused_when_it_is_created() -> None:
     """Third 33: a scope that cannot be evaluated refuses instead of never matching."""
     from uuid import uuid4
 
-    from kazmax.kernel.errors import PolicyRefused
-    from kazmax.kernel.registry import Registered, Registries
-    from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
-    from kazmax.modules.flows.services.loop import FlowService
+    from kazsocial.kernel.errors import PolicyRefused
+    from kazsocial.kernel.registry import Registered, Registries
+    from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+    from kazsocial.modules.flows.services.loop import FlowService
 
     class Store:
         async def create_flow(self, ctx, flow):

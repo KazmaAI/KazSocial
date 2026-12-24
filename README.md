@@ -1,11 +1,10 @@
-# KazmaX (temporary name)
+# KazSocial
 
 An open-source framework for running an AI agent on X with memory, controlled
 from chat apps. It is built for companies, government bodies and individuals.
 
 **Status:** day-0 skeleton. Every option is declared and has its place in the
-code; most are stubs that raise `NotWired` until they are wired. The name is
-a placeholder.
+code; most are stubs that raise `NotWired` until they are wired.
 
 ## What it does
 
@@ -32,7 +31,7 @@ a placeholder.
 
 ## Relation to Kazma
 
-KazmaX is a separate project. It imports no Kazma package and shares no
+KazSocial is a separate project. It imports no Kazma package and shares no
 runtime with it. [Kazma](https://github.com/Mubder/kazma) (MIT, same author)
 is where its lessons, designs and some copied code come from. The
 [from-Kazma document](docs/01-from-kazma.md) says exactly what is taken and
@@ -45,7 +44,7 @@ what is left behind.
 | [AGENTS.md](AGENTS.md) | The binding rules for every agent and contributor, including the X API client rule |
 | [docs/01-from-kazma.md](docs/01-from-kazma.md) | What to copy from Kazma, what to keep only as design, what to leave behind |
 | [docs/02-new-requirements.md](docs/02-new-requirements.md) | What companies and governments need that Kazma does not have |
-| [docs/03-lessons.md](docs/03-lessons.md) | The lessons that cost Kazma the most, so KazmaX starts with them |
+| [docs/03-lessons.md](docs/03-lessons.md) | The lessons that cost Kazma the most, so KazSocial starts with them |
 | [docs/04-decisions.md](docs/04-decisions.md) | Decisions to make before the first line of code |
 | [docs/05-options-catalog.md](docs/05-options-catalog.md) | Every option, generated from the code: wired or stub |
 | [docs/06-architecture.md](docs/06-architecture.md) | Layers, rules, wiring, the data model, events and main flows |

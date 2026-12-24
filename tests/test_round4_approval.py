@@ -6,20 +6,20 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.kernel.effects import Outcome
-from kazmax.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect
-from kazmax.kernel.ids import new_id
-from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
-from kazmax.modules.channels.ports import ChannelConnection, ChatType, SentMessage
-from kazmax.modules.channels.services.desk import ApprovalDesk
-from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
-from kazmax.modules.effects.services.service import EffectService
-from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
-from kazmax.modules.governor.ports import Outcome as GovernorOutcome
-from kazmax.modules.governor.ports import UseKind
-from kazmax.modules.security.adapters.cipher import AesGcmEnvelopeCipher
-from kazmax.modules.security.ports import SecretValue
-from kazmax.modules.storage.ports import CouldNotTell
+from kazsocial.kernel.effects import Outcome
+from kazsocial.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect
+from kazsocial.kernel.ids import new_id
+from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
+from kazsocial.modules.channels.ports import ChannelConnection, ChatType, SentMessage
+from kazsocial.modules.channels.services.desk import ApprovalDesk
+from kazsocial.modules.effects.adapters.effects import PostgresEffectJournal
+from kazsocial.modules.effects.services.service import EffectService
+from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
+from kazsocial.modules.governor.ports import Outcome as GovernorOutcome
+from kazsocial.modules.governor.ports import UseKind
+from kazsocial.modules.security.adapters.cipher import AesGcmEnvelopeCipher
+from kazsocial.modules.security.ports import SecretValue
+from kazsocial.modules.storage.ports import CouldNotTell
 
 import test_inbound_events as inbound
 import test_private_approval as approval
@@ -122,12 +122,12 @@ def test_a_setting_that_cannot_be_read_never_sends_a_zero_vote_approval(ready) -
         allowed = await world.governor.decide(
             world.ctx, world.proposed, UseKind.MENTION, requires_approval=True,
         )
-        await ready.migrator.execute("revoke select on tenant_settings from kazmax_app")
+        await ready.migrator.execute("revoke select on tenant_settings from kazsocial_app")
         try:
             with pytest.raises(Exception, match="tenant_settings"):
                 await world.governor.permit(world.ctx, allowed.id)
         finally:
-            await ready.migrator.execute("grant select on tenant_settings to kazmax_app")
+            await ready.migrator.execute("grant select on tenant_settings to kazsocial_app")
         assert world.sender.sent == []
 
     run(scenario())
@@ -174,8 +174,8 @@ async def _role_exists(migrator, name: str) -> bool:
 
 
 def test_an_interrupted_role_change_leaves_nothing_behind(ready) -> None:
-    from kazmax.composition import prepare_runtime_role
-    from kazmax.kernel.errors import ConfigError
+    from kazsocial.composition import prepare_runtime_role
+    from kazsocial.kernel.errors import ConfigError
 
     async def scenario() -> None:
         name = f"role_cut_new_{uuid4().hex[:8]}"
@@ -196,7 +196,7 @@ def test_an_interrupted_role_change_leaves_nothing_behind(ready) -> None:
 
 
 def test_a_prepared_role_holds_exactly_the_narrow_rights(ready) -> None:
-    from kazmax.composition import prepare_runtime_role
+    from kazsocial.composition import prepare_runtime_role
 
     async def scenario() -> None:
         name = f"role_exact_{uuid4().hex[:8]}"
@@ -217,8 +217,8 @@ def test_a_prepared_role_holds_exactly_the_narrow_rights(ready) -> None:
 
 
 def test_a_role_that_would_still_reach_sign_ins_is_refused_unchanged(ready) -> None:
-    from kazmax.composition import prepare_runtime_role
-    from kazmax.kernel.errors import ConfigError
+    from kazsocial.composition import prepare_runtime_role
+    from kazsocial.kernel.errors import ConfigError
 
     async def scenario() -> None:
         name = f"role_reads_all_{uuid4().hex[:8]}"
@@ -461,7 +461,7 @@ def test_a_suspension_before_a_claimed_send_is_recovered_ends_nothing(ready) -> 
 
 
 async def _removed_and_back(world, member) -> None:
-    """What removal and ``kazmax_add_member`` do to the member's row."""
+    """What removal and ``kazsocial_add_member`` do to the member's row."""
     await world.ready.migrator.execute(
         f"delete from member_roles where member_id = '{member}';\n"
         f"update members set status = 'removed', removed_at = now() where id = '{member}'"
@@ -555,7 +555,7 @@ def test_a_previous_secret_destroyed_between_the_reads_is_left_out(ready) -> Non
 
 
 def test_a_switched_off_platform_does_not_hold_the_others(ready) -> None:
-    from kazmax.composition import DeskDirectory
+    from kazsocial.composition import DeskDirectory
 
     async def scenario() -> None:
         world = await repair._card_world(ready)
@@ -578,12 +578,12 @@ def test_a_switched_off_platform_does_not_hold_the_others(ready) -> None:
 
         async def switch(option: str, on: bool) -> None:
             await ready.migrator.execute(
-                f"select set_config('kazmax.tenant_id', '{tenant}', false);\n"
+                f"select set_config('kazsocial.tenant_id', '{tenant}', false);\n"
                 "delete from profile_options "
                 f"where tenant_id = '{tenant}' and option_id = '{option}';\n"
                 "insert into profile_options (id, tenant_id, option_id, enabled) values "
                 f"('{new_id()}', '{tenant}', '{option}', {str(on).lower()});\n"
-                "reset kazmax.tenant_id;")
+                "reset kazsocial.tenant_id;")
 
         async def open_it():
             return await directory.open_request(world.ctx, interaction, draft, version)
@@ -637,7 +637,7 @@ def test_the_first_reply_script_leaves_an_existing_role_alone(ready, tmp_path) -
 
     script = Path(__file__).resolve().parents[1] / "scripts" / "first_reply.py"
     owner = ready.migrator.config["secrets"]._values[repair._REF]
-    database = f"kazmax_test_first_{uuid4().hex[:8]}"
+    database = f"kazsocial_test_first_{uuid4().hex[:8]}"
     # The runtime role of the installation that is already on this server.
     installed = ready.vault._values[repair._APP_REF]
     with psycopg.connect(owner, autocommit=True) as admin:

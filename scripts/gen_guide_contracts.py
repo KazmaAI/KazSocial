@@ -16,7 +16,7 @@ from dataclasses import MISSING, fields
 from enum import StrEnum
 from pathlib import Path
 
-from kazmax.modules.channels.ports import (
+from kazsocial.modules.channels.ports import (
     Button,
     Capability,
     ChannelConnection,
@@ -25,7 +25,7 @@ from kazmax.modules.channels.ports import (
     IncomingMessage,
     OutgoingCard,
 )
-from kazmax.modules.conversations.ports import NetworkPort
+from kazsocial.modules.conversations.ports import NetworkPort
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDES = {

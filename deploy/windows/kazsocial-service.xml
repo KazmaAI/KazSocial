@@ -1,0 +1,26 @@
+<!--
+  KazSocial as a Windows service through WinSW (https://github.com/winsw/winsw).
+  Copy WinSW-x64.exe next to this file as kazsocial-service.exe, then run install-service.ps1.
+  The service runs every role in one process ("all") as a dedicated, unprivileged account.
+  Secrets are files under %ProgramData%\KazSocial\secrets readable by that account only.
+-->
+<service>
+  <id>KazSocial</id>
+  <name>KazSocial</name>
+  <description>KazSocial: an AI agent on X with memory, controlled from chat apps.</description>
+  <executable>%ProgramFiles%\KazSocial\.venv\Scripts\python.exe</executable>
+  <arguments>-m kazsocial.config.deployment all</arguments>
+  <workingdirectory>%ProgramData%\KazSocial</workingdirectory>
+  <env name="KAZSOCIAL_DEPLOYMENT__MODE" value="windows_service"/>
+  <env name="KAZSOCIAL_DEPLOYMENT__DATA_DIR" value="%ProgramData%\KazSocial\data"/>
+  <env name="KAZSOCIAL_SECRETS__MASTER_KEY_PATH" value="%ProgramData%\KazSocial\secrets\master_key"/>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <stoptimeout>45 sec</stoptimeout>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

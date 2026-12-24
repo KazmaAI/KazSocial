@@ -20,11 +20,11 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.kernel.base import Adapter
-from kazmax.kernel.errors import NotWired
-from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.options import Option, Status
-from kazmax.options.gates import stub_problems
+from kazsocial.kernel.base import Adapter
+from kazsocial.kernel.errors import NotWired
+from kazsocial.kernel.i18n import Bilingual as B
+from kazsocial.kernel.options import Option, Status
+from kazsocial.options.gates import stub_problems
 
 ROOT = Path(__file__).resolve().parents[1]
 _GUIDES = {
@@ -37,8 +37,8 @@ _GUIDES = {
 def starter(monkeypatch: pytest.MonkeyPatch):
     """The network starter's adapter and its options, as a developer has them."""
     monkeypatch.syspath_prepend(str(ROOT / "templates" / "network"))
-    from kazmax_place_network.adapters.network import PlaceNetwork
-    from kazmax_place_network.options import OPTIONS
+    from kazsocial_place_network.adapters.network import PlaceNetwork
+    from kazsocial_place_network.options import OPTIONS
 
     return PlaceNetwork, {option.id: option for option in OPTIONS}
 
@@ -114,9 +114,9 @@ def test_the_token_reference_reaches_the_vault_through_the_composition_config(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Mastodon 8: no token on the account; the composition passes store and client."""
-    from kazmax import composition
-    from kazmax.modules.conversations.ports import ConnectedAccount
-    from kazmax.modules.security.ports import (
+    from kazsocial import composition
+    from kazsocial.modules.conversations.ports import ConnectedAccount
+    from kazsocial.modules.security.ports import (
         HttpClientPort, OutboundResponse, SecretStorePort, SecretValue, parse_secret_uri,
     )
 
@@ -173,7 +173,7 @@ def test_the_token_reference_reaches_the_vault_through_the_composition_config(
             models=object(), http=http,
         ))
     database_key = next(key for key, value in seen.items() if value is database)
-    from kazmax.modules.storage.ports import DatabasePort
+    from kazsocial.modules.storage.ports import DatabasePort
 
     _tied(
         {"en": "The access token's reference.", "ar": "مرجع رمز الوصول."},
@@ -185,7 +185,7 @@ def test_the_connect_methods_may_be_wired_once_their_parameters_are_known(
     starter, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Mastodon 12, the gate and not a ban. Reading the page first is advice."""
-    from kazmax.modules.conversations.ports import (
+    from kazsocial.modules.conversations.ports import (
         AccountStatus, ConnectedAccount, ConnectStart, NetworkId,
     )
 
@@ -223,9 +223,9 @@ def test_the_simulator_and_adapter_open_no_socket_and_loopback_needs_allow_priva
     starter, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Mastodon 14: "on 127.0.0.1" is a request URL, not a listener."""
-    from kazmax.modules.security.adapters.http import PinnedHttpClient
-    from kazmax.modules.security.ports import OutboundRequest
-    from kazmax_place_network import http_call, simulator
+    from kazsocial.modules.security.adapters.http import PinnedHttpClient
+    from kazsocial.modules.security.ports import OutboundRequest
+    from kazsocial_place_network import http_call, simulator
 
     cls, _options = starter
     assert not issubclass(simulator.PlaceSimulator, Adapter)
@@ -366,9 +366,9 @@ def test_a_polling_network_is_not_asked_for_a_signed_webhook(
     assert not any("no signed webhook fixture" in item for item in found), found
     assert any("polling" in item and "webhook" in item for item in found), found
 
-    from kazmax_place_network import kinds
+    from kazsocial_place_network import kinds
 
-    from kazmax_place_network import fixtures
+    from kazsocial_place_network import fixtures
 
     monkeypatch.setattr(kinds, "INTAKE", "webhook")
     monkeypatch.delattr(fixtures, "SIGNED_WEBHOOK")  # the starter ships an example
@@ -400,9 +400,9 @@ def test_a_profile_that_leaves_its_bound_action_off_names_the_action_and_the_opt
     """Mastodon 11: the refusal names the action and the option, in both languages."""
     from types import SimpleNamespace
 
-    from kazmax.kernel.registry import Registered, Registries, RegistryKind
-    from kazmax.modules.profiles.ports import Profile
-    from kazmax.testing.profiles import off_bound_actions
+    from kazsocial.kernel.registry import Registered, Registries, RegistryKind
+    from kazsocial.modules.profiles.ports import Profile
+    from kazsocial.testing.profiles import off_bound_actions
 
     _cls, options = starter
     entries = [
@@ -411,7 +411,7 @@ def test_a_profile_that_leaves_its_bound_action_off_names_the_action_and_the_opt
     ]
     reply = Option(
         "conversations.approval.reply", "conversations",
-        B("Reply", "رد"), "py:kazmax.modules.conversations.kinds:ACTION_KINDS",
+        B("Reply", "رد"), "py:kazsocial.modules.conversations.kinds:ACTION_KINDS",
         action="conversations.reply",
     )
     entries.append(Registered(RegistryKind.OPTIONS, reply.id, "conversations", reply))
@@ -422,7 +422,7 @@ def test_a_profile_that_leaves_its_bound_action_off_names_the_action_and_the_opt
         ("place.network", "place.publish", "place.reply"),
         (), (), (), (),
     )
-    module = SimpleNamespace(id="place.network", package="kazmax_place_network")
+    module = SimpleNamespace(id="place.network", package="kazsocial_place_network")
     found = off_bound_actions(module, profile, {profile.id: profile}, registries)
     assert len(found) == 1, found
     item = found[0]
@@ -437,18 +437,18 @@ def test_the_starter_profile_turns_on_every_bound_action_and_an_off_one_is_refus
     """Mastodon 11: the option that gates each bound public action is on."""
     from types import SimpleNamespace
 
-    from kazmax.kernel.loader import find_builtin, find_plugins
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.conversations.ports import AccountStatus, ProposedAction
-    from kazmax.modules.governor.services.decide import Governor
-    from kazmax.modules.profiles.ports import option_for_action
-    from kazmax.modules.profiles.services.profiles import load_registered
+    from kazsocial.kernel.loader import find_builtin, find_plugins
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.conversations.ports import AccountStatus, ProposedAction
+    from kazsocial.modules.governor.services.decide import Governor
+    from kazsocial.modules.profiles.ports import option_for_action
+    from kazsocial.modules.profiles.services.profiles import load_registered
 
-    found = find_plugins([SimpleNamespace(name="place.network", value="kazmax_place_network")])
+    found = find_plugins([SimpleNamespace(name="place.network", value="kazsocial_place_network")])
     installed = (*find_builtin(), *found)
     registries = registries_at_start(installed)
     profile = load_registered(installed)["place.profile"]
-    from kazmax_place_network import kinds
+    from kazsocial_place_network import kinds
 
     public = {item.id for item in kinds.PUBLIC_ACTIONS} | {"conversations.reply"}
     bound = [action for action, _method, _role in kinds.ACTION_METHODS if action in public]
@@ -460,7 +460,7 @@ def test_the_starter_profile_turns_on_every_bound_action_and_an_off_one_is_refus
 
     class Session:
         async def fetch_value(self, sql, args=()):
-            return not (sql.startswith("select kazmax_option_enabled") and args[1] == off)
+            return not (sql.startswith("select kazsocial_option_enabled") and args[1] == off)
 
     class Database:
         async def transaction(self, ctx, work):

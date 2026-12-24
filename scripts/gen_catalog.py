@@ -12,8 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from kazmax.options.catalog_doc import render  # noqa: E402
-from kazmax.options.registry import all_options  # noqa: E402
+from kazsocial.options.catalog_doc import render  # noqa: E402
+from kazsocial.options.registry import all_options  # noqa: E402
 
 DOC = ROOT / "docs" / "05-options-catalog.md"
 

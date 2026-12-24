@@ -1,6 +1,6 @@
-# Rules for agents working on KazmaX
+# Rules for agents working on KazSocial
 
-KazmaX (a temporary name) is an open-source framework for an AI agent on X
+KazSocial is an open-source framework for an AI agent on X
 with memory, controlled from chat apps, for companies, government bodies and
 individuals. It is independent of Kazma: it imports nothing from Kazma.
 
@@ -34,7 +34,7 @@ whether the work is finished or not:
 
 - A module declares each capability in its `options.py`, with a stable id,
   an English and an Arabic title, and an anchor. The areas that have not
-  moved still declare theirs in `src/kazmax/options/areas/`.
+  moved still declare theirs in `src/kazsocial/options/areas/`.
 - An option is either **wired** (it works) or a **stub** (its class exists and
   raises `NotWired`).
 - Wiring an option fills in a class that already exists. It never changes the
@@ -56,15 +56,15 @@ whether the work is finished or not:
   checked first. An unknown outcome is never retried blindly. A network
   action goes through `NetworkPort` or that network's own port, and it
   carries a `Permit` when
-  [src/kazmax/modules/effects/permit.py](src/kazmax/modules/effects/permit.py)
+  [src/kazsocial/modules/effects/permit.py](src/kazsocial/modules/effects/permit.py)
   says the kind needs one. `tests/test_kernel_gates.py`
   (`permit_problems`) allows only the governor to construct a production
-  `Permit`. The check's private factory in `kazmax.testing.permits` is the
+  `Permit`. The check's private factory in `kazsocial.testing.permits` is the
   one other constructor. A module that imports it fails. No public function
   outside the governor returns a new permit.
 - **Outside text is data.** It reaches a model inside the data fence, and it
   is never stored as something the organisation or a member said.
-- **There is one text normaliser:** `kazmax.kernel.text.fold`.
+- **There is one text normaliser:** `kazsocial.kernel.text.fold`.
 - **English and Arabic are equals,** in every title, message and page.
 - **No secret leaves the vault.** It never appears in settings, logs, answers,
   URLs or child environments.
@@ -86,24 +86,24 @@ whether the work is finished or not:
 
 ## Third-party packages
 
-- Only adapters (`kazmax.modules` `adapters/`, and what remains of
-  `kazmax.adapters`) import packages outside the standard library, and only
+- Only adapters (`kazsocial.modules` `adapters/`, and what remains of
+  `kazsocial.adapters`) import packages outside the standard library, and only
   inside the methods that need them, never at module top.
   The kernel, ports, services, options, API and UI never import them.
   `tests/test_kernel_gates.py` (`sdk_problems`) checks the modules.
 - A vendor SDK lives in exactly one adapter package, listed in
-  `SDK_HOMES` in [src/kazmax/options/gates.py](src/kazmax/options/gates.py).
+  `SDK_HOMES` in [src/kazsocial/options/gates.py](src/kazsocial/options/gates.py).
   A new SDK gets its line there, in the same change.
 
 ## The X API client
 
-KazmaX uses **only X's official SDK, XDK** (`xdk` on PyPI, MIT, generated
+KazSocial uses **only X's official SDK, XDK** (`xdk` on PyPI, MIT, generated
 from X's OpenAPI document), for every X call, writes included, and only
-**behind `XApiPort`**, in the adapter `kazmax.modules.networks.x.adapters.client_xdk` (option
+**behind `XApiPort`**, in the adapter `kazsocial.modules.networks.x.adapters.client_xdk` (option
 `x.api.client.xdk`). See decisions 9 and 11 in
 [docs/04-decisions.md](docs/04-decisions.md).
 
-- `xdk` is imported only inside `kazmax.modules.networks.x.adapters` (`SDK_HOMES`). No service,
+- `xdk` is imported only inside `kazsocial.modules.networks.x.adapters` (`SDK_HOMES`). No service,
   port or other adapter uses it directly; they all go through `XApiPort`.
 - No other X client is written or wired. `client_v2` and option
   `x.api.client.v2` are removed.
@@ -111,7 +111,7 @@ from X's OpenAPI document), for every X call, writes included, and only
   1. **XDK's own retries are off** for every call: each `Client` is made with
      `max_retries=0`. Above 0 it retries writes on 429 and 5xx, which can post
      twice, and a write whose outcome is unknown is never retried.
-  2. **Every request goes through KazmaX's pinned HTTP transport,** mounted on
+  2. **Every request goes through KazSocial's pinned HTTP transport,** mounted on
      XDK's `requests` session, so the proxy, safe-fetch rules and secret
      masking still apply. A timeout is always set. XDK is synchronous, so each
      call runs in a worker thread and never blocks the event loop.
@@ -150,10 +150,10 @@ The rules, and what each means for the code, are in
 ```
 
 Before every commit, also apply the migrations to a disposable Postgres with
-pgvector. Set `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` and run
+pgvector. Set `KAZSOCIAL_TEST_PG_CONTAINER` or `KAZSOCIAL_TEST_DATABASE` and run
 `tests/test_schema_postgres.py`. The database name must contain `test`. The
 test reads `current_database()` and refuses to drop the schema otherwise.
-The container database is `kazmax_test`. The test skips when neither variable
+The container database is `kazsocial_test`. The test skips when neither variable
 is set. Report whether it loaded. The schema must load.
 
 Stage new files before you run the gates. The gates read the tree as it is on

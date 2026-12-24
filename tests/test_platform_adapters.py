@@ -15,15 +15,15 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import NotWired
-from kazmax.kernel.ids import TenantId
-from kazmax.kernel.loader import find_builtin
-from kazmax.kernel.options import Status
-from kazmax.options.registry import by_id
-from kazmax.options.areas.platform import OPTIONS
-from kazmax.kernel.base import Adapter, Port, is_tenantless
-from kazmax.options.gates import _marked_pure
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import NotWired
+from kazsocial.kernel.ids import TenantId
+from kazsocial.kernel.loader import find_builtin
+from kazsocial.kernel.options import Status
+from kazsocial.options.registry import by_id
+from kazsocial.options.areas.platform import OPTIONS
+from kazsocial.kernel.base import Adapter, Port, is_tenantless
+from kazsocial.options.gates import _marked_pure
 
 #: The platform areas not yet moved into modules; each moved one is found among the modules below.
 LEGACY_PORTS: tuple[str, ...] = ()
@@ -31,9 +31,9 @@ LEGACY_ADAPTERS: tuple[str, ...] = ()
 #: The platform's modules: layers 1 and 2 (docs/08-modules.md), and scheduling, which left the platform area.
 PLATFORM_MODULES = tuple(m for m in find_builtin() if m.manifest.layer <= 2 or m.manifest.id == "scheduling")
 PORT_MODULES = (*(f"{m.package}.ports" for m in PLATFORM_MODULES),
-                *(f"kazmax.ports.{name}" for name in LEGACY_PORTS))
+                *(f"kazsocial.ports.{name}" for name in LEGACY_PORTS))
 ADAPTER_PACKAGES = (*(f"{m.package}.adapters" for m in PLATFORM_MODULES if (m.path / "adapters").is_dir()),
-                    *(f"kazmax.adapters.{name}" for name in LEGACY_ADAPTERS))
+                    *(f"kazsocial.adapters.{name}" for name in LEGACY_ADAPTERS))
 BY_ID = by_id()
 
 
@@ -177,7 +177,7 @@ def test_port_methods_are_async_and_tenant_first() -> None:
 
 
 def test_the_stop_switch_is_not_redeclared_here() -> None:
-    from kazmax.modules.effects import ports as effects
+    from kazsocial.modules.effects import ports as effects
 
     assert not hasattr(effects, "StopSwitchPort"), "the stop-all switch belongs to approvals' KillSwitchPort"
 

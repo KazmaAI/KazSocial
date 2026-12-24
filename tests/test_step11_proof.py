@@ -1,9 +1,9 @@
 """Bluesky and Slack through the runtime, beside the step 9 paths.
 
 The built-in catalogue already declares a Slack channel stub, so
-"src/kazmax contains no slack name" is false and must not be weakened
+"src/kazsocial contains no slack name" is false and must not be weakened
 into a pass. This test asserts the runtime module, flows, governor,
-effects, channels/services, the kernel and kazmax/__init__.py contain no
+effects, channels/services, the kernel and kazsocial/__init__.py contain no
 bluesky or slack name, as an identifier, a string or SQL. The examples'
 option ids do not collide with any built-in id.
 """
@@ -23,27 +23,27 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import PolicyRefused
-from kazmax.kernel.ids import TenantId, new_id
-from kazmax.modules.channels.ports import ChannelConnection
-from kazmax.modules.conversations.ports import (
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import PolicyRefused
+from kazsocial.kernel.ids import TenantId, new_id
+from kazsocial.modules.channels.ports import ChannelConnection
+from kazsocial.modules.conversations.ports import (
     AccountStatus, ConnectedAccount, ConnectedAccountId, NetworkId,
 )
-from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
-from kazmax.modules.models.adapters.ollama import OllamaProvider
-from kazmax.modules.networks.x.ports import XAccountId, XPostRef
-from kazmax.modules.networks.x.services.mentions import XMentionService
-from kazmax.modules.profiles.services.profiles import (
+from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazsocial.modules.models.adapters.ollama import OllamaProvider
+from kazsocial.modules.networks.x.ports import XAccountId, XPostRef
+from kazsocial.modules.networks.x.services.mentions import XMentionService
+from kazsocial.modules.profiles.services.profiles import (
     add_module, apply_profile, examine, load_registered,
 )
-from kazmax.modules.runtime.services.registry import build_registry
-from kazmax.modules.security.adapters.http import PinnedHttpClient
+from kazsocial.modules.runtime.services.registry import build_registry
+from kazsocial.modules.security.adapters.http import PinnedHttpClient
 from test_personal_path import _Rules
 from test_runtime import example_names_in_the_core, example_option_collisions
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
 
-_CONTAINER = f"kazmax-pg18-proof-{uuid4().hex[:10]}"
+_CONTAINER = f"kazsocial-pg18-proof-{uuid4().hex[:10]}"
 _REF = "secret://00000000-0000-7000-8000-0000000000e3"
 _APP_REF = "secret://00000000-0000-7000-8000-0000000000e4"
 _PERSONAL = "00000000-0000-7000-8000-0000000000d1"
@@ -75,10 +75,10 @@ class _Drafts:
 
 
 def _listen() -> SimpleNamespace:
-    named = os.environ.get("KAZMAX_TEST_DATABASE")
+    named = os.environ.get("KAZSOCIAL_TEST_DATABASE")
     if named:
         return SimpleNamespace(admin=named, container=None, owned=False)
-    password = "kazmax-test-password"
+    password = "kazsocial-test-password"
     # A name of its own for each start: Docker may still be removing the last one.
     name = f"{_CONTAINER}-{uuid4().hex[:6]}"
     proc = subprocess.run(
@@ -104,17 +104,17 @@ def _listen() -> SimpleNamespace:
 @pytest.fixture(scope="module")
 def ready():
     """Start includes the Bluesky and Slack entry points. No live host."""
-    from kazmax import start
-    from kazmax.kernel import loader
-    from kazmax.modules.storage.adapters.postgres import PostgresMigrator
+    from kazsocial import start
+    from kazsocial.kernel import loader
+    from kazsocial.modules.storage.adapters.postgres import PostgresMigrator
 
     root = Path(__file__).resolve().parents[1]
     for folder in (root / "examples" / "bluesky", root / "examples" / "slack"):
         if str(folder) not in sys.path:
             sys.path.insert(0, str(folder))
     endpoints = (
-        _Entry("bluesky.network", "kazmax_bluesky_network"),
-        _Entry("slack.channel", "kazmax_slack_channel"),
+        _Entry("bluesky.network", "kazsocial_bluesky_network"),
+        _Entry("slack.channel", "kazsocial_slack_channel"),
     )
     real = loader.find_modules
 
@@ -129,20 +129,20 @@ def ready():
     try:
         started = run(start(migrator, migrator))
         app_password = "app-password-not-in-config"
-        exists = run(migrator.fetch_text("select 1 from pg_roles where rolname = 'kazmax_app'"))
+        exists = run(migrator.fetch_text("select 1 from pg_roles where rolname = 'kazsocial_app'"))
         role = (
-            f"alter role kazmax_app password '{app_password}' nosuperuser nobypassrls"
+            f"alter role kazsocial_app password '{app_password}' nosuperuser nobypassrls"
             if exists == "1"
-            else f"create role kazmax_app login password '{app_password}' nosuperuser nobypassrls"
+            else f"create role kazsocial_app login password '{app_password}' nosuperuser nobypassrls"
         )
         run(migrator.execute(role))
-        run(migrator.execute("grant usage on schema public to kazmax_app"))
+        run(migrator.execute("grant usage on schema public to kazsocial_app"))
         run(migrator.execute(
-            "grant select, insert, update, delete on all tables in schema public to kazmax_app"
+            "grant select, insert, update, delete on all tables in schema public to kazsocial_app"
         ))
-        run(migrator.execute("grant execute on all functions in schema public to kazmax_app"))
-        vault._values[_APP_REF] = _as_role(database, "kazmax_app", app_password)
-        from kazmax.modules.storage.adapters.postgres import PostgresDatabase
+        run(migrator.execute("grant execute on all functions in schema public to kazsocial_app"))
+        vault._values[_APP_REF] = _as_role(database, "kazsocial_app", app_password)
+        from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
 
         app = PostgresDatabase({"dsn_ref": _APP_REF, "secrets": vault})
         yield SimpleNamespace(migrator=migrator, started=started, app=app, vault=vault)
@@ -166,8 +166,8 @@ def _ctx(tenant: str, workspace: str, trace: str) -> Context:
 
 async def _proof(ready) -> None:
     await _organisations(ready)
-    from kazmax_bluesky_network.simulator import BlueskySimulator
-    from kazmax_slack_channel.simulator import SlackChannelSimulator
+    from kazsocial_bluesky_network.simulator import BlueskySimulator
+    from kazsocial_slack_channel.simulator import SlackChannelSimulator
 
     bluesky = BlueskySimulator()
     slack = SlackChannelSimulator()
@@ -202,7 +202,7 @@ async def _paths(
     registry = build_registry(ready.started.modules, ready.started.registries, {
         "database": ready.app, "http": http, "secrets": ready.vault, "allow_private": True,
     })
-    from kazmax.modules.networks.x.adapters.simulator import FakeX
+    from kazsocial.modules.networks.x.adapters.simulator import FakeX
 
     api = FakeX()
     network = registry.network("x.network")
@@ -211,8 +211,8 @@ async def _paths(
     registry.channel("channel.telegram").config["base_url"] = f"http://127.0.0.1:{telegram_port}"
     personal = _ctx(_PERSONAL, _HOME, "personal")
     company = _ctx(_COMPANY, _OFFICE, "company")
-    from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
-    from kazmax.modules.storage.ports import RouteKind
+    from kazsocial.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+    from kazsocial.modules.storage.ports import RouteKind
 
     routes = PostgresTenantRoutes({"database": ready.app})
     hook_key = "hook-" + personal.tenant_id.hex
@@ -231,7 +231,7 @@ async def _paths(
         f"('{bot}', '{_COMPANY}', 'telegram-bot', 'channel')"
     )
     telegram_id = await _telegram_connection(ready, _COMPANY, hook_ref, bot)
-    from kazmax.composition import RuntimeNeeds, build_runtime
+    from kazsocial.composition import RuntimeNeeds, build_runtime
 
     runtime = build_runtime(RuntimeNeeds(
         database=ready.app, registries=ready.started.registries, modules=ready.started.modules,
@@ -265,7 +265,7 @@ async def _paths(
 
 async def _worker_pass(ctx, host, flows) -> int:
     """The real worker pass: poll only stores, the worker hands the work on."""
-    from kazmax.modules.runtime.services.worker import RuntimeWorker
+    from kazsocial.modules.runtime.services.worker import RuntimeWorker
 
     return await RuntimeWorker(host, flows, organisations=(ctx,)).pass_once()
 
@@ -459,13 +459,13 @@ async def _organisations(ready) -> None:
     )
     assert found == () and resolved is not None
     stored = await ready.migrator.fetch_text(
-        f"select kazmax_tenant_settings_json('{_PERSONAL}'::uuid)::text"
+        f"select kazsocial_tenant_settings_json('{_PERSONAL}'::uuid)::text"
     )
 
     def query(sql: str) -> str:
-        if "kazmax_tenant_option_choices_json" in sql:
+        if "kazsocial_tenant_option_choices_json" in sql:
             return "[]"
-        if "kazmax_tenant_settings_json" not in sql:
+        if "kazsocial_tenant_settings_json" not in sql:
             raise AssertionError(sql)
         return stored
 
@@ -476,13 +476,13 @@ async def _organisations(ready) -> None:
     )
     await ready.migrator.execute(added[0])
     company_stored = await ready.migrator.fetch_text(
-        f"select kazmax_tenant_settings_json('{_COMPANY}'::uuid)::text"
+        f"select kazsocial_tenant_settings_json('{_COMPANY}'::uuid)::text"
     )
 
     def company_query(sql: str) -> str:
-        if "kazmax_tenant_option_choices_json" in sql:
+        if "kazsocial_tenant_option_choices_json" in sql:
             return "[]"
-        if "kazmax_tenant_settings_json" not in sql:
+        if "kazsocial_tenant_settings_json" not in sql:
             raise AssertionError(sql)
         return company_stored
 
@@ -544,7 +544,7 @@ async def _telegram_connection(ready, tenant: str, hook: str, bot: str):
 
 
 def _signed(secret: str, body: bytes, timestamp: str) -> dict[str, str]:
-    from kazmax_slack_channel.checks import slack_signature
+    from kazsocial_slack_channel.checks import slack_signature
 
     return {
         "X-Slack-Signature": slack_signature(secret, timestamp, body),
@@ -613,7 +613,7 @@ def test_each_organisation_and_connection_gets_its_own_desk(ready) -> None:
 
 
 async def _desk_routing(ready) -> None:
-    from kazmax.composition import RuntimeNeeds, build_runtime
+    from kazsocial.composition import RuntimeNeeds, build_runtime
 
     one, two, three, four = new_id(), new_id(), new_id(), new_id()
     w1, w2, w3a, w3b, w3c, w4 = (new_id() for _ in range(6))
@@ -719,9 +719,9 @@ def test_start_and_stop_leave_no_session_open(ready) -> None:
 
 
 async def _no_session_left(ready) -> None:
-    from kazmax.composition import RuntimeNeeds, build_runtime
-    from kazmax.kernel.ids import TenantId
-    from kazmax.modules.storage.adapters.postgres import PostgresDatabase
+    from kazsocial.composition import RuntimeNeeds, build_runtime
+    from kazsocial.kernel.ids import TenantId
+    from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
 
     tenant, workspace = new_id(), new_id()
     await ready.migrator.execute(
@@ -790,12 +790,12 @@ def test_the_runtime_builds_with_the_built_in_rule_stores(ready) -> None:
 
 
 async def _built_in_rule_stores(ready) -> None:
-    from kazmax.composition import RuntimeNeeds, build_runtime
-    from kazmax.modules.conversations.ports import ConnectedAccountId, InteractionId, ProposedAction
-    from kazmax.modules.governor.adapters.postgres import PostgresPolicyStore
-    from kazmax.modules.governor.ports import CrisisLevel, Outcome
-    from kazmax.modules.moderation.adapters.store import PostgresModerationStore
-    from kazmax.modules.moderation.ports import ModerationStage
+    from kazsocial.composition import RuntimeNeeds, build_runtime
+    from kazsocial.modules.conversations.ports import ConnectedAccountId, InteractionId, ProposedAction
+    from kazsocial.modules.governor.adapters.postgres import PostgresPolicyStore
+    from kazsocial.modules.governor.ports import CrisisLevel, Outcome
+    from kazsocial.modules.moderation.adapters.store import PostgresModerationStore
+    from kazsocial.modules.moderation.ports import ModerationStage
 
     tenant, workspace, account = new_id(), new_id(), new_id()
     await ready.migrator.execute(
@@ -844,8 +844,8 @@ async def _built_in_rule_stores(ready) -> None:
 
 
 async def _one_settle(ready) -> None:
-    from kazmax.composition import RuntimeNeeds, build_runtime
-    from kazmax.modules.networks.x.adapters.simulator import FakeX
+    from kazsocial.composition import RuntimeNeeds, build_runtime
+    from kazsocial.modules.networks.x.adapters.simulator import FakeX
 
     tenant, workspace = new_id(), new_id()
     await ready.migrator.execute(

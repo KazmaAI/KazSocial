@@ -10,16 +10,16 @@ from pathlib import Path
 
 import pytest
 
-from kazmax.kernel.base import Adapter, Port
-from kazmax.kernel.i18n import Bilingual
-from kazmax.kernel.loader import ModuleInfo
-from kazmax.kernel.manifest import ModuleManifest
-from kazmax.kernel.options import Option, Status
-from kazmax.options.gates import stub_problems
-from kazmax.testing.check import (
+from kazsocial.kernel.base import Adapter, Port
+from kazsocial.kernel.i18n import Bilingual
+from kazsocial.kernel.loader import ModuleInfo
+from kazsocial.kernel.manifest import ModuleManifest
+from kazsocial.kernel.options import Option, Status
+from kazsocial.options.gates import stub_problems
+from kazsocial.testing.check import (
     ContainerExists, Explained, _module_fixtures, ensure_new_container, modules_under_check,
 )
-from kazmax.modules.security.adapters.isolate import OutsideSocket, guard
+from kazsocial.modules.security.adapters.isolate import OutsideSocket, guard
 from test_module_template import _copy, _load
 
 
@@ -37,7 +37,7 @@ def test_a_named_check_keeps_every_plugin_for_comparison() -> None:
 def test_an_existing_container_name_is_not_removed() -> None:
     removed: list[str] = []
     with pytest.raises(ContainerExists, match="does not remove"):
-        ensure_new_container("kazmax-module-check-taken", lambda _name: True)
+        ensure_new_container("kazsocial-module-check-taken", lambda _name: True)
     assert removed == []
 
 
@@ -87,25 +87,25 @@ def test_the_check_reports_an_outside_socket() -> None:
 
 
 def test_a_literal_staff_code_is_refused(tmp_path) -> None:
-    from kazmax.testing.channel import problems as channel_problems
+    from kazsocial.testing.channel import problems as channel_problems
 
     dest = tmp_path / "channel"
     _copy(dest, "channel", "brook")
-    sim = dest / "kazmax_brook_channel" / "simulator.py"
+    sim = dest / "kazsocial_brook_channel" / "simulator.py"
     text = sim.read_text(encoding="utf-8")
     text = text.replace("code = uuid.uuid4().hex", 'code = "one-time"', 1)
     sim.write_text(text, encoding="utf-8", newline="\n")
-    module, installed = _load(dest, "brookch.channel", "kazmax_brook_channel")
+    module, installed = _load(dest, "brookch.channel", "kazsocial_brook_channel")
     found = channel_problems(module, installed)
     assert any("literal code" in item for item in found), found
 
 
 def test_a_card_without_a_version_is_refused(tmp_path) -> None:
-    from kazmax.testing.channel import problems as channel_problems
+    from kazsocial.testing.channel import problems as channel_problems
 
     dest = tmp_path / "channel"
     _copy(dest, "channel", "brook")
-    sim = dest / "kazmax_brook_channel" / "simulator.py"
+    sim = dest / "kazsocial_brook_channel" / "simulator.py"
     text = sim.read_text(encoding="utf-8")
     text = text.replace(
         "self, text: str, draft_id: str, version: str, buttons: tuple[str, ...] = (),",
@@ -113,7 +113,7 @@ def test_a_card_without_a_version_is_refused(tmp_path) -> None:
         1,
     )
     sim.write_text(text, encoding="utf-8", newline="\n")
-    module, installed = _load(dest, "brookch.channel", "kazmax_brook_channel")
+    module, installed = _load(dest, "brookch.channel", "kazsocial_brook_channel")
     found = channel_problems(module, installed)
     assert any("not bound to a draft" in item for item in found), found
 

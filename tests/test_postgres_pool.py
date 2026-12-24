@@ -1,7 +1,7 @@
 """The Postgres connection pool: bounded, one per loop, and never carrying a tenant.
 
 The tests run against a real Postgres (a pgvector container, or
-``KAZMAX_TEST_DATABASE``). A connection is reset and checked before each use
+``KAZSOCIAL_TEST_DATABASE``). A connection is reset and checked before each use
 and before it is pooled again; a connection that had an error, a cancellation
 or a failed reset is closed, never reused.
 """
@@ -17,10 +17,10 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import ConfigError
-from kazmax.kernel.ids import TenantId
-from kazmax.modules.storage.adapters.postgres import PostgresDatabase
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import ConfigError
+from kazsocial.kernel.ids import TenantId
+from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
 
 _TENANT = "00000000-0000-7000-8000-0000000000a1"
@@ -28,14 +28,14 @@ _OTHER = "00000000-0000-7000-8000-0000000000a2"
 _REF = "secret://00000000-0000-7000-8000-0000000000a3"
 _PASSWORD = "pool-password-not-in-config"
 _LOCK = 918273
-_CONTAINER = f"kazmax-pg18-pool-{uuid4().hex[:10]}"
+_CONTAINER = f"kazsocial-pg18-pool-{uuid4().hex[:10]}"
 
 
 def _listen() -> SimpleNamespace:
-    named = os.environ.get("KAZMAX_TEST_DATABASE")
+    named = os.environ.get("KAZSOCIAL_TEST_DATABASE")
     if named:
         return SimpleNamespace(admin=named, container=None, owned=False)
-    password = "kazmax-test-password"
+    password = "kazsocial-test-password"
     # A name of its own for each start: Docker may still be removing the last one.
     name = f"{_CONTAINER}-{uuid4().hex[:6]}"
     proc = subprocess.run(
@@ -61,10 +61,10 @@ def _listen() -> SimpleNamespace:
 _SETUP = """
 do $$
 begin
-    if not exists (select 1 from pg_roles where rolname = 'kazmax_app') then
-        create role kazmax_app login password '{password}' nosuperuser nobypassrls;
+    if not exists (select 1 from pg_roles where rolname = 'kazsocial_app') then
+        create role kazsocial_app login password '{password}' nosuperuser nobypassrls;
     else
-        alter role kazmax_app password '{password}' nosuperuser nobypassrls;
+        alter role kazsocial_app password '{password}' nosuperuser nobypassrls;
     end if;
 end
 $$;
@@ -77,10 +77,10 @@ alter table pool_rows enable row level security;
 alter table pool_rows force row level security;
 drop policy if exists pool_rows_tenant on pool_rows;
 create policy pool_rows_tenant on pool_rows
-    using (tenant_id = nullif(current_setting('kazmax.tenant_id', true), '')::uuid)
-    with check (tenant_id = nullif(current_setting('kazmax.tenant_id', true), '')::uuid);
-grant select, insert, update, delete on pool_rows to kazmax_app;
-grant usage, select on sequence pool_rows_id_seq to kazmax_app;
+    using (tenant_id = nullif(current_setting('kazsocial.tenant_id', true), '')::uuid)
+    with check (tenant_id = nullif(current_setting('kazsocial.tenant_id', true), '')::uuid);
+grant select, insert, update, delete on pool_rows to kazsocial_app;
+grant usage, select on sequence pool_rows_id_seq to kazsocial_app;
 truncate pool_rows;
 """
 
@@ -100,7 +100,7 @@ def ready():
     target = _listen()
     admin = run(_wait_and_create(target.admin))
     run(_prepare(admin))
-    vault = MemoryVault({_REF: _as_role(admin, "kazmax_app", _PASSWORD)})
+    vault = MemoryVault({_REF: _as_role(admin, "kazsocial_app", _PASSWORD)})
 
     def make(**pool: object) -> PostgresDatabase:
         return PostgresDatabase({"dsn_ref": _REF, "secrets": vault, "pool": pool})
@@ -125,7 +125,7 @@ def _app_sessions(admin: str) -> int:
         conn = await psycopg.AsyncConnection.connect(admin, autocommit=True, connect_timeout=10)
         try:
             cur = await conn.execute(
-                "select count(*) from pg_stat_activity where usename = 'kazmax_app'"
+                "select count(*) from pg_stat_activity where usename = 'kazsocial_app'"
             )
             row = await cur.fetchone()
             return int(row[0])
@@ -149,7 +149,7 @@ def test_a_pooled_connection_never_carries_a_tenant_or_session_state(ready) -> N
                     (UUID(_TENANT), "first"),
                 )
                 await session.execute("set session application_name = 'first-tenant'")
-                await session.execute("set session kazmax_probe.value = 'left'")
+                await session.execute("set session kazsocial_probe.value = 'left'")
                 await session.execute("select pg_advisory_lock(%s)", (_LOCK,))
                 await session.execute("create temporary table pool_temp (x int)")
                 return (
@@ -164,11 +164,11 @@ def test_a_pooled_connection_never_carries_a_tenant_or_session_state(ready) -> N
                 return {
                     "rows": await session.fetch_all("select note from pool_rows"),
                     "tenant": await session.fetch_value(
-                        "select coalesce(current_setting('kazmax.tenant_id', true), '')"
+                        "select coalesce(current_setting('kazsocial.tenant_id', true), '')"
                     ),
                     "name": await session.fetch_value("select current_setting('application_name')"),
                     "probe": await session.fetch_value(
-                        "select coalesce(current_setting('kazmax_probe.value', true), '')"
+                        "select coalesce(current_setting('kazsocial_probe.value', true), '')"
                     ),
                     "temp": await session.fetch_value(
                         "select to_regclass('pg_temp.pool_temp') is not null"
@@ -194,7 +194,7 @@ def test_a_pooled_connection_never_carries_a_tenant_or_session_state(ready) -> N
 
             async def unbound(session):
                 return await session.fetch_value(
-                    "select coalesce(current_setting('kazmax.tenant_id', true), '')"
+                    "select coalesce(current_setting('kazsocial.tenant_id', true), '')"
                 )
 
             assert await app.dispatcher_transaction(unbound) == ""
@@ -313,7 +313,7 @@ def test_a_server_side_kill_is_survived_by_the_next_transaction(ready) -> None:
             try:
                 await admin.execute(
                     "select pg_terminate_backend(pid) from pg_stat_activity "
-                    "where usename = 'kazmax_app' and pid <> pg_backend_pid()"
+                    "where usename = 'kazsocial_app' and pid <> pg_backend_pid()"
                 )
             finally:
                 await admin.close()
@@ -327,7 +327,7 @@ def test_a_server_side_kill_is_survived_by_the_next_transaction(ready) -> None:
 
 
 def test_one_thousand_transactions_open_one_connection(ready, monkeypatch) -> None:
-    import kazmax.modules.storage.adapters.postgres as postgres
+    import kazsocial.modules.storage.adapters.postgres as postgres
 
     calls: list[int] = []
     original = postgres._open
@@ -495,7 +495,7 @@ def test_a_failed_connection_never_shows_its_secret() -> None:
     run(scenario())
 
 
-_PROBE_ROLE = "kazmax_probe"
+_PROBE_ROLE = "kazsocial_probe"
 _PROBE_PASSWORD = "probe-password-not-in-config"
 
 
@@ -545,7 +545,7 @@ def test_a_transaction_on_another_database_takes_its_own_connection(ready) -> No
             (outer_role, outer_pid), (inner_role, inner_pid) = await app.transaction(
                 _ctx(_TENANT), outer
             )
-            assert outer_role == "kazmax_app"
+            assert outer_role == "kazsocial_app"
             assert inner_role == _PROBE_ROLE
             assert inner_pid != outer_pid
         finally:
@@ -557,8 +557,8 @@ def test_a_transaction_on_another_database_takes_its_own_connection(ready) -> No
 
 def test_every_due_idle_connection_is_closed(ready) -> None:
     """P2: the coldest connection at the bottom of the LIFO list expires too."""
-    from kazmax.modules.storage.adapters.postgres import _LoopPool
-    from kazmax.modules.storage.ports import PoolSettings
+    from kazsocial.modules.storage.adapters.postgres import _LoopPool
+    from kazsocial.modules.storage.ports import PoolSettings
 
     async def scenario() -> None:
         settings = PoolSettings(
@@ -621,8 +621,8 @@ class _SlowClose:
 
 
 def _pool_for_waiter(ready):
-    from kazmax.modules.storage.adapters.postgres import _LoopPool
-    from kazmax.modules.storage.ports import PoolSettings
+    from kazsocial.modules.storage.adapters.postgres import _LoopPool
+    from kazsocial.modules.storage.ports import PoolSettings
 
     settings = PoolSettings(
         min_size=0, max_size=1, acquire_timeout_s=10,
@@ -696,7 +696,7 @@ def test_a_slow_close_does_not_delay_the_waiter(ready) -> None:
 
 def test_a_connection_that_fails_to_configure_is_closed(ready, monkeypatch) -> None:
     """P3: a connection opened and then not configured is closed, not left as a session."""
-    import kazmax.modules.storage.adapters.postgres as postgres
+    import kazsocial.modules.storage.adapters.postgres as postgres
 
     opened: list[object] = []
     original = postgres._open
@@ -773,9 +773,9 @@ def test_a_role_change_does_not_reach_the_next_transaction(ready) -> None:
 
 def test_a_journal_write_inside_an_open_transaction_is_refused(ready) -> None:
     """P5: the record of a send must be durable before the send, not a savepoint."""
-    from kazmax.kernel.effects import EffectResult, Outcome
-    from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
-    from kazmax.modules.effects.ports import EffectIntent
+    from kazsocial.kernel.effects import EffectResult, Outcome
+    from kazsocial.modules.effects.adapters.effects import PostgresEffectJournal
+    from kazsocial.modules.effects.ports import EffectIntent
 
     async def scenario() -> None:
         app = ready.make(min_size=0, max_size=1)

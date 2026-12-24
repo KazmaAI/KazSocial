@@ -7,18 +7,18 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from kazmax.config.flags import FLAGS
-from kazmax.kernel.i18n import Bilingual
-from kazmax.events.catalog import EVENT_TYPES, is_known
-from kazmax.kernel.registry import RegistryKind, registries_at_start
-from kazmax.options.anchors import ID_PATTERN, problems
-from kazmax.options.areas.platform import OPTIONS
-from kazmax.options.registry import all_options
-from kazmax.options.model import Area, Status
-from kazmax.modules.observability.ports import ALERT_CATALOGUE
-from kazmax.modules.privacy.ports import SENSITIVE_CATEGORIES
-from kazmax.modules.privacy.services.law_profiles import PROFILES, VERIFY
-from kazmax.modules.jobs.services.holidays import PRESETS
+from kazsocial.config.flags import FLAGS
+from kazsocial.kernel.i18n import Bilingual
+from kazsocial.events.catalog import EVENT_TYPES, is_known
+from kazsocial.kernel.registry import RegistryKind, registries_at_start
+from kazsocial.options.anchors import ID_PATTERN, problems
+from kazsocial.options.areas.platform import OPTIONS
+from kazsocial.options.registry import all_options
+from kazsocial.options.model import Area, Status
+from kazsocial.modules.observability.ports import ALERT_CATALOGUE
+from kazsocial.modules.privacy.ports import SENSITIVE_CATEGORIES
+from kazsocial.modules.privacy.services.law_profiles import PROFILES, VERIFY
+from kazsocial.modules.jobs.services.holidays import PRESETS
 
 ROOT = Path(__file__).resolve().parents[1]
 DOC = (ROOT / "docs" / "06-architecture.md").read_text(encoding="utf-8")
