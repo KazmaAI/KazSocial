@@ -27,6 +27,7 @@ from kazsocial.modules.effects.services.service import EffectService
 from kazsocial.modules.flows.services.dispatch import perform_network
 from kazsocial.modules.security.adapters.http import PinnedHttpClient
 from kazsocial.modules.security.ports import OutboundRequest, SecretValue
+from test_guide_answers_bluesky import _load, _unload
 from test_module_template import _checked, _copy
 from test_schema_postgres import (
     _advisory_session, _finish_session, _lock_count, apply_sql, loaded_schema,  # noqa: F401
@@ -164,15 +165,143 @@ def test_the_transport_asks_again_before_the_request_leaves(monkeypatch) -> None
     run(scenario())
 
 
-def test_a_task_left_behind_is_not_refused_once_the_permit_ended() -> None:
-    """Its request was let through while the permit ran, and connecting outlasted it."""
+@pytest.mark.parametrize("permit_left", ["running", "ended"])
+def test_a_task_left_behind_never_writes(permit_left) -> None:
+    """Whatever the permit still allows: the call it belonged to has returned."""
     permit = _permit()
     with _guard().during(permit) as guard:
-        pass
-    departure = guard.departs("POST", "https://example.invalid/a", {}, b"x")
-    _end(permit)
-    departure.recheck()
-    assert not guard.broke
+        # Let through while the call ran, and connecting outlasted it.
+        connecting = guard.departs("POST", "https://example.invalid/a", {}, b"x")
+    if permit_left == "ended":
+        _end(permit)
+    with pytest.raises(RefusedBeforeEffect, match="outside a send"):
+        connecting.recheck()
+    with pytest.raises(RefusedBeforeEffect, match="outside a send"):
+        guard.departs("POST", "https://example.invalid/b", {}, b"y")
+    # Reads pass, and so does a request that delivers nothing.
+    guard.departs("GET", "https://example.invalid/c", {}, None).recheck()
+    guard.departs("POST", "https://example.invalid/d", {}, b"z", True).recheck()
+
+
+def test_the_last_look_refuses_after_a_lost_answer() -> None:
+    with _guard().during(_permit()) as guard:
+        first = guard.departs("POST", "https://example.invalid/a", {}, b"x")
+        second = guard.departs("POST", "https://example.invalid/b", {}, b"y")
+        first.lost()
+        with pytest.raises(DeliveryUnknown):
+            second.recheck()
+    assert guard.broke
+
+
+def test_a_first_write_after_a_returned_refusal_never_leaves() -> None:
+    async def scenario() -> None:
+        async with _serving() as server:
+            go = asyncio.Event()
+            tasks = []
+
+            async def later():
+                await go.wait()
+                await _send(server.url + "/send")
+
+            async def reply(*_args):
+                tasks.append(asyncio.create_task(later()))
+                return EffectResult(Outcome.REFUSED, uuid4())
+
+            assert (await _dispatched(reply)).outcome is Outcome.REFUSED
+            go.set()
+            with pytest.raises(RefusedBeforeEffect, match="outside a send"):
+                await tasks[0]
+            assert server.seen == []
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+@pytest.mark.parametrize("follow", [False, True], ids=["not followed", "nowhere to go"])
+def test_a_redirect_answer_to_a_write_is_an_accepted_write(status, follow) -> None:
+    def script(method, path, body, headers):
+        return (status, b"", {} if follow else {"location": "/seen"})
+
+    async def scenario() -> None:
+        async with _serving(script) as server:
+
+            async def reply(*_args):
+                await _send(server.url + "/send", follow_checked_redirects=follow)
+                with pytest.raises(DeliveryUnknown):
+                    await _send(server.url + "/send", follow_checked_redirects=follow)
+                return EffectResult(Outcome.REFUSED, uuid4())
+
+            with pytest.raises(DeliveryUnknown):
+                await _dispatched(reply)
+            assert server.writes() == 1
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("status,stands", [(307, True), (308, True), (303, False)])
+def test_a_followed_write_takes_the_answer_of_its_target(status, stands) -> None:
+    """307 and 308 send the same write on. After 303 only a read follows."""
+    def script(method, path, body, headers):
+        if path == "/send":
+            return (status, b"", {"location": "/moved"})
+        return (403, b"{}", {})
+
+    async def scenario() -> None:
+        async with _serving(script) as server:
+
+            async def reply(*_args):
+                answer = await _send(server.url + "/send", follow_checked_redirects=True)
+                assert answer.status == 403
+                return EffectResult(Outcome.REFUSED, uuid4())
+
+            if stands:
+                assert (await _dispatched(reply)).outcome is Outcome.REFUSED
+            else:
+                with pytest.raises(DeliveryUnknown):
+                    await _dispatched(reply)
+
+    run(scenario())
+
+
+def test_a_cancel_before_the_answer_was_read_is_a_lost_write() -> None:
+    async def half(reader, writer) -> None:
+        await reader.readuntil(b"\r\n\r\n")
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nab")
+        await writer.drain()
+        await asyncio.sleep(5)
+        writer.close()
+
+    async def scenario() -> None:
+        listener = await asyncio.start_server(half, "127.0.0.1", 0)
+        url = f"http://127.0.0.1:{listener.sockets[0].getsockname()[1]}/send"
+        try:
+            with _guard().during(_permit()) as guard:
+                with pytest.raises(TimeoutError):
+                    async with asyncio.timeout(1):
+                        await _send(url)
+            assert guard.lost and not guard.refusal_stands
+        finally:
+            listener.close()
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("wrote", [False, True], ids=["no write seen", "a write seen"])
+def test_done_with_no_write_through_the_client_is_logged(wrote, caplog) -> None:
+    async def scenario() -> None:
+        async with _serving() as server:
+
+            async def reply(*_args):
+                await _send(server.url + "/look", method="GET")
+                if wrote:
+                    await _send(server.url + "/send")
+                return _done()
+
+            assert (await _dispatched(reply)).outcome is Outcome.DONE
+
+    with caplog.at_level("WARNING", logger="kazsocial.modules.flows.services.dispatch"):
+        run(scenario())
+    assert ("no write" in caplog.text) is not wrote
 
 
 # -- a write with no answer --------------------------------------------------
@@ -321,7 +450,7 @@ def test_a_call_without_a_permit_is_as_before() -> None:
     run(scenario())
 
 
-def test_a_task_the_adapter_starts_is_held_until_the_permit_ends() -> None:
+def test_a_task_the_adapter_starts_never_writes_after_the_call() -> None:
     async def scenario() -> None:
         async with _serving() as server:
             permit = _permit()
@@ -331,11 +460,15 @@ def test_a_task_the_adapter_starts_is_held_until_the_permit_ends() -> None:
 
             async def background():
                 await go.wait()
-                with pytest.raises(DeliveryUnknown):
+                with pytest.raises(RefusedBeforeEffect):
                     await _send(server.url + "/send")
+                await _send(server.url + "/look", method="GET")
                 held.set()
                 await late.wait()
-                await _send(server.url + "/send")
+                # Also a write never sent before, once the permit is over.
+                with pytest.raises(RefusedBeforeEffect):
+                    await _send(server.url + "/other", body=b"other")
+                await _send(server.url + "/look", method="GET")
 
             with _guard().during(permit):
                 await _send(server.url + "/send")
@@ -345,7 +478,7 @@ def test_a_task_the_adapter_starts_is_held_until_the_permit_ends() -> None:
             _end(permit)
             late.set()
             await task
-            assert server.writes() == 2
+            assert server.writes() == 1
 
     run(scenario())
 
@@ -468,11 +601,32 @@ def test_an_upload_and_then_a_refused_create_stays_a_refusal() -> None:
         async with _serving(script) as server:
 
             async def reply(*_args):
-                await _send(server.url + "/upload")
+                await _send(server.url + "/upload", delivers_nothing=True)
                 await _send(server.url + "/create")
                 return EffectResult(Outcome.REFUSED, uuid4())
 
             assert (await _dispatched(reply)).outcome is Outcome.REFUSED
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("claim", ["raised", "returned"])
+def test_an_unflagged_success_leaves_no_refusal(claim) -> None:
+    def script(method, path, body, headers):
+        return (403 if path == "/create" else 200, b"{}", {})
+
+    async def scenario() -> None:
+        async with _serving(script) as server:
+
+            async def reply(*_args):
+                await _send(server.url + "/upload")
+                await _send(server.url + "/create")
+                if claim == "raised":
+                    raise RefusedBeforeEffect("made up", reason="could_not_tell")
+                return EffectResult(Outcome.REFUSED, uuid4())
+
+            with pytest.raises(DeliveryUnknown):
+                await _dispatched(reply)
 
     run(scenario())
 
@@ -661,6 +815,19 @@ def test_the_check_takes_a_module_whose_only_trigger_is_the_one_call(tmp_path) -
     assert "No problems." in checked.stdout
 
 
+def test_the_reading_of_the_files_takes_the_one_call(tmp_path) -> None:
+    """Without the database: the check's run hides this once it proved a deletion."""
+    from kazsocial.testing.network import problems
+
+    dest = tmp_path / "network"
+    _copy(dest, "network", "reed")
+    module, installed = _load(dest, "reed")
+    try:
+        assert problems(module, installed) == []
+    finally:
+        _unload(dest, "reed")
+
+
 def test_the_runtime_role_may_not_call_it(loaded_schema) -> None:
     from kazsocial.composition import prepare_runtime_role
 
@@ -711,6 +878,11 @@ def test_one_call_clears_refuses_and_keeps_to_its_row(loaded_schema) -> None:
             "end $$;"
         )
 
+    stored = "".join(
+        "insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id, "
+        f"visibility, occurred_at, received_at) values ('{uuid4()}', '{tenant}', '{account}', "
+        f"'place.network', 'conversations.mention', '{external}', 'public', now(), now());"
+        for external in ("m1", "m2"))
     apply_sql(
         "create table kx_copy_notes (id uuid primary key, tenant_id uuid not null, "
         "account_id uuid not null, external_id text not null, body text not null default '', "
@@ -729,9 +901,12 @@ def test_one_call_clears_refuses_and_keeps_to_its_row(loaded_schema) -> None:
         f"visibility, occurred_at, received_at, person_id) values ('{message}', '{tenant}', "
         f"'{account}', 'place.network', 'conversations.mention', 'by-person', 'public', now(), "
         f"now(), '{person}');\n"
-        + note(one, "m1") + note(other, "m2")
-        + "insert into kx_copy_notes (id, tenant_id, account_id, external_id, body) values "
+        + stored + note(one, "m1") + note(other, "m2")
+        # Another organisation's row, which row security keeps the runtime from making.
+        + "set session_replication_role = replica;\n"
+        "insert into kx_copy_notes (id, tenant_id, account_id, external_id, body) values "
         f"('{foreign}', '{uuid4()}', '{account}', 'm1', 'back');"
+        "\nreset session_replication_role;"
     )
     try:
         apply_sql(tombstone("content", "m1"))
@@ -798,6 +973,13 @@ def _copies(columns="array['body']", table="kx_late_notes", extra="", declared="
         "'place.network', 'a', 'a', now());\n"
         + ids.person_sql(ids.person, "u1")
         + ids.message_sql(ids.message, "by-person", ids.person)
+        # Stored messages with no author: a copy needs its message.
+        + "".join(
+            "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
+            "external_id, visibility, occurred_at, received_at) values "
+            f"('{uuid4()}', '{ids.tenant}', '{ids.account}', 'place.network', "
+            f"'conversations.mention', '{external}', 'public', now(), now());"
+            for external in ("m1", "m2"))
     )
     try:
         yield ids
@@ -823,6 +1005,42 @@ def _refuses(statement: str) -> None:
         "if sqlerrm <> 'active tombstone refuses text' then raise; end if;\n"
         "end $$;"
     )
+
+
+def _not_stored(statement: str) -> None:
+    apply_sql(
+        "do $$ begin\n"
+        f"{statement}\n"
+        "raise exception 'accepted';\n"
+        "exception when others then\n"
+        "if sqlerrm not like '%no stored message of an open account%' then raise; end if;\n"
+        "end $$;"
+    )
+
+
+def test_a_copy_needs_its_message_stored_on_an_open_account(loaded_schema) -> None:
+    with _copies() as ids:
+        _not_stored(ids.note_sql(str(uuid4()), "never-came"))
+        apply_sql(ids.note_sql(ids.note, "m1"))
+        apply_sql(
+            "update conv_accounts set status = 'disconnected', withdrawn_at = now() "
+            f"where id = '{ids.account}';")
+        _not_stored(ids.note_sql(str(uuid4()), "m2"))
+        _not_stored(f"update {ids.table} set body = 'newer' where id = '{ids.note}';")
+        # Clearing is not a copy of words.
+        apply_sql(f"update {ids.table} set body = '' where id = '{ids.note}';")
+        assert _body(ids, ids.note) == ""
+
+
+def test_a_column_named_twice_is_refused(loaded_schema) -> None:
+    apply_sql(
+        "create table kx_twice_notes (id uuid primary key, tenant_id uuid not null, "
+        "account_id uuid not null, external_id text not null, body text);")
+    try:
+        with pytest.raises(AssertionError, match="twice"):
+            apply_sql("select kazsocial_keep_copy('kx_twice_notes', array['body', 'body']);")
+    finally:
+        apply_sql("drop table kx_twice_notes;")
 
 
 def _body(ids, row) -> str:
@@ -890,15 +1108,17 @@ def _overlap(pause: int, writer_sql: str, deleter_sql: str):
     try:
         _until(lambda: _lock_count(_WAITING.format(pause, "")), "the pause was not taken")
         # Terse: the error's first line is what the test reads.
-        writer = _advisory_session("\\set VERBOSITY terse\n" + writer_sql)
+        named = "\\set VERBOSITY terse\nset statement_timeout = '30s';\nset application_name = "
+        writer = _advisory_session(named + "'kx_writer';\n" + writer_sql)
         _until(lambda: _lock_count(_WAITING.format(pause, "not ")), "the writer did not pause")
-        deleter = _advisory_session("\\set VERBOSITY terse\n" + deleter_sql)
-        # On an advisory lock or on a row: either way it is now behind the writer.
-        other = (
-            "select count(*) from pg_locks where not granted "
-            f"and not (locktype = 'advisory' and objid = {pause});"
+        deleter = _advisory_session(named + "'kx_deleter';\n" + deleter_sql)
+        # On an advisory lock or on a row: either way it is the writer it waits for.
+        behind = (
+            "select count(*) from pg_stat_activity d join pg_stat_activity w "
+            "on w.pid = any (pg_blocking_pids(d.pid)) "
+            "where d.application_name = 'kx_deleter' and w.application_name = 'kx_writer';"
         )
-        _until(lambda: int(apply_sql(other)) > 0, "the deletion did not wait for the writer")
+        _until(lambda: int(apply_sql(behind)) > 0, "the deletion did not wait for the writer")
         apply_sql(
             "select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' "
             f"and granted and classid = 0 and objid = {pause} and objsubid = 1;")

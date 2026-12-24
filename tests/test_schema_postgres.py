@@ -57,7 +57,7 @@ def apply_sql(sql: str) -> str:
     command = _runner()
     if command is None:
         pytest.skip("no disposable Postgres: set KAZSOCIAL_TEST_PG_CONTAINER or KAZSOCIAL_TEST_DATABASE")
-    proc = subprocess.run(command, input=sql.encode("utf-8"), capture_output=True)
+    proc = subprocess.run(command, input=sql.encode("utf-8"), capture_output=True, timeout=120)
     err = proc.stderr.decode("utf-8", "replace")
     out = proc.stdout.decode("utf-8", "replace")
     if proc.returncode != 0:
@@ -5823,6 +5823,7 @@ def _drop_notes(spec: dict[str, object]) -> None:
         f"drop trigger if exists {spec['trigger']} on conv_network_deletions;\n"
         f"drop table if exists {spec['table']};\n"
         f"{drops}\n"
+        f"delete from conv_interactions where account_id = '{_NOTE_ACCOUNT}';\n"
         f"delete from conv_accounts where id = '{_NOTE_ACCOUNT}';\n"
         f"delete from workspaces where id = '{_NOTE_WORKSPACE}';\n"
         f"delete from tenants where id = '{_NOTE_TENANT}';"
@@ -5839,6 +5840,10 @@ def _note_org() -> str:
                                    handle, connected_at)
             values ('{_NOTE_ACCOUNT}', '{_NOTE_TENANT}', '{_NOTE_WORKSPACE}',
                     'place.network', 'acct-28', 'notes', now());
+        insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
+                                       visibility, occurred_at, received_at)
+            values (gen_random_uuid(), '{_NOTE_TENANT}', '{_NOTE_ACCOUNT}', 'place.network',
+                    'conversations.mention', '42', 'public', now(), now());
     """
 
 

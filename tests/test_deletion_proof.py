@@ -110,7 +110,7 @@ class _Db:
             return ""
         if text.startswith("select '|'"):
             return self._read_cell(text)
-        if text.startswith("insert into conv_accounts"):
+        if text.startswith(("insert into conv_accounts", "insert into conv_interactions")):
             return ""
         if text.startswith("insert into conv_network_deletions"):
             self._insert_tombstone(text)
