@@ -1,12 +1,12 @@
 """The migrations apply, in discover() order, on a real Postgres with pgvector.
 
 The test skips when no disposable database is named. Set
-``KAZMAX_TEST_PG_CONTAINER`` to a Postgres container (the ``pgvector`` image)
-or ``KAZMAX_TEST_PSQL`` to a ``psql`` command that connects to one. Agents run
+``KAZSOCIAL_TEST_PG_CONTAINER`` to a Postgres container (the ``pgvector`` image)
+or ``KAZSOCIAL_TEST_PSQL`` to a ``psql`` command that connects to one. Agents run
 this before every commit (docs/09-progress.md).
 
 The runner drops the public schema. It refuses unless ``current_database()``
-contains ``test``. The container database is ``kazmax_test``, never ``kazmax``.
+contains ``test``. The container database is ``kazsocial_test``, never ``kazsocial``.
 """
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ from pathlib import Path
 
 import pytest
 
-from kazmax.modules.storage.services.migrations import discover
+from kazsocial.modules.storage.services.migrations import discover
 
 _RESET = "drop schema if exists public cascade; create schema public;\n"
-_TEST_DATABASE = "kazmax_test"
+_TEST_DATABASE = "kazsocial_test"
 
 
 def is_test_database(name: str) -> bool:
@@ -40,15 +40,15 @@ def require_test_database(name: str) -> None:
 
 def _runner() -> list[str] | None:
     """The command that runs one SQL script on the disposable database, or None."""
-    container = os.environ.get("KAZMAX_TEST_PG_CONTAINER")
+    container = os.environ.get("KAZSOCIAL_TEST_PG_CONTAINER")
     if container:
         return ["docker", "exec", "-i", container, "psql", "-v", "ON_ERROR_STOP=1",
                 "-U", "postgres", "-d", _TEST_DATABASE, "-q", "-t", "-A"]
-    psql = os.environ.get("KAZMAX_TEST_PSQL")
+    psql = os.environ.get("KAZSOCIAL_TEST_PSQL")
     if psql:
         return psql.split()
-    if shutil.which("psql") and os.environ.get("KAZMAX_TEST_DATABASE"):
-        return ["psql", os.environ["KAZMAX_TEST_DATABASE"], "-v", "ON_ERROR_STOP=1", "-q", "-t", "-A"]
+    if shutil.which("psql") and os.environ.get("KAZSOCIAL_TEST_DATABASE"):
+        return ["psql", os.environ["KAZSOCIAL_TEST_DATABASE"], "-v", "ON_ERROR_STOP=1", "-q", "-t", "-A"]
     return None
 
 
@@ -56,7 +56,7 @@ def apply_sql(sql: str) -> str:
     """Run *sql* on the disposable database. Skip the test when none is configured."""
     command = _runner()
     if command is None:
-        pytest.skip("no disposable Postgres: set KAZMAX_TEST_PG_CONTAINER or KAZMAX_TEST_DATABASE")
+        pytest.skip("no disposable Postgres: set KAZSOCIAL_TEST_PG_CONTAINER or KAZSOCIAL_TEST_DATABASE")
     proc = subprocess.run(command, input=sql.encode("utf-8"), capture_output=True)
     err = proc.stderr.decode("utf-8", "replace")
     out = proc.stdout.decode("utf-8", "replace")
@@ -81,9 +81,9 @@ def loaded_schema() -> None:
             apply_sql(migration.path.read_text(encoding="utf-8"))
         except AssertionError as exc:
             raise AssertionError(f"{migration.label} failed to apply:\n{exc}") from None
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import install_rules
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import install_rules
 
     installed = find_modules()
     apply_sql(install_rules(registries_at_start(installed), installed))
@@ -91,10 +91,10 @@ def loaded_schema() -> None:
 
 def test_a_database_name_must_mark_a_test_database() -> None:
     """The reset refuses a database whose name does not contain test."""
-    require_test_database("kazmax_test")
-    require_test_database("Kazmax_TEST")
-    with pytest.raises(AssertionError, match="kazmax"):
-        require_test_database("kazmax")
+    require_test_database("kazsocial_test")
+    require_test_database("Kazsocial_TEST")
+    with pytest.raises(AssertionError, match="kazsocial"):
+        require_test_database("kazsocial")
 
 
 def test_every_migration_applies_in_discover_order(loaded_schema: None) -> None:
@@ -331,9 +331,9 @@ def test_deleting_a_flow_keeps_the_answer_record(loaded_schema: None) -> None:
 
 def test_a_run_accepts_a_registered_trigger(loaded_schema: None) -> None:
     """agent_runs.trigger is not a closed list. flows.interaction is registered."""
-    from kazmax.kernel.loader import find_builtin
-    from kazmax.kernel.registry import RegistryKind, build_registries
-    from kazmax.modules.agent.services.limits import unregistered_trigger
+    from kazsocial.kernel.loader import find_builtin
+    from kazsocial.kernel.registry import RegistryKind, build_registries
+    from kazsocial.modules.agent.services.limits import unregistered_trigger
 
     assert loaded_schema is None
     registered = frozenset(build_registries(find_builtin()).ids(RegistryKind.FLOW_TRIGGERS))
@@ -350,8 +350,8 @@ def test_a_run_accepts_a_registered_trigger(loaded_schema: None) -> None:
 
 def test_a_platform_metric_is_stored_beside_a_shared_one(loaded_schema: None) -> None:
     """The rollup column is open. Shared ids match the metrics registry."""
-    from kazmax.modules.analytics.kinds import METRICS
-    from kazmax.modules.analytics.ports import Metric
+    from kazsocial.modules.analytics.kinds import METRICS
+    from kazsocial.modules.analytics.ports import Metric
 
     assert loaded_schema is None
     assert {item.id for item in METRICS} == {member.value for member in Metric}
@@ -736,7 +736,7 @@ def test_forgetting_a_slot_removes_its_run_and_release_keeps_a_refused_one(loade
                 null;
             end;
             begin
-                perform kazmax_release_flow_answer(
+                perform kazsocial_release_flow_answer(
                     '00000000-0000-7000-8000-000000000010',
                     '00000000-0000-7000-8000-000000000012', repeat('b6', 32));
                 raise exception 'a finished reply lost its slot';
@@ -761,7 +761,7 @@ def test_forgetting_a_slot_removes_its_run_and_release_keeps_a_refused_one(loade
                     '00000000-0000-7000-8000-0000000000c5',
                     '00000000-0000-7000-8000-000000000012',
                     '00000000-0000-7000-8000-0000000000c9');
-        select kazmax_release_flow_answer(
+        select kazsocial_release_flow_answer(
             '00000000-0000-7000-8000-000000000010',
             '00000000-0000-7000-8000-000000000012', repeat('b9', 32));
         select case
@@ -911,7 +911,7 @@ def test_a_reply_run_shares_one_account_with_its_interaction_and_its_slot(loaded
                     '00000000-0000-7000-8000-000000000016',
                     '00000000-0000-7000-8000-000000000012',
                     '00000000-0000-7000-8000-0000000000d8');
-        select kazmax_release_flow_answer(
+        select kazsocial_release_flow_answer(
             '00000000-0000-7000-8000-000000000010',
             '00000000-0000-7000-8000-000000000012', repeat('d8', 32));
         select case
@@ -1839,8 +1839,8 @@ def test_release_clears_text_unless_consent_is_valid(loaded_schema: None) -> Non
         {_consent(consent, _DIGEST)}
         {_private_row(expiry_only, expires="now() + interval '10 days'")}
         {_private_row(consented, consent=consent)}
-        select kazmax_release_interaction_text('{_TENANT}', '{expiry_only}');
-        select kazmax_release_interaction_text('{_TENANT}', '{consented}');
+        select kazsocial_release_interaction_text('{_TENANT}', '{expiry_only}');
+        select kazsocial_release_interaction_text('{_TENANT}', '{consented}');
         select case
             when (select text from conv_interactions where id = '{expiry_only}') <> ''
                 then 'expiry-alone-kept-the-text'
@@ -1878,7 +1878,7 @@ def test_an_unreadable_private_text_setting_means_30_days(loaded_schema: None) -
                      expires="now() + interval '31 days'"),
         "private text expiry is past 30 days") + f"""
         select case
-            when kazmax_tenant_setting_int('{_TENANT}', 'not.a.bound') is not null
+            when kazsocial_tenant_setting_int('{_TENANT}', 'not.a.bound') is not null
                 then 'unreadable-became-a-number'
             else 'ok' end;
     """)
@@ -1998,7 +1998,7 @@ def test_withdrawing_account_watch_consent_deletes_only_its_posts(loaded_schema:
         {_confirmer()}
         insert into x_monitors (id, tenant_id, workspace_id, kind, name, query,
                                 confirmed_by, confirmed_at)
-            values ('{other}', '{_TENANT}', '{_WORKSPACE}', 'keyword', 'brand', 'kazmax',
+            values ('{other}', '{_TENANT}', '{_WORKSPACE}', 'keyword', 'brand', 'kazsocial',
                     '{_MEMBER}', now());
         insert into x_posts (id, tenant_id, x_account_id, x_post_id, author_x_user_id, body)
             values ('{exclusive}', '{_TENANT}', '{_ACCOUNT}', 'p1', 'acct', 'one'),
@@ -2123,8 +2123,8 @@ def test_release_touches_private_rows_only(loaded_schema: None) -> None:
             values ('{public}', '{_TENANT}', '{_ACCOUNT}', 'x.network',
                     'conversations.mention', 'pub-260', 'public', now(), now(), 'hello');
         {_private_row(private, expires="now() + interval '1 day'")}
-        select kazmax_release_interaction_text('{_TENANT}', '{public}');
-        select kazmax_release_interaction_text('{_TENANT}', '{private}');
+        select kazsocial_release_interaction_text('{_TENANT}', '{public}');
+        select kazsocial_release_interaction_text('{_TENANT}', '{private}');
         select case
             when (select text from conv_interactions where id = '{public}') <> 'hello'
                 then 'public-was-cleared'
@@ -2211,7 +2211,7 @@ def test_an_active_monitor_needs_confirmation(loaded_schema: None) -> None:
     result = _script(_FIXTURE + _fail(
         f"""insert into x_monitors (id, tenant_id, workspace_id, kind, name, query)
             values ('00000000-0000-7000-8000-00000000026a', '{_TENANT}', '{_WORKSPACE}',
-                    'keyword', 'brand', 'kazmax');""",
+                    'keyword', 'brand', 'kazsocial');""",
         "a monitor needs confirmation") + " select 'ok';")
     assert result == "ok"
 
@@ -3490,7 +3490,7 @@ def test_a_decision_holds_every_road_to_the_text_that_was_approved(loaded_schema
                 is distinct from 'pending' then
                 raise exception 'one-approval-approved';
             end if;
-            if kazmax_request_permits('{_TENANT}', '{request_2}') is not false then
+            if kazsocial_request_permits('{_TENANT}', '{request_2}') is not false then
                 raise exception 'one-approval-permitted';
             end if;
         end $$;
@@ -3508,7 +3508,7 @@ def test_a_decision_holds_every_road_to_the_text_that_was_approved(loaded_schema
                 is distinct from 2 then
                 raise exception 'two-count';
             end if;
-            if kazmax_request_permits('{_TENANT}', '{request_2}') is not true then
+            if kazsocial_request_permits('{_TENANT}', '{request_2}') is not true then
                 raise exception 'approved-text-refused';
             end if;
         end $$;
@@ -3569,11 +3569,11 @@ def test_a_decision_holds_every_road_to_the_text_that_was_approved(loaded_schema
                 is distinct from 'superseded' then 'version-not-superseded'
             when (select draft_version from approval_requests where id = '{request_2}')
                 is distinct from 2 then 'request-version'
-            when kazmax_request_permits('{_TENANT}', '{request_2}') is not false
+            when kazsocial_request_permits('{_TENANT}', '{request_2}') is not false
                 then 'old-text-permitted'
             when (select status from approval_requests where id = '{request_done}')
                 is distinct from 'approved' then 'executed-superseded'
-            when kazmax_request_permits('{_TENANT}', '{request_done}') is not false
+            when kazsocial_request_permits('{_TENANT}', '{request_done}') is not false
                 then 'executed-permitted'
             when (select decision from approval_decisions where id = '{again}')
                 is distinct from 'abstain' then 'abstain-refused'
@@ -3755,7 +3755,7 @@ def test_a_request_is_approved_only_by_its_decisions(loaded_schema: None) -> Non
                 is distinct from 'approved' then
                 raise exception 'edit-not-approved';
             end if;
-            if kazmax_request_permits('{_TENANT}', '{request_exec}') is not true then
+            if kazsocial_request_permits('{_TENANT}', '{request_exec}') is not true then
                 raise exception 'edit-refused';
             end if;
         end $$;
@@ -3844,12 +3844,12 @@ def test_a_request_is_approved_only_by_its_decisions(loaded_schema: None) -> Non
             end if;
             -- No person gave this approval, so it counts only while the
             -- organisation says none (governor 0020). Unset does not permit.
-            if kazmax_request_permits('{_TENANT}', '{request_auto}') is not false then
+            if kazsocial_request_permits('{_TENANT}', '{request_auto}') is not false then
                 raise exception 'auto-permitted-unset';
             end if;
             insert into tenant_settings (id, tenant_id, key, value)
                 values (gen_random_uuid(), '{_TENANT}', 'governor.public_approval', '"none"');
-            if kazmax_request_permits('{_TENANT}', '{request_auto}') is not true then
+            if kazsocial_request_permits('{_TENANT}', '{request_auto}') is not true then
                 raise exception 'auto-refused';
             end if;
             delete from tenant_settings
@@ -3883,13 +3883,13 @@ def test_a_request_is_approved_only_by_its_decisions(loaded_schema: None) -> Non
                 is distinct from 0 then 'auto-counted-a-person'
             when (select executed_at from approval_requests where id = '{request_auto}')
                 is not null then 'auto-executed-itself'
-            when kazmax_request_permits('{_TENANT}', '{request_auto}') is not false
+            when kazsocial_request_permits('{_TENANT}', '{request_auto}') is not false
                 then 'stale-auto-permitted'
             when (select status from approval_requests where id = '{request_exec}')
                 is distinct from 'approved' then 'executed-lost-approval'
             when (select executed_at from approval_requests where id = '{request_exec}')
                 is null then 'execution-not-kept'
-            when kazmax_request_permits('{_TENANT}', '{request_exec}') is not false
+            when kazsocial_request_permits('{_TENANT}', '{request_exec}') is not false
                 then 'executed-still-permits'
             else 'ok' end;
     """)
@@ -3901,11 +3901,11 @@ def test_applying_a_profile_records_its_set_and_a_missing_module_writes_nothing(
 ) -> None:
     """A valid profile writes its rows. A missing module never reaches the writer."""
     assert loaded_schema is None
-    from kazmax.kernel.i18n import Bilingual
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.ports import Profile, ProfileRefused
-    from kazmax.modules.profiles.services.profiles import apply_profile
+    from kazsocial.kernel.i18n import Bilingual
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.ports import Profile, ProfileRefused
+    from kazsocial.modules.profiles.services.profiles import apply_profile
 
     modules = find_modules()
     registries = registries_at_start(modules)
@@ -3940,13 +3940,13 @@ def test_each_profile_applies_as_its_declared_set(loaded_schema: None) -> None:
     """Each shipped profile, on its own organisation, matches the set the test lists.
 
     The ids are listed in ``test_the_four_profiles_match_their_declared_sets``.
-    Stored rows are the choices. Floors are not rows: ``kazmax_option_enabled``
+    Stored rows are the choices. Floors are not rows: ``kazsocial_option_enabled``
     is true for them. Instagram, WhatsApp and Messenger are not written.
     """
     assert loaded_schema is None
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import apply_profile, examine, load_registered
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import apply_profile, examine, load_registered
 
     modules = find_modules()
     registries = registries_at_start(modules)
@@ -3990,7 +3990,7 @@ def test_each_profile_applies_as_its_declared_set(loaded_schema: None) -> None:
             f"is distinct from '{options_sql}' then 'options-{tenant[-2:]}'"
         )
         checks.append(
-            f"when kazmax_option_enabled('{tenant}', 'x.floor.engaged_first') is not true "
+            f"when kazsocial_option_enabled('{tenant}', 'x.floor.engaged_first') is not true "
             f"then 'floor-{tenant[-2:]}'"
         )
         checks.append(
@@ -4038,9 +4038,9 @@ def test_a_floor_a_held_option_and_a_bound_hold_after_install(loaded_schema: Non
     module requires it. A setting cannot be stored beyond its floor.
     """
     assert loaded_schema is None
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
 
     modules = find_modules()
     registries = registries_at_start(modules)
@@ -4071,7 +4071,7 @@ def test_a_floor_a_held_option_and_a_bound_hold_after_install(loaded_schema: Non
             when exists (
                 select 1 from profile_options where tenant_id = '{_TENANT}' and option_id = '{floor}'
             ) then 'floor-row'
-            when kazmax_option_enabled('{_TENANT}', '{floor}') is not true then 'floor-off'
+            when kazsocial_option_enabled('{_TENANT}', '{floor}') is not true then 'floor-off'
             when exists (
                 select 1 from profile_locks where entry_id = '{held}' and kind = 'held'
             ) is not true then 'held-missing'
@@ -4083,9 +4083,9 @@ def test_a_floor_a_held_option_and_a_bound_hold_after_install(loaded_schema: Non
 def test_applying_again_keeps_the_organisations_choices(loaded_schema: None) -> None:
     """A second apply is refused. The choice made after install stays."""
     assert loaded_schema is None
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
 
     modules = find_modules()
     registries = registries_at_start(modules)
@@ -4130,9 +4130,9 @@ def test_applying_again_keeps_the_organisations_choices(loaded_schema: None) -> 
 def test_truncating_a_rule_table_does_not_open_the_rules(loaded_schema: None) -> None:
     """TRUNCATE skips row triggers. It is refused, and a mismatched digest still refuses the write."""
     assert loaded_schema is None
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import install_rules
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import install_rules
 
     installed = find_modules()
     restore = install_rules(registries_at_start(installed), installed)
@@ -4160,7 +4160,7 @@ def test_truncating_a_rule_table_does_not_open_the_rules(loaded_schema: None) ->
         f"values (gen_random_uuid(), '{_TENANT}', 'conversations.private_text.max_days', "
         f"to_jsonb(400))"
     )
-    floor_sql = f"select kazmax_option_enabled('{_TENANT}', '{floor}')"
+    floor_sql = f"select kazsocial_option_enabled('{_TENANT}', '{floor}')"
     private_sql = _private_row("00000000-0000-7000-8000-0000000008b4")
     approval_sql = f"""
         insert into approval_requests (
@@ -4206,9 +4206,9 @@ def test_the_rules_fail_closed_when_they_are_missing_or_changed(loaded_schema: N
     each refuse. The ordinary path still holds.
     """
     assert loaded_schema is None
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
 
     modules = find_modules()
     registries = registries_at_start(modules)
@@ -4234,20 +4234,20 @@ def test_the_rules_fail_closed_when_they_are_missing_or_changed(loaded_schema: N
             if (select installed_at from profile_rule_installs) is null then
                 raise exception 'install-time';
             end if;
-            if (select digest from profile_rule_installs) is distinct from kazmax_rules_digest() then
+            if (select digest from profile_rule_installs) is distinct from kazsocial_rules_digest() then
                 raise exception 'digest';
             end if;
             if not (select modules from profile_rule_installs)
                 @> '[{{"id":"storage","version":"0.1.0"}}]'::jsonb then
                 raise exception 'modules';
             end if;
-            if kazmax_option_enabled('{_TENANT}', '{floor}') is not true then
+            if kazsocial_option_enabled('{_TENANT}', '{floor}') is not true then
                 raise exception 'floor-off';
             end if;
-            if kazmax_action_is_public('conversations.reply') is not true then
+            if kazsocial_action_is_public('conversations.reply') is not true then
                 raise exception 'reply-private';
             end if;
-            if kazmax_action_is_public('governor.role_grant') is not false then
+            if kazsocial_action_is_public('governor.role_grant') is not false then
                 raise exception 'grant-public';
             end if;
         end $$;
@@ -4296,9 +4296,9 @@ def test_the_rules_fail_closed_when_they_are_missing_or_changed(loaded_schema: N
         f"values (gen_random_uuid(), '{_TENANT}', 'conversations.private_text.max_days', "
         f"to_jsonb(400))",
         missing) + _fail(
-        f"select kazmax_option_enabled('{_TENANT}', '{floor}')",
+        f"select kazsocial_option_enabled('{_TENANT}', '{floor}')",
         missing) + _fail(
-        "select kazmax_action_is_public('conversations.reply')",
+        "select kazsocial_action_is_public('conversations.reply')",
         missing) + _fail(
         _private_row("00000000-0000-7000-8000-0000000008a0"),
         missing))
@@ -4308,9 +4308,9 @@ def test_the_rules_fail_closed_when_they_are_missing_or_changed(loaded_schema: N
 def test_sql_visibility_is_public_private_or_unknown(loaded_schema: None) -> None:
     """A missing action is unknown. It is not the same answer as a private action."""
     assert loaded_schema is None
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
 
     modules = find_modules()
     registries = registries_at_start(modules)
@@ -4322,22 +4322,22 @@ def test_sql_visibility_is_public_private_or_unknown(loaded_schema: None) -> Non
     result = _script(_FIXTURE + written[0] + """
         do $$
         begin
-            if kazmax_action_visibility('conversations.reply') is distinct from 'public' then
+            if kazsocial_action_visibility('conversations.reply') is distinct from 'public' then
                 raise exception 'reply-visibility';
             end if;
-            if kazmax_action_is_public('conversations.reply') is not true then
+            if kazsocial_action_is_public('conversations.reply') is not true then
                 raise exception 'reply-public';
             end if;
-            if kazmax_action_visibility('conversations.send_private') is distinct from 'private' then
+            if kazsocial_action_visibility('conversations.send_private') is distinct from 'private' then
                 raise exception 'private-visibility';
             end if;
-            if kazmax_action_is_public('conversations.send_private') is not false then
+            if kazsocial_action_is_public('conversations.send_private') is not false then
                 raise exception 'private-public';
             end if;
-            if kazmax_action_visibility('governor.role_grant') is distinct from 'unknown' then
+            if kazsocial_action_visibility('governor.role_grant') is distinct from 'unknown' then
                 raise exception 'unknown-visibility';
             end if;
-            if kazmax_action_is_public('governor.role_grant') is not false then
+            if kazsocial_action_is_public('governor.role_grant') is not false then
                 raise exception 'unknown-public';
             end if;
         end $$;
@@ -4366,7 +4366,7 @@ def test_an_email_is_checked_in_sql_by_its_type(loaded_schema: None) -> None:
         set local session_replication_role = replica;
         insert into setting_bounds (id, key, value_type)
             values ('{bound}', 'sample.flag', 'boolean');
-        update profile_rule_installs set digest = kazmax_rules_digest();
+        update profile_rule_installs set digest = kazsocial_rules_digest();
         set local session_replication_role = origin;
     """ + _fail(
         f"""insert into tenant_settings (id, tenant_id, key, value)
@@ -4410,7 +4410,7 @@ def test_a_token_choice_and_an_unbounded_integer_are_checked_in_sql(loaded_schem
         set local session_replication_role = replica;
         insert into setting_bounds (id, key, value_type)
             values ('{bound}', 'sample.unbounded', 'integer');
-        update profile_rule_installs set digest = kazmax_rules_digest();
+        update profile_rule_installs set digest = kazsocial_rules_digest();
         set local session_replication_role = origin;
     """ + _fail(
         f"""insert into tenant_settings (id, tenant_id, key, value)
@@ -4492,11 +4492,11 @@ def test_a_reply_window_or_an_approved_template_allows_a_private_send(loaded_sch
     result = _script(_FIXTURE + f"""
         do $$
         declare
-            closed boolean := kazmax_private_send_allowed(
+            closed boolean := kazsocial_private_send_allowed(
                 now() - interval '1 minute', 'pending', now(), 'timed');
-            absent boolean := kazmax_private_send_allowed(null, null, now(), 'timed');
-            unknown boolean := kazmax_private_send_allowed(null, null, now());
-            rejected boolean := kazmax_private_send_allowed(null, 'rejected', now(), 'timed');
+            absent boolean := kazsocial_private_send_allowed(null, null, now(), 'timed');
+            unknown boolean := kazsocial_private_send_allowed(null, null, now());
+            rejected boolean := kazsocial_private_send_allowed(null, 'rejected', now(), 'timed');
         begin
             if closed is not true then null; else raise exception 'closed-not-refused'; end if;
             if closed is false then null; else raise exception 'closed-not-false'; end if;
@@ -4506,14 +4506,14 @@ def test_a_reply_window_or_an_approved_template_allows_a_private_send(loaded_sch
             if unknown is false then null; else raise exception 'unknown-not-false'; end if;
             if rejected is not true then null; else raise exception 'rejected-not-refused'; end if;
             if rejected is false then null; else raise exception 'rejected-not-false'; end if;
-            if kazmax_private_send_allowed(
+            if kazsocial_private_send_allowed(
                 now() + interval '1 minute', 'pending', now(), 'timed') is not true then
                 raise exception 'an open window refused a free-form send';
             end if;
-            if kazmax_private_send_allowed(null, null, now(), 'none') is not true then
+            if kazsocial_private_send_allowed(null, null, now(), 'none') is not true then
                 raise exception 'a network with no window was refused';
             end if;
-            if kazmax_private_send_allowed(null, 'approved', now(), 'timed') is not true then
+            if kazsocial_private_send_allowed(null, 'approved', now(), 'timed') is not true then
                 raise exception 'an approved template was refused';
             end if;
         end $$;
@@ -4573,13 +4573,13 @@ def test_a_reply_window_or_an_approved_template_allows_a_private_send(loaded_sch
                                'messenger.message')) <> 4 then
                 raise exception 'a private kind was not registered';
             end if;
-            if kazmax_template_send_allowed(
+            if kazsocial_template_send_allowed(
                 '00000000-0000-7000-8000-000000000010',
                 '00000000-0000-7000-8000-0000000002d1',
                 '00000000-0000-7000-8000-0000000002d3') is not true then
                 raise exception 'own-template-refused';
             end if;
-            if kazmax_template_send_allowed(
+            if kazsocial_template_send_allowed(
                 '00000000-0000-7000-8000-000000000010',
                 '00000000-0000-7000-8000-0000000002d0',
                 '00000000-0000-7000-8000-0000000002d3') is not false then
@@ -4626,11 +4626,11 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
     assert loaded_schema is None
     import sys
 
-    from kazmax.kernel.i18n import Bilingual
-    from kazmax.kernel.loader import find_builtin, find_plugins
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.ports import Profile, ProfileRefused
-    from kazmax.modules.profiles.services.profiles import (
+    from kazsocial.kernel.i18n import Bilingual
+    from kazsocial.kernel.loader import find_builtin, find_plugins
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.ports import Profile, ProfileRefused
+    from kazsocial.modules.profiles.services.profiles import (
         _installed_json, _sql_list, add_module, apply_profile, examine,
         install_rules, load_registered, remove_module,
     )
@@ -4641,7 +4641,7 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
 
     class _Entry:
         name = "bluesky.network"
-        value = "kazmax_bluesky_network"
+        value = "kazsocial_bluesky_network"
 
     extra = find_plugins((_Entry(),))
     builtin = find_builtin()
@@ -4659,9 +4659,9 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
     assert found == () and resolved is not None
 
     def query(sql: str) -> str:
-        if "kazmax_tenant_option_choices_json" in sql:
+        if "kazsocial_tenant_option_choices_json" in sql:
             return "[]"
-        assert sql == f"select kazmax_tenant_settings_json('{_TENANT}'::uuid)::text"
+        assert sql == f"select kazsocial_tenant_settings_json('{_TENANT}'::uuid)::text"
         return json.dumps([{"key": key, "value": value} for key, value in resolved.settings])
 
     added: list[str] = []
@@ -4697,7 +4697,7 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
         inputs: tuple[str, ...] = (), tenant: str = _TENANT,
     ) -> str:
         return (
-            f"select kazmax_add_module('{tenant}', '{module}', {_sql_list(module_ids)}, "
+            f"select kazsocial_add_module('{tenant}', '{module}', {_sql_list(module_ids)}, "
             f"{_sql_list(options)}, {_sql_list(off)}, {settings}, {_sql_list(inputs)}, {present})"
         )
 
@@ -4903,7 +4903,7 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
             ) then
                 raise exception 'held stored';
             end if;
-            if kazmax_option_enabled('{_TENANT}', 'bluesky.floor.no_spam') is not true then
+            if kazsocial_option_enabled('{_TENANT}', 'bluesky.floor.no_spam') is not true then
                 raise exception 'floor off before removal';
             end if;
             if (select profile_id from profile_installs where tenant_id = '{other}')
@@ -4955,10 +4955,10 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
                 is distinct from '"kept@example.com"' then
                 raise exception 'marker deleted';
             end if;
-            if kazmax_option_enabled('{_TENANT}', 'bluesky.floor.no_spam') is not true then
+            if kazsocial_option_enabled('{_TENANT}', 'bluesky.floor.no_spam') is not true then
                 raise exception 'floor loosened';
             end if;
-            if kazmax_option_enabled('{_TENANT}', 'x.floor.engaged_first') is not true then
+            if kazsocial_option_enabled('{_TENANT}', 'x.floor.engaged_first') is not true then
                 raise exception 'x floor loosened';
             end if;
         end $$;
@@ -4991,7 +4991,7 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
                 where tenant_id = '{_TENANT}' and option_id = 'bluesky.mention') is not true then
                 raise exception 'mention not restored';
             end if;
-            if kazmax_option_enabled('{_TENANT}', 'bluesky.floor.no_spam') is not true then
+            if kazsocial_option_enabled('{_TENANT}', 'bluesky.floor.no_spam') is not true then
                 raise exception 'floor off after return';
             end if;
         end $$;
@@ -5031,13 +5031,13 @@ def test_adding_bluesky_keeps_the_company_choices_byte_for_byte(loaded_schema: N
     assert result == "ok"
 
 
-def test_add_module_reads_kazmax_tenant_settings_json(loaded_schema: None) -> None:
+def test_add_module_reads_kazsocial_tenant_settings_json(loaded_schema: None) -> None:
     """The service reads the database function. A caller map cannot change the value."""
     assert loaded_schema is None
-    from kazmax.kernel.loader import find_builtin
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.ports import ProfileRefused
-    from kazmax.modules.profiles.services.profiles import add_module
+    from kazsocial.kernel.loader import find_builtin
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.ports import ProfileRefused
+    from kazsocial.modules.profiles.services.profiles import add_module
 
     tenant = "00000000-0000-7000-8000-0000000000d1"
     row = "00000000-0000-7000-8000-0000000000d2"
@@ -5075,7 +5075,7 @@ def test_add_module_reads_kazmax_tenant_settings_json(loaded_schema: None) -> No
             )
         assert written == []
         assert caught.value.problem.code == "setting_changed"
-        assert seen == [f"select kazmax_tenant_settings_json('{tenant}'::uuid)::text"]
+        assert seen == [f"select kazsocial_tenant_settings_json('{tenant}'::uuid)::text"]
         assert "required" in apply_sql(seen[0])
         assert stale["governor.public_approval"] == "none"
     finally:
@@ -5090,11 +5090,11 @@ def test_sql_does_not_trust_the_caller_module_lists(loaded_schema: None) -> None
     Removing it with a foreign option, and without its own option, must not
     change either row.
     """
-    from kazmax.kernel.i18n import Bilingual
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.ports import Profile
-    from kazmax.modules.profiles.services.profiles import (
+    from kazsocial.kernel.i18n import Bilingual
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.ports import Profile
+    from kazsocial.modules.profiles.services.profiles import (
         _installed_json, apply_profile, examine, load_registered,
     )
 
@@ -5128,7 +5128,7 @@ def test_sql_does_not_trust_the_caller_module_lists(loaded_schema: None) -> None
         do $body$
         begin
             begin
-                perform kazmax_add_module(
+                perform kazsocial_add_module(
                     '{thin}', 'networks.x', array['networks.x'],
                     array['x.network'], array[]::text[], {settings},
                     array[]::text[], {present});
@@ -5147,7 +5147,7 @@ def test_sql_does_not_trust_the_caller_module_lists(loaded_schema: None) -> None
                 raise exception 'dependency-free addition stored the network';
             end if;
             begin
-                perform kazmax_remove_module(
+                perform kazsocial_remove_module(
                     '{full}', 'networks.x', array['channel.telegram'], {present});
                 raise exception 'removal accepted another module option';
             exception
@@ -5158,7 +5158,7 @@ def test_sql_does_not_trust_the_caller_module_lists(loaded_schema: None) -> None
                     end if;
             end;
             begin
-                perform kazmax_remove_module(
+                perform kazsocial_remove_module(
                     '{full}', 'networks.x', array['x.workflow.mentions.poll'], {present});
                 raise exception 'removal left the network option out';
             exception
@@ -5169,7 +5169,7 @@ def test_sql_does_not_trust_the_caller_module_lists(loaded_schema: None) -> None
                     end if;
             end;
             begin
-                perform kazmax_add_module(
+                perform kazsocial_add_module(
                     '{full}', 'profiles', array['profiles'],
                     array[]::text[], array[]::text[], '{{}}'::jsonb,
                     array[]::text[], {present}, 'profiles.government');
@@ -5214,9 +5214,9 @@ def test_an_explicit_off_during_removal_is_not_restored(loaded_schema: None) -> 
     """
     import json
 
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import (
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import (
         add_module, choice_sql, examine, load_registered, module_choice_sql, remove_module,
     )
 
@@ -5228,7 +5228,7 @@ def test_an_explicit_off_during_removal_is_not_restored(loaded_schema: None) -> 
     found, resolved = examine(loaded["profiles.personal"], loaded, modules, registries)
     assert found == () and resolved is not None
     applied: list[str] = []
-    from kazmax.modules.profiles.services.profiles import apply_profile
+    from kazsocial.modules.profiles.services.profiles import apply_profile
     apply_profile(
         loaded["profiles.personal"], loaded, modules, registries, tenant, applied.append,
     )
@@ -5239,9 +5239,9 @@ def test_an_explicit_off_during_removal_is_not_restored(loaded_schema: None) -> 
     added: list[str] = []
 
     def query(sql: str) -> str:
-        if "kazmax_tenant_option_choices_json" in sql:
+        if "kazsocial_tenant_option_choices_json" in sql:
             return "[]"
-        assert "kazmax_tenant_settings_json" in sql
+        assert "kazsocial_tenant_settings_json" in sql
         return json.dumps([{"key": key, "value": value} for key, value in resolved.settings])
 
     add_module(
@@ -5296,9 +5296,9 @@ def test_a_repeated_restore_keeps_the_organisation_off_and_reports_it(loaded_sch
     """
     import sys
 
-    from kazmax.kernel.loader import find_builtin, find_modules, find_plugins
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import (
+    from kazsocial.kernel.loader import find_builtin, find_modules, find_plugins
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import (
         add_module, choice_sql, examine, install_rules, load_registered, remove_module,
     )
 
@@ -5309,7 +5309,7 @@ def test_a_repeated_restore_keeps_the_organisation_off_and_reports_it(loaded_sch
 
     class _Entry:
         name = "bluesky.network"
-        value = "kazmax_bluesky_network"
+        value = "kazsocial_bluesky_network"
 
     extra = find_plugins((_Entry(),))
     builtin = find_builtin()
@@ -5322,13 +5322,13 @@ def test_a_repeated_restore_keeps_the_organisation_off_and_reports_it(loaded_sch
     assert found == () and company is not None
     tenant = "00000000-0000-7000-8000-0000000000e4"
     applied: list[str] = []
-    from kazmax.modules.profiles.services.profiles import apply_profile
+    from kazsocial.modules.profiles.services.profiles import apply_profile
     apply_profile(
         loaded["profiles.company"], loaded, modules, registries, tenant, applied.append,
     )
 
     def settings_of(sql: str) -> str:
-        if "kazmax_tenant_option_choices_json" in sql:
+        if "kazsocial_tenant_option_choices_json" in sql:
             return "[]"
         return json.dumps([{"key": key, "value": value} for key, value in company.settings])
 
@@ -5434,11 +5434,11 @@ def test_concurrent_add_and_remove_cannot_leave_a_requirement_off(loaded_schema:
     import time
     from concurrent.futures import ThreadPoolExecutor
 
-    from kazmax.kernel.i18n import Bilingual
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.ports import Profile
-    from kazmax.modules.profiles.services.profiles import (
+    from kazsocial.kernel.i18n import Bilingual
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.ports import Profile
+    from kazsocial.modules.profiles.services.profiles import (
         add_module, apply_profile, remove_module,
     )
 
@@ -5455,9 +5455,9 @@ def test_concurrent_add_and_remove_cannot_leave_a_requirement_off(loaded_schema:
     added: list[str] = []
 
     def query(sql: str) -> str:
-        if "kazmax_tenant_option_choices_json" in sql:
+        if "kazsocial_tenant_option_choices_json" in sql:
             return "[]"
-        if "kazmax_tenant_settings_json" in sql:
+        if "kazsocial_tenant_settings_json" in sql:
             return "[]"
         raise AssertionError(sql)
 
@@ -5472,7 +5472,7 @@ def test_concurrent_add_and_remove_cannot_leave_a_requirement_off(loaded_schema:
         f"values ('{tenant}', 'race-dep', 'Race', 'سباق');\n"
         f"{applied[0]}"
     )
-    container = os.environ["KAZMAX_TEST_PG_CONTAINER"]
+    container = os.environ["KAZSOCIAL_TEST_PG_CONTAINER"]
     command = [
         "docker", "exec", "-i", container, "psql", "-v", "ON_ERROR_STOP=1",
         "-U", "postgres", "-d", _TEST_DATABASE, "-q", "-t", "-A",
@@ -5499,14 +5499,14 @@ def test_concurrent_add_and_remove_cannot_leave_a_requirement_off(loaded_schema:
             time.sleep(0.1)
         assert seen == "1"
         apply_sql(
-            "create or replace function kazmax_test_hold_profile() returns trigger "
+            "create or replace function kazsocial_test_hold_profile() returns trigger "
             "language plpgsql as $$ begin "
             f"perform pg_advisory_lock({lock}); perform pg_advisory_unlock({lock}); "
             "return new; end $$; "
-            "drop trigger if exists kazmax_test_hold_profile on profile_modules; "
-            "create trigger kazmax_test_hold_profile before insert or update "
+            "drop trigger if exists kazsocial_test_hold_profile on profile_modules; "
+            "create trigger kazsocial_test_hold_profile before insert or update "
             "on profile_modules for each row "
-            "execute function kazmax_test_hold_profile();"
+            "execute function kazsocial_test_hold_profile();"
         )
 
         def run(sql: str) -> str:
@@ -5533,8 +5533,8 @@ def test_concurrent_add_and_remove_cannot_leave_a_requirement_off(loaded_schema:
     finally:
         holder.wait(timeout=20)
         apply_sql(
-            "drop trigger if exists kazmax_test_hold_profile on profile_modules; "
-            "drop function if exists kazmax_test_hold_profile();"
+            "drop trigger if exists kazsocial_test_hold_profile on profile_modules; "
+            "drop function if exists kazsocial_test_hold_profile();"
         )
 
 
@@ -5547,15 +5547,15 @@ def test_an_upgrade_from_0007_removal_surfaces_unresolved_options(loaded_schema:
     An option turned off on a module that stayed on stays the organisation's.
     Turning one unresolved option on does not turn its siblings on.
     """
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import (
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import (
         _installed_json, add_module, apply_profile, choice_sql, examine,
         install_rules, load_registered, remove_module,
     )
 
     assert loaded_schema is None
-    schema = "kazmax_upgrade24"
+    schema = "kazsocial_upgrade24"
     tenant = "00000000-0000-7000-8000-0000000000e6"
     modules = find_modules()
     registries = registries_at_start(modules)
@@ -5597,7 +5597,7 @@ def test_an_upgrade_from_0007_removal_surfaces_unresolved_options(loaded_schema:
             })
 
     def query(sql: str) -> str:
-        if "kazmax_tenant_option_choices_json" in sql:
+        if "kazsocial_tenant_option_choices_json" in sql:
             return json.dumps(choices)
         return json.dumps([
             {"key": key, "value": value} for key, value in resolved.settings
@@ -5614,7 +5614,7 @@ def test_an_upgrade_from_0007_removal_surfaces_unresolved_options(loaded_schema:
     population = "\n".join((
         "insert into tenants (id, slug, name_en, name_ar) "
         f"values ('{tenant}', 'upgrade-0007', 'Upgrade', 'ترقية');",
-        "select kazmax_install_rules("
+        "select kazsocial_install_rules("
         f"'[]'::jsonb, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, {present});",
         applied[0],
         "update profile_options set enabled = false "
@@ -5627,11 +5627,11 @@ def test_an_upgrade_from_0007_removal_surfaces_unresolved_options(loaded_schema:
         f"set search_path to {schema}, public;",
     ]
     for item in files[:cut]:
-        body.append(f"-- kazmax-file: {item.label}")
+        body.append(f"-- kazsocial-file: {item.label}")
         body.append(item.path.read_text(encoding="utf-8"))
     body.append(population)
     for item in files[cut:]:
-        body.append(f"-- kazmax-file: {item.label}")
+        body.append(f"-- kazsocial-file: {item.label}")
         body.append(item.path.read_text(encoding="utf-8"))
     body.append(install_rules(registries, modules))
     body.append(
@@ -5712,7 +5712,7 @@ def test_an_upgrade_keeps_an_old_execution_and_records_it_as_a_claim(
     (an old approval is never sent twice); it copies it into claimed_at.
     """
     assert loaded_schema is None
-    schema = "kazmax_upgrade_claim"
+    schema = "kazsocial_upgrade_claim"
     tenant = "00000000-0000-7000-8000-0000000000f1"
     workspace = "00000000-0000-7000-8000-0000000000f2"
     request = "00000000-0000-7000-8000-0000000000f3"
@@ -5728,7 +5728,7 @@ def test_an_upgrade_keeps_an_old_execution_and_records_it_as_a_claim(
         f"set search_path to {schema}, public;",
     ]
     for item in files[:cut]:
-        body.append(f"-- kazmax-file: {item.label}")
+        body.append(f"-- kazsocial-file: {item.label}")
         body.append(item.path.read_text(encoding="utf-8"))
     body.append(
         f"insert into tenants (id, slug, name_en, name_ar) "
@@ -5743,7 +5743,7 @@ def test_an_upgrade_keeps_an_old_execution_and_records_it_as_a_claim(
         "alter table approval_requests enable trigger user;"
     )
     for item in files[cut:]:
-        body.append(f"-- kazmax-file: {item.label}")
+        body.append(f"-- kazsocial-file: {item.label}")
         body.append(item.path.read_text(encoding="utf-8"))
     body.append(
         "do $upgrade$\n"
@@ -5767,35 +5767,35 @@ _NOTE_WORKSPACE = "00000000-0000-7000-8000-00000000f282"
 _NOTE_ACCOUNT = "00000000-0000-7000-8000-00000000f283"
 _NOTE_PACKAGES = {
     "place": {
-        "path": "templates/network/kazmax_place_network/migrations/0001_notes.sql",
+        "path": "templates/network/kazsocial_place_network/migrations/0001_notes.sql",
         "table": "place_notes",
         "trigger": "place_network_deletions",
         "functions": (
-            "kazmax_place_on_network_deletion()",
-            "kazmax_place_refuse_tombstone_text()",
-            "kazmax_place_content_lock(uuid, uuid, text, text)",
+            "kazsocial_place_on_network_deletion()",
+            "kazsocial_place_refuse_tombstone_text()",
+            "kazsocial_place_content_lock(uuid, uuid, text, text)",
         ),
         "pause": 88002821,
     },
     "bluesky": {
-        "path": "examples/bluesky/kazmax_bluesky_network/migrations/0001_notes.sql",
+        "path": "examples/bluesky/kazsocial_bluesky_network/migrations/0001_notes.sql",
         "table": "bluesky_notes",
         "trigger": "bluesky_network_deletions",
         "functions": (
-            "kazmax_bluesky_on_network_deletion()",
-            "kazmax_bluesky_refuse_tombstone_text()",
-            "kazmax_bluesky_content_lock(uuid, uuid, text, text)",
+            "kazsocial_bluesky_on_network_deletion()",
+            "kazsocial_bluesky_refuse_tombstone_text()",
+            "kazsocial_bluesky_content_lock(uuid, uuid, text, text)",
         ),
         "pause": 88002822,
     },
     "mastodon": {
-        "path": "examples/mastodon/kazmax_mastodon_network/migrations/0001_notes.sql",
+        "path": "examples/mastodon/kazsocial_mastodon_network/migrations/0001_notes.sql",
         "table": "mastodon_notes",
         "trigger": "mastodon_network_deletions",
         "functions": (
-            "kazmax_mastodon_on_network_deletion()",
-            "kazmax_mastodon_refuse_tombstone_text()",
-            "kazmax_mastodon_content_lock(uuid, uuid, text, text)",
+            "kazsocial_mastodon_on_network_deletion()",
+            "kazsocial_mastodon_refuse_tombstone_text()",
+            "kazsocial_mastodon_content_lock(uuid, uuid, text, text)",
         ),
         "pause": 88002823,
     },
@@ -5901,7 +5901,7 @@ def test_a_person_tombstone_leaves_the_post_note(loaded_schema: None, network: s
 def _advisory_session(sql: str) -> subprocess.Popen[bytes]:
     command = _runner()
     if command is None:
-        pytest.skip("no disposable Postgres: set KAZMAX_TEST_PG_CONTAINER or KAZMAX_TEST_DATABASE")
+        pytest.skip("no disposable Postgres: set KAZSOCIAL_TEST_PG_CONTAINER or KAZSOCIAL_TEST_DATABASE")
     proc = subprocess.Popen(
         command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
@@ -6037,9 +6037,9 @@ def test_a_profile_off_is_stored_when_the_module_is_added(loaded_schema: None) -
     import json
     from dataclasses import replace
 
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import (
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import (
         add_module, apply_profile, examine, load_registered,
     )
 
@@ -6065,9 +6065,9 @@ def test_a_profile_off_is_stored_when_the_module_is_added(loaded_schema: None) -
     profiles["bluesky.profile"] = disabled
 
     def settings_of(sql: str) -> str:
-        if "kazmax_tenant_option_choices_json" in sql:
+        if "kazsocial_tenant_option_choices_json" in sql:
             return "[]"
-        if "kazmax_tenant_settings_json" in sql:
+        if "kazsocial_tenant_settings_json" in sql:
             return json.dumps([
                 {"key": key, "value": value} for key, value in company.settings
             ])
@@ -6082,7 +6082,7 @@ def test_a_profile_off_is_stored_when_the_module_is_added(loaded_schema: None) -
     assert "bluesky.deletion" in added.options_on
 
     def later(sql: str) -> str:
-        if "kazmax_tenant_option_choices_json" in sql:
+        if "kazsocial_tenant_option_choices_json" in sql:
             return json.dumps([{
                 "option_id": "bluesky.mention", "enabled": False,
                 "off_cause": "organisation", "removed_with": None,
@@ -6138,9 +6138,9 @@ def test_the_held_option_install_read_and_start_as_an_ordinary_role(
     organisation's disagreement.
     """
     assert loaded_schema is None
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import install_rules
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import install_rules
 
     installed = find_modules()
     install_sql = install_rules(registries_at_start(installed), installed)
@@ -6148,11 +6148,11 @@ def test_the_held_option_install_read_and_start_as_an_ordinary_role(
     tenant_b = "00000000-0000-7000-8000-0000000009a2"
     held = "x.workflow.lists.members"
     result = _script(f"""
-        drop role if exists kazmax_plain_owner;
-        create role kazmax_plain_owner nologin nosuperuser nobypassrls;
-        grant usage on schema public to kazmax_plain_owner;
-        grant select, insert, update, delete on all tables in schema public to kazmax_plain_owner;
-        grant execute on all functions in schema public to kazmax_plain_owner;
+        drop role if exists kazsocial_plain_owner;
+        create role kazsocial_plain_owner nologin nosuperuser nobypassrls;
+        grant usage on schema public to kazsocial_plain_owner;
+        grant select, insert, update, delete on all tables in schema public to kazsocial_plain_owner;
+        grant execute on all functions in schema public to kazsocial_plain_owner;
         insert into tenants (id, slug, name_en, name_ar) values
             ('{tenant_a}', 'held-a', 'Held A', 'أ'),
             ('{tenant_b}', 'held-b', 'Held B', 'ب');
@@ -6162,9 +6162,9 @@ def test_the_held_option_install_read_and_start_as_an_ordinary_role(
             (gen_random_uuid(), '{tenant_b}', '{held}', true, null);
         set local session_replication_role = origin;
         create temp table held_result (name text, value text);
-        grant all on held_result to kazmax_plain_owner;
-        select set_config('kazmax.tenant_id', '{tenant_a}', true);
-        set local role kazmax_plain_owner;
+        grant all on held_result to kazsocial_plain_owner;
+        select set_config('kazsocial.tenant_id', '{tenant_a}', true);
+        set local role kazsocial_plain_owner;
         {install_sql}
         reset role;
         insert into held_result
@@ -6177,34 +6177,34 @@ def test_the_held_option_install_read_and_start_as_an_ordinary_role(
         update profile_options set enabled = true, off_cause = null
             where tenant_id = '{tenant_a}' and option_id = '{held}';
         set local session_replication_role = origin;
-        set local role kazmax_plain_owner;
+        set local role kazsocial_plain_owner;
         do $$
         declare
             got text;
         begin
-            perform set_config('kazmax.tenant_id', '{tenant_a}', true);
+            perform set_config('kazsocial.tenant_id', '{tenant_a}', true);
             begin
-                got := kazmax_option_enabled('{tenant_a}', '{held}')::text;
+                got := kazsocial_option_enabled('{tenant_a}', '{held}')::text;
             exception when others then
                 got := 'refused';
             end;
             insert into held_result values ('read-a', got);
             begin
-                perform kazmax_require_rules();
+                perform kazsocial_require_rules();
                 got := 'allowed';
             exception when others then
                 got := 'refused';
             end;
             insert into held_result values ('start-a', got);
-            perform set_config('kazmax.tenant_id', '{tenant_b}', true);
+            perform set_config('kazsocial.tenant_id', '{tenant_b}', true);
             begin
-                got := kazmax_option_enabled('{tenant_b}', '{held}')::text;
+                got := kazsocial_option_enabled('{tenant_b}', '{held}')::text;
             exception when others then
                 got := 'refused';
             end;
             insert into held_result values ('read-b', got);
             begin
-                perform kazmax_require_rules();
+                perform kazsocial_require_rules();
                 got := 'allowed';
             exception when others then
                 got := 'refused';
@@ -6246,11 +6246,11 @@ def test_an_extra_module_without_its_inputs_is_refused(loaded_schema: None) -> N
     """
     import sys
 
-    from kazmax.kernel.i18n import Bilingual
-    from kazmax.kernel.loader import find_builtin, find_modules, find_plugins
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.ports import Profile
-    from kazmax.modules.profiles.services.profiles import (
+    from kazsocial.kernel.i18n import Bilingual
+    from kazsocial.kernel.loader import find_builtin, find_modules, find_plugins
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.ports import Profile
+    from kazsocial.modules.profiles.services.profiles import (
         _installed_json, _sql_list, apply_profile, install_rules,
     )
 
@@ -6261,7 +6261,7 @@ def test_an_extra_module_without_its_inputs_is_refused(loaded_schema: None) -> N
 
     class _Entry:
         name = "mastodon.network"
-        value = "kazmax_mastodon_network"
+        value = "kazsocial_mastodon_network"
 
     extra = find_plugins((_Entry(),))
     builtin = find_builtin()
@@ -6300,7 +6300,7 @@ def test_an_extra_module_without_its_inputs_is_refused(loaded_schema: None) -> N
             do $body$
             begin
                 begin
-                    perform kazmax_add_module(
+                    perform kazsocial_add_module(
                         '{tenant}', 'i18n', {named},
                         array[]::text[], array[]::text[], {settings},
                         array[]::text[], {present}, null);
@@ -6323,7 +6323,7 @@ def test_an_extra_module_without_its_inputs_is_refused(loaded_schema: None) -> N
                     is not true then
                     raise exception 'the root module was not left on';
                 end if;
-                perform kazmax_add_module(
+                perform kazsocial_add_module(
                     '{tenant}', 'i18n', {named},
                     array[]::text[], array[]::text[], {supplied},
                     array[]::text[], {present}, null);
@@ -6353,11 +6353,11 @@ def _run_sql(sql: str) -> tuple[int, str, str]:
 
 
 def _lock_halves(tenant: str) -> str:
-    """SQL expressions for the advisory-lock identity ``kazmax_profile_lock`` uses."""
+    """SQL expressions for the advisory-lock identity ``kazsocial_profile_lock`` uses."""
     return (
-        f"hashtextextended('kazmax-profile-{tenant}', 0)",
-        f"((hashtextextended('kazmax-profile-{tenant}', 0) >> 32) & 4294967295)::oid",
-        f"(hashtextextended('kazmax-profile-{tenant}', 0) & 4294967295)::oid",
+        f"hashtextextended('kazsocial-profile-{tenant}', 0)",
+        f"((hashtextextended('kazsocial-profile-{tenant}', 0) >> 32) & 4294967295)::oid",
+        f"(hashtextextended('kazsocial-profile-{tenant}', 0) & 4294967295)::oid",
     )
 
 
@@ -6370,11 +6370,11 @@ def test_a_deliberate_enable_cannot_skip_its_dependency(loaded_schema: None) -> 
     """
     from concurrent.futures import ThreadPoolExecutor
 
-    from kazmax.kernel.i18n import Bilingual
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.ports import Profile
-    from kazmax.modules.profiles.services.profiles import apply_profile, module_choice_sql
+    from kazsocial.kernel.i18n import Bilingual
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.ports import Profile
+    from kazsocial.modules.profiles.services.profiles import apply_profile, module_choice_sql
 
     assert loaded_schema is None
     modules = find_modules()
@@ -6395,9 +6395,9 @@ def test_a_deliberate_enable_cannot_skip_its_dependency(loaded_schema: None) -> 
         f"{applied[0]}\n"
         "insert into profile_modules (id, tenant_id, module_id, enabled, kept_floors) "
         f"values (gen_random_uuid(), '{tenant}', 'security', false, false);\n"
-        "create or replace function kazmax_test_wait_for_profile_waiter(p_tenant uuid) "
+        "create or replace function kazsocial_test_wait_for_profile_waiter(p_tenant uuid) "
         "returns void language plpgsql as $$ "
-        "declare key bigint := hashtextextended('kazmax-profile-' || p_tenant::text, 0); "
+        "declare key bigint := hashtextextended('kazsocial-profile-' || p_tenant::text, 0); "
         "declare high oid := ((key >> 32) & 4294967295)::oid; "
         "declare low oid := (key & 4294967295)::oid; "
         "begin loop exit when exists ("
@@ -6408,7 +6408,7 @@ def test_a_deliberate_enable_cannot_skip_its_dependency(loaded_schema: None) -> 
         "begin;\n"
         "set local statement_timeout = '30s';\n"
         f"{disable}\n"
-        f"select kazmax_test_wait_for_profile_waiter('{tenant}');\n"
+        f"select kazsocial_test_wait_for_profile_waiter('{tenant}');\n"
         "commit;\n"
     )
     enabler = (
@@ -6443,7 +6443,7 @@ def test_a_deliberate_enable_cannot_skip_its_dependency(loaded_schema: None) -> 
         )
         assert "security:true" not in state
     finally:
-        apply_sql("drop function if exists kazmax_test_wait_for_profile_waiter(uuid);")
+        apply_sql("drop function if exists kazsocial_test_wait_for_profile_waiter(uuid);")
 
 
 def test_add_module_reports_the_committed_options(loaded_schema: None) -> None:
@@ -6458,9 +6458,9 @@ def test_add_module_reports_the_committed_options(loaded_schema: None) -> None:
     """
     import sys
 
-    from kazmax.kernel.loader import find_builtin, find_modules, find_plugins
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import (
+    from kazsocial.kernel.loader import find_builtin, find_modules, find_plugins
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import (
         add_module, apply_profile, choice_sql, examine, install_rules,
         load_registered, remove_module,
     )
@@ -6472,7 +6472,7 @@ def test_add_module_reports_the_committed_options(loaded_schema: None) -> None:
 
     class _Entry:
         name = "bluesky.network"
-        value = "kazmax_bluesky_network"
+        value = "kazsocial_bluesky_network"
 
     extra = find_plugins((_Entry(),))
     builtin = find_builtin()
@@ -6492,7 +6492,7 @@ def test_add_module_reports_the_committed_options(loaded_schema: None) -> None:
     )
 
     def stored_settings(sql: str) -> str:
-        if "kazmax_tenant_option_choices_json" in sql:
+        if "kazsocial_tenant_option_choices_json" in sql:
             return "[]"
         return json.dumps([
             {"key": key, "value": value} for key, value in company.settings

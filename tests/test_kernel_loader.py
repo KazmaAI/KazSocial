@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import pytest
 from conftest import SampleTree, manifest_text
 
-from kazmax.kernel.errors import ConfigError
-from kazmax.kernel.loader import dependency_order, find_builtin, find_modules, find_plugins
+from kazsocial.kernel.errors import ConfigError
+from kazsocial.kernel.loader import dependency_order, find_builtin, find_modules, find_plugins
 
 
 def test_no_modules_folder_means_no_modules(tmp_path: Path) -> None:

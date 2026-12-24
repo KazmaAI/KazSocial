@@ -7,8 +7,8 @@ from uuid import UUID
 
 import pytest
 
-from kazmax.kernel.ids import TenantId
-from kazmax.kernel.permit import Permit
+from kazsocial.kernel.ids import TenantId
+from kazsocial.kernel.permit import Permit
 
 T0 = datetime(2026, 12, 11, 9, 0, tzinfo=UTC)
 TENANT = TenantId(UUID("01900000-0000-7000-8000-000000000001"))

@@ -17,7 +17,7 @@ Commit: `f15c2f6ed32b60148869610793aaf2573bed28a4`.
 
 SQL computes the permitted closure from the selected profile and the
 catalogue. `profile_module_catalog` gains kind `member`: the modules a
-profile names. `kazmax_profile_member_closure` adds what those modules
+profile names. `kazsocial_profile_member_closure` adds what those modules
 require. A module in the call that this closure does not explain is an
 independent addition. It must ship exactly one profile, and every input of
 that profile must already be stored or be in this call's settings. A module
@@ -48,7 +48,7 @@ No test was edited to make it pass. No gate was loosened.
 
 Commit: `f790014a947967755a7df859a2b4af7a96781caa`.
 
-`kazmax_guard_enabled_closure` is a deferred constraint trigger on
+`kazsocial_guard_enabled_closure` is a deferred constraint trigger on
 `profile_modules`. At the end of the transaction it re-reads the row and
 walks the whole requirement closure. A module that is on while something it
 requires is off raises, and the transaction rolls back. Direct choice, add,
@@ -77,7 +77,7 @@ No test was edited to make it pass. No gate was loosened.
 
 Commit: the commit that adds `0017_committed_state.sql`.
 
-`kazmax_add_module` returns jsonb read after its writes, in the same locked
+`kazsocial_add_module` returns jsonb read after its writes, in the same locked
 transaction: each module it touched, and each option of those modules with
 enabled, off_cause and removed_with. When `write` returns that text,
 `add_module` uses it and drops the proposal. An option already on stays in
@@ -220,7 +220,7 @@ is not swallowed, and `networks.x` is not exempt.
 
 `test_conformance.py` and `test_outside_conformance.py` passed. Gates passed
 (gates 37, kernel gates 41, settlement 3, doc paths 5).
-`python -m kazmax.testing` passed for `bluesky.network`, `slack.channel` and
+`python -m kazsocial.testing` passed for `bluesky.network`, `slack.channel` and
 `discord.channel`, and failed for `mastodon.network`. No settlement row.
 
 ### Third 25 — a wired verifier accepts the module's own signature
@@ -242,7 +242,7 @@ wired, so they keep passing without a fixture.
 The new test failed first. The check returned no problems.
 `test_conformance.py` and `test_outside_conformance.py` passed. Gates passed
 (gates 37, kernel gates 41, settlement 3, doc paths 5). Bluesky, Slack and
-Discord passed `python -m kazmax.testing`. Mastodon failed it.
+Discord passed `python -m kazsocial.testing`. Mastodon failed it.
 
 ### Third 26 — a name and a foreign key do not exempt a copy
 
@@ -333,7 +333,7 @@ No test assertion was loosened.
 
 Commit: the commit that shares `readiness_problems`.
 
-`kazmax.kernel.gates.readiness_problems` is what `start` and the module
+`kazsocial.kernel.gates.readiness_problems` is what `start` and the module
 check both call. It does not migrate or open a connection. It checks the
 request window, the platform layer and, at startup, the call shape of each
 network and channel port method. The check reports a method's shape through
@@ -341,7 +341,7 @@ the same `same_call_shape` comparison. A shape is the parameter's name, its
 kind and its default. A network or a channel on a layer other than 6 is
 refused. Layer 7 stays the runtime.
 
-Choice: the validator lives in `kazmax.kernel.gates`, which both sides may
+Choice: the validator lives in `kazsocial.kernel.gates`, which both sides may
 import. `composition.py` was not edited. Startup still refuses a stale
 window with the same sentence. A layer problem and a shape problem have
 their own sentences.
@@ -358,7 +358,7 @@ gates passed. `scripts/gen_catalog.py --check` passed. No option changed.
 
 Commit: the commit that stops matching English substrings.
 
-`kazmax.kernel.diagnostics.CODES` is the index. `note` writes the English
+`kazsocial.kernel.diagnostics.CODES` is the index. `note` writes the English
 at the place that found the problem and takes the Arabic and the remedy
 from the code. `explain` no longer searches the English. A sentence with
 no code is `unclassified`. `owner` and `claimant` are fields on the
@@ -452,8 +452,8 @@ Tests that failed first: `test_a_missing_timestamp_is_not_a_silent_pass`,
 `test_a_built_in_wired_verifier_is_proved`.
 
 Both guides document `SIGNED_WEBHOOK`. The channel starter shows it in
-`templates/channel/kazmax_desk_channel/fixtures.py`. Telegram's fixture is
-`kazmax.modules.channels.telegram.fixtures`.
+`templates/channel/kazsocial_desk_channel/fixtures.py`. Telegram's fixture is
+`kazsocial.modules.channels.telegram.fixtures`.
 
 Conformance, outside conformance and the gates passed. Bluesky, Slack and
 Discord passed the module check. Mastodon failed it for the same reasons.
@@ -476,9 +476,9 @@ Discord passed the module check. Mastodon failed it for the same reasons.
 
 ### Review round — startup does not load the check package
 
-`collect_port_methods` lives in the kernel. `kazmax.start` passes it the
-network and channel ports and does not import `kazmax.testing`. A file
-under `src/kazmax` outside `testing` that imports `kazmax.testing` is a
+`collect_port_methods` lives in the kernel. `kazsocial.start` passes it the
+network and channel ports and does not import `kazsocial.testing`. A file
+under `src/kazsocial` outside `testing` that imports `kazsocial.testing` is a
 problem. Start chooses the refusal from the problem's code
 (`request_window`, `wrong_port_signature`), not from English words. A
 wrong action call is `signature.bind` of the role's arguments. A fetch
@@ -534,7 +534,7 @@ Discord passed the module check. Mastodon failed it for the same reasons.
 
 `crypto_problems` in the kernel follows the merge note. A file under a
 `tests` directory is out of scope, and so is
-`kazmax.modules.security.adapters`. The rest refuse a three-argument `pow`,
+`kazsocial.modules.security.adapters`. The rest refuse a three-argument `pow`,
 a constant power whose exponent is 64 or more, an integer wider than 64
 bits, the named hashlib and `hmac.digest` calls, and a function or class
 whose name is a primitive and that both calls `int.from_bytes` and uses
@@ -678,7 +678,7 @@ Discord passed the module check. Mastodon failed it for the same reasons.
 
 ### Review round — SQL visibility has an unknown answer
 
-`kazmax_action_visibility` answers public, private, or unknown. A missing
+`kazsocial_action_visibility` answers public, private, or unknown. A missing
 row is unknown. The governor refuses unknown, and it refuses a stored
 answer that does not match the registry. Third 14 is settled.
 
@@ -721,7 +721,7 @@ Discord passed the module check. Mastodon failed it for the same reasons.
 
 ## The whole suite
 
-One pytest, sequential, with `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test`.
+One pytest, sequential, with `KAZSOCIAL_TEST_PG_CONTAINER=kazsocial-grok-test`.
 The schema loaded. 2,501 passed in 1606.34s.
 
 The first run was 6 failed. A network profile's terms notice was not an
@@ -731,7 +731,7 @@ before the governor read its visibility, and the company profile then
 required approval for that public action. Those tests now match the rules.
 The second run passed.
 
-Bluesky, Slack and Discord passed `python -m kazmax.testing`. Mastodon
+Bluesky, Slack and Discord passed `python -m kazsocial.testing`. Mastodon
 failed it for the same nine codes.
 
 ## Where the next starts
@@ -796,7 +796,7 @@ bodies, the settings reader, and a stopped Docker.
 
 ### Module checks
 
-`python -m kazmax.testing`:
+`python -m kazsocial.testing`:
 
 - `bluesky.network` exit 0
 - `slack.channel` exit 0
@@ -822,7 +822,7 @@ this round's wording were fixed, and those tests were run again: the
 signed-webhook proofs (with intake `webhook`), the template checks, the
 staff-channel sentence, the terms notice, the text catalogue, the named
 column, and `test_organisation_settings.py` (exit 0 on
-`kazmax-grok-test`). `test_a_profile_off_is_stored_when_the_module_is_added`
+`kazsocial-grok-test`). `test_a_profile_off_is_stored_when_the_module_is_added`
 failed in the parallel part and passed alone (exit 0). The parallel
 `docker exec` errors in organisation settings did not repeat alone.
 

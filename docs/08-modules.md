@@ -10,7 +10,7 @@ the files they own" sections of docs/06-architecture.md, and those two
 documents are rewritten to match. Decisions 11 and 12 apply now;
 [AGENTS.md](../AGENTS.md) already says so.
 
-KazmaX declares every capability it will ever offer from day 0. This
+KazSocial declares every capability it will ever offer from day 0. This
 proposal keeps that idea and changes how the code is packaged. Today it is
 organised **by layer**. The proposal organises it **by module**: a small
 kernel, and one package per capability (memory, governor, X and so on) that
@@ -61,7 +61,7 @@ What the review of 11 December 2026 found:
 ## The shape
 
 ```
-kazmax/
+kazsocial/
   kernel/            the only code every module may depend on
   modules/
     storage/  security/  events/  effects/  jobs/  audit/  observability/  i18n/
@@ -104,7 +104,7 @@ Each declaration file holds a tuple named after what it declares (`OPTIONS`,
 `kinds.py` `TOOLS`, `FLOW_TRIGGERS`, `FLOW_ACTIONS`, `ACTION_KINDS`,
 `INTERACTION_KINDS`, `NETWORKS`, `FLOORS`, `HELD`, `PUBLIC_ACTIONS`, `METRICS`,
 `CHANNEL_CAPABILITIES`). Each entry has a text `id` and a
-`Bilingual` `title`; `kazmax.kernel.registry.Declaration` is the plain form.
+`Bilingual` `title`; `kazsocial.kernel.registry.Declaration` is the plain form.
 
 `module.toml`:
 
@@ -128,7 +128,7 @@ Each declaration file holds a tuple named after what it declares (`OPTIONS`,
 An unknown key is refused, so a misspelt key never passes silently.
 
 **Built-in modules and plugins are the same thing.** The kernel finds modules
-through one entry-point group, `kazmax.modules` (`find_modules`). A
+through one entry-point group, `kazsocial.modules` (`find_modules`). A
 third-party module can bring tables, events, options, permissions, settings,
 routes, pages, tools, flow triggers and actions, and a whole network, under
 the same checks as a built-in one. `require` uses the registries of the
@@ -220,11 +220,11 @@ Where today's areas go:
 These replace the layer gates in `tests/test_gates.py`. Each new gate is at
 least as strict as the gate it replaces, and each one proves itself on a
 deliberately broken sample, as today's gates do. The old gates stay until the
-new ones cover them. The new gates are in `kazmax.kernel.gates`, and
+new ones cover them. The new gates are in `kazsocial.kernel.gates`, and
 `tests/test_kernel_gates.py` runs them.
 
 While the code moves, two allowances hold, and both end with the move: a
-module may import the legacy contracts in `kazmax.ports`, and a module's
+module may import the legacy contracts in `kazsocial.ports`, and a module's
 table may reference a table of the legacy migrations.
 
 1. The kernel imports nothing from any module.
@@ -275,7 +275,7 @@ table may reference a table of the legacy migrations.
 
 - **No permit, no outward action.** `Permit` is a kernel type. The governor
   creates a production permit from a stored decision (a gate checks this).
-  The module check's private factory, `kazmax.testing.permits`, is the only
+  The module check's private factory, `kazsocial.testing.permits`, is the only
   other constructor, and a module that imports it fails the gate. No public
   function outside the governor returns a new permit. The effect journal
   refuses to begin an action on a network without a permit, so the stop-all
@@ -407,7 +407,7 @@ Lists that are rules of the framework itself stay closed, for example the
 outcome of an action (done, refused, unknown), the subject levels (allowed,
 careful, forbidden) and the status of a fact.
 
-The check that an id is registered is `kazmax.kernel.registry.require`.
+The check that an id is registered is `kazsocial.kernel.registry.require`.
 It reads the built-in registries. The tables store the id as text and do
 not copy the list, so a new module adds an id without a migration.
 
@@ -544,14 +544,14 @@ stored again.
 
 A profile is a list of modules, options and default settings, kept as data
 (`profiles/<id>.toml` in the module that ships it). The loader and the
-validator live in `kazmax.modules.profiles` (layer 2, requires storage and
+validator live in `kazsocial.modules.profiles` (layer 2, requires storage and
 tenancy). The kernel does not grow with the product, and this module does
 not import the modules a profile names: it checks their ids through the
 registries. Installing with a profile turns on its set; nothing in
 the code differs between profiles, and an organisation can change any
 choice afterwards. The rows are `profile_installs`, `profile_modules` and
 `profile_options`. Settings go to `tenant_settings`. A floor is not a
-choice, so it is never a `profile_options` row. `kazmax_option_enabled`
+choice, so it is never a `profile_options` row. `kazsocial_option_enabled`
 is true when the organisation turned the option on, or the option is a
 floor of a module that organisation has on.
 
@@ -562,7 +562,7 @@ tables, with no `tenant_id`, like `conv_private_kinds`. The installer
 `FLOORS` and `HELD` declaration, every direct `requires` edge, and every
 setting that declares a minimum or a maximum. An outside module reaches
 those tables by declaring the ids in its own files. `registries_at_start`
-includes the `kazmax.modules` entry points, and the next `install_rules`
+includes the `kazsocial.modules` entry points, and the next `install_rules`
 call inserts them. The migration does not name those ids. A held option
 cannot be turned on, and a floor cannot be written as a row, in the
 database and in the service. A module cannot be turned off while an
@@ -579,8 +579,8 @@ trigger and function that reads the sets refuses the write. The digest is
 hashed on every check. The sets are the registries, and a cache the client
 can set would skip the check. TRUNCATE is refused on those tables, and on
 `conv_private_kinds`, because emptying that list would let a private kind
-be stored as public. `kazmax_option_enabled`
-raises and does not answer that the option is allowed. `kazmax_action_is_public`
+be stored as public. `kazsocial_option_enabled`
+raises and does not answer that the option is allowed. `kazsocial_action_is_public`
 raises and does not answer that the action is private. The private-text cap
 raises and does not return an interval, so no private text is accepted.
 Applying a profile passes the caller's module ids and versions. The database
@@ -600,7 +600,7 @@ profile is refused, and the module is not appended to a profile that does
 not name it. Inheritance is the same chain `apply_profile` uses, so a
 parent input stays required even when the caller names the options.
 Options come from that module's profile, or from the caller.
-The service reads the organisation's settings with `kazmax_tenant_settings_json`.
+The service reads the organisation's settings with `kazsocial_tenant_settings_json`.
 It does not take a map of those settings. A key that is already set stays,
 including `governor.circuit.default` and `governor.public_approval`, and
 those cover the new network. The database reads the same function and
@@ -611,7 +611,7 @@ required input and network belong to a module. A caller that omits a
 dependency, sends an empty input list for a required input, or names
 another module's option is refused, and nothing is written. The same call again writes nothing. `remove_module` turns that
 module off and turns off the options that were on. It does not delete the
-organisation's rows. `kept_floors` stays true, so `kazmax_option_enabled`
+organisation's rows. `kept_floors` stays true, so `kazsocial_option_enabled`
 still answers the module's floors, and a later `add_module` can tell that
 removal from an off the organisation chose itself. Options that removal
 turned off are `off_cause` `removal`, with `removed_with` naming the module.
@@ -622,7 +622,7 @@ off before that origin existed, on a module that is still removed, is
 in `removed_with`. `add_module` does not turn it on. The returned
 `unresolved` lists it. A deliberate choice turns that one option on.
 Naming an organisation-off option again does not refuse the addition, and
-the returned options do not list it. The service reads `kazmax_tenant_option_choices_json` and
+the returned options do not list it. The service reads `kazsocial_tenant_option_choices_json` and
 returns the options that call leaves on. A choice made
 while the module is absent is the same organisation off: `choice_sql`
 records `off_cause` `organisation` and clears `removed_with`, and
@@ -639,7 +639,7 @@ refused, in English and Arabic. While `governor.public_approval` is
 `required`, a policy with `required_approvals` 0 cannot auto-approve a public
 action. Public action kinds are `PUBLIC_ACTIONS` in the module that owns
 them. The installer copies them into `public_actions`. Governor calls
-`kazmax_action_is_public` and does not list the ids. A public action is one
+`kazsocial_action_is_public` and does not list the ids. A public action is one
 that is visible outside the organisation: publishing, a public reply, a
 reaction, a repost, a follow, a deletion of something published, and the X
 and Instagram acts of that kind. A private send, a bookmark, a WhatsApp
@@ -653,7 +653,7 @@ Personal profile does not limit how many X accounts an organisation connects.
 | Corporate | Small business, plus single sign-on, `audit` exports, `metering`, `evals` | Roles, approval chains, quotas per workspace |
 | Government | Corporate, plus `privacy` (retention, legal holds), the offline bundle | Approval for every public action, closed circuit, data kept in the country. Needs X's Enterprise tier and an approved use case |
 
-The files are `profiles/<id>.toml` in `kazmax.modules.profiles`. Company / Small
+The files are `profiles/<id>.toml` in `kazsocial.modules.profiles`. Company / Small
 business is the title of the second. Each file names the modules it adds.
 Applying also turns on what those modules require, and the floors of the
 modules that are on. The full resolved set is the test
@@ -716,7 +716,7 @@ in [AGENTS.md](../AGENTS.md):
 | Condition | What XDK does | How the X module meets it while using only XDK |
 |---|---|---|
 | Turn off its own retries for every write | `max_retries` is 0 by default and set per client, not per call. When above 0 it also retries writes on 429 and 5xx, which can post twice | Every client is made with `max_retries=0`; a gate checks it |
-| Send through KazmaX's transport | It uses one `requests` session (`Client.session`), with no parameter to pass your own. It is synchronous only, and its timeout is none by default | Mount KazmaX's transport (proxy, pinned addresses) on that session. Run every call in a worker thread so the event loop never blocks. Always set a timeout; a timeout after a write is an unknown outcome |
+| Send through KazSocial's transport | It uses one `requests` session (`Client.session`), with no parameter to pass your own. It is synchronous only, and its timeout is none by default | Mount KazSocial's transport (proxy, pinned addresses) on that session. Run every call in a worker thread so the event loop never blocks. Always set a timeout; a timeout after a write is an unknown outcome |
 | See each response's status and `x-rate-limit-*` headers | A successful call returns only parsed data, and the rate-limit headers are never read | A response hook on the same session records every response's status and headers |
 
 `Client.session` is not documented as something callers may change. So the
@@ -743,7 +743,7 @@ is Grok through the xAI API, xAI's own terms apply as well.
 |---|---|
 | Reply automatically only to people who engaged first, at most one reply per interaction | `x.floor.engaged_first`, `x.floor.one_reply`. Summons and mentions qualify |
 | No automatic replies to random users, and no uninvited mentions | `x.floor.engaged_first`, `x.floor.no_uninvited_mention`. A watch never replies on its own |
-| DMs only after the person wrote first, with an easy opt-out | `x.floor.private_after_contact`. The send must answer a private message that this person sent to this account, once per message. An earlier private message is no permission. The opt-out words stop all further messages at once. The words are `conversations.floor.private_opt_out`: stop, unsubscribe, cancel, الغاء, إلغاء, توقف, إيقاف and ايقاف. They are compared after `kazmax.kernel.text.fold`, and only when the message is the word or starts with it. A sentence that contains the word does not opt the person out. Fold drops invisible format characters, including zero-width characters, the bidi marks U+200E and U+200F, the BOM and the soft hyphen. U+200C (ZWNJ) is dropped with them and is not kept as a joiner, so a phone that prefixes Arabic with U+200F still matches. They apply to every network that has private messages. An organisation may add words. It cannot remove these |
+| DMs only after the person wrote first, with an easy opt-out | `x.floor.private_after_contact`. The send must answer a private message that this person sent to this account, once per message. An earlier private message is no permission. The opt-out words stop all further messages at once. The words are `conversations.floor.private_opt_out`: stop, unsubscribe, cancel, الغاء, إلغاء, توقف, إيقاف and ايقاف. They are compared after `kazsocial.kernel.text.fold`, and only when the message is the word or starts with it. A sentence that contains the word does not opt the person out. Fold drops invisible format characters, including zero-width characters, the bidi marks U+200E and U+200F, the BOM and the soft hyphen. U+200C (ZWNJ) is dropped with them and is not kept as a joiner, so a phone that prefixes Arabic with U+200F still matches. They apply to every network that has private messages. An organisation may add words. It cannot remove these |
 | Storing DM content needs the person's express, informed consent | The text is `conv_interactions.text`. It is kept only with consent that is granted, not withdrawn, for `store_private_text`, and for that same person, or with an expiry a conversations job clears. A foreign key alone is not consent. `memory` keeps a copy only with the same consent |
 | No profiling, tracking or monitoring of users without consent; no surveillance | Per-person memory and counters need consent: a notice on first contact, a link to the privacy policy, and "forget me". An account watch is active only while its consent is granted, not withdrawn, for `account_watch`, and for that same person. Whether a public company account may be watched without consent is an open question |
 | Do not track, alert on or monitor a protest, rally or community organising meeting | `x.floor.no_sensitive_event`. It applies to every monitor, stream rule, trend watch and spike alert |
@@ -778,8 +778,8 @@ Shared contract changes, because the conversations shape was X-shaped:
 | `conv_accounts.reply_window` | `unknown`, `none` or `timed`. `unknown` refuses a free-form send. `none` means no window applies to the account. `timed` means a null end is a closed window (WhatsApp), not the absence of one. `ConnectedAccount.reply_window` defaults to `unknown`. |
 | `conv_threads.reply_window_ends_at` | When a timed window stops a free-form private reply. It is not read on its own. The column is not named for 24 hours. |
 | `conv_message_templates`, `MessageTemplateRecord`, `TemplateStatus` | A template the network approved. `approved` requires `approved_at`. The foreign key is `(tenant_id, account_id, network)`, so the template's network is the account's network. |
-| `kazmax_private_send_allowed(window, template_status, now, window_kind=None)` | Was `(window, template_status, now)`. Always true or false. `approved` allows the send. `none` allows a free-form send. `timed` allows one only while `now` is before the end. Anything else, including null, refuses. It does not check opt-in. |
-| `kazmax_template_send_allowed(tenant, account, template)` | Where a send is enforced. True only when that template row belongs to that account and its status is `approved`. A send is not wired, so this function is the rule it must call before it treats a template as allowed. |
+| `kazsocial_private_send_allowed(window, template_status, now, window_kind=None)` | Was `(window, template_status, now)`. Always true or false. `approved` allows the send. `none` allows a free-form send. `timed` allows one only while `now` is before the end. Anything else, including null, refuses. It does not check opt-in. |
+| `kazsocial_template_send_allowed(tenant, account, template)` | Where a send is enforced. True only when that template row belongs to that account and its status is `approved`. A send is not wired, so this function is the rule it must call before it treats a template as allowed. |
 | `conversations.floor.reply_window` | The shared floor for that rule. |
 | `NetworkCapabilities.public_posts`, `.reply_window`, `.approved_templates` | The network says whether it has a public feed, a reply window, and approved templates. |
 | `OutgoingContent.template_id` (`MessageTemplateId`) | The approved template a send uses. |
@@ -848,7 +848,7 @@ describes penalties. It adds no send rule.
 | A free-form service message only inside the customer service window. A message or a call opens 24 hours and resets when the person messages or calls again | `whatsapp.floor.customer_window` |
 | Outside the window, only a template the network approved | `whatsapp.floor.template_approved` |
 | Honour a stop, including one made off WhatsApp. The shared opt-out words also apply | `whatsapp.floor.opt_out` |
-| AI Providers may offer a general-purpose assistant only where Meta is legally required to allow it. Whether a self-hosted business agent is an AI Provider is not settled on the page. KazmaX does not offer a general-purpose assistant. A business answering its own customers, with opt-in, inside the window or by an approved template, is the service-message case | `whatsapp.floor.no_general_assistant` |
+| AI Providers may offer a general-purpose assistant only where Meta is legally required to allow it. Whether a self-hosted business agent is an AI Provider is not settled on the page. KazSocial does not offer a general-purpose assistant. A business answering its own customers, with opt-in, inside the window or by an approved template, is the service-message case | `whatsapp.floor.no_general_assistant` |
 | Do not impersonate another business | `whatsapp.floor.no_impersonation` |
 | Automation inside the window needs a prompt path to a person: in-chat transfer, phone, email, web, a store, or a support form | `whatsapp.floor.human_escalation` |
 | Data from WhatsApp, other than the thread, is used only to message that person. Do not ask for a full card, account or identity number. No health information where the law forbids it. Do not forward one customer's chat to another | `whatsapp.floor.data_for_messaging`, `whatsapp.floor.no_sensitive_identifiers`, `whatsapp.floor.no_health`, `whatsapp.floor.no_forward_chat` |
@@ -1013,8 +1013,8 @@ or monitoring of a protest, a rally or a community organising meeting.
    person on two connected accounts of one tenant has the same digest. The
    key is a vault secret. The database never sees it.
    `conversations.people.subject_digest` is the stub that computes it.
-   The consent check is `kazmax_private_text_consented` in privacy, and the
-   shorter cap is `kazmax_tenant_setting_int` in tenancy. A module does not
+   The consent check is `kazsocial_private_text_consented` in privacy, and the
+   shorter cap is `kazsocial_tenant_setting_int` in tenancy. A module does not
    select another module's table.
    Key rotation recomputes every digest of the tenant and every
    `audience_person` consent hash in one transaction. A null digest is not
@@ -1030,7 +1030,7 @@ or monitoring of a protest, a rally or a community organising meeting.
    `conversations.job.clear_expired_private_text` clears only expired rows.
    A read of one expired row clears that row, so the text is not returned
    and does not stay for a later select. The expiry is
-   `kazmax_private_text_max_age`, not a fixed day. A setting of 0 stores
+   `kazsocial_private_text_max_age`, not a fixed day. A setting of 0 stores
    the interaction with empty text, and intake still succeeds. A missing
    expiry uses the cap. A longer request is shortened to it. A shorter
    request is kept.
@@ -1167,7 +1167,7 @@ X-only account fields.
 | `x_list_members` | `x_user_id` | Dropped. The member is a person and is not stored. |
 | `x_list_members` | `added_at` | Dropped with the member. |
 | `x_list_members` | `removed_at` | Dropped with the member. |
-| `x_list_members` | `added_by_kazmax` | Dropped. A list change is the signed-in person's effect, not a stored membership. |
+| `x_list_members` | `added_by_kazsocial` | Dropped. A list change is the signed-in person's effect, not a stored membership. |
 | `x_spaces` | `host_x_user_ids` | Dropped. Hosts are people. They are read live and not stored. |
 | `x_likes` | `direction` | Dropped. Only the connected account's own like remains. |
 | `x_likes` | `x_user_id` | Dropped. The account is `x_account_id`. Another user id would be who liked. |
@@ -1307,8 +1307,8 @@ The person-naming operators were taken from
 [Search operators](https://docs.x.com/x-api/posts/search/integrate/operators)
 on 17 Dec 2026. The same page is the filtered-stream operator list X
 publishes for building a query. `named_accounts` in
-`kazmax.modules.networks.x.ports` folds the text with
-`kazmax.kernel.text.fold` first, then reads these operators. Grouping,
+`kazsocial.modules.networks.x.ports` folds the text with
+`kazsocial.kernel.text.fold` first, then reads these operators. Grouping,
 quotes, negation and any letter case still count, because fold and the
 match run on the whole value. A plain keyword that is only a person's
 name is not an operator, so the function cannot see it. The page that
@@ -1334,7 +1334,7 @@ consent is already gone. It leaves the stop to that commit check.
 `x_list_members` and `x_follow_snapshots` are gone. `x_lists.owner_x_user_id`,
 `x_spaces.host_x_user_ids`, and `x_likes.direction` and `x_likes.x_user_id`
 are gone. Kind `competitor`, kind `list` and `fetch_via` `list` are gone.
-The consent check is the one function `kazmax_private_text_consented`,
+The consent check is the one function `kazsocial_private_text_consented`,
 now `(p_tenant, p_consent, p_digest, p_purpose default 'store_private_text')`.
 An account watch passes purpose `account_watch`. The digest is the watched
 person's digest. A withdrawal, a refusal, a purpose or subject change, a
@@ -1342,7 +1342,7 @@ hash that no longer matches that person, or deleting the record or the
 person, stops that watch and deletes its matches and the posts only it
 stored. `x_user_metrics.x_user_id` must be the connected account's
 `external_id`. The database reads that id through
-`kazmax_account_external_id`. Any other value raises `metrics of another user`.
+`kazsocial_account_external_id`. Any other value raises `metrics of another user`.
 
 | Old home | Signature | New home, or the rule that forbids it |
 |---|---|---|
@@ -1416,17 +1416,17 @@ change on X, and they do not store the member.
 Still before wiring anything:
 
 1. The kernel, the module contract, the registries and the new gates.
-   **Done 11 Dec 2026:** `kazmax.kernel` (manifest, loader, registries,
-   `Permit`, gates) and `tests/test_kernel_*.py`. In step 3, `kazmax.core`
-   became part of the kernel, and `kazmax.ports.base` became `kazmax.kernel.base`.
+   **Done 11 Dec 2026:** `kazsocial.kernel` (manifest, loader, registries,
+   `Permit`, gates) and `tests/test_kernel_*.py`. In step 3, `kazsocial.core`
+   became part of the kernel, and `kazsocial.ports.base` became `kazsocial.kernel.base`.
 2. `conversations` and the network contract. This step also lets a module's
    options join the catalogue: `Option.area` takes one of today's areas, so
    it must accept a module id instead.
-   **Done 11 Dec 2026:** `kazmax.modules.conversations` (layer 3): the shared
+   **Done 11 Dec 2026:** `kazsocial.modules.conversations` (layer 3): the shared
    records and their `conv_*` tables, `ConversationStorePort`, `NetworkPort`,
    interaction and action kinds, event types, 17 options, and stub adapters
    (Postgres, in-process, and a made-up network for tests). `Option` and
-   `Status` now live in `kazmax.kernel.options`; a module's options carry its
+   `Status` now live in `kazsocial.kernel.options`; a module's options carry its
    id as their area. Until the step 3 modules exist, it declares no
    `requires` and uses their legacy contracts. The legacy X and audience
    tables (`x_inbox_items`, `audience_people` and so on) stay until steps 4
@@ -1434,8 +1434,8 @@ Still before wiring anything:
    (step 5).
 3. Move the layer 1 and layer 2 modules, and fix their Python and SQL
    mismatches as each module's tables move.
-   **Done.** 3a (done): `kazmax.core` became part of the kernel, and
-   `kazmax.ports.base` became `kazmax.kernel.base`. 3b, `storage` (done): its
+   **Done.** 3a (done): `kazsocial.core` became part of the kernel, and
+   `kazsocial.ports.base` became `kazsocial.kernel.base`. 3b, `storage` (done): its
    four legacy contracts merged into one `ports.py`; its adapters (databases,
    vectors, objects, caches), the migration runner, the tenant-bound
    repository and backups moved in; its tables (`tenants`, `tenant_routes`,
@@ -1543,13 +1543,13 @@ Still before wiring anything:
    and DM pipelines.
    The governor's contract is built (4f, 4g); its wiring is step 9.
    **Flows done 16 Dec 2026.** The contract, tables, registries and stub
-   loop are in `kazmax.modules.flows`. Nothing is wired.
-   **Analytics done 16 Dec 2026.** `kazmax.modules.analytics`. Shared metrics
+   loop are in `kazsocial.modules.flows`. Nothing is wired.
+   **Analytics done 16 Dec 2026.** `kazsocial.modules.analytics`. Shared metrics
    are the `METRICS` registry. `x_quota_used` is not one of them.
-   **Evals done 16 Dec 2026.** `kazmax.modules.evals`. Nothing in step 5 is wired.
+   **Evals done 16 Dec 2026.** `kazsocial.modules.evals`. Nothing in step 5 is wired.
 6. Move X into `networks.x`, with XDK only and its floors.
    **6a, the move, 16 Dec 2026.** The contract, services, adapters, tables
-   and options are in `kazmax.modules.networks.x`. `client_v2` is gone.
+   and options are in `kazsocial.modules.networks.x`. `client_v2` is gone.
    XDK is the only client, behind `XApiPort`, and it is not wired. The X
    record classes and the `x_*` tables still disagree, so the records do not
    name the tables yet. The next commit keeps an `x_*` table only when X
@@ -1577,15 +1577,15 @@ Still before wiring anything:
    does not come back. The conformance check refuses a network trigger that
    listens for `lifted_at` and not for `kind`.
    **Registries, 17 Dec 2026.** `require` uses the registries of the modules
-   that are installed and enabled, from the `kazmax.modules` entry-point
+   that are installed and enabled, from the `kazsocial.modules` entry-point
    group. Step 6a is complete.
-   **6b, channels, 17 Dec 2026.** Staff channels are `kazmax.modules.channels`.
+   **6b, channels, 17 Dec 2026.** Staff channels are `kazsocial.modules.channels`.
    A chat message there is not an interaction. Telegram, Discord, Slack,
    WhatsApp for staff, Microsoft Teams, email and web push each have a
    folder under `channels/`. They are not nested modules: the shape gate
    forbids a module inside a module, which is why `networks` has no
    `module.toml` of its own. A further channel is a module found beside
-   the others, or an entry in the `kazmax.modules` group. It does not edit
+   the others, or an entry in the `kazsocial.modules` group. It does not edit
    `ChannelPort`.
    `channel_messages.approval_request_id` references `approval_requests`.
    **Approval cards, repair 17 Dec 2026.** A card is not an approval. When
@@ -1602,7 +1602,7 @@ Still before wiring anything:
    `draft_key` is `coalesce(draft_id::text, '')` on the request and the card.
    The foreign key `channel_approval_cards_request_draft` binds them, so a
    card cannot name a different draft. A draft card still matches
-   `kazmax_draft_version`. Any other subject stores `shown_digest` and is
+   `kazsocial_draft_version`. Any other subject stores `shown_digest` and is
    void when `subject_digest` is empty or different, including when that
    column changes. A pending card cannot change what it shows (`draft_id`,
    `draft_version`, `member_id`, `link_id`, `approval_request_id`,
@@ -1615,14 +1615,14 @@ Still before wiring anything:
    one acceptance. `distinct_approvers` is not read: `approval_decisions` is
    already unique per member, and a false value does not grant a second card.
    `required_approvals` does not stop a second member.
-   `kazmax_member_may` takes the request's workspace, account and org unit.
+   `kazsocial_member_may` takes the request's workspace, account and org unit.
    A null argument matches no scoped grant. A tenant-wide grant matches.
    The member must be active, the grant unexpired, and `conditions` exactly
    `[]`; anything else is false, never null. The account is the draft's
    account when the request names a draft, otherwise the policy's account.
-   The org unit is the workspace's org unit. `kazmax_approval_lender` lives
+   The org unit is the workspace's org unit. `kazsocial_approval_lender` lives
    in governor because governor owns `delegations`. The lender must be active
-   and hold that role now (`kazmax_member_holds_role` in tenancy): unexpired,
+   and hold that role now (`kazsocial_member_holds_role` in tenancy): unexpired,
    `conditions` exactly `[]`, in a scope that covers this request. The
    delegation's workspace can only narrow that hold. A null role cannot be
    evaluated. A lent role cannot be lent again, because the hold is a
@@ -1639,7 +1639,7 @@ Still before wiring anything:
    draft_id=None, draft_version=None, shown_digest="", channel="",
    channel_message_id=None, decided_at=None)`.
    **Approvals, the decision, 17 Dec 2026.** The one rule is
-   `kazmax_guard_approval_decision` on `approval_decisions`: `kazmax_approval_block`,
+   `kazsocial_guard_approval_decision` on `approval_decisions`: `kazsocial_approval_block`,
    the request's draft version or subject digest, and once per member. A card
    only inserts that row. A direct insert takes the same road. The database
    sets `decided_at` and `delegated_from` (the lender when the member's own
@@ -1653,7 +1653,7 @@ Still before wiring anything:
    `executed_at` is not set yet; a later step sets it when the action has
    happened, and that request is not superseded. `Governor.permit`
    (`governor.services.decide`) is the only issuer of a permit. It refuses
-   unless `kazmax_request_permits` is true: status `approved`, `executed_at`
+   unless `kazsocial_request_permits` is true: status `approved`, `executed_at`
    null, and the stored version or digest is still the live text. An approved
    request therefore cannot permit any other text. The function is the check.
    `RequestStatus` and `DecisionKind` match their checks, including
@@ -1664,7 +1664,7 @@ Still before wiring anything:
    no check constraint. `channel` on a decision is the chat channel, not
    `DecisionSurface`.
    Approval cards and alerts use the effect journal and do not need a permit
-   (`kazmax.modules.effects.permit.needs_permit`).
+   (`kazsocial.modules.effects.permit.needs_permit`).
    **6b, three networks, 17 Dec 2026.** `networks.instagram`,
    `networks.whatsapp` and `networks.messenger` are modules beside
    `networks.x`. `networks` stays a package, not a module. Each implements
@@ -1674,13 +1674,13 @@ Still before wiring anything:
    The shared contract gained a reply window, an approved message template
    and a subscription challenge. The list is under "Instagram, WhatsApp and
    Messenger as floors".
-   **6b complete, 17 Dec 2026.** `kazmax.testing.network` and
-   `kazmax.testing.channel` check a module: the manifest, ids and prefixes,
+   **6b complete, 17 Dec 2026.** `kazsocial.testing.network` and
+   `kazsocial.testing.channel` check a module: the manifest, ids and prefixes,
    floors, titles in both languages, the port signatures, tables and row
    security, the deletion handler, private kinds, records, imports and
    `NotWired`. The package may import the kernel, the options package and a
    module's ports. The check reads the options of the modules it was given,
-   so a package loaded through the `kazmax.modules` entry-point group passes
+   so a package loaded through the `kazsocial.modules` entry-point group passes
    the same way. The sample network names `storage` and `conversations`:
    its table references `tenants` and `conv_accounts`. `tenancy` is already
    required by `conversations`, so the manifest does not name it again.
@@ -1705,12 +1705,12 @@ Still before wiring anything:
 
    | Old home | New home |
    |---|---|
-   | `kazmax.ports.channels` | `kazmax.modules.channels.ports` |
-   | `kazmax.ports.notifications` | `kazmax.modules.channels.notifications`, and `NotificationStore` is re-exported from `ports` |
-   | `kazmax.services.channels` | `kazmax.modules.channels.services` |
-   | `kazmax.adapters.channels` | `kazmax.modules.channels.adapters`, and the seven folders below |
-   | `kazmax.adapters.notifications` | `kazmax.modules.channels.notifiers`, except web push |
-   | `kazmax/db/migrations/0018_channels_notifications.sql` | `kazmax.modules.channels.migrations/0001_channels.sql` |
+   | `kazsocial.ports.channels` | `kazsocial.modules.channels.ports` |
+   | `kazsocial.ports.notifications` | `kazsocial.modules.channels.notifications`, and `NotificationStore` is re-exported from `ports` |
+   | `kazsocial.services.channels` | `kazsocial.modules.channels.services` |
+   | `kazsocial.adapters.channels` | `kazsocial.modules.channels.adapters`, and the seven folders below |
+   | `kazsocial.adapters.notifications` | `kazsocial.modules.channels.notifiers`, except web push |
+   | `kazsocial/db/migrations/0018_channels_notifications.sql` | `kazsocial.modules.channels.migrations/0001_channels.sql` |
    | `channel.telegram` | same id, `channels/telegram/adapters/telegram.py` |
    | `channel.discord` | same id, `channels/discord/adapters/discord.py` |
    | `channel.slack` | same id, `channels/slack/adapters/slack.py`. SDK home `slack_sdk` |
@@ -1724,7 +1724,7 @@ Still before wiring anything:
    `ChannelKind` remains the ids of the adapters that were already built in.
    `Capability.LENGTH` is the app's message length. The REST resources
    `channels`, `channel-links`, `channel-messages` and `channel-outbox`
-   stay in `kazmax.api.resources` until the api module, because `Resource`
+   stay in `kazsocial.api.resources` until the api module, because `Resource`
    sits above channels. Their paths and actions are unchanged.
    Before the move, on 16 Dec 2026: an active flow's scope and its id agree
    (person, circuit, workspace). Deleting a workspace stops the flow, as
@@ -1739,12 +1739,12 @@ Still before wiring anything:
    version or its digest reach `required_approvals`. The members are
    distinct. When the policy names `required_role_ids`, the member holds
    each role, or the lender recorded on the decision does. `second_approver`
-   is the rule already in `kazmax_approval_block`: the draft's author cannot
+   is the rule already in `kazsocial_approval_block`: the draft's author cannot
    decide. A `reject` closes the request as `rejected`. `request_changes`
    closes it as `changes_requested`. A reject wins if both are present.
    Abstain does neither. A direct `update` of `status` to `approved`, or of
    `approvals_count`, fails. The tally runs after the decision is inserted.
-   `executed_at` is set once, only while `kazmax_request_permits` is true,
+   `executed_at` is set once, only while `kazsocial_request_permits` is true,
    and it is never cleared. The permit does not trust the status alone: the
    outcome the rows justify must still be `approved`, and the text must
    still be live.
@@ -1758,9 +1758,9 @@ Still before wiring anything:
    not wired. A role revoked after the decision does not rewrite the
    status; the permit becomes false, so `executed_at` cannot be set.
    **Done 17 Dec 2026.** The loader and the validator are
-   `kazmax.modules.profiles`. The four profiles load, validate and apply
+   `kazsocial.modules.profiles`. The four profiles load, validate and apply
    on the test database. An outside module can ship a fifth profile
-   through `kazmax.modules`. The rules hold after install. Applying again
+   through `kazsocial.modules`. The rules hold after install. Applying again
    is refused unless the caller resets, and a reset keeps the previous
    choices. A provider declares whether it is local. Government requires
    the residency region. A public action is not auto-approved while
@@ -1771,14 +1771,14 @@ Still before wiring anything:
    for modules, and run `scripts/gen_catalog.py --write`.
    **Done 17 Dec 2026.** The leftovers are mapped under "Step 8 leftovers".
    The three documents describe the modules. `tests/test_doc_paths.py`
-   checks the paths they name. `kazmax.api` and `kazmax.ui` stay. The web
+   checks the paths they name. `kazsocial.api` and `kazsocial.ui` stay. The web
    UI stack was not chosen. Nothing is wired.
 9. The first working path: the Personal profile, X summons and mentions by
    polling, first on the simulator, then on a live account; a local model;
    approvals in Telegram; Postgres. A module's contract becomes `frozen`
    only once a working path runs through it.
-   **First task, done 17 Dec 2026.** `kazmax.start` builds the registries
-   from the installed modules, including the `kazmax.modules` entry points,
+   **First task, done 17 Dec 2026.** `kazsocial.start` builds the registries
+   from the installed modules, including the `kazsocial.modules` entry points,
    then calls `MigrationRunner.upgrade`, then `profiles.rules.install`.
    The call reads the registries, so it is not a pure database step.
    A broken registry, a migration file that changed after it was applied,
@@ -1803,7 +1803,7 @@ Still before wiring anything:
    set the circuit default to `open`; Government keeps `closed`. No circuit
    row uses that default. `open`, `allowlist` and `closed` are applied as
    written above. An unknown mode refuses. Public actions are read with
-   `kazmax_action_is_public`, the same list as `public_actions`. The governor
+   `kazsocial_action_is_public`, the same list as `public_actions`. The governor
    does not name a platform: the feature check uses the account's network,
    and the post quota is the floor `x.floor.post_quota`. **Company path,
    done 17 Dec 2026, on the simulator.** The same reply with
@@ -1811,7 +1811,7 @@ Still before wiring anything:
    adapter to a simulated bot on 127.0.0.1. The member is linked with a
    one-time code. Accepting the card writes `approval_decisions`, the tally
    sets the request approved, and `Governor.permit` refuses unless
-   `kazmax_request_permits` is true. The reply is sent once. An unlinked
+   `kazsocial_request_permits` is true. The reply is sent once. An unlinked
    chat user, a member without `approval.decide`, a forged webhook, an
    expired card, a draft edited after the card, and one approval of a
    two-person request do not post. The bot token is a vault reference.
@@ -1836,13 +1836,13 @@ Still before wiring anything:
    **Step 9 is complete on the simulator.**
 
    The path ran through these contracts, which may now be frozen:
-   `kazmax.start` (registries, migrations, `profiles.rules.install`);
+   `kazsocial.start` (registries, migrations, `profiles.rules.install`);
    `DatabasePort.transaction` on the psycopg adapter; profile apply for
    Personal and Company; the conversation store methods the path calls
    (accounts, people, intake, drafts, versions, publications); the effect
    journal's begin, finish, perform and reconcile; `FlowService.run` and
    the answer slot; `Governor.decide` and `Governor.permit`, including
-   `kazmax_request_permits`; `NetworkPort` capabilities, floors, check,
+   `kazsocial_request_permits`; `NetworkPort` capabilities, floors, check,
    connect, reply, send_private and reconcile, on the X simulator; the
    fence and `draft_reply`; the Telegram adapter's webhook check, parse
    and card send, and the approval card tables; `security.http.pinned`
@@ -1862,7 +1862,7 @@ Still before wiring anything:
    is Grok through the xAI API. Question 7 does not. The live account
    remains the owner's task.
 10. A starter and a guide, so an outside developer can build a module for
-    any platform without editing KazmaX.
+    any platform without editing KazSocial.
     **Part 1, done 17 Dec 2026.** `templates/network` and
     `templates/channel` are complete packages: a manifest, ports, kinds,
     options in English and Arabic, settings, a stub adapter, a webhook
@@ -1872,9 +1872,9 @@ Still before wiring anything:
     and a trigger `after insert or update of kind, lifted_at` on
     `conv_network_deletions`. `scripts/new_module.py` copies one starter
     into a new folder and fills in the platform name and the id prefix.
-    `python -m kazmax.testing` loads the installed package through the
-    `kazmax.modules` entry point, beside the built-in modules, and runs
-    `kazmax.testing.network` or `kazmax.testing.channel`. It then applies
+    `python -m kazsocial.testing` loads the installed package through the
+    `kazsocial.modules` entry point, beside the built-in modules, and runs
+    `kazsocial.testing.network` or `kazsocial.testing.channel`. It then applies
     that module's migrations on a disposable Postgres listening on
     127.0.0.1, next to the built-in schema, and reads each of the module's
     tables as a role that is not a superuser and does not bypass row
@@ -1895,7 +1895,7 @@ Still before wiring anything:
     and the starters recorded 22 gaps in `examples/bluesky/STUCK.md`.
     The starter's deletion function no longer returns when `OLD.lifted_at`
     is null, so a kind-only update clears the copy. The check proves that
-    on `kazmax-module-check`: it stores a row, sets only `kind`, and
+    on `kazsocial-module-check`: it stores a row, sets only `kind`, and
     requires `body` to be empty, then lifts and requires the text to stay.
     The old function body fails that proof. `scripts/new_module.py` replaces
     every sample name, including `PlacePort` and the bare word `place`, and
@@ -1994,12 +1994,12 @@ Still before wiring anything:
     in config. One approval desk picks the channel adapter from the
     registry by `connection.adapter`. `FlowService._binding` imports
     `module.package + ".kinds"`, the same package `build_registry` uses.
-    It does not guess `kazmax.modules.<id>`. Without the registry and
+    It does not guess `kazsocial.modules.<id>`. Without the registry and
     without the installed modules, the binding is refused. The proof
-    assertion is not "src/kazmax contains no slack name". The built-in
+    assertion is not "src/kazsocial contains no slack name". The built-in
     catalogue already declares a Slack channel stub. The assertion is the
     runtime module, flows, governor, effects, channels/services, the
-    kernel and `kazmax/__init__.py`, plus no collision between an
+    kernel and `kazsocial/__init__.py`, plus no collision between an
     example option id and a built-in id.
     **Proof, 17 Dec 2026. Step 11 complete.** No core file changed.
     `examples/bluesky` polls and replies against a simulator on
@@ -2010,9 +2010,9 @@ Still before wiring anything:
     signature, the five-minute window and `hmac.compare_digest`, and
     sends the card to a simulator on 127.0.0.1. A bad signature, an old
     timestamp and a replay change nothing. One test installs both
-    through the `kazmax.modules` entry points and runs both paths in the
+    through the `kazsocial.modules` entry points and runs both paths in the
     same process as the step 9 X and Telegram paths. The assertion is
-    the one named above, not "src/kazmax contains no slack name".
+    the one named above, not "src/kazsocial contains no slack name".
     **Repairs, 17 Dec 2026.** The check calls every method that is not
     pure with a recording HTTP client, the safe config keys that module
     reads (`base_url`, `allow_private`, `now`, `timeout_s`), and present
@@ -2074,7 +2074,7 @@ Still before wiring anything:
     paragraph across the whole file. Step 12 is complete.
 13. Add a platform to an organisation that is already running, without
     replacing the choices it made.
-    **Commit 1, 18 Dec 2026.** `add_module` and `kazmax_add_module` insert
+    **Commit 1, 18 Dec 2026.** `add_module` and `kazsocial_add_module` insert
     the module, the options its profile or the caller names, and the
     settings that are not set yet. A different value, a held option, a
     loosened floor, a missing input and a module that is not installed
@@ -2098,7 +2098,7 @@ Still before wiring anything:
     settled: an approval and its permit bind one account, one action, one
     interaction, one draft, one version and one content digest, and that
     approval is claimed before the send. Finding 3 is settled:
-    `kazmax_claim_delivery` claims the answer slot and the journal before
+    `kazsocial_claim_delivery` claims the answer slot and the journal before
     the send, and a stale in-flight row is reconciled instead of sent.
     A request timeout that meets that mark is refused by the pinned client
     and by start, so a slow send still in flight is not reconciled as absent.
@@ -2116,11 +2116,11 @@ Still before wiring anything:
     direct chat. The desk does not write it afterwards.
     An action's option is the `action` field on the option. The gate
     `action_option_problems` requires exactly one, in the owning module.
-    Finding 9 is settled: `kazmax_resolve_approval_policy` chooses the
+    Finding 9 is settled: `kazsocial_resolve_approval_policy` chooses the
     policy for this account and workspace. Specificity outranks priority.
     A flow's named policy is used only when it covers them, and an equal
     pair is refused. The desk passes that policy to the opener.
-    Finding 10 is settled: `kazmax_member_may_review` is the same block
+    Finding 10 is settled: `kazsocial_member_may_review` is the same block
     that guards a decision, including required roles. The desk does not
     send the draft to anyone else. Finding 11 is settled: a press must
     match the card's link, and the channel recorded at issue does not
@@ -2150,7 +2150,7 @@ Still before wiring anything:
     caller account, the person and the draft's conversation to be the
     interaction's. A conversation-role send uses that thread. No thread is
     a refusal before the permit, and it writes no journal row. The opt-out,
-    `kazmax_private_send_allowed` and `kazmax_template_send_allowed` run
+    `kazsocial_private_send_allowed` and `kazsocial_template_send_allowed` run
     before the permit. A network whose `reply_window` capability is an explicit `False` and an account that
     is not `timed` uses window kind `none`.
     Finding 15 is settled. `conv_intake_work` is inserted with the
@@ -2163,7 +2163,7 @@ Still before wiring anything:
     network. A different account or network is refused before the network
     is asked. A result that names another effect is refused and writes
     nothing. A finished effect is not asked again. An unresolved effect
-    (`pending`, `running`, `unknown`) is the only one `kazmax_apply_reconciliation`
+    (`pending`, `running`, `unknown`) is the only one `kazsocial_apply_reconciliation`
     moves, and it moves the publication and the run in that same
     transaction. Two checks take the row lock, so the second keeps the
     first outcome. Absence releases the answer slot there too. A deleted
@@ -2184,8 +2184,8 @@ Still before wiring anything:
     name the module is not used to add it.
     Finding 20 is settled. `profile_module_catalog` records each module's
     options, shipped profiles, required inputs and network ids.
-    `kazmax_add_module` refuses a missing dependency and an input list that
-    is not the profile's. `kazmax_remove_module` refuses another module's
+    `kazsocial_add_module` refuses a missing dependency and an input list that
+    is not the profile's. `kazsocial_remove_module` refuses another module's
     option and a list that leaves one of the module's options enabled.
     Finding 21 is settled. An option choice records `off_cause` and
     `removed_with`. A module choice records `kept_floors` false. An off
@@ -2194,10 +2194,10 @@ Still before wiring anything:
     Finding 22 is settled. A repeated restoration leaves an
     organisation-off option off and does not raise. `add_module` returns
     the options the database leaves on, read from
-    `kazmax_tenant_option_choices_json`, not the profile's proposal.
-    Finding 23 is settled. `kazmax_profile_lock` is a tenant lock taken
-    before `kazmax_apply_profile`, `kazmax_add_module`,
-    `kazmax_remove_module` and a deliberate choice read what is enabled.
+    `kazsocial_tenant_option_choices_json`, not the profile's proposal.
+    Finding 23 is settled. `kazsocial_profile_lock` is a tenant lock taken
+    before `kazsocial_apply_profile`, `kazsocial_add_module`,
+    `kazsocial_remove_module` and a deliberate choice read what is enabled.
     The second change waits, then checks again. Adding `security` while
     another connection removes `storage` cannot leave `security` on and
     `storage` off.
@@ -2214,7 +2214,7 @@ Still before wiring anything:
     is not `FetchResult` or `EffectResult` fails. A network id without
     that adapter, a bad role, a duplicate binding, a missing method, a
     signature the role cannot call, and an unknown action id fail.
-    `kazmax.testing` may import the registry, the host and the dispatcher,
+    `kazsocial.testing` may import the registry, the host and the dispatcher,
     and nothing else of those packages.
     Finding 26 is settled for an outside module. A wired method that
     raises `NotWired` or another error fails. `verify_webhook` is false
@@ -2224,7 +2224,7 @@ Still before wiring anything:
     The check permit is not issued from `governor/ports.py`. That function
     minted a permit with a random decision id, and any module can import
     another module's ports. The check calls the private factory in
-    `kazmax.testing.permits`. The gate allows `Permit(...)` only in the
+    `kazsocial.testing.permits`. The gate allows `Permit(...)` only in the
     governor and in that module. A module that imports the factory, calls
     `Permit` through an alias, or passes the class to a helper that calls
     it, fails. No public function outside the governor returns a new permit.
@@ -2241,15 +2241,15 @@ Still before wiring anything:
     and Mastodon each do this. Two connections that overlap a content
     insert and a content tombstone cannot both commit while the note
     still holds text.
-    Finding 29 is settled. `kazmax_add_module` inserts a profile off that
+    Finding 29 is settled. `kazsocial_add_module` inserts a profile off that
     has no row yet, disabled. The option guard records `off_cause`
     `organisation`, which is the origin `apply_profile` already records.
     An option named in both lists stays on. A later addition does not
     turn the stored off on.
     Finding 30 is settled. `setting_bounds` stores the choice list.
-    `kazmax_setting_problem` refuses a token that is not in that list,
+    `kazsocial_setting_problem` refuses a token that is not in that list,
     and refuses a non-number for an integer even when both floors are
-    absent. `kazmax_rules_digest` includes the list. Every declared
+    absent. `kazsocial_rules_digest` includes the list. Every declared
     setting is installed, including one with no numeric floor.
     Finding 31 is settled. `add_module` consults the organisation's
     stored governor settings only when the addition names a network.
@@ -2296,7 +2296,7 @@ Still before wiring anything:
     functions as runnable fences. The copied packages run them in
     `test_each_template_installs_and_checks_clean`, and the guides' fences
     run in `tests/test_doc_paths.py`.
-    Finding 39 is settled. `kazmax.kernel.decisions` carries the decided
+    Finding 39 is settled. `kazsocial.kernel.decisions` carries the decided
     numbers with a version, so the check reads no repository document. An
     outside module records its own decision in `decisions.md` beside its
     `module.toml`. The repository document still agrees with the packaged
@@ -2363,11 +2363,11 @@ to `governor`) take the new module's prefix now.
 ## Step 8 leftovers
 
 Settled on 17 Dec 2026. Nothing was wired. The web UI stack is still not
-chosen, so `kazmax.api` and `kazmax.ui` stay.
+chosen, so `kazsocial.api` and `kazsocial.ui` stay.
 
 ### Events
 
-`kazmax.events.catalog.EVENT_TYPES` is now the event registry. Each module
+`kazsocial.events.catalog.EVENT_TYPES` is now the event registry. Each module
 declares its types in `events.py`. A shared event carries the network in
 its payload. An event that only X has is declared by `networks.x`.
 
@@ -2470,7 +2470,7 @@ Flows already declared `flows.created`, `flows.updated`, `flows.paused`,
 
 | Old | New home |
 |---|---|
-| feature flag `community_notes` in `kazmax.config.flags` | `x.community_notes` in `kazmax.modules.networks.x.flags` (registry kind `flags`) |
+| feature flag `community_notes` in `kazsocial.config.flags` | `x.community_notes` in `kazsocial.modules.networks.x.flags` (registry kind `flags`) |
 | alert `privacy.x_compliance_failed` | `privacy.network_compliance_failed` |
 | alert `x.token_failed` | `network.token_failed` |
 | page `x_accounts` `/x-accounts`, option `ui.page.x_accounts` | page `network_accounts` `/network-accounts`, option `ui.page.network_accounts` |
@@ -2484,27 +2484,27 @@ Flows already declared `flows.created`, `flows.updated`, `flows.paused`,
 | permission `x_account.profile` | `network_account.profile` |
 | permission `x_app.view` | `network_app.view` |
 | permission `x_app.manage` | `network_app.manage` |
-| `X_OPERATIONS`, `x_operation_ids` in `kazmax.options.anchors` | `operation_ids` in the same file. It still reads `networks/x/adapters/operations.json`. Options cannot import that adapter. |
+| `X_OPERATIONS`, `x_operation_ids` in `kazsocial.options.anchors` | `operation_ids` in the same file. It still reads `networks/x/adapters/operations.json`. Options cannot import that adapter. |
 | parameter `x_account_id` on notification rules, `rules_for`, `record_post` and `CampaignService.create` | `account_id`, the connected account. The campaigns table already uses that column name. |
 
-The X REST resources stay in `kazmax.api.resources`. `Resource` sits in the
+The X REST resources stay in `kazsocial.api.resources`. `Resource` sits in the
 API package, and a module cannot import it. The accounts resource names
-`ACCOUNT_DETAILS_TABLE` from `kazmax.modules.networks.x.ports`, whose value
-is the table `x_account_details`. The pages stay in `kazmax.ui` for the same
+`ACCOUNT_DETAILS_TABLE` from `kazsocial.modules.networks.x.ports`, whose value
+is the table `x_account_details`. The pages stay in `kazsocial.ui` for the same
 reason: `Page` lives there. Both packages stay until the UI stack is chosen.
 
 ### What left the legacy tree
 
 | Old | New home |
 |---|---|
-| `kazmax.ports.plugins` (`PluginManifest`, `PluginRegistryPort`, `PluginInstallation`, `InstallStatus`) | `kazmax.modules.plugins.ports` |
-| `kazmax.adapters.storage.plugins.PostgresPluginRegistry` | `kazmax.modules.plugins.adapters.postgres.PostgresPluginRegistry` |
-| table `plugin_installations` in `kazmax/db/migrations/0022_plugins_backups.sql` | `kazmax.modules.plugins.migrations/0001_plugins.sql`. The legacy file stays as a stub so its version does not shift. |
-| options `plugins.*` in `kazmax.options.areas.platform` | `kazmax.modules.plugins.options`. The ids are unchanged. |
-| `kazmax.services.effects.service.EffectService` (`perform`, `dispatch_pending`, `reconcile_unknown`, `resolve_by_person`) | `kazmax.modules.effects.services.service.EffectService` |
-| `SUPPORT` name `kazmax.authz` | removed. There is no such package. Permissions and roles are tenancy's, under `authz.` |
+| `kazsocial.ports.plugins` (`PluginManifest`, `PluginRegistryPort`, `PluginInstallation`, `InstallStatus`) | `kazsocial.modules.plugins.ports` |
+| `kazsocial.adapters.storage.plugins.PostgresPluginRegistry` | `kazsocial.modules.plugins.adapters.postgres.PostgresPluginRegistry` |
+| table `plugin_installations` in `kazsocial/db/migrations/0022_plugins_backups.sql` | `kazsocial.modules.plugins.migrations/0001_plugins.sql`. The legacy file stays as a stub so its version does not shift. |
+| options `plugins.*` in `kazsocial.options.areas.platform` | `kazsocial.modules.plugins.options`. The ids are unchanged. |
+| `kazsocial.services.effects.service.EffectService` (`perform`, `dispatch_pending`, `reconcile_unknown`, `resolve_by_person`) | `kazsocial.modules.effects.services.service.EffectService` |
+| `SUPPORT` name `kazsocial.authz` | removed. There is no such package. Permissions and roles are tenancy's, under `authz.` |
 
-`kazmax.plugins` (discovery, compatibility, signatures, wiring) stays. Those
+`kazsocial.plugins` (discovery, compatibility, signatures, wiring) stays. Those
 functions are the loader, they are already wired, and docs/08 puts that
 loader with the kernel rather than in a product module. The plugins module
 is not named by any profile, so a profile does not turn it on. The table is

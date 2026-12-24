@@ -1,0 +1,13 @@
+id = "desk.profile"
+version = "1"
+title_en = "Desk channel"
+title_ar = "قناة مكان"
+
+modules = ["desk.channel"]
+
+options_on = ["desk.channel"]
+
+[[notices]]
+en = "A staff channel has no public interactions. Link a member with a one-time code."
+ar = "قناة الموظفين بلا تفاعلات علنية. اربط العضو برمز يستخدم مرة واحدة."
+source = "src/kazsocial/modules/channels/ports.py"

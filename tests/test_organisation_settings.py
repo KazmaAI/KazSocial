@@ -1,9 +1,9 @@
 """An organisation's stored setting reaches the adapter that must obey it.
 
-Real Postgres, the role ``kazmax_app`` without a row-security bypass, and one
+Real Postgres, the role ``kazsocial_app`` without a row-security bypass, and one
 runtime built by ``build_runtime`` for both organisations.
 
-Set ``KAZMAX_TEST_DATABASE``, or ``KAZMAX_TEST_PG_CONTAINER``. A container that
+Set ``KAZSOCIAL_TEST_DATABASE``, or ``KAZSOCIAL_TEST_PG_CONTAINER``. A container that
 publishes no port is reached through ``docker exec``; no container is started.
 """
 
@@ -23,14 +23,14 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from kazmax.composition import RuntimeNeeds, build_runtime
-from kazmax.kernel import loader
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import NotWired, RefusedBeforeEffect
-from kazmax.kernel.ids import TenantId
-from kazmax.modules.profiles.ports import SettingRefused
-from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-from kazmax.modules.profiles.adapters.settings import OrganisationSettings
+from kazsocial.composition import RuntimeNeeds, build_runtime
+from kazsocial.kernel import loader
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import NotWired, RefusedBeforeEffect
+from kazsocial.kernel.ids import TenantId
+from kazsocial.modules.profiles.ports import SettingRefused
+from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+from kazsocial.modules.profiles.adapters.settings import OrganisationSettings
 from test_schema_postgres import require_test_database
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
 
@@ -102,12 +102,12 @@ def _bridge(container: str) -> int:
 
 
 def _admin() -> str:
-    named = os.environ.get("KAZMAX_TEST_DATABASE")
+    named = os.environ.get("KAZSOCIAL_TEST_DATABASE")
     if named:
         return named
-    container = os.environ.get("KAZMAX_TEST_PG_CONTAINER")
+    container = os.environ.get("KAZSOCIAL_TEST_PG_CONTAINER")
     if not container:
-        pytest.skip("no disposable Postgres: set KAZMAX_TEST_PG_CONTAINER or KAZMAX_TEST_DATABASE")
+        pytest.skip("no disposable Postgres: set KAZSOCIAL_TEST_PG_CONTAINER or KAZSOCIAL_TEST_DATABASE")
     password = subprocess.run(
         ["docker", "exec", container, "printenv", "POSTGRES_PASSWORD"],
         capture_output=True, text=True, check=True,
@@ -127,14 +127,14 @@ async def _reset(dsn: str) -> None:
 
 @pytest.fixture(scope="module")
 def ready():
-    from kazmax import start
-    from kazmax.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
+    from kazsocial import start
+    from kazsocial.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
 
     # The network starter is not an installed package: offer it beside the installed ones.
     sys.path.insert(0, str(_ROOT / "templates" / "network"))
     endpoints = (
         *entry_points(group=loader.MODULES_GROUP),
-        SimpleNamespace(name="place.network", value="kazmax_place_network"),
+        SimpleNamespace(name="place.network", value="kazsocial_place_network"),
     )
     real = loader.find_modules
 
@@ -149,16 +149,16 @@ def ready():
         migrator = PostgresMigrator({"dsn_ref": _REF, "secrets": vault})
         started = run(start(migrator, migrator))
         password = "app-password-not-in-config"
-        exists = run(migrator.fetch_text("select 1 from pg_roles where rolname = 'kazmax_app'"))
-        verb = "alter role kazmax_app" if exists == "1" else "create role kazmax_app login"
+        exists = run(migrator.fetch_text("select 1 from pg_roles where rolname = 'kazsocial_app'"))
+        verb = "alter role kazsocial_app" if exists == "1" else "create role kazsocial_app login"
         for statement in (
             f"{verb} password '{password}' nosuperuser nobypassrls",
-            "grant usage on schema public to kazmax_app",
-            "grant select, insert, update, delete on all tables in schema public to kazmax_app",
-            "grant execute on all functions in schema public to kazmax_app",
+            "grant usage on schema public to kazsocial_app",
+            "grant select, insert, update, delete on all tables in schema public to kazsocial_app",
+            "grant execute on all functions in schema public to kazsocial_app",
         ):
             run(migrator.execute(statement))
-        vault._values[_APP_REF] = _as_role(database, "kazmax_app", password)
+        vault._values[_APP_REF] = _as_role(database, "kazsocial_app", password)
         app = PostgresDatabase({"dsn_ref": _APP_REF, "secrets": vault})
         item = SimpleNamespace(migrator=migrator, started=started, app=app, vault=vault)
         run(_organisations(item))
@@ -318,7 +318,7 @@ def test_a_module_reads_its_own_settings_and_the_shared_ones_it_requires(ready) 
 
 def test_each_adapter_is_given_its_own_reader(ready) -> None:
     """A reader the caller puts in the config does not replace the scoped one."""
-    from kazmax.modules.runtime.services.registry import build_registry
+    from kazsocial.modules.runtime.services.registry import build_registry
 
     registry = build_registry(ready.started.modules, ready.started.registries, {
         "database": ready.app, "settings": _reader(ready, "slack.channel"),
@@ -342,7 +342,7 @@ def test_another_organisations_context_never_sees_the_value(ready) -> None:
 
         async def work(session):
             return await session.fetch_value(
-                "select kazmax_tenant_settings_json(%s)::text", (UUID(_STRICT),),
+                "select kazsocial_tenant_settings_json(%s)::text", (UUID(_STRICT),),
             )
 
         assert await ready.app.transaction(_ctx(_PLAIN), work) == "[]"
@@ -354,13 +354,13 @@ def test_another_organisations_context_never_sees_the_value(ready) -> None:
 def test_a_failing_database_is_an_error_and_never_the_default(ready) -> None:
     async def scenario() -> None:
         adapter = _runtime(ready).registry.network("place.network")
-        await ready.migrator.execute("revoke select on tenant_settings from kazmax_app")
+        await ready.migrator.execute("revoke select on tenant_settings from kazsocial_app")
         try:
             with pytest.raises(SettingRefused) as caught:
                 await adapter.reply(_ctx(_PLAIN), None, "account", "post", SimpleNamespace(text="x"))
             assert caught.value.reason == "setting_unreadable"
         finally:
-            await ready.migrator.execute("grant select on tenant_settings to kazmax_app")
+            await ready.migrator.execute("grant select on tenant_settings to kazsocial_app")
 
         class Down:
             async def transaction(self, ctx, work):
@@ -385,11 +385,11 @@ class _Http:
 
 
 def test_a_channel_card_past_the_organisations_limit_is_not_sent(ready) -> None:
-    from kazmax.modules.channels.ports import Button, OutgoingCard
+    from kazsocial.modules.channels.ports import Button, OutgoingCard
 
     card = OutgoingCard(
         title="Approve", body="a made-up draft of some length",
-        buttons=(Button("Approve", "kazmax:draft-1:1:approve"),),
+        buttons=(Button("Approve", "kazsocial:draft-1:1:approve"),),
     )
 
     async def scenario() -> None:
@@ -418,7 +418,7 @@ def test_a_channel_card_past_the_organisations_limit_is_not_sent(ready) -> None:
 
 
 def test_the_mastodon_floors_and_rate_read_what_the_organisation_recorded(ready) -> None:
-    from kazmax.modules.conversations.ports import ProposedAction
+    from kazsocial.modules.conversations.ports import ProposedAction
 
     proposed = ProposedAction("mastodon.reply", "account", interaction_id=uuid4(), text="hello")
 

@@ -18,20 +18,20 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import NotWired
-from kazmax.kernel.i18n import Bilingual
-from kazmax.kernel.ids import TenantId
-from kazmax.kernel.versions import KERNEL_VERSION, satisfies
-from kazmax.modules.channels.ports import (
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.effects import EffectResult, Outcome
+from kazsocial.kernel.errors import NotWired
+from kazsocial.kernel.i18n import Bilingual
+from kazsocial.kernel.ids import TenantId
+from kazsocial.kernel.versions import KERNEL_VERSION, satisfies
+from kazsocial.modules.channels.ports import (
     ChannelConnection, ChannelPort, ChatType, IncomingMessage, MessageKind, SentMessage,
 )
-from kazmax.modules.channels.services.desk import ApprovalDesk
-from kazmax.modules.effects.permit import needs_permit
-from kazmax.testing.channel import problems as channel_problems
-from kazmax.testing.profiles import profile_problems
-from kazmax.testing.support import port_method_problems
+from kazsocial.modules.channels.services.desk import ApprovalDesk
+from kazsocial.modules.effects.permit import needs_permit
+from kazsocial.testing.channel import problems as channel_problems
+from kazsocial.testing.profiles import profile_problems
+from kazsocial.testing.support import port_method_problems
 from test_module_template import _copy, _load
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,7 +72,7 @@ class _Channel:
         self.dest = base / name
         _copy(self.dest, "channel", name)
         self.id = f"{name}ch.channel"
-        self.package = f"kazmax_{name}_channel"
+        self.package = f"kazsocial_{name}_channel"
         self.root = self.dest / self.package
 
     def change(self, relative: str, old: str, new: str) -> None:
@@ -145,13 +145,13 @@ def broken(tmp_path_factory):
 
 def _span() -> str:
     """The kernel range the starter declares."""
-    path = TEMPLATE / "kazmax_desk_channel" / "module.toml"
+    path = TEMPLATE / "kazsocial_desk_channel" / "module.toml"
     return tomllib.loads(path.read_text(encoding="utf-8"))["kernel"]
 
 
 def _starter_adapter():
     sys.path.insert(0, str(TEMPLATE))
-    from kazmax_desk_channel.adapters.channel import DeskChannel
+    from kazsocial_desk_channel.adapters.channel import DeskChannel
 
     return DeskChannel
 
@@ -159,7 +159,7 @@ def _starter_adapter():
 def _pure_methods() -> set[str]:
     return {
         name for name in ChannelPort.__abstractmethods__
-        if getattr(getattr(ChannelPort, name), "__kazmax_pure__", False)
+        if getattr(getattr(ChannelPort, name), "__kazsocial_pure__", False)
     }
 
 
@@ -180,7 +180,7 @@ def test_only_the_pure_methods_of_a_staff_channel_answer() -> None:
         else:
             with pytest.raises(NotWired):
                 asyncio.run(method(*args))
-    # A staff command reaches KazmaX in the parsed message.
+    # A staff command reaches KazSocial in the parsed message.
     assert {"command", "args", "button_payload"} <= set(IncomingMessage.__dataclass_fields__)
     _guides_say("staff", "NotWired", "`command`", "`args`", "`button_payload`",
                 *(f"`{name}`" for name in sorted(pure)), "`acknowledge`")
@@ -262,8 +262,8 @@ def test_a_card_goes_out_inside_the_journal_and_without_a_permit(monkeypatch) ->
     effects.run_action = False
     asyncio.run(desk.send_card(ctx, interaction, uuid4(), draft, version))
     assert sends == [True] and len(intents) == 2
-    _guides_say("staff", "`Permit`", en=("KazmaX journals the call",),
-                ar=("KazmaX يسجّل النداء في الدفتر",))
+    _guides_say("staff", "`Permit`", en=("KazSocial journals the call",),
+                ar=("KazSocial يسجّل النداء في الدفتر",))
 
 
 def test_a_staff_send_that_asks_for_a_permit_is_refused() -> None:
@@ -295,7 +295,7 @@ def test_the_desk_stores_no_inbound_text(monkeypatch) -> None:
             return run
 
         async def fetch_value(self, sql, params=()):
-            if "kazmax_tenant_active" in sql:
+            if "kazsocial_tenant_active" in sql:
                 return True  # a read: nothing is stored by it
             written.append(f"{sql} {params}")
 
@@ -440,14 +440,14 @@ def test_a_channel_needs_row_security_and_none_of_the_network_rows(clean, broken
 
 def test_nothing_in_the_product_sends_a_message_or_records_an_incoming_one() -> None:
     """Slack 27 and 28: the facts the guide and the port docstring now state."""
-    source = ROOT / "src" / "kazmax"
+    source = ROOT / "src" / "kazsocial"
     texts = {path: path.read_text(encoding="utf-8") for path in source.rglob("*.py")}
     for call in (".send_message(", ".record_message("):
         callers = [path.name for path, text in texts.items()
                    if call in text.replace("async def ", "def ")
                    and "modules/channels" in path.as_posix() and "services" in path.parts]
         assert callers == [], (call, callers)
-    from kazmax.modules.channels import ports
+    from kazsocial.modules.channels import ports
 
     assert "every message in and out is kept" not in ports.__doc__
     _guides_say("staff", "`ChannelPort.send_message`")
@@ -477,11 +477,11 @@ def test_a_channel_starter_declares_no_number_and_an_undeclared_one_is_refused(
 
 def test_a_notice_is_what_the_guides_say(tmp_path: Path) -> None:
     """Slack 32: several notices, one of them real terms for a network."""
-    from kazmax.kernel.i18n import Bilingual as B
-    from kazmax.modules.profiles.ports import Notice
-    from kazmax.testing.profiles import _terms_sentences
+    from kazsocial.kernel.i18n import Bilingual as B
+    from kazsocial.modules.profiles.ports import Notice
+    from kazsocial.testing.profiles import _terms_sentences
 
-    from kazmax.kernel.registry import Registered, Registries, RegistryKind
+    from kazsocial.kernel.registry import Registered, Registries, RegistryKind
 
     registries = Registries((
         Registered(RegistryKind.NETWORKS, "place.network", "place.network", None),
@@ -517,8 +517,8 @@ def test_every_port_method_is_printed_with_its_parameters() -> None:
         "gen_contracts", ROOT / "scripts" / "gen_guide_contracts.py")
     generator = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(generator)
-    from kazmax.modules.channels.ports import ChannelLinkStore
-    from kazmax.modules.conversations.ports import NetworkPort
+    from kazsocial.modules.channels.ports import ChannelLinkStore
+    from kazsocial.modules.conversations.ports import NetworkPort
 
     for port in (ChannelPort, ChannelLinkStore, NetworkPort):
         names = generator.port_methods(port)

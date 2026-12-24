@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from kazmax.kernel.loader import ModuleInfo, find_builtin
+from kazsocial.kernel.loader import ModuleInfo, find_builtin
 
 
 def manifest_text(module_id: str, *, layer: int = 4, requires: Iterable[str] = (),
@@ -63,8 +63,8 @@ PEOPLE_MODULES: tuple[str, ...] = ("tenancy", "identity", "i18n", "governor", "c
 
 def people_options() -> tuple[object, ...]:
     """The people area's options, with those that moved into the people modules."""
-    from kazmax.options.areas.people import OPTIONS
-    from kazmax.options.registry import all_options
+    from kazsocial.options.areas.people import OPTIONS
+    from kazsocial.options.registry import all_options
     return (*OPTIONS, *(o for o in all_options() if o.area in PEOPLE_MODULES))
 
 
@@ -72,10 +72,10 @@ def allowed_import(name: str, importer: str, legacy: tuple[str, ...]) -> bool:
     """Whether *importer* may import *name*: a legacy prefix, any module's ports, or its own module."""
     if any(name == p or name.startswith(p + ".") for p in legacy):
         return True
-    if name.startswith("kazmax.modules.") and name.endswith(".ports"):
+    if name.startswith("kazsocial.modules.") and name.endswith(".ports"):
         return True
     own = ".".join(importer.split(".")[:3])
-    return importer.startswith("kazmax.modules.") and (name == own or name.startswith(own + "."))
+    return importer.startswith("kazsocial.modules.") and (name == own or name.startswith(own + "."))
 
 
 #: The modules that hold what the intelligence part used to own (docs/08-modules.md, step 4).
@@ -87,15 +87,15 @@ INTELLIGENCE_MODULES: tuple[str, ...] = (
 
 
 def contract_module(area: str) -> str:
-    """Where an area's contract lives: its module's ``ports`` once moved, else ``kazmax.ports.<area>``."""
+    """Where an area's contract lives: its module's ``ports`` once moved, else ``kazsocial.ports.<area>``."""
     moved = (*INTELLIGENCE_MODULES, *PEOPLE_MODULES)
-    return f"kazmax.modules.{area}.ports" if area in moved else f"kazmax.ports.{area}"
+    return f"kazsocial.modules.{area}.ports" if area in moved else f"kazsocial.ports.{area}"
 
 
 def intelligence_options() -> tuple[object, ...]:
     """The intelligence area's options, with those that moved into the intelligence modules."""
-    from kazmax.options.areas.intelligence import OPTIONS
-    from kazmax.options.registry import all_options
+    from kazsocial.options.areas.intelligence import OPTIONS
+    from kazsocial.options.registry import all_options
     return (*OPTIONS, *(o for o in all_options() if o.area in INTELLIGENCE_MODULES))
 
 

@@ -91,8 +91,8 @@ Run on the tree of `40a4604`, after every item commit.
 | `pytest tests/test_kernel_gates.py` (46 tests) | 0 |
 | `pytest tests/test_gates.py` (38 tests) | 0 |
 | `python scripts/gen_catalog.py --check` | 0 |
-| `python -m kazmax.testing bluesky.network` | 0 |
-| `python -m kazmax.testing slack.channel` | 0 |
+| `python -m kazsocial.testing bluesky.network` | 0 |
+| `python -m kazsocial.testing slack.channel` | 0 |
 
 The whole suite was not run (the task says not to).
 

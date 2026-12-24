@@ -13,10 +13,10 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import ConfigError
-from kazmax.kernel.ids import TenantId
-from kazmax.modules.moderation.adapters.store import PostgresModerationStore
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import ConfigError
+from kazsocial.kernel.ids import TenantId
+from kazsocial.modules.moderation.adapters.store import PostgresModerationStore
 
 
 def _ctx() -> Context:

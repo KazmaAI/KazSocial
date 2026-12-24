@@ -1,7 +1,7 @@
 """Guide answers that only a database can prove: Bluesky 5 and Slack 24.
 
 The reply window runs the real send path: the flow service, the governor, the
-effect journal and ``kazmax_private_send_allowed``. The network is a double
+effect journal and ``kazsocial_private_send_allowed``. The network is a double
 whose ``capabilities`` the test sets. The code store is the production one.
 """
 
@@ -15,11 +15,11 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.effects import Outcome
-from kazmax.kernel.errors import PolicyRefused
-from kazmax.kernel.ids import TenantId, new_id
-from kazmax.modules.conversations.ports import NetworkCapabilities, NetworkId, ReplyWindow
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.effects import Outcome
+from kazsocial.kernel.errors import PolicyRefused
+from kazsocial.kernel.ids import TenantId, new_id
+from kazsocial.modules.conversations.ports import NetworkCapabilities, NetworkId, ReplyWindow
 from test_runtime_repair import (
     _dm_account,
     _dm_draft,
@@ -95,8 +95,8 @@ def test_the_production_store_replaces_the_earlier_code(ready: SimpleNamespace) 
 
 
 async def _replaced_code(ready: SimpleNamespace) -> None:
-    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
-    from kazmax.modules.channels.ports import ChatType
+    from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazsocial.modules.channels.ports import ChatType
 
     user, member, connection = new_id(), new_id(), new_id()
     await ready.migrator.execute(

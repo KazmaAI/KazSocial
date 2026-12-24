@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_the_demo_command_prints_the_personal_path() -> None:
     """English and Arabic steps are printed, and the container is gone."""
     env = os.environ.copy()
-    env.pop("KAZMAX_TEST_DATABASE", None)
+    env.pop("KAZSOCIAL_TEST_DATABASE", None)
     env["PYTHONIOENCODING"] = "cp1252"
     env["PYTHONUTF8"] = "0"
     proc = subprocess.run(
@@ -27,7 +27,7 @@ def test_the_demo_command_prints_the_personal_path() -> None:
     assert "A second reply was refused." in proc.stdout
     assert "رُفض رد ثان." in proc.stdout
     left = subprocess.run(
-        ["docker", "ps", "-q", "-f", "name=kazmax-pg18-demo"],
+        ["docker", "ps", "-q", "-f", "name=kazsocial-pg18-demo"],
         capture_output=True, text=True, check=False,
     )
     assert left.stdout.strip() == ""

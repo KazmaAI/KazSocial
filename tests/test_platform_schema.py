@@ -8,11 +8,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from kazmax.db import registry
-from kazmax.modules.storage.services.migrations import checksum_problems, discover, schema_sql
-from kazmax.modules.privacy.ports import SENSITIVE_CATEGORIES, DataClass
-from kazmax.modules.jobs.ports import CalendarSystem
-from kazmax.modules.storage.ports import MigrationRecord, RouteKind
+from kazsocial.db import registry
+from kazsocial.modules.storage.services.migrations import checksum_problems, discover, schema_sql
+from kazsocial.modules.privacy.ports import SENSITIVE_CATEGORIES, DataClass
+from kazsocial.modules.jobs.ports import CalendarSystem
+from kazsocial.modules.storage.ports import MigrationRecord, RouteKind
 
 ROOT = Path(__file__).resolve().parents[1]
 DOC = (ROOT / "docs" / "06-architecture.md").read_text(encoding="utf-8")
@@ -21,8 +21,8 @@ GLOBAL = frozenset({"tenants", "users", "user_identities", "user_credentials", "
                     "schema_migrations", "conv_private_kinds",
                     "profile_locks", "profile_module_requires", "profile_module_catalog",
                     "setting_bounds", "public_actions", "profile_rule_installs"})
-POLICY = ("create policy {t}_tenant on {t} using (tenant_id = current_setting('kazmax.tenant_id')::uuid) "
-          "with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);")
+POLICY = ("create policy {t}_tenant on {t} using (tenant_id = current_setting('kazsocial.tenant_id')::uuid) "
+          "with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);")
 _TABLE = re.compile(r"^create table ([a-z_][a-z0-9_]*) \(", re.MULTILINE)
 #: A column name that says it holds a secret (hashes, references and prefixes end otherwise).
 SECRET_NAME = re.compile(r"(^|_)(password|passwd|secret|token|api_key|private_key|access_key|passphrase)$")

@@ -6,10 +6,10 @@ import asyncio
 
 import pytest
 
-from kazmax.kernel.errors import NotWired
-from kazmax_desk_channel.adapters.channel import DeskChannel
-from kazmax_desk_channel.checks import empty_secret_refused
-from kazmax_desk_channel.simulator import DeskChannelSimulator
+from kazsocial.kernel.errors import NotWired
+from kazsocial_desk_channel.adapters.channel import DeskChannel
+from kazsocial_desk_channel.checks import empty_secret_refused
+from kazsocial_desk_channel.simulator import DeskChannelSimulator
 
 
 def test_an_empty_secret_is_refused() -> None:
@@ -69,10 +69,10 @@ def demo_walkthrough() -> None:
     """Wire one capability, build the registry, and send a card through it."""
     import asyncio
 
-    from kazmax.modules.channels.ports import Button, OutgoingCard, SentMessage
-    from kazmax.modules.runtime.services.registry import AdapterRegistry
-    from kazmax_desk_channel.adapters.channel import DeskChannel
-    from kazmax_desk_channel.simulator import DeskChannelSimulator
+    from kazsocial.modules.channels.ports import Button, OutgoingCard, SentMessage
+    from kazsocial.modules.runtime.services.registry import AdapterRegistry
+    from kazsocial_desk_channel.adapters.channel import DeskChannel
+    from kazsocial_desk_channel.simulator import DeskChannelSimulator
 
     class SimulatedDeskChannel(DeskChannel):
         """The starter with one capability wired: sending a card."""

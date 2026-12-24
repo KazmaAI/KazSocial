@@ -4,7 +4,7 @@
 # Where the developer guide did not say what to do
 
 The module is a Slack staff channel under `examples/slack`. The check
-`python -m kazmax.testing slack.channel` ended with `No problems. لا مشكلات.`
+`python -m kazsocial.testing slack.channel` ended with `No problems. لا مشكلات.`
 The gaps below are the places the guide was unclear, missing, or wrong.
 The stricter reading is what the code does.
 
@@ -51,7 +51,7 @@ The stricter reading is what the code does.
 7. The guide lists every `NetworkPort` parameter. It does not list
    `ChannelPort` methods or their parameter names. The list is only in the
    starter. Expected: a parameter list, as for `NetworkPort`. Did: kept
-   every starter signature. `src/kazmax/modules/channels/ports.py` was not
+   every starter signature. `src/kazsocial/modules/channels/ports.py` was not
    opened.
 
 8. The guide says a platform method raises `NotWired`, including when the
@@ -59,7 +59,7 @@ The stricter reading is what the code does.
    `verify_webhook` is also required to return false for an empty secret.
    Expected: the exact call, and whether any other return is allowed.
    Did: false for an empty secret or a blank Slack header value, `NotWired`
-   otherwise. `src/kazmax/testing/channel.py` was not opened. The check
+   otherwise. `src/kazsocial/testing/channel.py` was not opened. The check
    passed, which does not show which arguments it used.
 
 9. The prose says a missing header raises `NotWired` and an empty or blank
@@ -198,7 +198,7 @@ The stricter reading is what the code does.
     and `reconcile`. The channel starter's send methods take no permit, and
     there is no `reconcile`. Expected: whether a staff send receives a
     permit. Did: no `Permit` is constructed. The adapter does not call
-    `EffectService`. It assumes KazmaX journals, as the guide says KazmaX
+    `EffectService`. It assumes KazSocial journals, as the guide says KazSocial
     calls `perform`.
 
 28. The proven-contracts list names "the data fence" and does not say what a
@@ -226,7 +226,7 @@ The stricter reading is what the code does.
     is not described as an action kind.
 
 32. The sample profile has one notice, and `source` points at
-    `src/kazmax/modules/channels/ports.py`. The guide does not say what
+    `src/kazsocial/modules/channels/ports.py`. The guide does not say what
     `source` must be, or whether a second notice is allowed. Did: kept that
     notice, extended its English and Arabic text, and added a second notice
     whose source is the verification page. The check accepted both.
@@ -237,7 +237,7 @@ The stricter reading is what the code does.
     languages. Notes and comments in English, as the starter does.
 
 34. `module.toml` says `kernel = ">=0.1,<1"`. The editable install reported
-    `kazmax==0.0.0`. `0.0.0` is not in that range. The check still loaded
+    `kazsocial==0.0.0`. `0.0.0` is not in that range. The check still loaded
     the module and reported no problems. Expected: the range to be checked,
     or the starter's range to match the package. Did: left the starter range.
     This was not read from `src/`. It is the installer output.
@@ -307,11 +307,11 @@ Read on purpose:
   does not add an `x_` table.
 
 Not read, though the guide links them: `docs/06-architecture.md`,
-`docs/04-decisions.md`, `src/kazmax/modules/security/ports.py`,
-`src/kazmax/modules/conversations/ports.py`,
-`src/kazmax/modules/channels/ports.py`, `src/kazmax/kernel/permit.py`,
-`src/kazmax/modules/effects/permit.py`, `src/kazmax/testing/network.py`,
-`src/kazmax/testing/channel.py`, and the network starter files under
+`docs/04-decisions.md`, `src/kazsocial/modules/security/ports.py`,
+`src/kazsocial/modules/conversations/ports.py`,
+`src/kazsocial/modules/channels/ports.py`, `src/kazsocial/kernel/permit.py`,
+`src/kazsocial/modules/effects/permit.py`, `src/kazsocial/testing/network.py`,
+`src/kazsocial/testing/channel.py`, and the network starter files under
 `templates/network/`. The task forbids `src/`, `docs/06`, and `docs/09`.
 `docs/04` is not in the allowed list. Nothing under `examples/` was opened
 except the files this work created. `AGENTS.md` was not opened.

@@ -1,4 +1,4 @@
-"""What ``python -m kazmax.testing`` refuses and accepts in a module.
+"""What ``python -m kazsocial.testing`` refuses and accepts in a module.
 
 A copy of the network starter, with made-up words only.
 """
@@ -9,19 +9,19 @@ from types import MappingProxyType
 
 import pytest
 
-from kazmax.modules.conversations.ports import EventEffect, NetworkPort
+from kazsocial.modules.conversations.ports import EventEffect, NetworkPort
 from test_module_profile_path import PACKAGE, starter  # noqa: F401 - the fixture
 
 
 def _network(starter):  # noqa: F811
-    from kazmax.testing.support import adapter_subclasses
+    from kazsocial.testing.support import adapter_subclasses
 
     (cls,) = adapter_subclasses(starter.module, NetworkPort)
     return cls
 
 
 def _codes(starter) -> set[str]:  # noqa: F811
-    from kazmax.testing.network import problems
+    from kazsocial.testing.network import problems
 
     return {getattr(item, "code", str(item)) for item in problems(starter.module, starter.installed)}
 
@@ -59,7 +59,7 @@ def test_an_unblocking_kind_must_be_a_declared_interaction_kind(
 
 
 def _without_private_approval(starter) -> list:  # noqa: F811
-    from kazmax.testing.profiles import profile_problems
+    from kazsocial.testing.profiles import profile_problems
 
     original = starter.profile.read_text(encoding="utf-8")
     try:
@@ -97,7 +97,7 @@ def test_a_private_send_with_private_approval_unset_is_said(
 
 def _floor(starter, monkeypatch, decide) -> set[str]:  # noqa: F811
     """The starter's one floor, answering *decide* of what it is shown."""
-    from kazmax.modules.conversations.ports import FloorVerdict
+    from kazsocial.modules.conversations.ports import FloorVerdict
 
     async def check(self, ctx, proposed):
         return (FloorVerdict("quill.floor.one_rule", True),) if proposed is None else (
@@ -123,7 +123,7 @@ def test_an_honest_floor_passes(starter, monkeypatch, decide) -> None:  # noqa: 
         return decide(proposed)
 
     assert "floor_ignores_a_missing_fact" not in _floor(starter, monkeypatch, watch)
-    from kazmax.modules.governor.ports import JudgedAction
+    from kazsocial.modules.governor.ports import JudgedAction
 
     assert any(isinstance(item, JudgedAction) and item.person_blocked is False and decide(item)
                for item in seen), "the floor was never shown facts it could pass"
@@ -151,8 +151,8 @@ def test_a_floor_that_allows_a_missing_fact_is_caught(
     ("comment on table quill_a is '/*';\ncreate table quill_b (body text); -- */", True),
 ], ids=["line", "block", "in-a-body", "column", "added", "dashes-in-a-string", "star-in-a-string"])
 def test_a_comment_is_not_a_column(tmp_path, sql, kept) -> None:
-    from kazmax.kernel.sql import module_sql
-    from kazmax.testing.network import _COPY_TYPE
+    from kazsocial.kernel.sql import module_sql
+    from kazsocial.testing.network import _COPY_TYPE
 
     (tmp_path / "migrations").mkdir()
     (tmp_path / "migrations" / "0001_quill.sql").write_text(sql, encoding="utf-8")
@@ -165,7 +165,7 @@ _WIRED_RAISES = "a wired method raised NotWired"
 def _wired_network(tmp_path, package: str, *, bind: bool = True, fetch: bool = True) -> list[str]:
     """A network whose class option is WIRED, with only fetch_new and reply written."""
     import test_outside_conformance as outside
-    from kazmax.testing.network import problems
+    from kazsocial.testing.network import problems
 
     outside._network(tmp_path, package)
     outside._wire(tmp_path, package)
@@ -194,7 +194,7 @@ def test_the_intake_method_of_a_wired_network_must_be_wired(tmp_path) -> None:
 
 def test_a_bound_method_of_a_wired_network_must_be_wired(tmp_path) -> None:
     import test_outside_conformance as outside
-    from kazmax.testing.network import problems
+    from kazsocial.testing.network import problems
 
     outside._network(tmp_path, "kx_no_reply")
     outside._wire(tmp_path, "kx_no_reply")
@@ -207,7 +207,7 @@ def test_a_bound_method_of_a_wired_network_must_be_wired(tmp_path) -> None:
 
 def test_a_method_marked_wired_by_its_own_option_must_be_wired(tmp_path) -> None:
     import test_outside_conformance as outside
-    from kazmax.testing.network import problems
+    from kazsocial.testing.network import problems
 
     package = "kx_own_option"
     outside._network(tmp_path, package)

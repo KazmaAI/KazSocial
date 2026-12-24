@@ -1,4 +1,0 @@
--- 0022_plugins_backups: moved.
--- plugin_installations is kazmax.modules.plugins.migrations/0001_plugins.sql.
--- backup_runs moved earlier, to the backups module.
--- The file stays so the legacy versions do not shift.

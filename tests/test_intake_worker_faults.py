@@ -18,11 +18,11 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import PolicyRefused
-from kazmax.kernel.ids import TenantId, new_id
-from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
-from kazmax.modules.conversations.ports import (
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import PolicyRefused
+from kazsocial.kernel.ids import TenantId, new_id
+from kazsocial.modules.conversations.adapters.postgres import PostgresConversationStore
+from kazsocial.modules.conversations.ports import (
     AccountStatus,
     ConnectedAccount,
     ConnectedAccountId,
@@ -32,13 +32,13 @@ from kazmax.modules.conversations.ports import (
     ReceivedInteraction,
     Visibility,
 )
-from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-from kazmax.modules.effects.ports import EffectStatus
-from kazmax.modules.effects.services.service import EffectService
-from kazmax.modules.runtime.services import host as host_module
-from kazmax.modules.runtime.services.host import Host
-from kazmax.modules.runtime.services.worker import RuntimeWorker
-from kazmax.modules.storage.adapters.postgres import PostgresDatabase
+from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+from kazsocial.modules.effects.ports import EffectStatus
+from kazsocial.modules.effects.services.service import EffectService
+from kazsocial.modules.runtime.services import host as host_module
+from kazsocial.modules.runtime.services.host import Host
+from kazsocial.modules.runtime.services.worker import RuntimeWorker
+from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
 from test_runtime_repair import (  # noqa: F401
     _APP_REF, _REF, _Flows, _Poll, _Registry, _delivery_world, ready, run,
 )
@@ -111,19 +111,19 @@ async def _profile_reads_time_out(ready, ctx):
     """
     import psycopg
 
-    await ready.migrator.execute("alter role kazmax_app set statement_timeout = '500ms'")
+    await ready.migrator.execute("alter role kazsocial_app set statement_timeout = '500ms'")
     database = PostgresDatabase({"dsn_ref": _APP_REF, "secrets": ready.vault})
     admin = await psycopg.AsyncConnection.connect(ready.vault._values[_REF])
     try:
         async with admin.transaction():
-            await admin.execute("select kazmax_profile_lock(%s)", (ctx.tenant_id,))
+            await admin.execute("select kazsocial_profile_lock(%s)", (ctx.tenant_id,))
             yield PostgresConversationStore(
                 {"database": database}, registries=ready.started.registries,
             )
     finally:
         await admin.close()
         await database.close()
-        await ready.migrator.execute("alter role kazmax_app reset statement_timeout")
+        await ready.migrator.execute("alter role kazsocial_app reset statement_timeout")
 
 
 # -- 1 and 2: closed and could-not-tell are different ------------------------------

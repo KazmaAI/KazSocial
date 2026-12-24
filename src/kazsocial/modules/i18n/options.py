@@ -1,0 +1,266 @@
+"""Options of the i18n module.
+
+Moved from ``kazsocial/options/areas/people.py``; the ids keep their prefixes.
+"""
+
+from __future__ import annotations
+
+from kazsocial.kernel.i18n import Bilingual as B
+from kazsocial.kernel.options import Option, Status
+
+_M = "i18n"
+
+OPTIONS: tuple[Option, ...] = (
+    Option('i18n.locale.en', _M, B('English', 'الإنجليزية'), 'py:kazsocial.kernel.i18n:Locale.EN',
+        Status.WIRED),
+    Option('i18n.locale.ar', _M, B('Arabic', 'العربية'), 'py:kazsocial.kernel.i18n:Locale.AR', Status.WIRED),
+    Option(
+        'i18n.rtl',
+        _M,
+        B('Right-to-left for Arabic', 'الكتابة من اليمين إلى اليسار للعربية'),
+        'py:kazsocial.kernel.i18n:direction_of',
+        Status.WIRED,
+    ),
+    Option(
+        'i18n.negotiation',
+        _M,
+        B("Choosing the reader's language", 'اختيار لغة القارئ'),
+        'py:kazsocial.modules.i18n.services.negotiation:negotiate',
+        Status.WIRED,
+    ),
+    Option(
+        'i18n.catalogue',
+        _M,
+        B('Shared messages in English and Arabic', 'الرسائل المشتركة بالعربية والإنجليزية'),
+        'py:kazsocial.modules.i18n.services.catalog:MESSAGES',
+        Status.WIRED,
+    ),
+    Option(
+        'i18n.overrides',
+        _M,
+        B('Organisation wording overrides', 'تخصيص الجهة لصياغة الرسائل'),
+        'py:kazsocial.modules.i18n.services.catalog:message',
+        Status.WIRED,
+    ),
+    Option(
+        'i18n.catalogue.export',
+        _M,
+        B('Catalogue for translators (XLIFF, PO)', 'الفهرس للمترجمين (XLIFF وPO)'),
+        'py:kazsocial.modules.i18n.services.catalog:export_catalogue',
+    ),
+    Option(
+        'i18n.plurals',
+        _M,
+        B('Plural forms, six in Arabic', 'صيغ الجمع، ست في العربية'),
+        'py:kazsocial.modules.i18n.services.plurals:plural_category',
+        Status.WIRED,
+    ),
+    Option(
+        'i18n.plural_messages',
+        _M,
+        B('Counted messages', 'الرسائل المعدودة'),
+        'py:kazsocial.modules.i18n.services.catalog:PLURALS',
+        Status.WIRED,
+    ),
+    Option(
+        'i18n.numerals',
+        _M,
+        B('Western or Arabic-Indic digits', 'الأرقام اللاتينية أو العربية المشرقية'),
+        'py:kazsocial.modules.i18n.services.numerals:to_numerals',
+        Status.WIRED,
+    ),
+    Option(
+        'i18n.numerals.input',
+        _M,
+        B('Digits read in any system', 'قراءة الأرقام بأي نظام'),
+        'py:kazsocial.modules.i18n.services.numerals:to_western',
+        Status.WIRED,
+    ),
+    Option(
+        'i18n.numerals.format',
+        _M,
+        B('Number grouping and decimals by language', 'تجميع الأرقام والفواصل العشرية حسب اللغة'),
+        'py:kazsocial.modules.i18n.services.numerals:format_number',
+    ),
+    Option(
+        'i18n.calendar.hijri',
+        _M,
+        B('Hijri dates', 'التاريخ الهجري'),
+        'py:kazsocial.modules.i18n.services.calendars:to_hijri',
+    ),
+    Option(
+        'i18n.calendar.umm_al_qura',
+        _M,
+        B('Umm al-Qura calendar', 'تقويم أم القرى'),
+        'py:kazsocial.kernel.i18n:CalendarSystem.HIJRI_UMM_AL_QURA',
+        requires=('i18n.calendar.hijri',),
+    ),
+    Option(
+        'i18n.calendar.civil',
+        _M,
+        B('Arithmetic Hijri calendar, civil epoch', 'التقويم الهجري الحسابي (الحقبة المدنية)'),
+        'py:kazsocial.kernel.i18n:CalendarSystem.HIJRI_CIVIL',
+        requires=('i18n.calendar.hijri',),
+    ),
+    Option(
+        'i18n.calendar.tabular',
+        _M,
+        B('Arithmetic Hijri calendar, astronomical epoch', 'التقويم الهجري الحسابي (الحقبة الفلكية)'),
+        'py:kazsocial.kernel.i18n:CalendarSystem.HIJRI_TABULAR',
+        requires=('i18n.calendar.hijri',),
+    ),
+    Option(
+        'i18n.calendar.announced',
+        _M,
+        B('Hijri dates as announced after moon sighting', 'التاريخ الهجري المعلن بعد رؤية الهلال'),
+        'py:kazsocial.kernel.i18n:CalendarSystem.HIJRI_ANNOUNCED',
+        requires=('i18n.calendar.hijri',),
+        notes="Month starts entered or confirmed per country in the scheduling area's calendar_days.",
+    ),
+    Option(
+        'i18n.calendar.dual',
+        _M,
+        B('Two calendars side by side', 'تقويمان جنبًا إلى جنب'),
+        'py:kazsocial.modules.tenancy.ports:MemberPreferences.second_calendar',
+        requires=('i18n.calendar.hijri',),
+    ),
+    Option(
+        'i18n.calendar.names',
+        _M,
+        B('Month and day names', 'أسماء الأشهر والأيام'),
+        'py:kazsocial.modules.i18n.services.calendars:HIJRI_MONTHS',
+        Status.WIRED,
+    ),
+    Option(
+        'i18n.weekends',
+        _M,
+        B('Weekends by country', 'عطلة نهاية الأسبوع حسب البلد'),
+        'py:kazsocial.modules.i18n.services.calendars:WEEKEND_BY_COUNTRY',
+        Status.WIRED,
+    ),
+    Option(
+        'i18n.dates.format',
+        _M,
+        B("Dates in each member's calendar, digits and time zone",
+          'التواريخ بتقويم كل عضو وأرقامه ومنطقته الزمنية'),
+        'py:kazsocial.modules.i18n.services.calendars:format_date',
+    ),
+    Option(
+        'i18n.dates.relative',
+        _M,
+        B('Relative times ("5 minutes ago")', 'الأوقات النسبية ("منذ ٥ دقائق")'),
+        'py:kazsocial.modules.i18n.services.calendars:format_relative',
+        requires=('i18n.plurals',),
+    ),
+    Option(
+        'i18n.bidi.isolate',
+        _M,
+        B('Mixed-direction text kept readable', 'إبقاء النص مختلط الاتجاه مقروءًا'),
+        'py:kazsocial.modules.i18n.services.bidi:isolate',
+        Status.WIRED,
+    ),
+    Option(
+        'i18n.bidi.strip_controls',
+        _M,
+        B('Hidden direction controls removed from outside text',
+          'إزالة محارف التحكم الخفية بالاتجاه من النصوص الخارجية'),
+        'py:kazsocial.modules.i18n.services.bidi:strip_controls',
+        Status.WIRED,
+    ),
+    Option(
+        'i18n.locale.fr',
+        _M,
+        B('French', 'الفرنسية'),
+        'py:kazsocial.modules.i18n.services.locales:FutureLocales.fr',
+    ),
+    Option(
+        'i18n.locale.es',
+        _M,
+        B('Spanish', 'الإسبانية'),
+        'py:kazsocial.modules.i18n.services.locales:FutureLocales.es',
+    ),
+    Option(
+        'i18n.locale.de',
+        _M,
+        B('German', 'الألمانية'),
+        'py:kazsocial.modules.i18n.services.locales:FutureLocales.de',
+    ),
+    Option(
+        'i18n.locale.pt',
+        _M,
+        B('Portuguese', 'البرتغالية'),
+        'py:kazsocial.modules.i18n.services.locales:FutureLocales.pt',
+    ),
+    Option(
+        'i18n.locale.tr',
+        _M,
+        B('Turkish', 'التركية'),
+        'py:kazsocial.modules.i18n.services.locales:FutureLocales.tr',
+    ),
+    Option(
+        'i18n.locale.ru',
+        _M,
+        B('Russian', 'الروسية'),
+        'py:kazsocial.modules.i18n.services.locales:FutureLocales.ru',
+    ),
+    Option(
+        'i18n.locale.zh',
+        _M,
+        B('Chinese', 'الصينية'),
+        'py:kazsocial.modules.i18n.services.locales:FutureLocales.zh',
+    ),
+    Option(
+        'i18n.locale.hi',
+        _M,
+        B('Hindi', 'الهندية'),
+        'py:kazsocial.modules.i18n.services.locales:FutureLocales.hi',
+    ),
+    Option(
+        'i18n.locale.bn',
+        _M,
+        B('Bengali', 'البنغالية'),
+        'py:kazsocial.modules.i18n.services.locales:FutureLocales.bn',
+    ),
+    Option(
+        'i18n.locale.ur',
+        _M,
+        B('Urdu', 'الأردية'),
+        'py:kazsocial.modules.i18n.services.locales:FutureLocales.ur',
+    ),
+    Option(
+        'i18n.locale.fa',
+        _M,
+        B('Persian', 'الفارسية'),
+        'py:kazsocial.modules.i18n.services.locales:FutureLocales.fa',
+    ),
+    Option(
+        'i18n.locale.ckb',
+        _M,
+        B('Kurdish (Sorani)', 'الكردية (السورانية)'),
+        'py:kazsocial.modules.i18n.services.locales:FutureLocales.ckb',
+    ),
+    Option(
+        'i18n.locale.id',
+        _M,
+        B('Indonesian', 'الإندونيسية'),
+        'py:kazsocial.modules.i18n.services.locales:FutureLocales.id',
+    ),
+    Option(
+        'i18n.locale.ms',
+        _M,
+        B('Malay', 'الملايوية'),
+        'py:kazsocial.modules.i18n.services.locales:FutureLocales.ms',
+    ),
+    Option(
+        'i18n.locale.sw',
+        _M,
+        B('Swahili', 'السواحيلية'),
+        'py:kazsocial.modules.i18n.services.locales:FutureLocales.sw',
+    ),
+    Option(
+        'i18n.locale.fil',
+        _M,
+        B('Filipino', 'الفلبينية'),
+        'py:kazsocial.modules.i18n.services.locales:FutureLocales.fil',
+    ),
+)

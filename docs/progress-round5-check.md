@@ -18,11 +18,11 @@ to a view or foreign table without `security_invoker` (extension views aside).
 Looked at: `_no_shared_writes` and the `revoke all` (a table-level revoke takes
 direct column grants too; no change); the module check's probe role in
 `testing/check.py` (made by the check in its own disposable database; no
-change); `kazmax.start` and `first_reply.py` (no other role is made).
+change); `kazsocial.start` and `first_reply.py` (no other role is made).
 
 Not checked: `security definer` functions an operator added, functions owned by
 others, large objects, foreign-data user mappings, the `MAINTAIN` privilege
-(PostgreSQL 17 and later only), and tables in schemas KazmaX does not create.
+(PostgreSQL 17 and later only), and tables in schemas KazSocial does not create.
 
 ## 14. The check did not test account webhook secrets
 
@@ -93,7 +93,7 @@ derived once and used by the collision check, the manifest, the entry point and
 the migrations. A channel copy's tables start with `<name>ch_`.
 
 Looked at: every `place`/`desk` replacement in `_rewrite`. Package and folder
-names stay `kazmax_<name>_<kind>`, which differ by kind; the network's SQL
+names stay `kazsocial_<name>_<kind>`, which differ by kind; the network's SQL
 functions keep the name and the channel starter has none.
 
 ## 19. The short runtime example needed a populated installation

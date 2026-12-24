@@ -1,6 +1,6 @@
-# What KazmaX needs that Kazma does not have
+# What KazSocial needs that Kazma does not have
 
-Kazma is a personal agent for one operator. KazmaX is for organisations, so
+Kazma is a personal agent for one operator. KazSocial is for organisations, so
 these parts are new. Each item is a proposal until it is decided in
 [docs/04-decisions.md](04-decisions.md).
 

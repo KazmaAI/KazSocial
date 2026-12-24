@@ -12,10 +12,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from kazmax.kernel.i18n import Bilingual
-from kazmax.kernel.loader import ModuleInfo
-from kazmax.kernel.manifest import ModuleManifest
-from kazmax.testing.deletion import content_tables, prove_deletion
+from kazsocial.kernel.i18n import Bilingual
+from kazsocial.kernel.loader import ModuleInfo
+from kazsocial.kernel.manifest import ModuleManifest
+from kazsocial.testing.deletion import content_tables, prove_deletion
 
 TENANT = "00000000-0000-7000-8000-0000000000c1"
 ACCOUNT = "00000000-0000-7000-8000-0000000000c4"
@@ -272,8 +272,8 @@ def test_a_trigger_that_clears_every_copy_passes(tmp_path: Path) -> None:
 
 
 def test_each_network_is_proved_against_its_own_account() -> None:
-    from kazmax.kernel.loader import find_plugins
-    from kazmax.testing.check import _account_for, _fixture_sql
+    from kazsocial.kernel.loader import find_plugins
+    from kazsocial.testing.check import _account_for, _fixture_sql
 
     chosen = [item for item in find_plugins() if item.id in {"bluesky.network", "mastodon.network"}]
     assert {item.id for item in chosen} == {"bluesky.network", "mastodon.network"}
@@ -357,7 +357,7 @@ def test_a_foreign_key_text_column_is_still_a_content_copy(tmp_path: Path) -> No
 
 def test_json_and_bytea_are_content_copies(tmp_path: Path) -> None:
     """A json value and a bytea value are copies. A boolean is not."""
-    from kazmax.testing.deletion import _content_columns
+    from kazsocial.testing.deletion import _content_columns
 
     db = _Db(("body",))
     copies = _content_columns(db.run, "sample_notes", [
@@ -514,7 +514,7 @@ def test_a_typed_unique_key_inserts_before_the_tombstone(tmp_path: Path) -> None
     it already points at. ROWS supplies the only word the state check accepts.
     The proof used to call the failed copy tombstone protection.
     """
-    from kazmax.modules.storage.services.migrations import schema_sql
+    from kazsocial.modules.storage.services.migrations import schema_sql
     from test_schema_postgres import apply_sql, fresh_schema
 
     fresh_schema()
@@ -559,12 +559,12 @@ def test_a_typed_unique_key_inserts_before_the_tombstone(tmp_path: Path) -> None
 
 def test_the_starter_deletion_passes_on_postgres() -> None:
     """The network starter's notes clear under the same proof."""
-    from kazmax.modules.storage.services.migrations import schema_sql
+    from kazsocial.modules.storage.services.migrations import schema_sql
     from test_schema_postgres import apply_sql, fresh_schema
 
     fresh_schema()
     apply_sql(schema_sql())
-    root = Path("templates/network/kazmax_place_network")
+    root = Path("templates/network/kazsocial_place_network")
     apply_sql((root / "migrations" / "0001_notes.sql").read_text(encoding="utf-8"))
     tenant = "00000000-0000-7000-8000-0000000000c1"
     account = "00000000-0000-7000-8000-0000000000c4"
@@ -585,13 +585,13 @@ def test_the_starter_deletion_passes_on_postgres() -> None:
         id="place.network", version="0.0.0", title=Bilingual("Place", "مكان"),
         layer=6, kernel="0.1.0",
     )
-    module = ModuleInfo(manifest, "kazmax_place_network", root, builtin=False)
+    module = ModuleInfo(manifest, "kazsocial_place_network", root, builtin=False)
     found = prove_deletion(_runtime_error(apply_sql), module, tenant, account)
     assert found == [], found
 
 
 def _form_columns(table: str, columns: list[tuple[str, str]]) -> tuple[set[str] | None, tuple[str, ...]]:
-    from kazmax.testing.deletion import _content_columns, _probe_forms
+    from kazsocial.testing.deletion import _content_columns, _probe_forms
     from test_schema_postgres import apply_sql
 
     names = {name for name, udt in columns if udt == "text"}
@@ -649,7 +649,7 @@ def test_a_conditional_check_does_not_exempt_one_row(tmp_path: Path) -> None:
 
 def test_postgres_exempts_only_the_column_a_check_forces(tmp_path: Path) -> None:
     """The check database, not the text of the CHECK, decides the exemption."""
-    from kazmax.testing.deletion import _probe_forms
+    from kazsocial.testing.deletion import _probe_forms
     from test_schema_postgres import apply_sql
 
     apply_sql("drop table if exists kx_form_notes;")

@@ -5,7 +5,7 @@ The two starters do not share a prefix or a profile id. A channel copy's
 default prefix is ``<name>ch.``, so it can be installed beside a network
 copy of the same name.
 
-Run it from the KazmaX repository:
+Run it from the KazSocial repository:
 
     python scripts/new_module.py network river --title-ar نهر --into river-network
     python scripts/new_module.py channel river --title-ar نهر --into river-channel
@@ -134,8 +134,8 @@ def _rewrite(
         title,
         text,
     )
-    text = text.replace(f"kazmax-{token}-", f"kazmax-{name}-")
-    text = text.replace(f"kazmax_{token}_", f"kazmax_{name}_")
+    text = text.replace(f"kazsocial-{token}-", f"kazsocial-{name}-")
+    text = text.replace(f"kazsocial_{token}_", f"kazsocial_{name}_")
     text = re.sub(rf"(?<![A-Za-z0-9_]){token}_", _table_prefix(prefix), text)
     text = re.sub(rf"(?<![A-Za-z0-9]){token}\.", prefix, text)
     text = re.sub(
@@ -155,13 +155,13 @@ def _ignore(path: str, names: list[str]) -> set[str]:
 def _taken() -> list[tuple[str, str, object]]:
     """Every module a new copy must not overlap: its id, where it is, its manifest.
 
-    The modules KazmaX ships, those installed here, and those under examples/.
+    The modules KazSocial ships, those installed here, and those under examples/.
     """
     if str(_ROOT / "src") not in sys.path:
         sys.path.append(str(_ROOT / "src"))
-    from kazmax.kernel.errors import ConfigError
-    from kazmax.kernel.loader import MODULES_GROUP, find_builtin, find_plugins
-    from kazmax.kernel.manifest import load_manifest
+    from kazsocial.kernel.errors import ConfigError
+    from kazsocial.kernel.loader import MODULES_GROUP, find_builtin, find_plugins
+    from kazsocial.kernel.manifest import load_manifest
 
     found: dict[str, tuple[str, object]] = {}
     for module in find_builtin():
@@ -287,7 +287,7 @@ def _install_line(dest: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     """The command line. ``--into`` is the new folder."""
     _utf8_stdio()
-    parser = argparse.ArgumentParser(description="Copy a KazmaX module starter.")
+    parser = argparse.ArgumentParser(description="Copy a KazSocial module starter.")
     parser.add_argument("kind", nargs="?", choices=("network", "channel"))
     parser.add_argument("name", nargs="?", help="lowercase platform name, such as river")
     parser.add_argument("--prefix", default="", help="id prefix; channel default is <name>ch.")

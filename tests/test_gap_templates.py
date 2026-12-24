@@ -8,10 +8,10 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import ConfigError, PolicyRefused
-from kazmax.kernel.ids import new_id
-from kazmax.modules.conversations.ports import (
+from kazsocial.kernel.effects import EffectResult, Outcome
+from kazsocial.kernel.errors import ConfigError, PolicyRefused
+from kazsocial.kernel.ids import new_id
+from kazsocial.modules.conversations.ports import (
     MessageTemplateId,
     MessageTemplateRecord,
     NetworkCapabilities,
@@ -20,7 +20,7 @@ from kazmax.modules.conversations.ports import (
     TemplateName,
     TemplateStatus,
 )
-from kazmax.modules.flows.ports import ApprovalPending
+from kazsocial.modules.flows.ports import ApprovalPending
 
 import test_private_approval as approval
 import test_runtime_repair as repair
@@ -205,8 +205,8 @@ def test_an_approved_template_needs_its_wording(ready) -> None:
 
 
 def test_the_adapter_is_lent_the_name_and_language_only(ready, monkeypatch) -> None:
-    from kazmax.composition import RuntimeNeeds, build_runtime
-    from kazmax.modules.networks.x.adapters.network import XNetwork
+    from kazsocial.composition import RuntimeNeeds, build_runtime
+    from kazsocial.modules.networks.x.adapters.network import XNetwork
     from test_start import MemoryVault
 
     monkeypatch.setattr(XNetwork, "runtime_needs", {"store": ("template_name",)})

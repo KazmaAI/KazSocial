@@ -2,7 +2,7 @@
 
 The architecture, the conventions and AGENTS.md are checked. A backtick that
 is a repository path must be a file or a directory. A backtick that is a
-``kazmax`` module, or a module plus an attribute, must import.
+``kazsocial`` module, or a module plus an attribute, must import.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ DOCS = (
 )
 _TICK = re.compile(r"`([^`\n]+)`")
 _PATH = re.compile(r"^(?:src|docs|tests|scripts|deploy|templates)/[A-Za-z0-9_./-]+$")
-_MODULE = re.compile(r"^kazmax(?:\.[A-Za-z_][A-Za-z0-9_]*)+$")
+_MODULE = re.compile(r"^kazsocial(?:\.[A-Za-z_][A-Za-z0-9_]*)+$")
 _LINK = re.compile(r"\(((?:\.\./)?(?:src|docs|tests|scripts|deploy|templates)/[^)\s]+)\)")
 _FENCE = re.compile(r"```python runnable\n(.*?)```", re.DOTALL)
 
@@ -63,8 +63,8 @@ def test_the_guide_names_every_networkport_parameter_and_outbound_field() -> Non
     import inspect
     from dataclasses import fields
 
-    from kazmax.modules.conversations.ports import NetworkPort
-    from kazmax.modules.security.ports import OutboundRequest
+    from kazsocial.modules.conversations.ports import NetworkPort
+    from kazsocial.modules.security.ports import OutboundRequest
 
     guides = [
         (ROOT / "docs" / "10-developer-guide.md").read_text(encoding="utf-8"),
@@ -81,8 +81,8 @@ def test_the_guide_names_every_networkport_parameter_and_outbound_field() -> Non
     for item in fields(OutboundRequest):
         for guide in guides:
             assert item.name in guide, item.name
-    from kazmax.kernel.effects import EffectResult
-    from kazmax.modules.conversations.ports import (
+    from kazsocial.kernel.effects import EffectResult
+    from kazsocial.modules.conversations.ports import (
         FloorVerdict, NetworkCapabilities, ProposedAction,
     )
     for cls in (FloorVerdict, ProposedAction, NetworkCapabilities, EffectResult):
@@ -207,5 +207,5 @@ def test_the_guides_name_the_journal_reconciliation_contract() -> None:
     for name in ("10-developer-guide.md", "10-developer-guide.ar.md"):
         text = (ROOT / "docs" / name).read_text(encoding="utf-8")
         assert "journal_reconciliation" in text, name
-        assert "kazmax.modules.effects.ports" in text, name
+        assert "kazsocial.modules.effects.ports" in text, name
         assert "unknown" in text, name

@@ -9,10 +9,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from kazmax.db.registry import TABLES
-from kazmax.kernel.loader import find_builtin
-from kazmax.kernel.registry import table_owners
-from kazmax.modules.privacy.ports import DataClass
+from kazsocial.db.registry import TABLES
+from kazsocial.kernel.loader import find_builtin
+from kazsocial.kernel.registry import table_owners
+from kazsocial.modules.privacy.ports import DataClass
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMED = (
@@ -22,7 +22,7 @@ HOLDS_NOTHING = "holds nothing to delete on a network deletion"
 
 
 def _has_handler(module_id: str) -> bool:
-    path = ROOT / "src" / "kazmax" / "modules" / module_id.replace(".", "/")
+    path = ROOT / "src" / "kazsocial" / "modules" / module_id.replace(".", "/")
     return any(
         "def on_network_deletion" in item.read_text(encoding="utf-8")
         for item in path.rglob("*.py")

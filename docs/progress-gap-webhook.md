@@ -49,7 +49,7 @@ looked for every second. A switch over the whole organisation starts nothing
 more.
 
 Changed test: `test_could_not_tell.py` names the reads where they are now made,
-and decides the new one (`kazmax_due_approval_completions`) as a gate.
+and decides the new one (`kazsocial_due_approval_completions`) as a gate.
 
 **Not done.** As many hanging accounts as the bound still make the others wait
 for a deadline. Two processes may run two approvals of one account at once, as

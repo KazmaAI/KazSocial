@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from kazmax.kernel.text import fold
-from kazmax.modules.conversations.opt_out import is_opt_out
+from kazsocial.kernel.text import fold
+from kazsocial.modules.conversations.opt_out import is_opt_out
 
 
 def test_fold_matches_case_arabic_forms_and_full_width() -> None:

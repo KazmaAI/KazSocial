@@ -56,7 +56,7 @@ raises `CouldNotTell`):
   request may leave, and one that has left cannot be called back;
 - the desk: a press, decision command or link code is refused, and no code is
   issued;
-- the database: `kazmax_member_may` and `kazmax_member_active`
+- the database: `kazsocial_member_may` and `kazsocial_member_active`
   (`tenancy/migrations/0006`), so every member's right and approval is refused.
 
 Clearing, erasure and asking about sends that left run as before. Suspended
@@ -76,7 +76,7 @@ databases answer the status read).
 The runtime's role (`prepare_runtime_role`) now has no right on `users`,
 `user_identities`, `user_credentials` and `user_sessions`, and may only read
 every other table without `tenant_id`, one added later included. Identity goes
-through `kazmax_create_user`, `kazmax_find_user` and `kazmax_user_usable`,
+through `kazsocial_create_user`, `kazsocial_find_user` and `kazsocial_user_usable`,
 which run as the owner and list nothing. Run `prepare_runtime_role` again after
 upgrading.
 
@@ -85,7 +85,7 @@ The judgement, table by table:
 - `users`, the three sign-in tables: addresses and credentials. Closed.
 - `profile_locks`, `profile_module_requires`, `profile_module_catalog`,
   `setting_bounds`, `public_actions`, `profile_rule_installs`: the floors and
-  rules. The role could call `kazmax_install_rules` and loosen them. Read only.
+  rules. The role could call `kazsocial_install_rules` and loosen them. Read only.
 - `conv_private_kinds`, `schema_migrations`: read only.
 - `tenants`: row security (0003) and read only.
 - `tenant_routes`: has `tenant_id` and had no row security. **Changed**
@@ -93,7 +93,7 @@ The judgement, table by table:
   enabled and forced with the tenant policy, so an organisation reads and
   changes only its own routes, and an unbound statement is an error, as on
   every tenant table. Before an organisation is bound `resolve` calls
-  `kazmax_route_tenant`, which runs as the owner and answers one key with the
+  `kazsocial_route_tenant`, which runs as the owner and answers one key with the
   id of its active organisation. Forced row security binds the owner too, so
   the owner alone has a second policy that reads the one row whose kind and
   key the function named. `add` still refuses a key another organisation

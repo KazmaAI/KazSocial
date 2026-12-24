@@ -1,6 +1,6 @@
 """The guide's script, from an empty database to one approved reply, exactly as printed.
 
-Needs a Postgres with pgvector. Set KAZMAX_TEST_PG_CONTAINER, or this test starts
+Needs a Postgres with pgvector. Set KAZSOCIAL_TEST_PG_CONTAINER, or this test starts
 its own container. The script runs in a database made for this test.
 """
 
@@ -33,16 +33,16 @@ def _docker(*args: str) -> str:
 def owner_dsn():
     """The connection string of the owner of a new, empty database.
 
-    KAZMAX_TEST_DATABASE names the server when it is set. Otherwise the test
+    KAZSOCIAL_TEST_DATABASE names the server when it is set. Otherwise the test
     starts its own container, published on 127.0.0.1 only, and removes it.
     """
     import psycopg
     from psycopg.conninfo import make_conninfo
 
-    server = os.environ.get("KAZMAX_TEST_DATABASE")
+    server = os.environ.get("KAZSOCIAL_TEST_DATABASE")
     container = None
     if not server:
-        container = f"kazmax-first-reply-{uuid4().hex[:8]}"
+        container = f"kazsocial-first-reply-{uuid4().hex[:8]}"
         _docker("run", "-d", "--rm", "--name", container, "-p", "127.0.0.1::5432",
                 "-e", "POSTGRES_PASSWORD=test", "pgvector/pgvector:pg18")
     try:
@@ -57,7 +57,7 @@ def owner_dsn():
                 if attempt == 239:
                     raise
                 time.sleep(0.5)
-        database = f"kazmax_test_first_{uuid4().hex[:8]}"
+        database = f"kazsocial_test_first_{uuid4().hex[:8]}"
         with admin:
             admin.execute(f"create database {database}")
             try:
@@ -99,12 +99,12 @@ def test_telegram_reads_its_secrets_from_a_secret_store() -> None:
     import asyncio
     from types import SimpleNamespace
 
-    from kazmax.kernel.context import Actor, ActorKind, Context
-    from kazmax.kernel.errors import NotWired
-    from kazmax.kernel.ids import TenantId
-    from kazmax.modules.channels.ports import ChannelConnection
-    from kazmax.modules.channels.telegram.adapters.telegram import TelegramChannel
-    from kazmax.modules.security.ports import SecretValue
+    from kazsocial.kernel.context import Actor, ActorKind, Context
+    from kazsocial.kernel.errors import NotWired
+    from kazsocial.kernel.ids import TenantId
+    from kazsocial.modules.channels.ports import ChannelConnection
+    from kazsocial.modules.channels.telegram.adapters.telegram import TelegramChannel
+    from kazsocial.modules.security.ports import SecretValue
 
     bot, hook = f"secret://{uuid4()}", f"secret://{uuid4()}"
     values = {bot: "made-up-bot-token", hook: "made-up-hook"}

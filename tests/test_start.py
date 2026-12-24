@@ -1,7 +1,7 @@
 """Start: registries, migrations, then the rules. A failed step does not serve.
 
 The database is reached through psycopg. A disposable pgvector Postgres 18
-container publishes its port on 127.0.0.1 only, unless KAZMAX_TEST_DATABASE
+container publishes its port on 127.0.0.1 only, unless KAZSOCIAL_TEST_DATABASE
 names one. The connection string stays in a vault double. No other network.
 """
 
@@ -19,9 +19,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from kazmax.kernel.errors import ConfigError
-from kazmax.modules.security.ports import SecretValue
-from kazmax.modules.storage.adapters.postgres import PostgresMigrator, _up_to, sql_statements
+from kazsocial.kernel.errors import ConfigError
+from kazsocial.modules.security.ports import SecretValue
+from kazsocial.modules.storage.adapters.postgres import PostgresMigrator, _up_to, sql_statements
 
 def run(coro):
     """Run *coro* on a loop psycopg can use. Windows' default loop cannot."""
@@ -31,7 +31,7 @@ def run(coro):
     return asyncio.run(coro)
 
 
-_CONTAINER = f"kazmax-pg18-driver-{uuid.uuid4().hex[:10]}"
+_CONTAINER = f"kazsocial-pg18-driver-{uuid.uuid4().hex[:10]}"
 _MIGRATION_REF = "secret://00000000-0000-7000-8000-0000000000d1"
 _APP_REF = "secret://00000000-0000-7000-8000-0000000000d2"
 
@@ -106,7 +106,7 @@ def test_a_changed_migration_is_not_applied() -> None:
             self.applied = True
             return []
 
-    from kazmax.modules.storage.services.migrations import MigrationRunner
+    from kazsocial.modules.storage.services.migrations import MigrationRunner
 
     port = Migrations()
     with pytest.raises(ConfigError, match="لن يرحّل"):
@@ -116,10 +116,10 @@ def test_a_changed_migration_is_not_applied() -> None:
 
 def test_a_broken_registry_refuses_before_migrations(monkeypatch: pytest.MonkeyPatch) -> None:
     """Registries are built first. A broken one does not migrate and does not serve."""
-    import kazmax.kernel.registry as registry
-    import kazmax.modules.profiles.services.profiles as profiles
-    from kazmax import start
-    from kazmax.modules.profiles.services.profiles import StartRefused
+    import kazsocial.kernel.registry as registry
+    import kazsocial.modules.profiles.services.profiles as profiles
+    from kazsocial import start
+    from kazsocial.modules.profiles.services.profiles import StartRefused
 
     def boom(_modules: object) -> None:
         raise ConfigError("bad declarations")
@@ -145,11 +145,11 @@ def test_a_broken_registry_refuses_before_migrations(monkeypatch: pytest.MonkeyP
 
 def test_a_long_request_timeout_refuses_before_migrations(monkeypatch: pytest.MonkeyPatch) -> None:
     """A request that can outlive a stale delivery does not migrate and does not serve."""
-    import kazmax.kernel.gates as gates
-    from kazmax import start
-    from kazmax.modules.profiles.services.profiles import StartRefused
+    import kazsocial.kernel.gates as gates
+    from kazsocial import start
+    from kazsocial.modules.profiles.services.profiles import StartRefused
 
-    from kazmax.kernel.diagnostics import note
+    from kazsocial.kernel.diagnostics import note
 
     monkeypatch.setattr(
         gates, "request_window_problems",
@@ -177,10 +177,10 @@ def test_a_long_request_timeout_refuses_before_migrations(monkeypatch: pytest.Mo
 
 def test_start_uses_the_problem_code_not_the_english(monkeypatch: pytest.MonkeyPatch) -> None:
     """A sentence that contains the old words is not the window. The code is."""
-    import kazmax.kernel.gates as gates
-    from kazmax import start
-    from kazmax.kernel.diagnostics import note
-    from kazmax.modules.profiles.services.profiles import StartRefused
+    import kazsocial.kernel.gates as gates
+    from kazsocial import start
+    from kazsocial.kernel.diagnostics import note
+    from kazsocial.modules.profiles.services.profiles import StartRefused
 
     monkeypatch.setattr(
         gates, "request_window_problems",
@@ -207,10 +207,10 @@ def test_start_uses_the_problem_code_not_the_english(monkeypatch: pytest.MonkeyP
 
 
 def test_start_does_not_load_the_testing_package() -> None:
-    """A fresh process that calls start does not import kazmax.testing."""
+    """A fresh process that calls start does not import kazsocial.testing."""
     script = (
         "import sys\n"
-        "from kazmax import start\n"
+        "from kazsocial import start\n"
         "async def go():\n"
         "    class Migrations:\n"
         "        async def verify(self):\n"
@@ -223,7 +223,7 @@ def test_start_does_not_load_the_testing_package() -> None:
         "        pass\n"
         "import asyncio\n"
         "asyncio.run(go())\n"
-        "bad = [n for n in sys.modules if n == 'kazmax.testing' or n.startswith('kazmax.testing.')]\n"
+        "bad = [n for n in sys.modules if n == 'kazsocial.testing' or n.startswith('kazsocial.testing.')]\n"
         "raise SystemExit(0 if not bad else 1)\n"
     )
     proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
@@ -241,8 +241,8 @@ def _outside(folder: Path) -> SimpleNamespace:
     )
     (folder / "kinds.py").write_text(
         '"""Kinds."""\n'
-        "from kazmax.kernel.i18n import Bilingual as B\n"
-        "from kazmax.kernel.registry import Declaration\n"
+        "from kazsocial.kernel.i18n import Bilingual as B\n"
+        "from kazsocial.kernel.registry import Declaration\n"
         'FLOORS = (Declaration("outside.floor.keep", B("Keep", "أبق")),)\n'
         'HELD = (Declaration("outside.held.wait", B("Wait", "انتظر")),)\n',
         encoding="utf-8",
@@ -277,12 +277,12 @@ async def _wait_and_create(admin: str) -> str:
             if "test" in current.lower():
                 require_test_database(current)
                 return admin
-            exists = await conn.execute("select 1 from pg_database where datname = %s", ("kazmax_test",))
+            exists = await conn.execute("select 1 from pg_database where datname = %s", ("kazsocial_test",))
             if await exists.fetchone() is None:
-                await conn.execute("create database kazmax_test")
+                await conn.execute("create database kazsocial_test")
         finally:
             await conn.close()
-        opened = admin.replace("dbname=postgres", "dbname=kazmax_test")
+        opened = admin.replace("dbname=postgres", "dbname=kazsocial_test")
         conn = await psycopg.AsyncConnection.connect(opened, connect_timeout=5)
         try:
             found = str((await (await conn.execute("select current_database()")).fetchone())[0])
@@ -294,11 +294,11 @@ async def _wait_and_create(admin: str) -> str:
 
 
 def _listen() -> SimpleNamespace:
-    """The driver target: KAZMAX_TEST_DATABASE, or a new pg18 container on 127.0.0.1."""
-    named = os.environ.get("KAZMAX_TEST_DATABASE")
+    """The driver target: KAZSOCIAL_TEST_DATABASE, or a new pg18 container on 127.0.0.1."""
+    named = os.environ.get("KAZSOCIAL_TEST_DATABASE")
     if named:
         return SimpleNamespace(admin=named, database=named, container=None, owned=False)
-    password = "kazmax-test-password"
+    password = "kazsocial-test-password"
     # A name of its own for each start: Docker may still be removing the last one.
     name = f"{_CONTAINER}-{uuid.uuid4().hex[:6]}"
     proc = subprocess.run(
@@ -320,16 +320,16 @@ def _listen() -> SimpleNamespace:
         raise AssertionError(f"the database port is not bound to 127.0.0.1 only: {binding}")
     port = binding.rsplit(":", 1)[1]
     admin = _conninfo("127.0.0.1", port, "postgres", "postgres", password)
-    database = _conninfo("127.0.0.1", port, "kazmax_test", "postgres", password)
+    database = _conninfo("127.0.0.1", port, "kazsocial_test", "postgres", password)
     return SimpleNamespace(admin=admin, database=database, container=name, owned=True)
 
 
 @pytest.fixture(scope="module")
 def ready():
     """A fresh database whose start included one entry-point module."""
-    from kazmax import start
-    from kazmax.kernel import loader
-    from kazmax.modules.storage.adapters.postgres import PostgresDatabase
+    from kazsocial import start
+    from kazsocial.kernel import loader
+    from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
 
     target = _listen()
     database = run(_wait_and_create(target.admin))
@@ -349,22 +349,22 @@ def ready():
         started = run(start(migrator, migrator))
         app_password = "app-password-not-in-config"
         exists = run(migrator.fetch_text(
-            "select 1 from pg_roles where rolname = 'kazmax_app'"
+            "select 1 from pg_roles where rolname = 'kazsocial_app'"
         ))
         role = (
-            f"alter role kazmax_app password '{app_password}' nosuperuser nobypassrls"
+            f"alter role kazsocial_app password '{app_password}' nosuperuser nobypassrls"
             if exists == "1"
-            else f"create role kazmax_app login password '{app_password}' nosuperuser nobypassrls"
+            else f"create role kazsocial_app login password '{app_password}' nosuperuser nobypassrls"
         )
         run(migrator.execute(role))
-        run(migrator.execute("grant usage on schema public to kazmax_app"))
+        run(migrator.execute("grant usage on schema public to kazsocial_app"))
         run(migrator.execute(
-            "grant select, insert, update, delete on all tables in schema public to kazmax_app"
+            "grant select, insert, update, delete on all tables in schema public to kazsocial_app"
         ))
-        vault._values[_APP_REF] = _as_role(database, "kazmax_app", app_password)
+        vault._values[_APP_REF] = _as_role(database, "kazsocial_app", app_password)
         app = PostgresDatabase({"dsn_ref": _APP_REF, "secrets": vault})
         yield SimpleNamespace(
-            migrator=migrator, started=started, app=app, password="kazmax-test-password",
+            migrator=migrator, started=started, app=app, password="kazsocial-test-password",
             app_password=app_password,
         )
     finally:
@@ -390,7 +390,7 @@ def test_start_installs_the_rules_and_an_entry_point(ready: SimpleNamespace) -> 
     state = run(migrator.fetch_text(
         "select case "
         "when (select count(*) from profile_rule_installs) <> 1 then 'missing' "
-        "when (select digest from profile_rule_installs) is distinct from kazmax_rules_digest() "
+        "when (select digest from profile_rule_installs) is distinct from kazsocial_rules_digest() "
         "then 'stale' else 'ok' end"
     ))
     assert state == "ok"
@@ -410,8 +410,8 @@ def test_start_installs_the_rules_and_an_entry_point(ready: SimpleNamespace) -> 
 
 def test_a_stale_migration_refuses_to_serve(ready: SimpleNamespace) -> None:
     """A checksum that no longer matches the file refuses the start. Nothing is reinstalled."""
-    from kazmax import start
-    from kazmax.modules.profiles.services.profiles import StartRefused
+    from kazsocial import start
+    from kazsocial.modules.profiles.services.profiles import StartRefused
 
     migrator = ready.migrator
     before = run(migrator.fetch_text("select count(*) from schema_migrations"))
@@ -438,8 +438,8 @@ def test_a_stale_migration_refuses_to_serve(ready: SimpleNamespace) -> None:
 
 def test_a_stale_install_refuses(ready: SimpleNamespace) -> None:
     """A digest or a module list that does not match refuses, and the database refuses too."""
-    from kazmax.modules.profiles.ports import ProfileRefused
-    from kazmax.modules.profiles.services.profiles import install_rules_at_start, refuse_unless_current
+    from kazsocial.modules.profiles.ports import ProfileRefused
+    from kazsocial.modules.profiles.services.profiles import install_rules_at_start, refuse_unless_current
 
     migrator = ready.migrator
     run(migrator.execute(
@@ -454,7 +454,7 @@ def test_a_stale_install_refuses(ready: SimpleNamespace) -> None:
         assert "stale" in str(caught.value)
         with pytest.raises(Exception, match="لا تطابق"):
             run(migrator.execute(
-                "select kazmax_option_enabled("
+                "select kazsocial_option_enabled("
                 "'00000000-0000-7000-8000-000000000099', 'x.floor.engaged_first')"
             ))
     finally:
@@ -463,19 +463,19 @@ def test_a_stale_install_refuses(ready: SimpleNamespace) -> None:
 
 def test_a_failed_install_refuses_and_leaves_the_rules_missing(ready: SimpleNamespace) -> None:
     """A statement that fails does not serve, and a missing row still refuses a write."""
-    from kazmax import start
-    from kazmax.modules.profiles.services.profiles import StartRefused
-    from kazmax.modules.profiles.services.profiles import install_rules_at_start
+    from kazsocial import start
+    from kazsocial.modules.profiles.services.profiles import StartRefused
+    from kazsocial.modules.profiles.services.profiles import install_rules_at_start
 
     migrator = ready.migrator
     source = Path(
-        "src/kazmax/modules/profiles/migrations/0009_module_catalog.sql",
+        "src/kazsocial/modules/profiles/migrations/0009_module_catalog.sql",
     ).read_text(encoding="utf-8")
-    begin = source.index("create function kazmax_install_rules")
-    end = source.index("create function kazmax_addition_catalog_problem")
+    begin = source.index("create function kazsocial_install_rules")
+    end = source.index("create function kazsocial_addition_catalog_problem")
     restore = "create or replace function " + source[begin + len("create function "):end]
     run(migrator.execute(
-        "create or replace function kazmax_install_rules("
+        "create or replace function kazsocial_install_rules("
         "p_locks jsonb, p_requires jsonb, p_bounds jsonb, p_public jsonb, "
         "p_modules jsonb, p_catalog jsonb) "
         "returns void language plpgsql as $$ begin "
@@ -493,7 +493,7 @@ def test_a_failed_install_refuses_and_leaves_the_rules_missing(ready: SimpleName
         assert "install failed on purpose" in str(caught.value.__cause__)
         with pytest.raises(Exception, match="غير مثبتة"):
             run(migrator.execute(
-                "select kazmax_option_enabled("
+                "select kazsocial_option_enabled("
                 "'00000000-0000-7000-8000-000000000099', 'x.floor.engaged_first')"
             ))
     finally:
@@ -505,13 +505,13 @@ def test_a_non_superuser_sees_only_its_organisation(ready: SimpleNamespace) -> N
     """The application role has no bypass, and row security hides the other organisation."""
     from uuid import UUID, uuid4
 
-    from kazmax.kernel.context import Actor, ActorKind, Context
-    from kazmax.kernel.ids import TenantId
+    from kazsocial.kernel.context import Actor, ActorKind, Context
+    from kazsocial.kernel.ids import TenantId
 
     migrator = ready.migrator
     role = run(migrator.fetch_text(
         "select case when rolsuper or rolbypassrls then 'bad' else 'ok' end "
-        "from pg_roles where rolname = 'kazmax_app'"
+        "from pg_roles where rolname = 'kazsocial_app'"
     ))
     assert role == "ok"
     tenant_a = "00000000-0000-7000-8000-0000000000a1"
@@ -558,9 +558,9 @@ def test_a_failing_migration_records_nothing_and_frees_the_lock(
     """The failed file is rolled back, schema_migrations is unchanged, and the lock is free."""
     import hashlib
 
-    from kazmax import start
-    from kazmax.modules.profiles.services.profiles import StartRefused
-    from kazmax.modules.storage.services import migrations as migration_mod
+    from kazsocial import start
+    from kazsocial.modules.profiles.services.profiles import StartRefused
+    from kazsocial.modules.storage.services import migrations as migration_mod
 
     bad = tmp_path / "9999_boom.sql"
     bad.write_text("select 1/0;\n", encoding="utf-8")

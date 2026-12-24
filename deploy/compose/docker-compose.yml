@@ -1,4 +1,4 @@
-# KazmaX on Docker Compose: app, worker, scheduler, dispatcher and Postgres with pgvector.
+# KazSocial on Docker Compose: app, worker, scheduler, dispatcher and Postgres with pgvector.
 #
 #   cp .env.example .env            # no secret goes in .env
 #   mkdir -p secrets && ...         # one file per secret, readable by its owner only
@@ -11,30 +11,30 @@
 # Secrets reach containers as files under /run/secrets (the secrets.files option), never as
 # environment variables. Pin every image by digest for production.
 
-name: kazmax
+name: kazsocial
 
-x-kazmax: &kazmax
-  image: ${KAZMAX_IMAGE:-kazmax:latest}
+x-kazsocial: &kazsocial
+  image: ${KAZSOCIAL_IMAGE:-kazsocial:latest}
   restart: unless-stopped
   read_only: true
   tmpfs: [/tmp]
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
   environment:
-    KAZMAX_DEPLOYMENT__MODE: compose
-    KAZMAX_DEPLOYMENT__PUBLIC_URL: ${KAZMAX_PUBLIC_URL:-http://localhost:8080}
-    KAZMAX_DATABASE__HOST: postgres
-    KAZMAX_DATABASE__NAME: ${POSTGRES_DB:-kazmax}
-    KAZMAX_DATABASE__USER: kazmax_app
-    KAZMAX_DATABASE__PASSWORD_FILE: /run/secrets/kazmax_app_db_password
-    KAZMAX_DATABASE__DISPATCHER_PASSWORD_FILE: /run/secrets/kazmax_dispatcher_db_password
-    KAZMAX_DATABASE__SSLMODE: ${KAZMAX_DATABASE_SSLMODE:-disable}
-    KAZMAX_OPTIONS__SECRETSTOREPORT: secrets.vault.builtin
-    KAZMAX_OPTIONS__KEYMANAGEMENTPORT: secrets.kms.local
-    KAZMAX_SECRETS__MASTER_KEY_PATH: /run/secrets/kazmax_master_key
-  secrets: [kazmax_master_key, kazmax_app_db_password, kazmax_dispatcher_db_password]
+    KAZSOCIAL_DEPLOYMENT__MODE: compose
+    KAZSOCIAL_DEPLOYMENT__PUBLIC_URL: ${KAZSOCIAL_PUBLIC_URL:-http://localhost:8080}
+    KAZSOCIAL_DATABASE__HOST: postgres
+    KAZSOCIAL_DATABASE__NAME: ${POSTGRES_DB:-kazsocial}
+    KAZSOCIAL_DATABASE__USER: kazsocial_app
+    KAZSOCIAL_DATABASE__PASSWORD_FILE: /run/secrets/kazsocial_app_db_password
+    KAZSOCIAL_DATABASE__DISPATCHER_PASSWORD_FILE: /run/secrets/kazsocial_dispatcher_db_password
+    KAZSOCIAL_DATABASE__SSLMODE: ${KAZSOCIAL_DATABASE_SSLMODE:-disable}
+    KAZSOCIAL_OPTIONS__SECRETSTOREPORT: secrets.vault.builtin
+    KAZSOCIAL_OPTIONS__KEYMANAGEMENTPORT: secrets.kms.local
+    KAZSOCIAL_SECRETS__MASTER_KEY_PATH: /run/secrets/kazsocial_master_key
+  secrets: [kazsocial_master_key, kazsocial_app_db_password, kazsocial_dispatcher_db_password]
   volumes:
-    - kazmax-data:/var/lib/kazmax
+    - kazsocial-data:/var/lib/kazsocial
   depends_on:
     migrate:
       condition: service_completed_successfully
@@ -44,38 +44,38 @@ services:
     image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg17}
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-kazmax}
+      POSTGRES_DB: ${POSTGRES_DB:-kazsocial}
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
-    secrets: [postgres_password, kazmax_owner_db_password, kazmax_app_db_password, kazmax_dispatcher_db_password]
+    secrets: [postgres_password, kazsocial_owner_db_password, kazsocial_app_db_password, kazsocial_dispatcher_db_password]
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ../postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ${POSTGRES_DB:-kazmax}"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${POSTGRES_DB:-kazsocial}"]
       interval: 10s
       timeout: 5s
       retries: 10
 
   migrate:
-    image: ${KAZMAX_IMAGE:-kazmax:latest}
+    image: ${KAZSOCIAL_IMAGE:-kazsocial:latest}
     command: ["migrate"]
     restart: "no"
     read_only: true
     environment:
-      KAZMAX_DATABASE__HOST: postgres
-      KAZMAX_DATABASE__NAME: ${POSTGRES_DB:-kazmax}
-      KAZMAX_DATABASE__USER: kazmax_owner
-      KAZMAX_DATABASE__PASSWORD_FILE: /run/secrets/kazmax_owner_db_password
-    secrets: [kazmax_owner_db_password]
+      KAZSOCIAL_DATABASE__HOST: postgres
+      KAZSOCIAL_DATABASE__NAME: ${POSTGRES_DB:-kazsocial}
+      KAZSOCIAL_DATABASE__USER: kazsocial_owner
+      KAZSOCIAL_DATABASE__PASSWORD_FILE: /run/secrets/kazsocial_owner_db_password
+    secrets: [kazsocial_owner_db_password]
     depends_on:
       postgres:
         condition: service_healthy
 
   api:
-    <<: *kazmax
+    <<: *kazsocial
     command: ["api"]
-    ports: ["${KAZMAX_PORT:-8080}:8080"]
+    ports: ["${KAZSOCIAL_PORT:-8080}:8080"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/livez', timeout=4)"]
       interval: 30s
@@ -84,16 +84,16 @@ services:
       start_period: 30s
 
   worker:
-    <<: *kazmax
+    <<: *kazsocial
     command: ["worker"]
 
   # The scheduler and the dispatcher elect a leader through a lease: extra replicas wait as standbys.
   scheduler:
-    <<: *kazmax
+    <<: *kazsocial
     command: ["scheduler"]
 
   dispatcher:
-    <<: *kazmax
+    <<: *kazsocial
     command: ["dispatcher"]
 
   minio:
@@ -121,14 +121,14 @@ services:
 secrets:
   postgres_password:
     file: ./secrets/postgres_password
-  kazmax_owner_db_password:
-    file: ./secrets/kazmax_owner_db_password
-  kazmax_app_db_password:
-    file: ./secrets/kazmax_app_db_password
-  kazmax_dispatcher_db_password:
-    file: ./secrets/kazmax_dispatcher_db_password
-  kazmax_master_key:
-    file: ./secrets/kazmax_master_key
+  kazsocial_owner_db_password:
+    file: ./secrets/kazsocial_owner_db_password
+  kazsocial_app_db_password:
+    file: ./secrets/kazsocial_app_db_password
+  kazsocial_dispatcher_db_password:
+    file: ./secrets/kazsocial_dispatcher_db_password
+  kazsocial_master_key:
+    file: ./secrets/kazsocial_master_key
   minio_root_user:
     file: ./secrets/minio_root_user
   minio_root_password:
@@ -136,6 +136,6 @@ secrets:
 
 volumes:
   postgres-data:
-  kazmax-data:
+  kazsocial-data:
   minio-data:
   clamav-data:

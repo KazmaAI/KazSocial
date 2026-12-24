@@ -2,13 +2,13 @@
 # Build an offline install bundle: every image the install needs, its SBOMs and checksums, in one
 # archive. Nothing is downloaded on the target machine. Run on a connected build machine:
 #
-#   deploy/offline/build-bundle.sh kazmax:0.1.0 out/kazmax-offline-0.1.0.tar
+#   deploy/offline/build-bundle.sh kazsocial:0.1.0 out/kazsocial-offline-0.1.0.tar
 #
-# Load it on the target with deploy/offline/load-bundle.sh; `python -m kazmax.config.deployment`
+# Load it on the target with deploy/offline/load-bundle.sh; `python -m kazsocial.config.deployment`
 # checks the bundle (check_offline_bundle) before the install starts.
 set -eu
 
-image="${1:?image tag, such as kazmax:0.1.0}"
+image="${1:?image tag, such as kazsocial:0.1.0}"
 out="${2:?output archive path}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from kazmax.kernel.diagnostics import CODES, note
-from kazmax.testing.check import explain
-from kazmax.testing.support import _action_option_involves
+from kazsocial.kernel.diagnostics import CODES, note
+from kazsocial.testing.check import explain
+from kazsocial.testing.support import _action_option_involves
 
 
 def test_every_code_has_its_own_text() -> None:
@@ -39,7 +39,7 @@ def test_a_problem_the_check_writes_carries_a_code() -> None:
 
     shown = explain("a person wrote this sentence")
     assert shown.code == "unclassified"
-    root = Path(__file__).resolve().parents[1] / "src" / "kazmax" / "testing"
+    root = Path(__file__).resolve().parents[1] / "src" / "kazsocial" / "testing"
     pattern = re.compile(
         r"""(?:\bappend|\breturn)\b.*(?:f?["']\{module\.id\}:|f?["'][A-Z]|\[f?["'][A-Z])"""
     )

@@ -15,18 +15,18 @@ from pathlib import Path
 
 import pytest
 
-from kazmax.api.contract import HttpMethod, RouteAuth, scope_allows
-from kazmax.api.groups import GROUPS
-from kazmax.api.resources import INTERNAL_TABLES, RESOURCES
-from kazmax.api.routes import ROUTES
-from kazmax.modules.tenancy.services.permissions import OPERATOR_PERMISSIONS, PERMISSION_AREAS, PERMISSIONS
-from kazmax.modules.tenancy.services.roles import BUILTIN_ROLES, ROLES_BY_KEY
-from kazmax.kernel.i18n import Bilingual
+from kazsocial.api.contract import HttpMethod, RouteAuth, scope_allows
+from kazsocial.api.groups import GROUPS
+from kazsocial.api.resources import INTERNAL_TABLES, RESOURCES
+from kazsocial.api.routes import ROUTES
+from kazsocial.modules.tenancy.services.permissions import OPERATOR_PERMISSIONS, PERMISSION_AREAS, PERMISSIONS
+from kazsocial.modules.tenancy.services.roles import BUILTIN_ROLES, ROLES_BY_KEY
+from kazsocial.kernel.i18n import Bilingual
 from conftest import people_options
-from kazmax.options.areas.people import OPTIONS
-from kazmax.modules.channels.ports import CAPABILITIES, ChannelKind
-from kazmax.modules.channels.services.commands import COMMANDS
-from kazmax.ui.pages import PAGES, PageAccess
+from kazsocial.options.areas.people import OPTIONS
+from kazsocial.modules.channels.ports import CAPABILITIES, ChannelKind
+from kazsocial.modules.channels.services.commands import COMMANDS
+from kazsocial.ui.pages import PAGES, PageAccess
 
 DOCS = Path(__file__).resolve().parents[1] / "docs" / "06-architecture.md"
 ID = re.compile(r"[a-z][a-z0-9_]*(\.[a-z0-9_]+)+")
@@ -117,7 +117,7 @@ def test_routes_are_well_formed() -> None:
 
 
 def test_route_check_negative_control() -> None:
-    from kazmax.api.contract import Route
+    from kazsocial.api.contract import Route
 
     broken = (
         Route(HttpMethod.GET, "/v2/x", None, "api.nowhere", Bilingual("x", "س")),

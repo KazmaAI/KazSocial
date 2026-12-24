@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.loader import find_modules
-from kazmax.kernel.registry import registries_at_start
-from kazmax.modules.profiles.ports import Notice, Profile, ProfileRefused
-from kazmax.modules.profiles.services.profiles import (
+from kazsocial.kernel.i18n import Bilingual as B
+from kazsocial.kernel.loader import find_modules
+from kazsocial.kernel.registry import registries_at_start
+from kazsocial.modules.profiles.ports import Notice, Profile, ProfileRefused
+from kazsocial.modules.profiles.services.profiles import (
     apply_profile,
     examine,
     load_profile,
@@ -332,9 +332,9 @@ def test_an_unwired_option_is_a_notice_not_a_refusal() -> None:
     )
     for option_id in _UNWIRED_GOVERNMENT:
         assert option_id in shown
-    from kazmax.kernel.options import Status
-    from kazmax.kernel.registry import RegistryKind
-    from kazmax.testing.profiles import profile_notices
+    from kazsocial.kernel.options import Status
+    from kazsocial.kernel.registry import RegistryKind
+    from kazsocial.testing.profiles import profile_notices
 
     for profile_id in (
         "profiles.personal", "profiles.company", "profiles.corporate", "profiles.government",
@@ -404,11 +404,11 @@ def test_the_four_profiles_match_their_declared_sets() -> None:
 
 
 def test_an_outside_module_ships_a_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A fifth profile arrives through kazmax.modules and is checked like the others."""
+    """A fifth profile arrives through kazsocial.modules and is checked like the others."""
     from types import SimpleNamespace
 
-    from kazmax.kernel.loader import MODULES_PACKAGE, MODULES_ROOT, find_modules
-    from kazmax.kernel.registry import registries_at_start
+    from kazsocial.kernel.loader import MODULES_PACKAGE, MODULES_ROOT, find_modules
+    from kazsocial.kernel.registry import registries_at_start
 
     monkeypatch.syspath_prepend(str(tmp_path))
     folder = tmp_path / "outside_profile"
@@ -420,8 +420,8 @@ def test_an_outside_module_ships_a_profile(tmp_path: Path, monkeypatch: pytest.M
         encoding="utf-8",
     )
     (folder / "profiles.py").write_text(
-        '"""Profiles."""\nfrom kazmax.kernel.i18n import Bilingual as B\n'
-        'from kazmax.kernel.registry import Declaration\n'
+        '"""Profiles."""\nfrom kazsocial.kernel.i18n import Bilingual as B\n'
+        'from kazsocial.kernel.registry import Declaration\n'
         'PROFILES = (Declaration("outside.extra", B("Extra", "إضافي")),)\n',
         encoding="utf-8",
     )
@@ -449,7 +449,7 @@ def test_an_outside_module_ships_a_profile(tmp_path: Path, monkeypatch: pytest.M
 
 def test_an_organisation_cannot_store_a_floor_a_held_option_or_a_bound() -> None:
     """The service refuses the same writes the database refuses, and writes nothing."""
-    from kazmax.modules.profiles.services.profiles import (
+    from kazsocial.modules.profiles.services.profiles import (
         choice_sql, module_choice_sql, setting_choice_sql,
     )
 
@@ -486,7 +486,7 @@ def test_an_organisation_cannot_store_a_floor_a_held_option_or_a_bound() -> None
 
 def test_applying_does_not_store_a_floor() -> None:
     """Floors stay in the effective set and stay out of the statement that writes rows."""
-    from kazmax.modules.profiles.services.profiles import application_sql
+    from kazsocial.modules.profiles.services.profiles import application_sql
 
     _found, resolved = examine(
         _profile(modules=("conversations",)), {}, _MODULES, _REGISTRIES)
@@ -506,12 +506,12 @@ def test_the_installer_copies_registries_and_an_outside_module(
     """
     from types import SimpleNamespace
 
-    from kazmax.kernel.loader import MODULES_PACKAGE, MODULES_ROOT, find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import install_rules
+    from kazsocial.kernel.loader import MODULES_PACKAGE, MODULES_ROOT, find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import install_rules
 
     sql = install_rules(_REGISTRIES, _MODULES)
-    assert "kazmax_install_rules" in sql
+    assert "kazsocial_install_rules" in sql
     assert '"entry_id":"x.floor.engaged_first"' in sql
     assert '"entry_id":"x.workflow.lists.members"' in sql
     assert '"kind":"held"' in sql
@@ -543,8 +543,8 @@ def test_the_installer_copies_registries_and_an_outside_module(
     )
     (folder / "kinds.py").write_text(
         '"""Kinds."""\n'
-        "from kazmax.kernel.i18n import Bilingual as B\n"
-        "from kazmax.kernel.registry import Declaration\n"
+        "from kazsocial.kernel.i18n import Bilingual as B\n"
+        "from kazsocial.kernel.registry import Declaration\n"
         'FLOORS = (Declaration("outside.floor.keep", B("Keep", "أبق")),)\n'
         'HELD = (Declaration("outside.held.wait", B("Wait", "انتظر")),)\n',
         encoding="utf-8",
@@ -653,9 +653,9 @@ def test_a_network_profile_must_set_the_circuit_and_the_approval() -> None:
 
 def test_an_email_is_a_declared_type_and_the_token_pattern_stays() -> None:
     """An address with @ and a hyphen is an email. The token pattern is not widened."""
-    from kazmax.kernel.registry import Registered, Registries, RegistryKind
-    from kazmax.modules.profiles.services.profiles import _SAFE, setting_choice_sql, setting_refusal
-    from kazmax.modules.tenancy.settings import Setting
+    from kazsocial.kernel.registry import Registered, Registries, RegistryKind
+    from kazsocial.modules.profiles.services.profiles import _SAFE, setting_choice_sql, setting_refusal
+    from kazsocial.modules.tenancy.settings import Setting
 
     assert _SAFE.pattern == "[A-Za-z0-9_.]+"
     tenant = "00000000-0000-7000-8000-000000000010"
@@ -697,7 +697,7 @@ def test_an_email_is_a_declared_type_and_the_token_pattern_stays() -> None:
 
 def _ships(monkeypatch: pytest.MonkeyPatch, **made_up: str) -> None:
     """Say each named module ships a made-up profile, as the database catalogue must."""
-    from kazmax.modules.profiles.services import profiles as service
+    from kazsocial.modules.profiles.services import profiles as service
 
     real = service._shipped_profile_ids
 
@@ -710,7 +710,7 @@ def _ships(monkeypatch: pytest.MonkeyPatch, **made_up: str) -> None:
 
 def test_adding_a_module_reuses_the_same_refusals_and_writes_nothing(monkeypatch) -> None:
     """Held, floor, bound, outside model, missing module and a changed setting write nothing."""
-    from kazmax.modules.profiles.services.profiles import add_module, remove_module
+    from kazsocial.modules.profiles.services.profiles import add_module, remove_module
 
     tenant = "00000000-0000-7000-8000-000000000010"
     written: list[str] = []
@@ -756,7 +756,7 @@ def test_adding_a_module_reuses_the_same_refusals_and_writes_nothing(monkeypatch
     assert outside.code == "outside_model"
     assert "Leave the outside model out" in outside.message.en
     def stored(sql: str) -> str:
-        assert "kazmax_tenant_settings_json" in sql
+        assert "kazsocial_tenant_settings_json" in sql
         return '[{"key": "governor.public_approval", "value": "required"}]'
 
     changed = refused(
@@ -783,15 +783,15 @@ def test_adding_a_module_reuses_the_same_refusals_and_writes_nothing(monkeypatch
 
 def test_adding_a_network_keeps_governor_settings_the_organisation_already_set() -> None:
     """Already-set keys are not in the statement. A repeated shape is an insert of what is missing."""
-    from kazmax.modules.profiles.services.profiles import add_module
+    from kazsocial.modules.profiles.services.profiles import add_module
 
     tenant = "00000000-0000-7000-8000-000000000010"
     written: list[str] = []
 
     def stored(sql: str) -> str:
-        if "kazmax_tenant_option_choices_json" in sql:
+        if "kazsocial_tenant_option_choices_json" in sql:
             return "[]"
-        assert sql == f"select kazmax_tenant_settings_json('{tenant}'::uuid)::text"
+        assert sql == f"select kazsocial_tenant_settings_json('{tenant}'::uuid)::text"
         return (
             '[{"key": "governor.circuit.default", "value": "open"},'
             ' {"key": "governor.public_approval", "value": "none"}]'
@@ -801,11 +801,11 @@ def test_adding_a_network_keeps_governor_settings_the_organisation_already_set()
         "networks.x", {}, _MODULES, _REGISTRIES, tenant, written.append,
         options_on=("x.network",), query=stored,
     )
-    assert "kazmax_add_module" in written[0]
+    assert "kazsocial_add_module" in written[0]
     assert "governor.circuit.default" not in written[0]
     assert "governor.public_approval" not in written[0]
     assert "where not exists" not in written[0]
-    sql = Path("src/kazmax/modules/profiles/migrations/0007_add_module.sql").read_text(encoding="utf-8")
+    sql = Path("src/kazsocial/modules/profiles/migrations/0007_add_module.sql").read_text(encoding="utf-8")
     assert "delete from" not in sql.lower()
     assert "where not exists" in sql
     assert "The organisation already set" in sql
@@ -819,13 +819,13 @@ def test_adding_a_module_that_is_not_a_network_ignores_stored_governor_settings(
     approval does not require the addition to include ``governor``. The stored
     values are not written again.
     """
-    from kazmax.modules.profiles.services.profiles import add_module
+    from kazsocial.modules.profiles.services.profiles import add_module
 
     tenant = "00000000-0000-7000-8000-000000000010"
     written: list[str] = []
 
     def stored(sql: str) -> str:
-        if "kazmax_tenant_option_choices_json" in sql:
+        if "kazsocial_tenant_option_choices_json" in sql:
             return "[]"
         return (
             '[{"key": "governor.circuit.default", "value": "closed"},'
@@ -836,18 +836,18 @@ def test_adding_a_module_that_is_not_a_network_ignores_stored_governor_settings(
         "i18n", {}, _MODULES, _REGISTRIES, tenant, written.append, query=stored,
     )
     assert "i18n" in resolved.modules
-    assert "kazmax_add_module" in written[0]
+    assert "kazsocial_add_module" in written[0]
     assert "governor.circuit.default" not in written[0]
     assert "governor.public_approval" not in written[0]
 
 
 def test_a_caller_map_cannot_hide_or_change_a_stored_setting(monkeypatch) -> None:
-    """Settings come from kazmax_tenant_settings_json. A caller map is not an argument.
+    """Settings come from kazsocial_tenant_settings_json. A caller map is not an argument.
 
     A map that says the approval is already ``none`` would hide the conflict.
     A map that says the private-text cap is already 7 would omit that setting.
     """
-    from kazmax.modules.profiles.services.profiles import add_module
+    from kazsocial.modules.profiles.services.profiles import add_module
 
     assert "existing_settings" not in inspect.signature(add_module).parameters
     tenant = "00000000-0000-7000-8000-000000000010"
@@ -876,7 +876,7 @@ def test_a_caller_map_cannot_hide_or_change_a_stored_setting(monkeypatch) -> Non
         )
     assert written == []
     assert caught.value.problem.code == "setting_changed"
-    assert "kazmax_tenant_settings_json" in seen[0]
+    assert "kazsocial_tenant_settings_json" in seen[0]
     profile = _profile(
         "profiles.cap", modules=("conversations",),
         settings=(("conversations.private_text.max_days", 7),),
@@ -894,8 +894,8 @@ def test_a_caller_map_cannot_hide_or_change_a_stored_setting(monkeypatch) -> Non
 
 def test_add_module_and_remove_module_are_wired() -> None:
     """The two operations run. Their options are wired. They are not adapters."""
-    from kazmax.kernel.options import Status
-    from kazmax.options.registry import by_id
+    from kazsocial.kernel.options import Status
+    from kazsocial.options.registry import by_id
 
     found = by_id()
     assert found["profiles.add_module"].status is Status.WIRED
@@ -906,7 +906,7 @@ def test_add_module_and_remove_module_are_wired() -> None:
 
 def test_removing_a_required_module_writes_nothing() -> None:
     """A module another enabled module needs stays on. The statement does not delete rows."""
-    from kazmax.modules.profiles.services.profiles import remove_module
+    from kazsocial.modules.profiles.services.profiles import remove_module
 
     tenant = "00000000-0000-7000-8000-000000000010"
     written: list[str] = []
@@ -919,7 +919,7 @@ def test_removing_a_required_module_writes_nothing() -> None:
     assert caught.value.problem.code == "module_required"
     assert caught.value.problem.message.ar
     remove_module("i18n", _MODULES, _REGISTRIES, tenant, written.append, enabled_ids=())
-    assert "kazmax_remove_module" in written[0]
+    assert "kazsocial_remove_module" in written[0]
     assert "delete" not in written[0].lower()
 
 
@@ -933,11 +933,11 @@ def test_another_modules_profile_cannot_skip_required_inputs(
     """
     import sys
 
-    from kazmax.kernel.loader import ModuleInfo
-    from kazmax.kernel.manifest import load_manifest
-    from kazmax.kernel.options import Option
-    from kazmax.kernel.registry import Registered, RegistryKind, Registries
-    from kazmax.modules.profiles.services.profiles import add_module, load_registered
+    from kazsocial.kernel.loader import ModuleInfo
+    from kazsocial.kernel.manifest import load_manifest
+    from kazsocial.kernel.options import Option
+    from kazsocial.kernel.registry import Registered, RegistryKind, Registries
+    from kazsocial.modules.profiles.services.profiles import add_module, load_registered
 
     monkeypatch.syspath_prepend(str(tmp_path))
     for package in ("place_mod", "desk_mod"):
@@ -963,8 +963,8 @@ def test_another_modules_profile_cannot_skip_required_inputs(
         encoding="utf-8",
     )
     (place / "profiles.py").write_text(
-        '"""Profiles."""\nfrom kazmax.kernel.i18n import Bilingual as B\n'
-        'from kazmax.kernel.registry import Declaration\n'
+        '"""Profiles."""\nfrom kazsocial.kernel.i18n import Bilingual as B\n'
+        'from kazsocial.kernel.registry import Declaration\n'
         'PROFILES = (\n'
         '    Declaration("place.parent", B("Place parent", "أصل المكان")),\n'
         '    Declaration("place.child", B("Place child", "فرع المكان")),\n'
@@ -972,8 +972,8 @@ def test_another_modules_profile_cannot_skip_required_inputs(
         encoding="utf-8",
     )
     (desk / "profiles.py").write_text(
-        '"""Profiles."""\nfrom kazmax.kernel.i18n import Bilingual as B\n'
-        'from kazmax.kernel.registry import Declaration\n'
+        '"""Profiles."""\nfrom kazsocial.kernel.i18n import Bilingual as B\n'
+        'from kazsocial.kernel.registry import Declaration\n'
         'PROFILES = (Declaration("desk.profile", B("Desk channel", "قناة مكان")),)\n',
         encoding="utf-8",
     )
@@ -1076,7 +1076,7 @@ def test_another_modules_profile_cannot_skip_required_inputs(
         query=query, profile_id="place.child", options_on=("place.network",),
         settings=governor, supplied={"tenancy.contact.email": "kept@example.com"},
     )
-    assert "kazmax_add_module" in written[0]
+    assert "kazsocial_add_module" in written[0]
     assert "tenancy.contact.email" in written[0]
     assert "kept@example.com" in written[0]
     # The installed-module catalogue names every module. The addition itself does not.

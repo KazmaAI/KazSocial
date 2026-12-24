@@ -11,8 +11,8 @@ _TENANT = "00000000-0000-7000-8000-00000000e201"
 
 
 def _ctx():
-    from kazmax.kernel.context import Actor, ActorKind, Context
-    from kazmax.kernel.ids import TenantId
+    from kazsocial.kernel.context import Actor, ActorKind, Context
+    from kazsocial.kernel.ids import TenantId
 
     return Context(
         tenant_id=TenantId(UUID(_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
@@ -21,8 +21,8 @@ def _ctx():
 
 
 def _store(ready: SimpleNamespace):
-    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelStore
-    from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+    from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelStore
+    from kazsocial.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
 
     return PostgresChannelStore({
         "database": ready.app,
@@ -41,11 +41,11 @@ def test_a_connection_routes_by_its_webhook_digest_and_leaves_with_it(
 async def _routed(ready: SimpleNamespace) -> None:
     import hashlib
 
-    from kazmax.kernel.ids import new_id
-    from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
-    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-    from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
-    from kazmax.modules.storage.ports import RouteKind
+    from kazsocial.kernel.ids import new_id
+    from kazsocial.modules.channels.ports import ChannelConnection, ChannelConnectionId
+    from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+    from kazsocial.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+    from kazsocial.modules.storage.ports import RouteKind
 
     await ready.migrator.execute(
         "insert into tenants (id, slug, name_en, name_ar, kind) values "
@@ -116,9 +116,9 @@ def test_every_declared_connection_field_is_kept(ready: SimpleNamespace) -> None
 
 
 async def _fields(ready: SimpleNamespace) -> None:
-    from kazmax.kernel.i18n import Locale
-    from kazmax.kernel.ids import new_id
-    from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
+    from kazsocial.kernel.i18n import Locale
+    from kazsocial.kernel.ids import new_id
+    from kazsocial.modules.channels.ports import ChannelConnection, ChannelConnectionId
 
     await ready.migrator.execute(
         "insert into tenants (id, slug, name_en, name_ar, kind) values "
@@ -181,8 +181,8 @@ async def _fields(ready: SimpleNamespace) -> None:
 async def _connection(ready: SimpleNamespace) -> None:
     from datetime import datetime, timezone
 
-    from kazmax.kernel.ids import new_id
-    from kazmax.modules.channels.ports import (
+    from kazsocial.kernel.ids import new_id
+    from kazsocial.modules.channels.ports import (
         ChannelConnection, ChannelConnectionId, ChatType, IncomingMessage, MessageKind,
     )
 

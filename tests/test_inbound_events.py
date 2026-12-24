@@ -18,10 +18,10 @@ import pytest
 
 import test_runtime_repair as repair
 import test_text_survival as survival
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
-from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
-from kazmax.modules.conversations.ports import (
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.ids import TenantId, WorkspaceId, new_id
+from kazsocial.modules.conversations.adapters.postgres import PostgresConversationStore
+from kazsocial.modules.conversations.ports import (
     AccountStatus,
     ConnectedAccount,
     ConnectedAccountId,
@@ -34,12 +34,12 @@ from kazmax.modules.conversations.ports import (
     Visibility,
     webhook_secret,
 )
-from kazmax.modules.conversations.services.reply_tokens import take_reply_token
-from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-from kazmax.modules.runtime.services.host import Host
-from kazmax.modules.security.adapters.vault import BuiltinVault
-from kazmax.modules.security.ports import SecretValue
-from kazmax.modules.storage.ports import CouldNotTell
+from kazsocial.modules.conversations.services.reply_tokens import take_reply_token
+from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+from kazsocial.modules.runtime.services.host import Host
+from kazsocial.modules.security.adapters.vault import BuiltinVault
+from kazsocial.modules.security.ports import SecretValue
+from kazsocial.modules.storage.ports import CouldNotTell
 from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
 
 _NET = NetworkId("x.network")

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
-from kazmax.testing.binding import _also_strict, _config_for
+from kazsocial.testing.binding import _also_strict, _config_for
 
 
 def test_the_binding_supplies_declared_defaults_and_tries_the_strictest(sample_tree) -> None:

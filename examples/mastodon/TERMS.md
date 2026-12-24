@@ -6,7 +6,7 @@ here or into the module. Names in the module are made up.
 
 A floor is a rule no profile, setting, or organisation can turn off. A
 rule the pages do not state is a floor only where this file says the
-stricter reading was chosen. KazmaX's own guide also says not to infer or
+stricter reading was chosen. KazSocial's own guide also says not to infer or
 store a sensitive trait, and not to keep private text after its expiry
 without a consent record. Those are guide rules. They are not Mastodon
 floors. This module does not write mention text into `mastodon_notes`.

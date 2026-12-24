@@ -1,0 +1,73 @@
+"""What an account names beyond its row's identity: the webhook address it is served by."""
+
+from __future__ import annotations
+
+from kazsocial.kernel.context import Context
+from kazsocial.kernel.errors import PolicyRefused
+from kazsocial.modules.conversations.adapters import store_sql
+from kazsocial.modules.conversations.ports import ConnectedAccount, ConnectedAccountId
+from kazsocial.modules.storage.ports import RouteKind
+
+_KIND = RouteKind.NETWORK_WEBHOOK.value
+
+
+async def set_webhook_address(
+    adapter, ctx: Context, account_id: ConnectedAccountId, digest: bytes | None,
+) -> bytes | None:
+    async def work(session):
+        row = await session.fetch_one(
+            "select network, webhook_path_hash from conv_accounts "
+            "where tenant_id = %s and id = %s for update",
+            (ctx.tenant_id, account_id),
+        )
+        if row is None:
+            raise store_sql._missing("account")
+        before = row["webhook_path_hash"]
+        before = None if before is None else bytes(before)
+        # One change of one address at a time, taken in one order.
+        for value in sorted({item for item in (before, digest) if item is not None}):
+            await session.execute(
+                "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                (f"kazsocial-webhook:{ctx.tenant_id}:{value.hex()}",),
+            )
+        if digest is not None and digest != before:
+            if not await session.fetch_value(
+                "select kazsocial_tenant_route_exists(%s, %s, %s)",
+                (ctx.tenant_id, _KIND, digest.hex()),
+            ) or await session.fetch_value(
+                "select 1 from conv_accounts where tenant_id = %s and webhook_path_hash = %s "
+                "and network <> %s limit 1",
+                (ctx.tenant_id, digest, row["network"]),
+            ):
+                raise PolicyRefused(
+                    "That address does not serve this organisation's accounts of this "
+                    "platform. هذا العنوان لا يخدم حسابات جهتك على هذه المنصة.",
+                    policy_id="runtime.intake",
+                )
+        await session.execute(
+            "update conv_accounts set webhook_path_hash = %s where tenant_id = %s and id = %s",
+            (digest, ctx.tenant_id, account_id),
+        )
+        if before is not None and before != digest and not await session.fetch_value(
+            "select 1 from conv_accounts where tenant_id = %s and webhook_path_hash = %s limit 1",
+            (ctx.tenant_id, before),
+        ):
+            await session.execute(
+                "select kazsocial_drop_tenant_route(%s, %s, %s)",
+                (ctx.tenant_id, _KIND, before.hex()),
+            )
+        return before
+
+    return await store_sql._db(adapter).transaction(ctx, work)
+
+
+async def accounts_at_webhook(adapter, ctx: Context, digest: bytes) -> tuple[ConnectedAccount, ...]:
+    async def work(session):
+        rows = await session.fetch_all(
+            "select * from conv_accounts where tenant_id = %s and webhook_path_hash = %s "
+            "order by connected_at, id",
+            (ctx.tenant_id, digest),
+        )
+        return tuple(store_sql._account(row) for row in rows)
+
+    return await store_sql._db(adapter).transaction(ctx, work)

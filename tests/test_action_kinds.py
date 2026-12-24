@@ -7,20 +7,20 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.kernel.errors import NotWired, RefusedBeforeEffect
-from kazmax.kernel.i18n import Bilingual
-from kazmax.kernel.loader import find_builtin
-from kazmax.kernel.options import Option
-from kazmax.kernel.registry import (
+from kazsocial.kernel.errors import NotWired, RefusedBeforeEffect
+from kazsocial.kernel.i18n import Bilingual
+from kazsocial.kernel.loader import find_builtin
+from kazsocial.kernel.options import Option
+from kazsocial.kernel.registry import (
     Registered, Registries, RegistryKind, action_option_problems, build_registries,
     registries_at_start,
 )
-from kazmax.modules.conversations.kinds import require_stored_action
-from kazmax.modules.conversations.ports import Draft, DraftState
-from kazmax.modules.conversations.services.drafts import DraftService
-from kazmax.modules.flows.kinds import require_flow_action
-from kazmax.modules.governor.kinds import require_action, require_tool
-from kazmax.modules.profiles.ports import option_for_action
+from kazsocial.modules.conversations.kinds import require_stored_action
+from kazsocial.modules.conversations.ports import Draft, DraftState
+from kazsocial.modules.conversations.services.drafts import DraftService
+from kazsocial.modules.flows.kinds import require_flow_action
+from kazsocial.modules.governor.kinds import require_action, require_tool
+from kazsocial.modules.profiles.ports import option_for_action
 
 
 def test_registered_actions_pass_and_an_unknown_id_is_refused() -> None:
@@ -145,6 +145,6 @@ def test_a_draft_with_an_unknown_action_is_refused_before_not_wired() -> None:
 def test_approval_policies_do_not_list_the_kinds() -> None:
     from pathlib import Path
 
-    sql = Path("src/kazmax/modules/governor/migrations/0001_governor.sql").read_text(encoding="utf-8")
+    sql = Path("src/kazsocial/modules/governor/migrations/0001_governor.sql").read_text(encoding="utf-8")
     assert "action text not null" in sql
     assert "action in (" not in sql

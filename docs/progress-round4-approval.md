@@ -25,7 +25,7 @@ reproduced by a failing test first; all eight were real. Tests are in
    Only a destroyed one is left out; another failure raises.
 10. A switched-off chat connection held every approval. The next one that
     serves the account is used; one that cannot be read still raises.
-23. The first reply example changed `kazmax_app`, a role of the whole server.
+23. The first reply example changed `kazsocial_app`, a role of the whole server.
     It makes a role of its own name.
 
 ## Choices

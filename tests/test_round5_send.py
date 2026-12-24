@@ -10,19 +10,19 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import (
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import (
     ConfigError, KillSwitchEngaged, PolicyRefused, RefusedBeforeEffect,
 )
-from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
-from kazmax.modules.storage.ports import CouldNotTell
-from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
-from kazmax.modules.conversations.ports import (
+from kazsocial.kernel.ids import TenantId, WorkspaceId, new_id
+from kazsocial.modules.storage.ports import CouldNotTell
+from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
+from kazsocial.modules.conversations.ports import (
     AccountStatus, ConnectedAccount, ConnectedAccountId, Draft, DraftId, DraftState,
     DraftVersion, IntakeCursor, IntakeReceive, Interaction, InteractionId, NetworkId,
     NetworkPerson, NetworkPersonId, ReplyWindow, TemplateStatus, Visibility,
 )
-from kazmax.modules.governor.ports import (
+from kazsocial.modules.governor.ports import (
     BlackoutPeriod, BlackoutReason, CrisisLevel, CrisisMode, KillScope, PostingCaps,
     QuietAction, QuietHours, SubjectLevel, SubjectPolicy,
 )
@@ -223,7 +223,7 @@ def test_a_switch_that_could_never_match_is_refused(ready, scope, given) -> None
 # -- finding 4: an approved template does not change underneath the send ------
 
 class _Synced(templates._Templates):
-    """A platform sync lands between KazmaX's last check and the adapter's call."""
+    """A platform sync lands between KazSocial's last check and the adapter's call."""
 
     def __init__(self, floors, store) -> None:
         super().__init__(floors, store)
@@ -304,7 +304,7 @@ def test_the_database_keeps_a_recorded_wording(ready, change) -> None:  # noqa: 
             world.ctx, replace(record, body="Another wording."))
         with pytest.raises(Exception, match="template revision"):
             await world.ready.migrator.execute(
-                f"select set_config('kazmax.tenant_id', '{world.tenant}', false);\n"
+                f"select set_config('kazsocial.tenant_id', '{world.tenant}', false);\n"
                 f"update conv_message_templates set {change} where id = '{where}';")
 
     run(scenario())
@@ -315,9 +315,9 @@ def test_the_database_keeps_a_recorded_wording(ready, change) -> None:  # noqa: 
 async def _edited(world) -> None:
     """The person edited their message, and the reply was drafted again."""
     await world.ready.migrator.execute(
-        f"select set_config('kazmax.tenant_id', '{world.tenant}', false);\n"
+        f"select set_config('kazsocial.tenant_id', '{world.tenant}', false);\n"
         f"update conv_interactions set revision = 1 where id = '{world.interaction.id}';\n"
-        "reset kazmax.tenant_id;")
+        "reset kazsocial.tenant_id;")
     world.interaction = await world.store.get_interaction(world.ctx, world.interaction.id)
     now = datetime.now(timezone.utc)
     draft = Draft(
@@ -374,8 +374,8 @@ def test_a_send_that_waits_for_the_platform_is_not_reported_unread(ready, caplog
 
 async def _sql(world, statement: str) -> None:
     await world.ready.migrator.execute(
-        f"select set_config('kazmax.tenant_id', '{world.tenant}', false);\n"
-        f"{statement};\nreset kazmax.tenant_id;")
+        f"select set_config('kazsocial.tenant_id', '{world.tenant}', false);\n"
+        f"{statement};\nreset kazsocial.tenant_id;")
 
 
 def _answers(method: str, value):

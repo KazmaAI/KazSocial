@@ -1,6 +1,6 @@
 # Where the developer guide did not say
 
-The module is `examples/bluesky`. The check `python -m kazmax.testing bluesky.network` reported `No problems. لا مشكلات.` The notes below are the places the guide was unclear, missing, or wrong. The stricter reading is the one I took when a sentence could be read two ways.
+The module is `examples/bluesky`. The check `python -m kazsocial.testing bluesky.network` reported `No problems. لا مشكلات.` The notes below are the places the guide was unclear, missing, or wrong. The stricter reading is the one I took when a sentence could be read two ways.
 
 Both guides were used where this file names them: `docs/10-developer-guide.md` and the matching sections of `docs/10-developer-guide.ar.md`. The Arabic file has the same section headings. On the points below, the Arabic text does not resolve the gap unless the item says it does.
 
@@ -68,7 +68,7 @@ Expected: the method a module calls so an outward action goes through the journa
 
 What the guide gives: the rule, and the statement that the adapter receives a `Permit` on `publish`, `reply`, `send_private`, and `delete` and does not construct one. The starter receives `permit` and discards it, then either raises `NotWired` or calls `HttpClientPort` and then raises `NotWired`. Neither guide names a journal method.
 
-What I did: the same as the starter. Nothing is sent to Bluesky. I did not add a journal call, because I would have been inventing the API. The links point at `src/kazmax/kernel/permit.py` and `src/kazmax/modules/effects/permit.py`. I did not read those files. See the file list.
+What I did: the same as the starter. Nothing is sent to Bluesky. I did not add a journal call, because I would have been inventing the API. The links point at `src/kazsocial/kernel/permit.py` and `src/kazsocial/modules/effects/permit.py`. I did not read those files. See the file list.
 
 ## 8. "A missing answer refuses" is not defined
 
@@ -100,13 +100,13 @@ What I did: left `module.toml` as the starter shapes it: `version`, `kernel`, `l
 
 Section: the same publishing section.
 
-The English guide says to record the SDK in `sdk_homes` only if KazmaX's gate is the place that lists SDK homes, and that a package outside this repository is not scanned. The Arabic section I read does not mention `sdk_homes`. It says a package outside the repository is not scanned by that gate, and the import stays inside the method anyway.
+The English guide says to record the SDK in `sdk_homes` only if KazSocial's gate is the place that lists SDK homes, and that a package outside this repository is not scanned. The Arabic section I read does not mention `sdk_homes`. It says a package outside the repository is not scanned by that gate, and the import stays inside the method anyway.
 
 Expected: one instruction, and the file a plugin edits if the record is required. `sdk_homes` is not in the starter. The gate file the English guide points at is under `src/`, which I was told not to read.
 
 What I did: imported no third-party package. No Bluesky call is wired, so there is no method that needs an SDK. The posts guide says a real application should use an SDK from `atproto.com`. I did not open `atproto.com`. That host is outside the pages I was told to read.
 
-## 12. Webhook or polling, and Bluesky does not say which shape KazmaX wants
+## 12. Webhook or polling, and Bluesky does not say which shape KazSocial wants
 
 Section: the task's build list, and the guide's checklist item 8 (refuse an empty webhook secret, HTTP only through `HttpClientPort`). The guide's own checklist does not say "choose webhook or polling". The starter has both `verify_webhook` and `fetch_new`.
 
@@ -126,7 +126,7 @@ What I did: `bluesky.reply` is only an interaction kind. The outgoing reply is `
 
 ## 14. Like and follow have no port method
 
-Section: "Options, settings, and ports". Publish, reply, and delete stay on `NetworkPort`. The starter's adapter methods are the only parameter list I had. The guide links `src/kazmax/modules/conversations/ports.py` for the rest. I did not read it.
+Section: "Options, settings, and ports". Publish, reply, and delete stay on `NetworkPort`. The starter's adapter methods are the only parameter list I had. The guide links `src/kazsocial/modules/conversations/ports.py` for the rest. I did not read it.
 
 Expected: the method name for a like and a follow, if those actions are not `publish` or `reply`.
 
@@ -142,7 +142,7 @@ What I did: kept every `NetworkPort` method the starter implements, with the sta
 
 ## 16. `OutboundRequest` may have more fields
 
-Section: the HTTP sample. It constructs `OutboundRequest(method="POST", url=url, body=body, timeout_s=10.0)` and links `src/kazmax/modules/security/ports.py`.
+Section: the HTTP sample. It constructs `OutboundRequest(method="POST", url=url, body=body, timeout_s=10.0)` and links `src/kazsocial/modules/security/ports.py`.
 
 Expected: the full constructor, if headers or other fields are required.
 
@@ -202,7 +202,7 @@ Section: "3. Start from the template".
 
 The guide's pip line is `.venv\Scripts\python.exe -m pip install -e .`. This environment's `.venv` has no `pip` module. `uv` is installed. The guide also allows uv.
 
-What I did: `uv pip install -e . --python .venv\Scripts\python.exe` and the same for `examples\bluesky`. That writes `examples/bluesky/kazmax_bluesky_network.egg-info/`. The guide does not mention that directory. I added `.gitignore` so the artifact is not part of the module, and I did not commit it.
+What I did: `uv pip install -e . --python .venv\Scripts\python.exe` and the same for `examples\bluesky`. That writes `examples/bluesky/kazsocial_bluesky_network.egg-info/`. The guide does not mention that directory. I added `.gitignore` so the artifact is not part of the module, and I did not commit it.
 
 ## 22. The check does not say whether Docker ran
 
@@ -210,7 +210,7 @@ Section: "4. Testing". Success is the line `No problems. لا مشكلات.` The
 
 Expected: a line that says the migrations were applied, or a non-zero exit when Docker is absent.
 
-What I did: ran the command once. The exit code was 0 and the success line was present. I did not read `src/kazmax/testing/network.py`, so I cannot confirm from the guide's text alone that a container was started. I am not reporting a container log I do not have.
+What I did: ran the command once. The exit code was 0 and the success line was present. I did not read `src/kazsocial/testing/network.py`, so I cannot confirm from the guide's text alone that a container was started. I am not reporting a container log I do not have.
 
 ## Files outside `examples/bluesky` that I read
 
@@ -222,18 +222,18 @@ I read these because the guide says to, or because the task says I may. I did no
 - `scripts/new_module.py`.
 - `templates/network/pyproject.toml`.
 - `templates/network/tests/test_module.py`.
-- `templates/network/kazmax_place_network/__init__.py`.
-- `templates/network/kazmax_place_network/module.toml`.
-- `templates/network/kazmax_place_network/kinds.py`.
-- `templates/network/kazmax_place_network/options.py`.
-- `templates/network/kazmax_place_network/settings.py`.
-- `templates/network/kazmax_place_network/ports.py`.
-- `templates/network/kazmax_place_network/checks.py`.
-- `templates/network/kazmax_place_network/http_call.py`.
-- `templates/network/kazmax_place_network/simulator.py`.
-- `templates/network/kazmax_place_network/adapters/__init__.py`.
-- `templates/network/kazmax_place_network/adapters/network.py`.
-- `templates/network/kazmax_place_network/migrations/0001_notes.sql`.
-- `templates/network/kazmax_place_network/profiles/place.profile.toml`.
+- `templates/network/kazsocial_place_network/__init__.py`.
+- `templates/network/kazsocial_place_network/module.toml`.
+- `templates/network/kazsocial_place_network/kinds.py`.
+- `templates/network/kazsocial_place_network/options.py`.
+- `templates/network/kazsocial_place_network/settings.py`.
+- `templates/network/kazsocial_place_network/ports.py`.
+- `templates/network/kazsocial_place_network/checks.py`.
+- `templates/network/kazsocial_place_network/http_call.py`.
+- `templates/network/kazsocial_place_network/simulator.py`.
+- `templates/network/kazsocial_place_network/adapters/__init__.py`.
+- `templates/network/kazsocial_place_network/adapters/network.py`.
+- `templates/network/kazsocial_place_network/migrations/0001_notes.sql`.
+- `templates/network/kazsocial_place_network/profiles/place.profile.toml`.
 
-The guide links these files under `src/` and I did not read them: `src/kazmax/modules/conversations/ports.py`, `src/kazmax/modules/security/ports.py`, `src/kazmax/kernel/permit.py`, `src/kazmax/modules/effects/permit.py`, `src/kazmax/testing/network.py`, `src/kazmax/testing/channel.py`, `src/kazmax/modules/channels/ports.py`. The channel file does not apply to this network module. The others are the ones items 7, 14, 15, 16, and 22 would have needed if the starter and the check had not been enough.
+The guide links these files under `src/` and I did not read them: `src/kazsocial/modules/conversations/ports.py`, `src/kazsocial/modules/security/ports.py`, `src/kazsocial/kernel/permit.py`, `src/kazsocial/modules/effects/permit.py`, `src/kazsocial/testing/network.py`, `src/kazsocial/testing/channel.py`, `src/kazsocial/modules/channels/ports.py`. The channel file does not apply to this network module. The others are the ones items 7, 14, 15, 16, and 22 would have needed if the starter and the check had not been enough.

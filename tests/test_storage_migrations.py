@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 from conftest import SampleTree
 
-from kazmax.kernel.errors import ConfigError
-from kazmax.modules.storage.ports import MigrationRecord
-from kazmax.modules.storage.services.migrations import LEGACY, checksum_problems, discover, schema_sql
+from kazsocial.kernel.errors import ConfigError
+from kazsocial.modules.storage.ports import MigrationRecord
+from kazsocial.modules.storage.services.migrations import LEGACY, checksum_problems, discover, schema_sql
 
 
 def _legacy(tmp_path: Path, *names: str) -> Path:

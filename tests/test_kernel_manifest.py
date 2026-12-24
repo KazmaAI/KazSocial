@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from kazmax.kernel.errors import ConfigError
-from kazmax.kernel.manifest import ContractStatus, load_manifest, parse_manifest
-from kazmax.kernel.versions import satisfies
+from kazsocial.kernel.errors import ConfigError
+from kazsocial.kernel.manifest import ContractStatus, load_manifest, parse_manifest
+from kazsocial.kernel.versions import satisfies
 
 FULL = """
 id = "networks.x"

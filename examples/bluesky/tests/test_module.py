@@ -8,15 +8,15 @@ from pathlib import Path
 
 import pytest
 
-from kazmax.kernel.errors import NotWired
-from kazmax_bluesky_network.adapters.network import BlueskyNetwork
-from kazmax_bluesky_network.checks import empty_secret_refused
-from kazmax_bluesky_network.kinds import FLOORS, HELD, INTAKE
-from kazmax_bluesky_network.settings import SETTINGS
-from kazmax_bluesky_network.simulator import BlueskySimulator
+from kazsocial.kernel.errors import NotWired
+from kazsocial_bluesky_network.adapters.network import BlueskyNetwork
+from kazsocial_bluesky_network.checks import empty_secret_refused
+from kazsocial_bluesky_network.kinds import FLOORS, HELD, INTAKE
+from kazsocial_bluesky_network.settings import SETTINGS
+from kazsocial_bluesky_network.simulator import BlueskySimulator
 
 _ROOT = Path(__file__).resolve().parents[1]
-_PACKAGE = _ROOT / "kazmax_bluesky_network"
+_PACKAGE = _ROOT / "kazsocial_bluesky_network"
 _REVIEWED = {
     "guidelines_ok": True,
     "copyright_ok": True,
@@ -53,7 +53,7 @@ def test_a_missing_feature_answers_closed() -> None:
 
 
 def test_floors_check_and_capabilities_answer() -> None:
-    from kazmax.modules.conversations.ports import NetworkCapabilities, NetworkFloor
+    from kazsocial.modules.conversations.ports import NetworkCapabilities, NetworkFloor
 
     adapter = BlueskyNetwork()
     floors = asyncio.run(adapter.floors(None))
@@ -69,7 +69,7 @@ def test_floors_check_and_capabilities_answer() -> None:
 
 
 def test_a_port_proposal_is_refused_when_the_text_is_bulk() -> None:
-    from kazmax.modules.conversations.ports import ProposedAction
+    from kazsocial.modules.conversations.ports import ProposedAction
 
     adapter = BlueskyNetwork()
     allowed = asyncio.run(adapter.check(None, ProposedAction(
@@ -83,7 +83,7 @@ def test_a_port_proposal_is_refused_when_the_text_is_bulk() -> None:
 
 
 def test_spam_and_size_floors_refuse() -> None:
-    from kazmax_bluesky_network.checks import proposal_verdicts
+    from kazsocial_bluesky_network.checks import proposal_verdicts
 
     like = proposal_verdicts({"action": "bluesky.like"})
     assert _allowed(like, "bluesky.floor.no_spam") is False
@@ -134,9 +134,9 @@ def test_covers_uses_permit_allows() -> None:
     from types import SimpleNamespace
     from uuid import uuid4
 
-    from kazmax.kernel.ids import TenantId
-    from kazmax.kernel.permit import Permit
-    from kazmax_bluesky_network.adapters.network import _covers
+    from kazsocial.kernel.ids import TenantId
+    from kazsocial.kernel.permit import Permit
+    from kazsocial_bluesky_network.adapters.network import _covers
 
     tenant = TenantId(uuid4())
     now = datetime.now(timezone.utc)
@@ -178,7 +178,7 @@ def test_intake_is_polling_and_the_private_kind_is_new() -> None:
     assert "bluesky.direct_message" in sql
     assert "tenant_id uuid not null" in sql
     assert "force row level security" in sql
-    assert "kazmax.tenant_id" in sql
+    assert "kazsocial.tenant_id" in sql
 
 
 def test_the_profile_cannot_raise_a_maximum_or_turn_a_floor_off() -> None:

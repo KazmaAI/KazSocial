@@ -16,22 +16,22 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.kernel.errors import ConfigError
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.ids import TenantId
-from kazmax.kernel.loader import find_builtin, find_plugins
-from kazmax.kernel.registry import Registered, Registries, RegistryKind, registries_at_start
-from kazmax.modules.channels.ports import ChannelConnection, ChannelPort
-from kazmax.modules.channels.services.desk import ApprovalDesk
-from kazmax.modules.profiles.services.profiles import (
+from kazsocial.kernel.errors import ConfigError
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.ids import TenantId
+from kazsocial.kernel.loader import find_builtin, find_plugins
+from kazsocial.kernel.registry import Registered, Registries, RegistryKind, registries_at_start
+from kazsocial.modules.channels.ports import ChannelConnection, ChannelPort
+from kazsocial.modules.channels.services.desk import ApprovalDesk
+from kazsocial.modules.profiles.services.profiles import (
     ProfileRefused,
     apply_profile,
     load_profile,
     load_registered,
     setting_refusal,
 )
-from kazmax.modules.security.ports import SecretValue
-from kazmax.testing.channel import problems as channel_problems
+from kazsocial.modules.security.ports import SecretValue
+from kazsocial.testing.channel import problems as channel_problems
 
 ROOT = Path(__file__).resolve().parents[1]
 STARTER = ROOT / "templates" / "channel"
@@ -55,7 +55,7 @@ def _paragraphs(number: int, *marks: str) -> list[str]:
 
 class _Entry:
     name = "desk.channel"
-    value = "kazmax_desk_channel"
+    value = "kazsocial_desk_channel"
 
 
 @pytest.fixture
@@ -246,8 +246,8 @@ def test_slack_14_the_webhook_route_verifies_before_it_answers() -> None:
     """The route works. A body is verified before a ping is answered; a query has no body."""
     from types import SimpleNamespace
 
-    from kazmax.modules.channels.ports import WebhookReply
-    from kazmax.modules.channels.services.service import ChannelService
+    from kazsocial.modules.channels.ports import WebhookReply
+    from kazsocial.modules.channels.services.service import ChannelService
 
     calls: list[str] = []
 
@@ -300,8 +300,8 @@ def test_slack_14_the_webhook_route_verifies_before_it_answers() -> None:
 def test_slack_16_a_stub_names_no_host_and_the_runtime_passes_no_endpoint(
     starter, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from kazmax import composition
-    from kazmax.kernel.errors import NotWired
+    from kazsocial import composition
+    from kazsocial.kernel.errors import NotWired
 
     module, _ = starter
     adapter_cls = importlib.import_module(module.package + ".adapters.channel").DeskChannel
@@ -337,7 +337,7 @@ def test_slack_16_a_stub_names_no_host_and_the_runtime_passes_no_endpoint(
 
 
 def test_slack_17_the_default_timeout_is_the_one_the_guides_name() -> None:
-    from kazmax.modules.security.ports import OutboundRequest
+    from kazsocial.modules.security.ports import OutboundRequest
 
     default = OutboundRequest(method="POST", url="https://127.0.0.1/").timeout_s
     _says(f"`OutboundRequest.timeout_s` ", en=(f"defaults to {default}",), ar=(f"أصله {default}",))
@@ -345,7 +345,7 @@ def test_slack_17_the_default_timeout_is_the_one_the_guides_name() -> None:
 
 def test_slack_19_the_stated_code_lifetime_is_the_stores() -> None:
     """Which figure a module declares for itself stays advice; this one is a fact."""
-    from kazmax.modules.channels.adapters import store_postgres
+    from kazsocial.modules.channels.adapters import store_postgres
 
     minutes = int(store_postgres.CODE_TTL.total_seconds() // 60)
     _says("`CODE_TTL`", en=(f"expires after {minutes} minutes",),
@@ -375,8 +375,8 @@ def test_slack_25_the_card_carries_buttons_and_the_desk_stores_the_draft(
 ) -> None:
     from types import SimpleNamespace
 
-    from kazmax.kernel.effects import EffectResult, Outcome
-    from kazmax.modules.channels.ports import OutgoingCard, SentMessage
+    from kazsocial.kernel.effects import EffectResult, Outcome
+    from kazsocial.modules.channels.ports import OutgoingCard, SentMessage
 
     names = {item.name for item in dataclasses.fields(OutgoingCard)}
     assert "buttons" in names and not names & {"draft_id", "version", "draft_version"}
@@ -433,8 +433,8 @@ def test_slack_25_the_card_carries_buttons_and_the_desk_stores_the_draft(
 
 
 def test_discord_10_the_security_verifier_covers_both_algorithms_and_never_raises() -> None:
-    from kazmax.modules.security import ports as security
-    from kazmax.modules.security.adapters.signing import Ed25519Signer, HmacSha256Signer
+    from kazsocial.modules.security import ports as security
+    from kazsocial.modules.security.adapters.signing import Ed25519Signer, HmacSha256Signer
 
     assert {item.name for item in security.SignatureAlgorithm} == {"HMAC_SHA256", "ED25519"}
     for algorithm in security.SignatureAlgorithm:
@@ -453,7 +453,7 @@ def test_discord_10_the_security_verifier_covers_both_algorithms_and_never_raise
     _says(
         f"`{security.SignatureScheme.__name__}`", "`verify_webhook`",
         f"`{security.verify_signed_request.__name__}(scheme, secret, headers, body,",
-        "`kazmax.modules.security.ports`", f"`{security.RequestSignerPort.__name__}`",
+        "`kazsocial.modules.security.ports`", f"`{security.RequestSignerPort.__name__}`",
         f"`{Ed25519Signer.option_id}`", f"`{HmacSha256Signer.option_id}`",
         "`Context`", f"`{security.SecretRef.__name__}`",
     )
@@ -467,10 +467,10 @@ def test_discord_10_the_security_verifier_covers_both_algorithms_and_never_raise
 def test_a_send_that_raises_is_recorded_as_the_guides_say(error: str, recorded: str) -> None:
     from types import SimpleNamespace
 
-    from kazmax.kernel import errors
-    from kazmax.kernel.effects import Outcome
-    from kazmax.modules.effects.ports import EffectIntent
-    from kazmax.modules.effects.services.service import EffectService
+    from kazsocial.kernel import errors
+    from kazsocial.kernel.effects import Outcome
+    from kazsocial.modules.effects.ports import EffectIntent
+    from kazsocial.modules.effects.services.service import EffectService
 
     record = SimpleNamespace(id=uuid4())
     seen: list[str] = []

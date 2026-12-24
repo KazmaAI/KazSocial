@@ -13,7 +13,7 @@ Each decision has a proposal and a status. The status changes to
 | 6 | Audience memory rules | Keyed by X user ID, deletions follow X, no sensitive inference | Proposed; read X's terms first |
 | 7 | First control channels | Telegram and Teams first, then Slack, Discord, WhatsApp | Open |
 | 8 | X API plan | Show each organisation what its plan allows and its quota use | Proposed |
-| 9 | X API client | X's official SDK (XDK) behind `XApiPort` only; writes go through it only if it can turn off retries, use KazmaX's transport and show response headers | **Decided**, 10 Dec 2026; its fallback for writes is replaced by decision 11 |
+| 9 | X API client | X's official SDK (XDK) behind `XApiPort` only; writes go through it only if it can turn off retries, use KazSocial's transport and show response headers | **Decided**, 10 Dec 2026; its fallback for writes is replaced by decision 11 |
 | 10 | Modules | A small kernel and one package per capability; X becomes the first network module ([docs/08-modules.md](08-modules.md)) | **Decided**, 11 Dec 2026 |
 | 11 | Official XDK only | XDK for every X call, writes included; the hand-written fallback `x.api.client.v2` is removed | **Decided**, 11 Dec 2026 |
 | 12 | X's developer terms as floors | X's rules on replies, DMs, consent, deletion, AI training and government use become limits no setting can loosen | **Decided**, 11 Dec 2026 |
@@ -23,8 +23,8 @@ Each decision has a proposal and a status. The status changes to
 The name is **KazSocial**. KazmaX was a placeholder. The Python package is
 `kazsocial`, settings start with `KAZSOCIAL_`, database functions with
 `kazsocial_`, and outside modules register under `kazsocial.modules`. The
-rename is one commit, made after the fifth round's repairs are merged. Until
-then the code and these documents say KazmaX.
+rename is one commit, made after the fifth round's repairs were merged. The
+rename is done: the code and these documents say KazSocial.
 
 ## 2. Licence: Apache-2.0
 
@@ -76,10 +76,10 @@ because companies and ministries use it. Slack, Discord and WhatsApp follow.
 ## 9. X API client: XDK behind the port (decided 10 Dec 2026)
 
 X publishes official SDKs, XDK (`xdk` on PyPI, MIT), generated from the same
-OpenAPI document as KazmaX's `operations.json`. KazmaX uses XDK inside the X
+OpenAPI document as KazSocial's `operations.json`. KazSocial uses XDK inside the X
 adapter only (`x.api.client.xdk`). The core, services and ports never touch
 it. The conditions are in [AGENTS.md](../AGENTS.md), "The X API client", and
-a gate keeps `xdk` inside `kazmax.modules.networks.x.adapters`. The fallback for writes that
+a gate keeps `xdk` inside `kazsocial.modules.networks.x.adapters`. The fallback for writes that
 this decision allowed was replaced by decision 11 on 11 Dec 2026.
 
 ## 8. X API plan and cost
@@ -108,7 +108,7 @@ The owner's rule (11 Dec 2026): use only X's official SDKs. XDK 0.15.1 meets
 the first of decision 9's three conditions (its retries are off by
 default), and not, as documented, the other two: it accepts no transport of
 the caller's own, and it returns no status or rate-limit headers on
-success. KazmaX keeps XDK for every call, writes included, and meets the
+success. KazSocial keeps XDK for every call, writes included, and meets the
 two conditions through XDK's own `requests` session (a mounted transport and
 a response hook), with the XDK version pinned and a test that fails when
 that session changes. This removes the fallback to `x.api.client.v2` that

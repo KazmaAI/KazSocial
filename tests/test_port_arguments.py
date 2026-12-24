@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import inspect
 
-from kazmax.kernel.context import Context
-from kazmax.modules.channels.ports import (
+from kazsocial.kernel.context import Context
+from kazsocial.modules.channels.ports import (
     ChannelConnection, ChannelPort, CommandSpec, OutgoingFile, OutgoingMessage,
 )
-from kazmax.modules.conversations.ports import NetworkPort
-from kazmax.options.gates import _port_methods, _reachable_args
+from kazsocial.modules.conversations.ports import NetworkPort
+from kazsocial.options.gates import _port_methods, _reachable_args
 
 
 def _by_name(method: object) -> dict[str, object]:

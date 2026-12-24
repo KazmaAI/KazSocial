@@ -10,9 +10,9 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 24 Dec 2026, on branch `combine`, where the parallel builders'
-work is merged. 3,521 tests in 28 independent parts. The catalogue is
-2,709 options. Finish line: two clean proof rounds in a row, each
+*Last updated 24 Dec 2026, on `main`. The full run is on GitHub Actions:
+3,586 tests in 32 independent parts (3,590 on Windows, which has two event
+loops to try). The catalogue is 2,709 options. Finish line: two clean proof rounds in a row, each
 an outside builder with the guide alone and an outside review. The count is
 zero.*
 
@@ -69,7 +69,7 @@ that hang together delay the other polls by up to the poll deadline. An
 organisation claims at most 20 at a time.
 
 Step 15 part B is under way. The supported composition is in:
-`kazmax.composition.build_runtime` builds the whole runtime (stores,
+`kazsocial.composition.build_runtime` builds the whole runtime (stores,
 governor, effects, drafting, flow loop, Host, worker, one desk per chat
 connection) from the installed modules and a documented `RuntimeNeeds`;
 `Runtime.start`/`stop` run it and leave nothing open. Both guides document it,
@@ -190,7 +190,7 @@ recovery settles the effect of the claimed decision's own version; the
 journal permit check compares EffectIntent fields (network, interaction,
 draft, version, digest); the held-option install reconciles every
 organisation as an ordinary role; and the literal gate covers all of
-src/kazmax. The Settlement table now has one line per third-review finding
+src/kazsocial. The Settlement table now has one line per third-review finding
 ("Third 1" to "Third 40"), an `open` state, and the earlier lines the third
 review judged overstated are corrected to `partly` with what is missing.
 Third 8 (held option) and Third 9 (permit at the journal) are settled with
@@ -311,7 +311,7 @@ A request timeout must be shorter than the 60 second stale mark. The pinned
 client refuses a longer request before it connects. Start refuses when a
 declared adapter timeout meets the mark.
 Finding 16 is settled. Private text without consent is kept only until
-`kazmax_private_text_max_age`. A setting of 0 stores the interaction with
+`kazsocial_private_text_max_age`. A setting of 0 stores the interaction with
 empty text, so intake does not ask for a day the organisation refused. A
 missing expiry uses that cap. A longer request is shortened. A read of an
 expired row clears it, and the job clears the rows nobody read. Consent, a
@@ -322,7 +322,7 @@ one expired row overlap on its lock and leave the text clear.
 Finding 17 is settled. A reconciliation uses the effect's stored account
 and network. Another account, another network, or a result that names
 another effect writes nothing. A finished effect is not asked again.
-`kazmax_apply_reconciliation` moves an unresolved effect, its publication
+`kazsocial_apply_reconciliation` moves an unresolved effect, its publication
 and its run in one transaction. Two checks take the row lock, and the
 second keeps the first outcome. Absence releases the answer slot there.
 A deleted publication stays deleted.
@@ -348,7 +348,7 @@ made while a module is removed is not restored by the next addition.
 Finding 22 is settled. Disabling `bluesky.reply`, removing Bluesky and
 adding it again leaves reply off. The same addition a second time does
 not raise. The returned options omit reply and include an option the
-removal turned off. The service reads `kazmax_tenant_option_choices_json`.
+removal turned off. The service reads `kazsocial_tenant_option_choices_json`.
 Finding 23 is settled. Profile apply, add, remove and a deliberate choice
 take one tenant lock before they read what is enabled. Two connections,
 one adding `security` and one removing `storage`, cannot leave `security`
@@ -378,19 +378,19 @@ for a missing signature, a wrong signature, a stale timestamp and a body
 that is not text. A staff module that is not built in must ship its
 simulator. The built-in network classes stay marked wired while single
 methods are still stubs, so that rule is not applied inside
-`kazmax.modules`. The product `channels` module is the desk, so it is not
+`kazsocial.modules`. The product `channels` module is the desk, so it is not
 asked for a staff simulator.
 The check does not take its permit from `governor/ports.py`. A function
 there built a valid `Permit` with a new `decision_id` and no stored
 decision, and every module may import a module's `ports.py`. The check
-calls `_permit_for_check` in `kazmax.testing.permits`. `permit_problems`
+calls `_permit_for_check` in `kazsocial.testing.permits`. `permit_problems`
 allows `Permit(...)` only in the governor and in that module. A module
 that imports the factory fails. A call through an alias, or through a
 helper that is handed the class, fails. No public function outside the
 governor returns a new permit. The factory is private because the binding
 drive and the wired-method probe have no organisation database: `decide`
 then `permit` needs a stored allow decision, an account and the decision
-log. `kazmax.options` cannot import `kazmax.testing`, so the option gate
+log. `kazsocial.options` cannot import `kazsocial.testing`, so the option gate
 receives the factory as an argument from the check and from the tests
 that drive built-in adapters.
 `Permit.allows` does not prove that decision exists. That is a known debt.
@@ -410,7 +410,7 @@ external id, in the starter and in the Bluesky and Mastodon note migrations.
 A person and a post that share external id 42 keep the post's note. A
 content insert and a content tombstone on two connections, forced to overlap
 before either commits, cannot both commit while the note still holds text.
-Finding 29 is settled. `kazmax_add_module` stores a profile's `options_off`
+Finding 29 is settled. `kazsocial_add_module` stores a profile's `options_off`
 for an option that has no row yet. The guard records `off_cause`
 `organisation`, the same origin `apply_profile` records. An option this
 addition also turns on stays on. A later addition does not turn the stored
@@ -459,7 +459,7 @@ to a working path. Each starter's tests wire one capability to its
 simulator through the runtime registry, and the guide fences are that
 starter text: `tests/test_doc_paths.py` runs them, and the copied packages
 run the same tests when they are installed.
-Finding 39 is settled. `kazmax.kernel.decisions` carries the decided
+Finding 39 is settled. `kazsocial.kernel.decisions` carries the decided
 numbers, versioned, so the check reads no repository checkout. An outside
 module records its own decision in `decisions.md` beside `module.toml`, and
 a test keeps the repository document in agreement with the packaged set.
@@ -474,13 +474,13 @@ security probe and the deletion proof on the actual relations.*
 - **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. The last pass repaired the review of cdd8994 to b89d60f: housekeeping runs beside the units (bounded, timed, cancellable); the profile read in the writing transaction holds a removal out; the drain rechecks the account at the hand (Third 17); the claim is recorded apart from the execution (Second 12); an outside module runs from its wheel through the guide's runtime (Second 38); and the vault, connection store and tenant routes are inventoried (Codex 12, partly: see "Codex 12: what is not wired"). One commit per step or sub-step,
   each with the test count in its message. `.cursor/` is never committed.
 - **Tests:** 2,463 pass, including the schema load when
-  `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE` is set. The database
-  name must contain `test` (the container database is `kazmax_test`). Without
+  `KAZSOCIAL_TEST_PG_CONTAINER` or `KAZSOCIAL_TEST_DATABASE` is set. The database
+  name must contain `test` (the container database is `kazsocial_test`). Without
   a database that test skips. The start path uses psycopg against a
   pgvector Postgres 18 container published on 127.0.0.1, or
-  `KAZMAX_TEST_DATABASE` when that is set. The catalogue is current
+  `KAZSOCIAL_TEST_DATABASE` when that is set. The catalogue is current
   (`scripts\gen_catalog.py --check`).
-- **Modules:** 34, in `src/kazmax/modules/`, with 2,700 options in the
+- **Modules:** 34, in `src/kazsocial/modules/`, with 2,700 options in the
   catalogue (127 wired). `profiles.load`, `profiles.validate`,
   `profiles.apply`, `profiles.add_module` and `profiles.remove_module`
   are wired. They are services, not adapters. The examples
@@ -491,17 +491,17 @@ security probe and the deletion proof on the actual relations.*
 
 | Layer | Modules | State |
 |---|---|---|
-| 0 | `kazmax.kernel` | done (step 1) |
+| 0 | `kazsocial.kernel` | done (step 1) |
 | 1 | storage, backups, security, events, effects, jobs, audit, observability, i18n | done (step 3) |
 | 2 | tenancy, identity, privacy, metering, profiles, plugins | done (steps 3 and 8) |
 | 3 | conversations | done (step 2) |
 | 4 | models, knowledge, moderation, memory, scheduling, governor, behaviour, tools, agent | done (step 4) |
 | 5 | flows, analytics, evals | done (unwired) |
-| 6 | networks.x, instagram, whatsapp, messenger, channels | done (unwired). The conformance checks are `kazmax.testing`. `channel.links.postgres` is wired |
+| 6 | networks.x, instagram, whatsapp, messenger, channels | done (unwired). The conformance checks are `kazsocial.testing`. `channel.links.postgres` is wired |
 | 7 | runtime | done (step 11). api and ui stay outside |
 
-Still legacy, outside `modules/`: `kazmax/api`, `kazmax/ui`, and
-`kazmax/plugins` (discovery, compatibility, signatures and wiring).
+Still legacy, outside `modules/`: `kazsocial/api`, `kazsocial/ui`, and
+`kazsocial/plugins` (discovery, compatibility, signatures and wiring).
 The legacy migrations no longer create tables. `0022_plugins_backups.sql`
 is a stub. The UI stack is still the owner's decision.
 
@@ -533,14 +533,14 @@ docs/08, step 4.
 
 Done before flows, analytics and evals. Nothing was wired.
 
-- **`ExportFormat` moved down.** `memory.services.export` imported it from `kazmax.ports.analytics`, which will sit above memory once analytics is a module. The file-export enum (csv, xlsx, json, pdf) now lives in `kazmax.modules.memory.ports`. The audit log keeps its own `ExportFormat`. The legacy analytics port imports the memory enum so existing anchors still resolve.
+- **`ExportFormat` moved down.** `memory.services.export` imported it from `kazsocial.ports.analytics`, which will sit above memory once analytics is a module. The file-export enum (csv, xlsx, json, pdf) now lives in `kazsocial.modules.memory.ports`. The audit log keeps its own `ExportFormat`. The legacy analytics port imports the memory enum so existing anchors still resolve.
 - **Metrics registry.** The kernel registry has a `METRICS` kind (`kinds.py`, tuple `METRICS`), with a test. Shared metrics stay in analytics when that module moves. `X_QUOTA_USED` and any other metric that belongs to one platform become a registered id of that platform module in step 6 (`x.quota_used`), not a shared analytics metric.
 - **Scheduling no longer stands in for the governor.** `scheduling` requires `governor`. `blocked_by` and `next_allowed_time` take a `ConnectedAccountId`. Holidays and weekends stay scheduling's. Blackouts, quiet hours and the stop switch stay the governor's. Both methods still raise `NotWired`.
 - **Network id format, for step 6.** A network id is a dotted registered id under that module's prefix: `x.network`, later `instagram.network`, `whatsapp.network`, `messenger.network`. A bare `x` is not an id. `networks.x` will declare the prefix `x.` so `x.network` and `x.summon` fit. `NetworkPort` stays in `conversations.ports`. A network module implements it in `adapters/`, not in its own `ports.py`.
 
 ## What the flows module took from the mention and DM pipelines
 
-`kazmax.modules.networks.x.services.mentions` and `kazmax.modules.networks.x.services.messages` stay where they
+`kazsocial.modules.networks.x.services.mentions` and `kazsocial.modules.networks.x.services.messages` stay where they
 are until step 6. The loop they describe is now the flows contract. The X
 transport stays for `networks.x`.
 
@@ -584,7 +584,7 @@ replaces the "Settlement" table below with an honest one, one line per
 item with a test name, plus a test that reads the table and fails when a
 named test does not exist.
 
-Step 13 commit 1 is done. The return repair follows it. `add_module` (`kazmax_add_module`) adds one
+Step 13 commit 1 is done. The return repair follows it. `add_module` (`kazsocial_add_module`) adds one
 installed module, the options its profile or the caller names, and the
 settings the organisation has not set. A different setting, a held option,
 a loosened floor, a missing input and a module that is not installed each
@@ -601,7 +601,7 @@ off is `off_cause` `removal`, and `removed_with` names the module.
 removal options back on. It does not turn on an option the organisation
 itself turned off. A module the organisation turned off (`kept_floors`
 false) stays off until reset. `add_module` reads settings with
-`kazmax_tenant_settings_json`. It does not take a map of them. The database
+`kazsocial_tenant_settings_json`. It does not take a map of them. The database
 reads that function again and still refuses a different value.
 
 The adapter gate `stub_problems` does not see a service function. It builds
@@ -641,7 +641,7 @@ first part is its eight critical runtime findings, in this order:
    the network is called. A second send is refused.
 5. One delivery claims the answer slot and the journal before any external
    call. A stale in-flight record is reconciled, not sent again.
-   **Settled.** `kazmax_claim_delivery` inserts the slot and a running
+   **Settled.** `kazsocial_claim_delivery` inserts the slot and a running
    journal row in one function. Only that insert sends. Two versions of
    one interaction, on two connections, produce one send. The first send
    holds an advisory lock until the other delivery has finished. A pending
@@ -701,10 +701,10 @@ Commit 1 settled, in the check:
   changed. Bluesky's `accept_challenge`, `receive` and `verify_webhook`,
   and Slack's `handshake`, return those answers. The negative is a
   non-empty `receive` and a literal staff code.
-- D-c. The container name is `kazmax-module-check-` plus a new id. The
+- D-c. The container name is `kazsocial-module-check-` plus a new id. The
   check removes it only when that run created it. A name that already
   exists refuses the run.
-- D-d. The socket guard lives in `kazmax.modules.security.adapters.isolate`,
+- D-d. The socket guard lives in `kazsocial.modules.security.adapters.isolate`,
   the only package the socket gate allows to import `socket`. The testing
   layer may import that one module. Any other address fails the run in
   both languages. 127.0.0.1 and ::1 stay open. The repair covers plain
@@ -799,7 +799,7 @@ reads this table: every item appears once, and every test it names exists.
 
 | Item | State | What the test proves, or what is missing | Test |
 |---|---|---|---|
-| Codex 1 | settled | `kazmax.composition.build_runtime` builds the whole runtime (stores, governor, effects, drafting, flow loop, Host, worker, desks) from the installed modules and a documented `RuntimeNeeds`; start/stop run it. | test_one_function_builds_the_runtime_and_stop_leaves_nothing_open, test_both_examples_run_through_the_runtime_beside_the_step_9_paths |
+| Codex 1 | settled | `kazsocial.composition.build_runtime` builds the whole runtime (stores, governor, effects, drafting, flow loop, Host, worker, desks) from the installed modules and a documented `RuntimeNeeds`; start/stop run it. | test_one_function_builds_the_runtime_and_stop_leaves_nothing_open, test_both_examples_run_through_the_runtime_beside_the_step_9_paths |
 | Codex 2 | settled | The gate requires a real NetworkFloor for every declared floor, and check returns one FloorVerdict per floor. | test_floors_returns_network_floors_not_verdicts, test_floors_check_and_capabilities_answer |
 | Codex 3 | settled | The starter declares its reply as an action kind and a flow action, binds it and the shared reply action, and the unmodified profile delivers through the simulator. | test_the_profile_runs_one_reply_route, test_an_outside_modules_own_action_runs_through_the_flow |
 | Codex 4 | settled | A missing, unknown or duplicate floor verdict is refused, and a network that declares no floors is refused by the governor and by the check. A floor from a module that owns no network may be answered: that is the shared opt-out. | test_floor_gap_names_a_missing_unknown_or_duplicate_verdict, test_a_network_with_no_floors_is_refused, test_a_network_that_declares_no_floors_is_refused |
@@ -839,7 +839,7 @@ reads this table: every item appears once, and every test it names exists.
 | Second 1 | settled | A subject-scoped flow is refused at create and update (and never matches), and a circuit scope matches only the circuit the governor resolves for that use. | test_update_refuses_a_subject_flow_as_create_does, test_a_flow_scoped_to_a_circuit_matches_only_that_circuits_use, test_a_scoped_draft_flow_does_not_publish_a_private_interaction, test_a_private_interaction_cannot_become_a_public_reply, test_a_modules_own_action_runs_private_only_when_it_says_so |
 | Second 2 | settled | Recovery uses the claimed decision's own version: version 1 approved, version 2 written after, nothing is sent, and the effect of the claimed version is settled. | test_recovery_settles_the_effect_of_the_claimed_version, test_an_approval_of_one_draft_does_not_send_another |
 | Second 3 | settled | A failed preflight on one connection cannot release another worker's live claim (the race runs on two connections). | test_a_failed_preflight_does_not_release_another_workers_claim, test_two_deliveries_of_one_interaction_send_once, test_a_stale_delivery_is_reconciled_and_not_sent |
-| Second 4 | settled | A removal cannot leave work proceeding against the old state. Intake rechecks the account and its module and option inside the writing transaction (under the account row's lock), and the card insert rechecks the connection, its module and its option inside its own transaction. The profile read takes the profile lock shared (`kazmax_profile_read_lock`), so a removal, which takes it exclusively, either commits before the read or waits for the reader's transaction: it cannot commit between the read and the write. Two real connections prove on each route (fetch, webhook, card send) that a removal which commits first wins: the write waits on the removal's lock, then refuses; and two prove a removal cannot slip between the profile read and the intake write. | test_a_removed_network_does_not_take_in_or_draft, test_a_disconnected_account_is_not_polled, test_a_disabled_connection_does_not_issue_or_verify, test_a_reply_option_that_is_off_does_not_send, test_a_removal_that_commits_first_wins_over_the_intake_write, test_a_disabled_connection_that_commits_first_wins_over_the_card_write, test_a_removal_cannot_commit_between_the_profile_read_and_the_intake_write |
+| Second 4 | settled | A removal cannot leave work proceeding against the old state. Intake rechecks the account and its module and option inside the writing transaction (under the account row's lock), and the card insert rechecks the connection, its module and its option inside its own transaction. The profile read takes the profile lock shared (`kazsocial_profile_read_lock`), so a removal, which takes it exclusively, either commits before the read or waits for the reader's transaction: it cannot commit between the read and the write. Two real connections prove on each route (fetch, webhook, card send) that a removal which commits first wins: the write waits on the removal's lock, then refuses; and two prove a removal cannot slip between the profile read and the intake write. | test_a_removed_network_does_not_take_in_or_draft, test_a_disconnected_account_is_not_polled, test_a_disabled_connection_does_not_issue_or_verify, test_a_reply_option_that_is_off_does_not_send, test_a_removal_that_commits_first_wins_over_the_intake_write, test_a_disabled_connection_that_commits_first_wins_over_the_card_write, test_a_removal_cannot_commit_between_the_profile_read_and_the_intake_write |
 | Second 5 | settled | Only a real FloorVerdict with allowed is True grants. | test_the_string_false_does_not_grant, test_only_a_real_true_verdict_grants |
 | Second 6 | settled | Intake observes a person and never writes tags, a restriction, a group or an opt-out. | test_intake_keeps_an_opt_out_and_does_not_process_it |
 | Second 7 | settled | A card is journaled under one request-and-link key, the stop switch is first, and an unknown card is not resent. | test_an_approval_card_is_not_sent_twice_and_a_stop_sends_none, test_two_open_requests_for_one_draft_create_one |
@@ -873,7 +873,7 @@ reads this table: every item appears once, and every test it names exists.
 | Second 35 | settled | The card is localised and a text decision passes the same check as a button. | test_a_card_is_localised_and_falls_back_to_text_decisions, test_a_text_decision_decides_like_a_button_press |
 | Second 36 | settled | Both guides say a pure verifier answers `False` and never raises `NotWired`, and reserve it for an outward stub. | test_the_guides_do_not_instruct_what_the_check_refuses |
 | Second 37 | settled | The documented pair runs together, the intake matrix is stated, and the fallback no longer stands for a problem the check can name. | test_every_problem_of_a_broken_module_has_its_own_arabic |
-| Second 38 | settled | An outside module's wheel and the KazmaX wheel are installed into a clean environment (no repository on `sys.path`), and `scripts/outside_run.py` starts a disposable Postgres, applies the module's own profile to an empty database, runs the composition example printed in the developer guide, and delivers one reply through the module's simulator. | test_an_outside_module_from_its_wheel_runs_the_runtime_and_replies |
+| Second 38 | settled | An outside module's wheel and the KazSocial wheel are installed into a clean environment (no repository on `sys.path`), and `scripts/outside_run.py` starts a disposable Postgres, applies the module's own profile to an empty database, runs the composition example printed in the developer guide, and delivers one reply through the module's simulator. | test_an_outside_module_from_its_wheel_runs_the_runtime_and_replies |
 | Second 39 | settled | The decided numbers are packaged with a version, so the check needs no checkout. | test_the_packaged_decisions_match_the_document |
 | Second 40 | settled | A table outside public, a view, and an unaccounted relation are named and refused. | test_a_table_in_another_schema_is_refused, test_a_view_is_an_unsupported_relation, test_an_unaccounted_relation_is_named |
 | Third 1 | settled | Recovery rebuilds from the claimed decision's own version, looks the effect up by it, settles the run from it, and records an end state for a superseded or inconsistent claim. The permit is bound to that exact record, and the matrix proves a newer version and changed text send nothing. | test_recovery_settles_the_effect_of_the_claimed_version, test_a_matrix_cell_sends_nothing |
@@ -1045,7 +1045,7 @@ from a starter.
 ## Where step 9 finished
 
 Step 8 is complete. Step 9 has its GO, on the simulator only. The first
-task is done: `kazmax.start` builds the registries from the installed
+task is done: `kazsocial.start` builds the registries from the installed
 modules, entry points included, then `MigrationRunner.upgrade`, then
 `profiles.rules.install`. A broken registry, a changed migration file, a
 failed install and a stale install each refuse, and nothing is returned
@@ -1061,13 +1061,13 @@ module's contract becomes `frozen` only once a working path runs through it.
 The Personal path now runs on the simulator. The governor refuses when a
 step cannot answer: a missing database, a missing profile setting, a read
 error, an unknown circuit mode. Public actions come from
-`kazmax_action_is_public`. The post quota is the floor `x.floor.post_quota`.
+`kazsocial_action_is_public`. The post quota is the floor `x.floor.post_quota`.
 Contracts stay unfrozen until the demo command records which ones that path used.
 
 The Company path now runs on the simulator. A public reply waits for a
 card on a simulated Telegram API at 127.0.0.1. The member links with a
 one-time code. The tally approves the request. The permit is issued only
-when `kazmax_request_permits` is true, and the reply goes out once.
+when `kazsocial_request_permits` is true, and the reply goes out once.
 
 Outbound HTTP goes through `security.http.pinned` (httpx 0.29.0,
 BSD-3-Clause). `check_address` decides the address. Ollama allows
@@ -1089,7 +1089,7 @@ the owner's task.
 
 ## Record of step 6, kept for the rules
 
-1. **`flows`** is in `kazmax.modules.flows` (layer 5). Unwired. One answer per
+1. **`flows`** is in `kazsocial.modules.flows` (layer 5). Unwired. One answer per
    interaction is a unique index on `flow_runs`, and it includes status
    `unknown`. Retention of the interaction removes that run. `flow_answers`
    keeps the slot: the account and a keyed digest of the post id, no text.
@@ -1106,8 +1106,8 @@ the owner's task.
    reply run with no slot. The run, its interaction and its slot name one
    account. `flows`, `flow_runs` and `flow_answers` are data class `flows`, personal,
    and the Postgres adapter implements `ErasurePort`.
-2. **Step 5 is done.** Analytics is `kazmax.modules.analytics`. Evals is
-   `kazmax.modules.evals`. `analytics.metric.x_quota_used` points at
+2. **Step 5 is done.** Analytics is `kazsocial.modules.analytics`. Evals is
+   `kazsocial.modules.evals`. `analytics.metric.x_quota_used` points at
    `kinds.X_QUOTA_USED` and moves to `x.quota_used` in step 6.
 3. **Before that GO, the platform terms read on 16 Dec 2026** are in the
    session report. Short form: WhatsApp Business does not forbid a business
@@ -1139,7 +1139,7 @@ the owner's task.
    Deletions are `conv_network_deletions`. Each module clears its own rows
    in its own trigger. The 24-hour job is `conversations.job.deletion_deadline`.
    Rows stay until the account is deleted. `require` uses the registries of
-   the modules that are installed and enabled (`kazmax.modules`). Until
+   the modules that are installed and enabled (`kazsocial.modules`). Until
    profiles exist, every installed module is enabled. Shared tools are
    `tool.*` and implement `ToolPort`. **Step 6a is complete. Step 6b needs
    a separate GO.** Foreign keys that were left stay a debt.
@@ -1150,7 +1150,7 @@ the owner's task.
    `channels` module, with its manifest, options and `NotWired` classes, so
    that wiring one later changes nothing else.
    Instagram, WhatsApp and Messenger are those stub modules. Channels is
-   the staff module. The conformance checks are in `kazmax.testing`.
+   the staff module. The conformance checks are in `kazsocial.testing`.
    Step 6b is complete.
 4. Steps 7 (profiles) and 8 (rewrite docs/06, docs/07 and AGENTS.md for
    modules), as docs/08 says.
@@ -1188,7 +1188,7 @@ These are left for the steps named; none of them blocks step 5.
   poorer side.
 - **Closed lists that should be registries** (docs/08, "Closed lists become
   registries"): `ActionType` is gone. Event types are the registry
-  (`events.py` per module, read by `kazmax.events.catalog`). Feature flags
+  (`events.py` per module, read by `kazsocial.events.catalog`). Feature flags
   gained a `flags` registry kind; `x.community_notes` is the first entry.
   `KEPT_UNTIL` is empty. Permission and role catalogues still live in
   tenancy's `services/`. The X account and X app permission ids are now
@@ -1203,10 +1203,10 @@ These are left for the steps named; none of them blocks step 5.
   references `approval_requests`. The card rules are in `channel_approval_cards`.
 - **API:** some `conv_*` tables are reached by the retargeted inbox, mention,
   draft and private-conversation routes. The rest stay `_NOT_YET` in
-  `kazmax/api/resources.py`.
+  `kazsocial/api/resources.py`.
 - **Carried from step 3:** permission and role catalogues live in tenancy's
   `services/`, not declaration files. People enums have no bilingual-title
-  gate. `kazmax.authz` is gone from `SUPPORT`. docs/06, docs/07 and
+  gate. `kazsocial.authz` is gone from `SUPPORT`. docs/06, docs/07 and
   AGENTS.md describe the modules.
 - **Waiting on the owner:** the web UI stack. **Waiting on X:** the open
   questions in docs/08 (self-hosted installs, outside models, a public
@@ -1237,7 +1237,7 @@ So the next agent can repeat them:
 2. Move the area's options into the module's `options.py` with their ids
    unchanged. An option that changes module takes the new module's prefix,
    with every use renamed. Add the area to `_MOVED_AREAS` in
-   `kazmax/options/areas/intelligence.py`, and the module to
+   `kazsocial/options/areas/intelligence.py`, and the module to
    `INTELLIGENCE_MODULES` or `PEOPLE_MODULES` in `tests/conftest.py`.
 3. Turn X types into conversations types, in Python and SQL.
 4. Declare the records and reconcile them with their tables. Keep comments
@@ -1250,8 +1250,8 @@ So the next agent can repeat them:
    that silently stopped running is caught. Then commit.
 7. Apply every migration, in `discover()` order, to a disposable Postgres
    with pgvector (`tests/test_schema_postgres.py`). Set
-   `KAZMAX_TEST_PG_CONTAINER` or `KAZMAX_TEST_DATABASE`. The database name
-   must contain `test` (the container database is `kazmax_test`). The test
+   `KAZSOCIAL_TEST_PG_CONTAINER` or `KAZSOCIAL_TEST_DATABASE`. The database name
+   must contain `test` (the container database is `kazsocial_test`). The test
    skips when neither is set; an agent still runs it before the commit and
    reports the result. The schema must load.
 
@@ -1266,17 +1266,17 @@ Two things to know about the tools:
 ### The gate that refuses home-made cryptography (Grok's files)
 
 This is the exact rule for `crypto_problems(modules)` in
-`kazmax/kernel/gates.py`, called from `shared_problems`
-(`kazmax/testing/support.py`) for the module's own files
+`kazsocial/kernel/gates.py`, called from `shared_problems`
+(`kazsocial/testing/support.py`) for the module's own files
 (`item.startswith(module.package)`) and from the kernel gate test over every
 installed module. It returns English lines that start with
-`hand-written cryptography`; `kazmax/testing/check.py` gets one bilingual row
+`hand-written cryptography`; `kazsocial/testing/check.py` gets one bilingual row
 for that prefix, with an English and an Arabic hint.
 
 **Scope.** Every Python file `module_files` returns, except a file under a
 directory named `tests` relative to that module (a test may carry a published
 vector). A folder named `tests` above the checkout does not exempt the
-module. Also except `kazmax.modules.security.adapters` and what is below it
+module. Also except `kazsocial.modules.security.adapters` and what is below it
 (the one SDK home for `cryptography`; `SDK_HOMES`).
 
 **The rule.** A module calls a cryptographic primitive; it never implements
@@ -1325,7 +1325,7 @@ one small file added to a sample module in `tests/test_kernel_gates.py`:
 | `from hmac import digest` | 4 |
 | `hmac.new(b"key", b"message", "sha512")` | 4 |
 | `ORDER = 7237005577332262213973186563042994240857116359379907606001950938285454250989` | 3 |
-| a restored `examples/discord/kazmax_discord_channel/ed25519.py` (it had `verify`, `int.from_bytes` and `%`) | 5 |
+| a restored `examples/discord/kazsocial_discord_channel/ed25519.py` (it had `verify`, `int.from_bytes` and `%`) | 5 |
 | `def verify(public, message, signature): n = int.from_bytes(signature, "little"); return (point * n) % FIELD` | 5 |
 
 **Positive controls.** Each must pass: `hashlib.sha256(text.encode()).hexdigest()`,
@@ -1356,7 +1356,7 @@ gate goes green when the other branch's two files land beside these.
 The exact inventory after this pass. An option is wired or a stub (docs/07);
 a method still raising `NotWired` is named here as a debt.
 
-**Vault** (`src/kazmax/modules/security/adapters/`):
+**Vault** (`src/kazsocial/modules/security/adapters/`):
 
 | Adapter | Wired | Not wired, and why |
 |---|---|---|
@@ -1386,6 +1386,8 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **24 Dec 2026**, the project took its name, KazSocial, everywhere: the package,
+  the settings, the database names, the examples and the documents.
 - **24 Dec 2026**, the full run moved to GitHub Actions: a pull request runs
   every test in eight jobs (`scripts/run_tests.py`), and a push to `main` runs
   the quick checks. The old check had failed on `main` since 17 Dec because it
@@ -1427,21 +1429,21 @@ the connection, so the webhook route is tenant-bound end to end.
   private, or unknown. A sentence the check writes carries a code. Second 26
   stays partly: the intake drive belongs to the other builder. Codex 24 is
   debt. The whole suite is 2,501 passed in 1606.34s with
-  `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test` (the schema loaded). Not pushed.
+  `KAZSOCIAL_TEST_PG_CONTAINER=kazsocial-grok-test` (the schema loaded). Not pushed.
 
-- **22 Dec 2026**, step 15 part B, the whole suite once at the end: 2,463 tests, all passed, none skipped (`KAZMAX_TEST_PG_CONTAINER=kazmax-schema-test`, exit 0). The catalogue is 2,700 options, 127 wired. Not pushed.
+- **22 Dec 2026**, step 15 part B, the whole suite once at the end: 2,463 tests, all passed, none skipped (`KAZSOCIAL_TEST_PG_CONTAINER=kazsocial-schema-test`, exit 0). The catalogue is 2,700 options, 127 wired. Not pushed.
 
 - **22 Dec 2026**, step 15 part B, Codex 12 (the vault and connection store inventory): `BuiltinVault` stores a secret sealed with AES-256-GCM under a data key that `LocalMasterKey` wraps, and resolves it by reference (`tests/test_vault_postgres.py`: the stored ciphertext is not the value, another master key cannot open it, a rotation keeps the old version readable until it is destroyed, and a deleted secret does not resolve). `PostgresChannelStore` saves, reads, lists, updates, deletes and logs connections (`tests/test_channel_store_postgres.py`). Every operation still unwired in the vault, connection store, outbox and tenant routes is listed with its reason in "Codex 12: what is not wired"; tenant routes have none. The options `secrets.vault.builtin`, `secrets.kms.local`, `secrets.envelope.aes_gcm` and `channel.store.postgres` are now WIRED, and `test_wired_options_are_few_and_real` names them (it failed first without them). The catalogue is regenerated.
 
-- **22 Dec 2026**, step 15 part B, Second 38 (the outside module end to end): `scripts/outside_run.py` runs with only the KazmaX wheel and the Bluesky example's wheel installed, no repository on `sys.path`. It starts a disposable pgvector Postgres, applies every migration, applies `bluesky.profile` to a new organisation, turns on the shared reply approval option, and runs the runtime example printed in `docs/10-developer-guide.md` (read from the guide and executed as printed) with the Bluesky network pointed at its own simulator. The reviewer's press goes through a desk, and the reply is delivered through the simulator (`The simulator received the reply`). `test_an_outside_module_from_its_wheel_runs_the_runtime_and_replies` builds both wheels, installs them into a clean venv and runs the script there. `tests/test_module_template.py`: 40 tests.
+- **22 Dec 2026**, step 15 part B, Second 38 (the outside module end to end): `scripts/outside_run.py` runs with only the KazSocial wheel and the Bluesky example's wheel installed, no repository on `sys.path`. It starts a disposable pgvector Postgres, applies every migration, applies `bluesky.profile` to a new organisation, turns on the shared reply approval option, and runs the runtime example printed in `docs/10-developer-guide.md` (read from the guide and executed as printed) with the Bluesky network pointed at its own simulator. The reviewer's press goes through a desk, and the reply is delivered through the simulator (`The simulator received the reply`). `test_an_outside_module_from_its_wheel_runs_the_runtime_and_replies` builds both wheels, installs them into a clean venv and runs the script there. `tests/test_module_template.py`: 40 tests.
 
-- **22 Dec 2026**, step 15 part B, Second 12 (a claim is not an execution): `_claim_approval` set `executed_at` before the send, so a refused or unknown send looked done. New migration `0013_claim_and_execution.sql` adds `claimed_at`: the permit sets it, `executed_at` is set only by `_mark_executed` after a done send. The guard records each once, only on an approved request that still permits, and an execution only after a claim; a claimed request is not superseded by a new draft version; `kazmax_approval_is_claimed` replaces the claim-side reads in `Governor.permit` and the flow's recovery (`_request_claimed`). Existing rows: the old `executed_at` cannot be told apart from a claim, so it is kept (never re-sent) and copied into `claimed_at` per organisation. The outcome test now checks the stored row (done: claimed and executed; refused and unknown: claimed, not executed) - it failed first - and `test_an_upgrade_keeps_an_old_execution_and_records_it_as_a_claim` upgrades a schema that already has a row. Changed tests, for the split's meaning: `_claimed` and the executed reads in `test_an_approval_of_one_draft_does_not_send_another`, `test_an_opt_out_between_claim_and_recovery_sends_nothing`, `test_a_floor_that_now_refuses_sends_nothing`, `test_a_claimed_approval_with_no_journal_sends_once` read `claimed_at`; the schema script claims before it executes. `tests/test_runtime_repair.py`: 209 tests. `tests/test_schema_postgres.py`: 95 tests.
+- **22 Dec 2026**, step 15 part B, Second 12 (a claim is not an execution): `_claim_approval` set `executed_at` before the send, so a refused or unknown send looked done. New migration `0013_claim_and_execution.sql` adds `claimed_at`: the permit sets it, `executed_at` is set only by `_mark_executed` after a done send. The guard records each once, only on an approved request that still permits, and an execution only after a claim; a claimed request is not superseded by a new draft version; `kazsocial_approval_is_claimed` replaces the claim-side reads in `Governor.permit` and the flow's recovery (`_request_claimed`). Existing rows: the old `executed_at` cannot be told apart from a claim, so it is kept (never re-sent) and copied into `claimed_at` per organisation. The outcome test now checks the stored row (done: claimed and executed; refused and unknown: claimed, not executed) - it failed first - and `test_an_upgrade_keeps_an_old_execution_and_records_it_as_a_claim` upgrades a schema that already has a row. Changed tests, for the split's meaning: `_claimed` and the executed reads in `test_an_approval_of_one_draft_does_not_send_another`, `test_an_opt_out_between_claim_and_recovery_sends_nothing`, `test_a_floor_that_now_refuses_sends_nothing`, `test_a_claimed_approval_with_no_journal_sends_once` read `claimed_at`; the schema script claims before it executes. `tests/test_runtime_repair.py`: 209 tests. `tests/test_schema_postgres.py`: 95 tests.
 
 - **22 Dec 2026**, step 15 part B, Third 17's last part (the drain): queued work whose account, module or option was removed after it was queued could still be handed to a flow, because the unit checked the account once and the drain never checked it again. `Host._hand` now rechecks the account, its module and its option after the claim and before the flow runs (the recheck that was reverted before is back). Its stand-in stores in `tests/test_runtime_worker.py` gained what the real store has (`get_account`, `config["database"]`, `registries`), and their stored interactions carry an `account_id`; no check was weakened. New `test_a_removal_after_the_units_account_check_wins_over_the_drain`: two real connections, the drain held at its interaction read, the real removal commits, and the flow is never run (it failed first: the flow ran). `tests/test_runtime_repair.py`: 209 tests. `tests/test_runtime_worker.py`: 37 tests.
 
-- **22 Dec 2026**, step 15 part B review repair 5 (the profile read inside the writing transaction): `operation_open_in` read `profile_modules` and the option without a lock, so a module removal could commit between that read and the write (the account and connection row locks do not stop it: profile changes take neither). Reproduced with two real connections and the real removal path (`remove_module` → `kazmax_remove_module`): the intake transaction is held on its cursor row after the profile read, the removal commits, and the interaction is then stored. It failed first on both routes (fetch and webhook). The fix: `kazmax_profile_read_lock` (new migration `0018_profile_read_lock.sql`) takes the profile advisory lock shared, and `operation_open_in` calls it before it reads; a profile change takes the same lock exclusively (0011), so a removal either commits before the read or waits for the reader's transaction. No deadlock: every profile function touches only profile tables, so no path takes the profile lock and then an account, connection, conversation or channel row; intake (account row, then shared lock) and card send (connection row, then shared lock) keep one order, and the lock lives only inside the database transaction, never across a network call. `tests/test_runtime_repair.py`: 208 tests.
+- **22 Dec 2026**, step 15 part B review repair 5 (the profile read inside the writing transaction): `operation_open_in` read `profile_modules` and the option without a lock, so a module removal could commit between that read and the write (the account and connection row locks do not stop it: profile changes take neither). Reproduced with two real connections and the real removal path (`remove_module` → `kazsocial_remove_module`): the intake transaction is held on its cursor row after the profile read, the removal commits, and the interaction is then stored. It failed first on both routes (fetch and webhook). The fix: `kazsocial_profile_read_lock` (new migration `0018_profile_read_lock.sql`) takes the profile advisory lock shared, and `operation_open_in` calls it before it reads; a profile change takes the same lock exclusively (0011), so a removal either commits before the read or waits for the reader's transaction. No deadlock: every profile function touches only profile tables, so no path takes the profile lock and then an account, connection, conversation or channel row; intake (account row, then shared lock) and card send (connection row, then shared lock) keep one order, and the lock lives only inside the database transaction, never across a network call. `tests/test_runtime_repair.py`: 208 tests.
 
-- **22 Dec 2026**, step 15 part B review repair 4 (housekeeping beside the units): `RuntimeWorker.pass_once` awaited `_run_housekeeping` before any unit started, one organisation after another, so one hanging clean-up stopped every organisation from being served (the reviewer saw three organisations, none served; with the 30 s statement timeout that is 30 s per organisation per pass). Housekeeping now starts as its own task beside the units: one run at a time for an organisation, `max(1, units - 1)` runs together (never every place of the database pool), each run under a time limit (`maintenance_timeout_s`, default 30 s, the statement timeout; a timeout is a failure with the same increasing wait), its own increasing wait on failure, and no effect on the organisation's retry or failures. `stop()` cancels every run and waits for it within the stop bound, leaving no task behind. `_discover` now reconciles with storage: an organisation `kazmax_tenant_ids()` no longer names is forgotten with its queued work, block and housekeeping state (unless its unit still runs). Five tests failed first: a hanging clean-up with three organisations (all three units served, the other two cleaned), no second run on a second pass, stop while it hangs, a timeout then a longer retry, and a gone organisation's state. Changed test: `test_a_slow_unit_does_not_hold_the_next_batch`'s stand-in tenant source now names every organisation that exists, as the real store does. `tests/test_runtime_worker.py`: 37 tests.
+- **22 Dec 2026**, step 15 part B review repair 4 (housekeeping beside the units): `RuntimeWorker.pass_once` awaited `_run_housekeeping` before any unit started, one organisation after another, so one hanging clean-up stopped every organisation from being served (the reviewer saw three organisations, none served; with the 30 s statement timeout that is 30 s per organisation per pass). Housekeeping now starts as its own task beside the units: one run at a time for an organisation, `max(1, units - 1)` runs together (never every place of the database pool), each run under a time limit (`maintenance_timeout_s`, default 30 s, the statement timeout; a timeout is a failure with the same increasing wait), its own increasing wait on failure, and no effect on the organisation's retry or failures. `stop()` cancels every run and waits for it within the stop bound, leaving no task behind. `_discover` now reconciles with storage: an organisation `kazsocial_tenant_ids()` no longer names is forgotten with its queued work, block and housekeeping state (unless its unit still runs). Five tests failed first: a hanging clean-up with three organisations (all three units served, the other two cleaned), no second run on a second pass, stop while it hangs, a timeout then a longer retry, and a gone organisation's state. Changed test: `test_a_slow_unit_does_not_hold_the_next_batch`'s stand-in tenant source now names every organisation that exists, as the real store does. `tests/test_runtime_worker.py`: 37 tests.
 
 - **22 Dec 2026**, step 15 part B, the dispatch check narrowed again after the whole suite found one failure: a wired method that refuses on a branch (the Bluesky example's `reply`, which calls `_not_wired()` when the simulator cannot answer) was refused as a stub. A declared stub is now a straight-line method whose code always ends in `not_wired`; a method with a branch is not one. `tests/test_step11_proof.py` is green again. `tests/test_runtime_repair.py`: 206 tests.
 
@@ -1462,11 +1464,11 @@ the connection, so the webhook route is tenant-bound end to end.
 - **22 Dec 2026**, `grok-check` review round, commits `864f20b` through `7c44b8c`.
   The settlement table names a test only where it covers the finding. The
   whole suite is 2,488 tests, all passed, with
-  `KAZMAX_TEST_PG_CONTAINER=kazmax-grok-test` (the schema loaded). The first
+  `KAZSOCIAL_TEST_PG_CONTAINER=kazsocial-grok-test` (the schema loaded). The first
   run failed five tests: four still named Bluesky options the profile no
   longer turns on, and the X stub scan treated the check recorder's nested
   class as an adapter. Both are corrected. Not pushed.
-- **22 Dec 2026**, step 15 part B, the whole suite once at the end of this pass: 2,445 tests, all passed on the first run (`KAZMAX_TEST_PG_CONTAINER=kazmax-schema-test`). The catalogue is 2,700 options, 123 wired. Not pushed.
+- **22 Dec 2026**, step 15 part B, the whole suite once at the end of this pass: 2,445 tests, all passed on the first run (`KAZSOCIAL_TEST_PG_CONTAINER=kazsocial-schema-test`). The catalogue is 2,700 options, 123 wired. Not pushed.
 
 - **22 Dec 2026**, step 15 part B, older findings Third 2 and Codex 3: `test_a_private_draft_of_one_account_is_not_a_public_reply_of_another` pairs a private draft of one account with a public interaction of another on one tenant (refused, nothing sent, no answer slot); the starter's one reply route (Third 28) settles Codex 3. Both Settlement lines are settled. 2,445 tests.
 
@@ -1474,35 +1476,35 @@ the connection, so the webhook route is tenant-bound end to end.
 
 - **22 Dec 2026**, step 15 part B, older findings Second 16 and Third 16: the worker's unit now runs the private text cleanup for each organisation (`RuntimeWorker(maintenance=...)`, composed as `PrivateTextService.clear_expired_private_text`; `Runtime.maintenance`), proved through `start()` by `test_start_runs_the_private_text_cleanup` (it timed out before the call was added) and `test_the_worker_runs_the_private_text_cleanup`. A network deletion now cancels stored pending or claimed intake work for the deleted interaction (`conv_intake_work.status = 'cancelled'`, claim cleared, a reason kept; migration `0009_intake_cancelled.sql` and the `IntakeWorkStatus.CANCELLED` member), proved in `test_a_network_deletion_clears_one_copy_and_never_restores_it`. Both Settlement lines are settled.
 
-- **22 Dec 2026**, step 15 part B, group 5 item 5: both guides carry one runnable example per algorithm, the same code in English and Arabic, drawn from the channel starter (`templates/channel/kazmax_desk_channel/checks.py`, `demo_hmac` and `demo_ed25519`): HMAC-SHA256 with RFC 4231's vector and Ed25519 with RFC 8032's. `tests/test_doc_paths.py` executes each fence and proves it is starter text.
+- **22 Dec 2026**, step 15 part B, group 5 item 5: both guides carry one runnable example per algorithm, the same code in English and Arabic, drawn from the channel starter (`templates/channel/kazsocial_desk_channel/checks.py`, `demo_hmac` and `demo_ed25519`): HMAC-SHA256 with RFC 4231's vector and Ed25519 with RFC 8032's. `tests/test_doc_paths.py` executes each fence and proves it is starter text.
 
-- **22 Dec 2026**, step 15 part B, group 5 item 3: the Slack, Discord and Telegram inbound verification now calls the security module's `verify_signed_request` with each platform's declared `SignatureScheme` (data in `checks.py` / the Telegram adapter, not code). `examples/discord/kazmax_discord_channel/ed25519.py` is deleted; the Discord test signs with `cryptography` and checks one OpenSSL signature through `verify_ed25519`. Every existing negative test stays; the Discord positive tests now name `now` (a timestamp window is enforced, where the platform states none and the stricter 300 s is chosen). Telegram's shared token is modelled as a shared-token scheme. The examples pass `python -m kazmax.testing slack.channel` and `discord.channel` with no problems.
+- **22 Dec 2026**, step 15 part B, group 5 item 3: the Slack, Discord and Telegram inbound verification now calls the security module's `verify_signed_request` with each platform's declared `SignatureScheme` (data in `checks.py` / the Telegram adapter, not code). `examples/discord/kazsocial_discord_channel/ed25519.py` is deleted; the Discord test signs with `cryptography` and checks one OpenSSL signature through `verify_ed25519`. Every existing negative test stays; the Discord positive tests now name `now` (a timestamp window is enforced, where the platform states none and the stricter 300 s is chosen). Telegram's shared token is modelled as a shared-token scheme. The examples pass `python -m kazsocial.testing slack.channel` and `discord.channel` with no problems.
 
 - **22 Dec 2026**, step 15 part B, group 5 item 2 (replay): the port says a replay inside the tolerance window is refused by the receiver that stores the effect (the desk decides a card once; the journal claims one request-and-link key once), not by the verifier, and both guides say the same. Proofs: `examples/slack/tests/test_module.py` and `examples/discord/tests/test_module.py`, `test_a_replayed_signed_request_changes_nothing`: the same signed request verifies twice and parses to the same result, then the real `ApprovalDesk._decide` accepts the card once and the second call writes nothing. Not loosened.
 
-- **22 Dec 2026**, step 15 part B, group 5 item 1 (request signatures): `RequestSignerPort`'s HMAC-SHA256 and Ed25519 verification are wired. A platform's differences are data: `SignatureScheme` declares its header names, signed template, signature/secret encodings, prefix, timestamp unit and whether it is a shared token. `verify_signed_request` answers `False` for every failure (missing, repeated or empty header, bad encoding, empty or unresolved secret, wrong length, stale or future timestamp, changed body) and compares in constant time; `sign_request_headers` signs HMAC. The Ed25519 public key is read through the store like any value. `cryptography==51.0.1` (Apache-2.0 OR BSD-3-Clause) is pinned, imported only inside `kazmax.modules.security.adapters`, and homed there in `SDK_HOMES`. Vectors: RFC 4231 and RFC 8032. Port change: `sign`/`verify` take an optional `scheme` (default `STANDARD_WEBHOOKS`); the port also says a replay inside the window is refused by the receiver that stores the effect, not by the verifier. Options `security.signing.ed25519`, `security.signing.hmac_sha256` and `security.signing.verify` are wired (123 wired). Changed test: `test_wired_options_are_few_and_real` names the two new wired adapters (not loosened). 2,441 tests. Not pushed.
+- **22 Dec 2026**, step 15 part B, group 5 item 1 (request signatures): `RequestSignerPort`'s HMAC-SHA256 and Ed25519 verification are wired. A platform's differences are data: `SignatureScheme` declares its header names, signed template, signature/secret encodings, prefix, timestamp unit and whether it is a shared token. `verify_signed_request` answers `False` for every failure (missing, repeated or empty header, bad encoding, empty or unresolved secret, wrong length, stale or future timestamp, changed body) and compares in constant time; `sign_request_headers` signs HMAC. The Ed25519 public key is read through the store like any value. `cryptography==51.0.1` (Apache-2.0 OR BSD-3-Clause) is pinned, imported only inside `kazsocial.modules.security.adapters`, and homed there in `SDK_HOMES`. Vectors: RFC 4231 and RFC 8032. Port change: `sign`/`verify` take an optional `scheme` (default `STANDARD_WEBHOOKS`); the port also says a replay inside the window is refused by the receiver that stores the effect, not by the verifier. Options `security.signing.ed25519`, `security.signing.hmac_sha256` and `security.signing.verify` are wired (123 wired). Changed test: `test_wired_options_are_few_and_real` names the two new wired adapters (not loosened). 2,441 tests. Not pushed.
 
 - **22 Dec 2026**, a test that mixed two clocks: `test_failed_intake_work_retries_with_increasing_delays_then_stays_failed` measured a wait set by the database's clock with the host's clock, and failed when Docker's clock ran more than 5 seconds ahead; `test_an_idle_account_retries_without_a_new_message` then served the row it left behind. It now reads the database's clock; its limits are unchanged.
 - **22 Dec 2026**, the binding check after the merge: the whole suite had 1 failure of 2,427, `test_every_network_module_matches_the_contract`. The new check refused two correct things: `send_private` bound to `person`, which the guide allows, and actions only declared for later. It is narrowed to the finding; every earlier negative test is unchanged.
 - **22 Dec 2026**, merge of `grok-check`: Third 20, 21, 36 (profiles) and Third 22, 23 (the module check). The record of that branch, with its choices and where it goes on (Third 24), is `docs/progress-grok-check.md` until the branch is finished.
-- **22 Dec 2026**, step 15 part B, the whole suite. 2,420 tests, all passed (the Postgres schema test ran: `KAZMAX_TEST_PG_CONTAINER` was set). The first full run had two failures. `tests/test_demo.py::test_the_demo_command_prints_the_personal_path` failed once while it started its Docker container, then passed alone and in the last run. `tests/test_platform_catalogues.py::test_wired_options_are_few_and_real` failed because its expected list did not name `governor.store.postgres` and `moderation.store.postgres`, wired by K3 and recorded in this file; the list now names them (the test was not loosened, the expectation was stale). Not pushed.
+- **22 Dec 2026**, step 15 part B, the whole suite. 2,420 tests, all passed (the Postgres schema test ran: `KAZSOCIAL_TEST_PG_CONTAINER` was set). The first full run had two failures. `tests/test_demo.py::test_the_demo_command_prints_the_personal_path` failed once while it started its Docker container, then passed alone and in the last run. `tests/test_platform_catalogues.py::test_wired_options_are_few_and_real` failed because its expected list did not name `governor.store.postgres` and `moderation.store.postgres`, wired by K3 and recorded in this file; the list now names them (the test was not loosened, the expectation was stale). Not pushed.
 - **22 Dec 2026**, step 15 part B, group 6: Third 28, Third 29 and the Discord builder's guide items 1 to 14 and 17 to 22, in English and Arabic. The starter declares `place.reply` as a flow action and binds the shared reply action too; its test runs the unmodified profile and a simulated delivery. The intake walkthrough resolves the platform account id, keeps stable event ids, advances the cursor and runs through `Host.poll`. The channel contracts (connection, capabilities, card and button, parsed message, acknowledge) are generated from the code by `scripts/gen_guide_contracts.py`, and `tests/test_guide_contracts.py` fails when a guide is behind. Commit `88942cf`. 2,420 tests. Not pushed.
 - **22 Dec 2026**, step 15 part B, K5: the guides' runtime example now starts from an empty database, creates the account, interaction and draft through `save_account`, `advance_intake` and `create_draft`, then `reply_now` asks the governor, a press decides, and one worker pass sends the approved reply. Commit `1b2dadf`. 2,418 tests. Not pushed.
 - **22 Dec 2026**, step 15 part B, M1: `PostgresModerationStore.match_blocklists` applies the match kind the table allows (`exact`, `whole_word`) and raises `ConfigError` for any other, so the governor denies instead of silently not applying the list. The table allows no regular-expression kind, so stored text is never run as a pattern. New `tests/test_moderation_blocklists.py` tests each kind in Arabic and English, a kind inside a word in both, an unknown kind, a pattern-looking value matched literally, and the user/domain kinds. Commit `578f6d6`. 2,418 tests. Not pushed.
 - **20 Dec 2026**, step 15 part B, K2: `build_runtime` passes the effect service to the `Host`, so `Host.settle` can ask the network and record the answer instead of raising "The effect journal is not configured". Test: `test_one_settle_runs_through_the_composition` (real Postgres, through `build_runtime`: an account, a stored unknown effect and its external post; the settle ends `reconciled_done`). 2,404 tests. Not pushed.
-- **20 Dec 2026**, step 15 part B, K1: the flow loop no longer gets the first connection's desk. `kazmax.composition.DeskDirectory` holds one `ApprovalDesk` per stored chat connection; each call reads `channel_connections` for the organisation of `ctx`, so a connection added or disabled while running takes effect without a restart. `desk_for` narrows to the connection whose workspace is the account's (the first stored connection when none names one) and refuses readably, in English and Arabic, when none serves the request. Every desk gets the flow loop's `_cards_changed` (a new `set_cards_changed` on the directory, and `FlowService` prefers it). A waiting run whose card cannot be opened or sent is ended as refused, not left silent. The proof's Telegram connection row now stores its bot token reference, as production rows do. Test: `test_each_organisation_and_connection_gets_its_own_desk` (three organisations, four connections, real Postgres, through `build_runtime`): each organisation and workspace resolves to its own desk, a connection added while running is found, a disabled one is refused, and an organisation with none is refused. Changed test: `test_the_runtime_binds_one_desk_per_connection` now asserts the flow loop holds the directory and every desk reports a reviewer change, instead of the old single-desk binding. 2,403 tests. Not pushed.
+- **20 Dec 2026**, step 15 part B, K1: the flow loop no longer gets the first connection's desk. `kazsocial.composition.DeskDirectory` holds one `ApprovalDesk` per stored chat connection; each call reads `channel_connections` for the organisation of `ctx`, so a connection added or disabled while running takes effect without a restart. `desk_for` narrows to the connection whose workspace is the account's (the first stored connection when none names one) and refuses readably, in English and Arabic, when none serves the request. Every desk gets the flow loop's `_cards_changed` (a new `set_cards_changed` on the directory, and `FlowService` prefers it). A waiting run whose card cannot be opened or sent is ended as refused, not left silent. The proof's Telegram connection row now stores its bot token reference, as production rows do. Test: `test_each_organisation_and_connection_gets_its_own_desk` (three organisations, four connections, real Postgres, through `build_runtime`): each organisation and workspace resolves to its own desk, a connection added while running is found, a disabled one is refused, and an organisation with none is refused. Changed test: `test_the_runtime_binds_one_desk_per_connection` now asserts the flow loop holds the directory and every desk reports a reviewer change, instead of the old single-desk binding. 2,403 tests. Not pushed.
 - **20 Dec 2026**, step 15 part B, W12: passes run together instead of meeting at a barrier. `RuntimeWorker._run_passes` keeps a set of pass tasks; while any unit still runs, a unit that did work (`_progress`) or a wake starts the next pass at once, and `pass_once` skips an organisation whose lock is held, so a freed place serves the next ready organisation. The unit bound (`runtime.worker.units`) moved from each pass's own semaphore to one on the worker, so overlapping passes share it; one organisation still runs one unit at a time through its lock, and rotation is unchanged. `stop` starts no new pass, waits for the running ones, and a cancelled run still stops every unit and waits for each claim. Test: `test_a_slow_unit_does_not_hold_the_next_batch` (A's draft is held for ten minutes of the test clock; B's three batches and a new organisation C are served while A still runs); it failed first on the second batch. 2,402 tests. Not pushed.
 - **20 Dec 2026**, step 15 part B, group 2: `tests/test_company_path.py` builds its runtime through `build_runtime` too. The registry it configures is a fresh one from the composition, not the shared one, so the test does not change another test's adapters. 2,391 tests. Not pushed.
-- **20 Dec 2026**, step 15 part B, group 2 (the composition): `kazmax.composition` has `RuntimeNeeds`, the documented dependencies, and `build_runtime`, which builds the conversation store, the effect journal, the flow store, the governor, the effect service, the drafting service, the flow loop, the Host, the worker and one `ApprovalDesk` per `ChannelConnection`. The worker discovers organisations through `DatabasePort.tenant_ids`. `Runtime.start` starts the worker and `Runtime.stop` stops it and waits for its unit. The desk takes its `wake` as a constructor argument. Both guides gained "The supported composition" / «التركيبة المدعومة», covering the connection record and its secret references, the decision path to the governor, `add_module` with the organisation's own query and write, and the send endpoint. `tests/test_step11_proof.py` builds its runtime through `build_runtime`. Tests: `test_one_function_builds_the_runtime_and_stop_leaves_nothing_open`, `test_the_runtime_binds_one_desk_per_connection`. 2,391 tests. Not pushed.
+- **20 Dec 2026**, step 15 part B, group 2 (the composition): `kazsocial.composition` has `RuntimeNeeds`, the documented dependencies, and `build_runtime`, which builds the conversation store, the effect journal, the flow store, the governor, the effect service, the drafting service, the flow loop, the Host, the worker and one `ApprovalDesk` per `ChannelConnection`. The worker discovers organisations through `DatabasePort.tenant_ids`. `Runtime.start` starts the worker and `Runtime.stop` stops it and waits for its unit. The desk takes its `wake` as a constructor argument. Both guides gained "The supported composition" / «التركيبة المدعومة», covering the connection record and its secret references, the decision path to the governor, `add_module` with the organisation's own query and write, and the send endpoint. `tests/test_step11_proof.py` builds its runtime through `build_runtime`. Tests: `test_one_function_builds_the_runtime_and_stop_leaves_nothing_open`, `test_the_runtime_binds_one_desk_per_connection`. 2,391 tests. Not pushed.
 
 - **20 Dec 2026**, step 15 part B, the worker repair after the review of
   473b5a8 and 548fb05 (W1 to W7). `Host.next_work_at` now asks every store
   that keeps due work through its owner: the intake work through
   conversations, and the card retry, the approval completion and the pending
   approval's expiry through the flow loop (`FlowService._next_resume_at`) (new
-  `kazmax_next_approval_completion_at` and `kazmax_next_approval_expiry`
+  `kazsocial_next_approval_completion_at` and `kazsocial_next_approval_expiry`
   functions, and `FlowStorePort.next_card_attempt_at`). `RuntimeWorker`
-  walks every organisation from `DatabasePort.tenant_ids` (`kazmax_tenant_ids`)
+  walks every organisation from `DatabasePort.tenant_ids` (`kazsocial_tenant_ids`)
   at start and on each pass, so a restart needs no wake and a new organisation
   is picked up without one; gives blocked and stopped work its own retry
   instead of spinning; bounds a unit (`Host.drain` hands on 10 items or 5
@@ -1665,9 +1667,9 @@ the connection, so the webhook route is tenant-bound end to end.
 - **20 Dec 2026**, the Postgres connection pool, the first commit of this pass.
   `PostgresDatabase` keeps one bounded pool per running event loop instead of
   opening a new TCP connection for every `transaction`, `dispatcher_transaction`
-  and `ping` (`src/kazmax/modules/storage/adapters/postgres.py`). The size,
+  and `ping` (`src/kazsocial/modules/storage/adapters/postgres.py`). The size,
   wait, idle and lifetime limits are declared settings (`storage.pool.*` in
-  `src/kazmax/modules/storage/settings.py`, each with a minimum and a maximum,
+  `src/kazsocial/modules/storage/settings.py`, each with a minimum and a maximum,
   refused outside them). `pool_stats` is wired and `storage.pool.builtin` is
   wired. Every checkout runs `DISCARD ALL` and a tenant check, and the same
   reset runs before a connection is pooled again; a connection after an error,
@@ -1697,7 +1699,7 @@ the connection, so the webhook route is tenant-bound end to end.
 - **20 Dec 2026**, step 15 part B, the seven repairs before group 1, each with
   a test that failed first. A: the two debug prints are gone, and a gate
   refuses `print`/`breakpoint` outside the one named entry point
-  (`kazmax.testing.check`), with a negative control. B: `start_reply` stores
+  (`kazsocial.testing.check`), with a negative control. B: `start_reply` stores
   the flow's policy in the same transaction as the waiting run, so a crash
   before the request is named no longer makes a valid run look stale; the
   three crash points are re-run for a flow that names a policy. C: a request
@@ -1755,7 +1757,7 @@ the connection, so the webhook route is tenant-bound end to end.
   option as a plain role
   (`test_the_held_option_install_read_and_start_as_an_ordinary_role`), and
   the widened literal gate. The runtime now declares `effects`, and
-  `kazmax_effect_settled` and `kazmax_tenant_ids` are effects' and
+  `kazsocial_effect_settled` and `kazsocial_tenant_ids` are effects' and
   storage's own functions. 2,200 tests. 2,700 options, 117 wired. The
   schema loaded. Not pushed. Next: the route-by-violation matrix, the
   transport failure matrix and race 11.
@@ -1764,7 +1766,7 @@ the connection, so the webhook route is tenant-bound end to end.
   services without declaring the dependency, and flows read `effect_journal`
   directly. `delivery_is_stale` now lives in `effects.ports`, runtime declares
   `effects`, and the journal check is the effects-owned function
-  `kazmax_effect_settled`. `release_answer` requires an owner (the claimed
+  `kazsocial_effect_settled`. `release_answer` requires an owner (the claimed
   effect or the waiting run) and the final gate re-reads the interaction.
   `tests/test_runtime_repair.py` restores the reply option it turns off, so the
   later race test no longer inherits it. 2,193 tests. 2,700 options, 117 wired.
@@ -1844,7 +1846,7 @@ the connection, so the webhook route is tenant-bound end to end.
   or a method already reported as broken, is not reported again.
   2,153 tests. The schema loaded. Next: Group 1 of the partly findings
   (Codex 1, 8, 9, 12, 22).
-- **19 Dec 2026**, permit refusal check in `kazmax.testing.binding`: count only
+- **19 Dec 2026**, permit refusal check in `kazsocial.testing.binding`: count only
   `EffectResult(Outcome.REFUSED, ...)` as a refusal, drive all five bad permits
   (wrong action, wrong network, wrong account, wrong tenant, expired) via
   `_permit_for_check(..., expired=True)`, name the bad permit in the problem
@@ -1902,7 +1904,7 @@ the connection, so the webhook route is tenant-bound end to end.
   the check because it does not answer. Next: high finding 28, the deletion
   trigger cannot erase unrelated content or permit concurrent resurrection.
 - **18 Dec 2026**, step 14 permit repair. The check permit left
-  `governor/ports.py`. Only the governor and `kazmax.testing.permits`
+  `governor/ports.py`. Only the governor and `kazsocial.testing.permits`
   construct a `Permit`. A module that imports the factory, or builds a
   permit through a helper, fails. No public function outside the governor
   returns one. `Permit.allows` still does not read the decision. That is a
@@ -2067,7 +2069,7 @@ the connection, so the webhook route is tenant-bound end to end.
 - **18 Dec 2026**, step 13 return repair. A module `remove_module` turned
   off can come back, with the options that removal turned off. An option
   the organisation turned off stays off. `add_module` reads
-  `kazmax_tenant_settings_json` and does not take a settings map.
+  `kazsocial_tenant_settings_json` and does not take a settings map.
   `profiles.add_module` and `profiles.remove_module` are wired. 2,020 tests.
   2,698 options, 109 wired. The schema loaded. Next: the outside builder.
 - **18 Dec 2026**, step 13 commit 1. `add_module` adds a platform to an
@@ -2124,7 +2126,7 @@ the connection, so the webhook route is tenant-bound end to end.
   network when a registry is given. The link store takes the connection
   as an argument and keeps none in config. One desk serves any chat app
   from that registry. Flow binding imports the module's own package.
-  The proof assertion names the runtime path, not all of `src/kazmax`.
+  The proof assertion names the runtime path, not all of `src/kazsocial`.
   1,970 tests. 2,696 options. No option moved from stub to wired. The
   schema loaded. `ChannelLinkStore.issue_code` gained a connection id.
   Next: the Bluesky and Slack proof.
@@ -2164,7 +2166,7 @@ the connection, so the webhook route is tenant-bound end to end.
   ignore `*.egg-info/`. 1,955 tests. 2,695 options. The schema loaded.
   Next: the owner's live run, or the next module step.
 - **17 Dec 2026**, step 10 proof run 1, bugs. The deletion trigger clears
-  on a kind-only update. The check proves that on `kazmax-module-check`
+  on a kind-only update. The check proves that on `kazsocial-module-check`
   and the old function body fails the proof. `scripts/new_module.py`
   replaces every sample name and requires an Arabic title. Profiles are
   declarations in `profiles.py`, checked like the built-in loader. One id
@@ -2175,7 +2177,7 @@ the connection, so the webhook route is tenant-bound end to end.
 - **17 Dec 2026**, step 10 repair. The check, `scripts/new_module.py`, and
   `scripts/demo.py` write UTF-8 when the console is cp1252. The tests
   force that encoding on the child. The check's database image is
-  `pgvector/pgvector:pg18`. The guides say how to install KazmaX from a
+  `pgvector/pgvector:pg18`. The guides say how to install KazSocial from a
   checkout, including a uv environment. 1,947 tests. 2,695 options. The
   schema loaded. Next: the proof.
 - **17 Dec 2026**, step 10 part 2. The developer guide in English and
@@ -2185,7 +2187,7 @@ the connection, so the webhook route is tenant-bound end to end.
   fresh builder using only the guide.
 - **17 Dec 2026**, step 10 part 1. Starters for a network module and a
   staff-channel module, `scripts/new_module.py`, and
-  `python -m kazmax.testing`. A copied package installs and the check
+  `python -m kazsocial.testing`. A copied package installs and the check
   reports no problems. 1,946 tests. 2,695 options. The schema loaded
   with the suite. Next: the developer guide.
 - **17 Dec 2026**, step 9 complete on the simulator. An empty webhook
@@ -2195,7 +2197,7 @@ the connection, so the webhook route is tenant-bound end to end.
   or step 10.
 - **17 Dec 2026**, step 9, one HTTP client. Telegram and Ollama call
   `HttpClientPort`. httpx 0.29.0 (BSD-3-Clause) is pinned in
-  `kazmax.modules.security.adapters`. `check_address` allows Ollama's
+  `kazsocial.modules.security.adapters`. `check_address` allows Ollama's
   private addresses only when `allow_private` is set, and refuses public
   ones. The bot token is in the path, as the Bot API documented on 17 Dec
   2026, and it is masked. 1,942 tests. 2,695 options. The schema loaded.
@@ -2207,7 +2209,7 @@ the connection, so the webhook route is tenant-bound end to end.
   2,695 options. The schema loaded. Next: the owner's live run, or step 10.
 - **17 Dec 2026**, step 9, Company approvals in Telegram. A linked member
   approves a card on a simulated bot. The tally approves the request, the
-  permit uses `kazmax_request_permits`, and the reply is sent once. An
+  permit uses `kazsocial_request_permits`, and the reply is sent once. An
   unlinked user, a member without the right, a forged webhook, an expired
   card, a superseded draft and a single approval of a two-person request
   do not post. The bot token stays in the vault. 1,935 tests. 2,695 options.
@@ -2235,14 +2237,14 @@ the connection, so the webhook route is tenant-bound end to end.
   path on the simulator.
 - **17 Dec 2026**, step 8, the leftovers. Event types are a registry.
   X-only events, the Community Notes flag and the plugin installation
-  record live in their modules. Shared names are neutral. `kazmax.authz`
+  record live in their modules. Shared names are neutral. `kazsocial.authz`
   is gone from `SUPPORT`. 1,924 tests. 2,695 options. The schema loaded.
   Nothing wired. The doc rewrite is next.
 - **17 Dec 2026**, step 8, docs/06 rewritten for the modules. The data
   model table and the event list stay, because the schema and catalogue
   tests read them. 1,924 tests. 2,695 options. The schema loaded.
 - **17 Dec 2026**, step 8, docs/07 and AGENTS.md rewritten for the modules.
-  `tests/test_doc_paths.py` fails when a path or a `kazmax` module they
+  `tests/test_doc_paths.py` fails when a path or a `kazsocial` module they
   name is gone. 1,925 tests. 2,695 options. The schema loaded.
 - **17 Dec 2026**, step 8 complete. docs/06, docs/07 and AGENTS.md match
   the modules. Next, after its own GO: step 9, `profiles.rules.install`
@@ -2271,7 +2273,7 @@ the connection, so the webhook route is tenant-bound end to end.
   and the one-account claim.
 - **17 Dec 2026**, step 7 complete. Each profile applies on the test
   database as the set the test lists. An outside module ships a fifth
-  profile through `kazmax.modules`. 1,908 tests. 2,688 options. Next,
+  profile through `kazsocial.modules`. 1,908 tests. 2,688 options. Next,
   after a separate GO: step 8.
 - **17 Dec 2026**, step 7, the four profiles. Personal, Company / Small
   business, Corporate and Government. Floors stay on. The options that
@@ -2279,7 +2281,7 @@ the connection, so the webhook route is tenant-bound end to end.
   and Messenger stay off. 1,905 tests. 2,688 options. Next: apply each
   profile on the test database.
 - **17 Dec 2026**, step 7, what a profile is. The loader and the validator
-  are `kazmax.modules.profiles`. A missing module, an unknown id, a floor
+  are `kazsocial.modules.profiles`. A missing module, an unknown id, a floor
   turned off, a setting beyond its floor, an option waiting on X, an
   outside model and a broken extends chain are each refused, and a refusal
   writes nothing. 1,904 tests. 2,688 options. Next: the four profiles.
@@ -2305,10 +2307,10 @@ the connection, so the webhook route is tenant-bound end to end.
 - **17 Dec 2026**, step 6b repair, approvals. A lender must hold the role.
   A changed subject supersedes the request. Every decision takes that rule,
   and a decision does not change. `Governor.permit` checks
-  `kazmax_request_permits`. 1,887 tests. 2,681 options. Lifting, Instagram
+  `kazsocial_request_permits`. 1,887 tests. 2,681 options. Lifting, Instagram
   actions and the outside database sample remain.
 - **17 Dec 2026**, step 6b complete after the review repairs. An outside module
-  passes `kazmax.testing` through the `kazmax.modules` entry-point path.
+  passes `kazsocial.testing` through the `kazsocial.modules` entry-point path.
   Each claimed check has a negative. `moderation` names `external_user_id`.
   1,886 tests. 2,681 options. Next: step 7, the profiles.
 - **17 Dec 2026**, step 6b repair, floors. Instagram can publish. The missing
@@ -2323,8 +2325,8 @@ the connection, so the webhook route is tenant-bound end to end.
   a rewritten or deleted decision, and a second link of the same member are
   refused. A card of any subject writes `approval_decisions` in the same
   statement. 1,881 tests. 2,661 options. Lift, floors and conformance remain.
-- **17 Dec 2026**, step 6b complete. `kazmax.testing.network` and
-  `kazmax.testing.channel` check a module. Removing one network leaves the
+- **17 Dec 2026**, step 6b complete. `kazsocial.testing.network` and
+  `kazsocial.testing.channel` check a module. Removing one network leaves the
   rest loading. Removing channels also removes networks.x, which requires
   it. The step 6b X names in tools and security are neutral words.
   1,880 tests. 2,661 options. Next: step 7, the profiles.
@@ -2332,7 +2334,7 @@ the connection, so the webhook route is tenant-bound end to end.
   Messenger are modules beside `networks.x`. A reply window and an approved
   message template are shared. 1,873 tests. 2,661 options. Nothing is wired.
   Next: the conformance proof.
-- **17 Dec 2026**, step 6b, channels. Staff chat is `kazmax.modules.channels`.
+- **17 Dec 2026**, step 6b, channels. Staff chat is `kazsocial.modules.channels`.
   Telegram, Discord, Slack, Teams, WhatsApp for staff, email and web push
   each have a folder. They are not nested modules: a module cannot lie
   inside a module. An approval card is accepted once, by the linked member
@@ -2346,7 +2348,7 @@ the connection, so the webhook route is tenant-bound end to end.
   authorise private text or an account watch. Clearing `lifted_at` hides
   it again. Next: the channels module.
 - **17 Dec 2026**, step 6a complete. `require` uses the registries of the
-  installed and enabled modules, including a `kazmax.modules` entry point.
+  installed and enabled modules, including a `kazsocial.modules` entry point.
   The four shared tools are `tool.read`, `tool.person`, `tool.draft_reply`
   and `tool.search_posts`. Each implements `ToolPort`. A draft from a link
   returns `DraftId`. 1,848 tests. 2,625 options. Step 6b still needs its own GO.
@@ -2468,7 +2470,7 @@ the connection, so the webhook route is tenant-bound end to end.
   keeps it. The database rejects a reply with no slot. After the interaction
   is deleted, the same post cannot be answered again. Nothing wired.
   Next: `NetworkPort` for X.
-- **16 Dec 2026**, step 6a, the move. X is `kazmax.modules.networks.x`.
+- **16 Dec 2026**, step 6a, the move. X is `kazsocial.modules.networks.x`.
   `client_v2` is removed. XDK is the only client, behind `XApiPort`, unwired.
   1,769 tests. 2,619 options. The `x_*` records are not reconciled yet.
   Next: one copy of accounts, people, interactions, drafts, publications
@@ -2496,12 +2498,12 @@ the connection, so the webhook route is tenant-bound end to end.
 - **16 Dec 2026**, repair A. The migrations apply on Postgres with pgvector.
   A gate refuses a legacy reference to a table of layer 3 or above. The X
   draft keys to personas and agent_runs are a step 6 debt. Nothing wired.
-- **16 Dec 2026**, evals. Moved into `kazmax.modules.evals`. Step 5 is complete.
+- **16 Dec 2026**, evals. Moved into `kazsocial.modules.evals`. Step 5 is complete.
   Nothing is wired. Stopped. Next, only after a separate GO: step 6.
-- **16 Dec 2026**, analytics. Moved into `kazmax.modules.analytics`. Account ids
+- **16 Dec 2026**, analytics. Moved into `kazsocial.modules.analytics`. Account ids
   are connected accounts. Shared metrics are registered. `x_quota_used` waits
   for step 6. Records for the four tables are declared. Nothing wired. Next: evals.
-- **16 Dec 2026**, flows. New module `kazmax.modules.flows`: contract, tables,
+- **16 Dec 2026**, flows. New module `kazsocial.modules.flows`: contract, tables,
   registries, stub loop. One answer per interaction is a unique index.
   `RunTrigger` is now registered trigger ids. The agent does not import flows.
   Nothing wired. Next: move analytics.

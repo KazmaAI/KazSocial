@@ -1,11 +1,11 @@
 """The LINE example (``examples/line``), built from the guide, on the present contracts.
 
 The module is not installed into the environment. A ``dist-info`` written to a
-temporary folder gives its ``kazmax.modules`` entry point to the subprocesses
+temporary folder gives its ``kazsocial.modules`` entry point to the subprocesses
 that need it, so no other test sees it. The whole path runs in one of them,
 on a new database.
 
-Needs a Postgres with pgvector. Set KAZMAX_TEST_DATABASE to use a server, or
+Needs a Postgres with pgvector. Set KAZSOCIAL_TEST_DATABASE to use a server, or
 the test starts its own container (Docker) and removes it.
 """
 
@@ -35,12 +35,12 @@ def _docker(*args: str) -> str:
 def installed(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     """An environment in which ``line.network`` is an installed module."""
     site = tmp_path_factory.mktemp("line-site")
-    info = site / "kazmax_line_network-0.1.0.dist-info"
+    info = site / "kazsocial_line_network-0.1.0.dist-info"
     info.mkdir()
     (info / "METADATA").write_text(
-        "Metadata-Version: 2.1\nName: kazmax-line-network\nVersion: 0.1.0\n", encoding="utf-8")
+        "Metadata-Version: 2.1\nName: kazsocial-line-network\nVersion: 0.1.0\n", encoding="utf-8")
     (info / "entry_points.txt").write_text(
-        "[kazmax.modules]\nline.network = kazmax_line_network\n", encoding="utf-8")
+        "[kazsocial.modules]\nline.network = kazsocial_line_network\n", encoding="utf-8")
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(
         item for item in (str(site), str(EXAMPLE), env.get("PYTHONPATH", "")) if item)
@@ -54,10 +54,10 @@ def owner_dsn():
     import psycopg
     from psycopg.conninfo import make_conninfo
 
-    server = os.environ.get("KAZMAX_TEST_DATABASE")
+    server = os.environ.get("KAZSOCIAL_TEST_DATABASE")
     container = None
     if not server:
-        container = f"kazmax-line-path-{uuid4().hex[:8]}"
+        container = f"kazsocial-line-path-{uuid4().hex[:8]}"
         _docker("run", "-d", "--rm", "--name", container, "-p", "127.0.0.1::5432",
                 "-e", "POSTGRES_PASSWORD=test", "pgvector/pgvector:pg18")
     try:
@@ -72,7 +72,7 @@ def owner_dsn():
                 if attempt == 239:
                     raise
                 time.sleep(0.5)
-        database = f"kazmax_test_line_{uuid4().hex[:8]}"
+        database = f"kazsocial_test_line_{uuid4().hex[:8]}"
         with admin:
             admin.execute(f"create database {database}")
             try:
@@ -99,11 +99,11 @@ def test_the_adapter_against_its_simulator(installed: dict[str, str]) -> None:
 
 
 def test_the_whole_path(installed: dict[str, str], owner_dsn: str) -> None:
-    out = _run({**installed, "KAZMAX_LINE_DSN": owner_dsn}, "-m", "pytest",
+    out = _run({**installed, "KAZSOCIAL_LINE_DSN": owner_dsn}, "-m", "pytest",
                "examples/line/tests/test_runtime.py", "-q", "-rs", "-p", "no:cacheprovider")
     assert "skipped" not in out, out[-3000:]
 
 
 def test_the_module_check_passes(installed: dict[str, str]) -> None:
-    out = _run(installed, "-m", "kazmax.testing", "line.network")
+    out = _run(installed, "-m", "kazsocial.testing", "line.network")
     assert "No problems." in out, out[-3000:]

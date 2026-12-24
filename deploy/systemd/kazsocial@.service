@@ -1,0 +1,42 @@
+# One KazSocial process role per unit: kazsocial@api, kazsocial@worker, kazsocial@scheduler, kazsocial@dispatcher.
+# Run the migrate step first: `systemctl start kazsocial@migrate` (Type=oneshot is set per instance
+# with a drop-in). Secrets come from systemd credentials, never the environment.
+[Unit]
+Description=KazSocial (%i)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kazsocial
+Group=kazsocial
+WorkingDirectory=/var/lib/kazsocial
+Environment=KAZSOCIAL_DEPLOYMENT__MODE=systemd
+EnvironmentFile=-/etc/kazsocial/kazsocial.env
+LoadCredential=master_key:/etc/kazsocial/credentials/master_key
+LoadCredential=db_password:/etc/kazsocial/credentials/db_password
+Environment=KAZSOCIAL_SECRETS__MASTER_KEY_PATH=%d/master_key
+Environment=KAZSOCIAL_DATABASE__PASSWORD_FILE=%d/db_password
+ExecStart=/opt/kazsocial/.venv/bin/python -m kazsocial.config.deployment %i
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+KillSignal=SIGTERM
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/kazsocial
+
+[Install]
+WantedBy=multi-user.target

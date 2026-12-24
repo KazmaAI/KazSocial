@@ -1,0 +1,70 @@
+# KazSocial Helm values. Secrets are never values here: name existing Kubernetes Secrets (or use an
+# outside vault through the secrets.* options), and they are mounted as files under /run/secrets.
+
+image:
+  repository: kazsocial
+  tag: ""            # defaults to the chart's appVersion; pin by digest in production
+  digest: ""
+  pullPolicy: IfNotPresent
+
+publicUrl: https://kazsocial.example.org
+
+# Process roles. The scheduler and the dispatcher elect a leader through a Kubernetes Lease
+# (jobs.leases.kubernetes), so extra replicas wait as standbys.
+roles:
+  api:
+    replicas: 2
+    port: 8080
+    resources: {requests: {cpu: 250m, memory: 512Mi}, limits: {memory: 1Gi}}
+  worker:
+    replicas: 2
+    resources: {requests: {cpu: 250m, memory: 512Mi}, limits: {memory: 1Gi}}
+  scheduler:
+    replicas: 2
+    resources: {requests: {cpu: 50m, memory: 256Mi}, limits: {memory: 512Mi}}
+  dispatcher:
+    replicas: 2
+    resources: {requests: {cpu: 50m, memory: 256Mi}, limits: {memory: 512Mi}}
+
+database:
+  host: postgres
+  port: 5432
+  name: kazsocial
+  sslmode: verify-full
+  # Existing Secrets holding each role's password (key: password).
+  ownerPasswordSecret: kazsocial-db-owner
+  appPasswordSecret: kazsocial-db-app
+  dispatcherPasswordSecret: kazsocial-db-dispatcher
+
+secrets:
+  # The vault and key management options; the master key is only for secrets.kms.local.
+  storeOption: secrets.vault.builtin
+  kmsOption: secrets.kms.local
+  masterKeySecret: kazsocial-master-key
+
+# Port name to option id, merged over the shipped defaults (kazsocial.config.settings.DEFAULT_OPTIONS).
+options:
+  LeasePort: jobs.leases.kubernetes
+  ObjectStorePort: objects.s3
+
+podDisruptionBudget:
+  minAvailable: 1
+
+networkPolicy:
+  enabled: true
+
+serviceAccount:
+  create: true
+  name: ""
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile: {type: RuntimeDefault}
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: {drop: [ALL]}

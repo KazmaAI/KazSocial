@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 
-from kazmax.kernel.errors import KazmaXError, RefusedBeforeEffect
-from kazmax.options.gates import hostile_webhook_problems
+from kazsocial.kernel.errors import KazSocialError, RefusedBeforeEffect
+from kazsocial.options.gates import hostile_webhook_problems
 
 _DEEP = (b"[" * 64) + (b"]" * 64)
 _LONE = b'{"name": "\\ud800"}'
@@ -99,4 +99,4 @@ def test_a_signed_malformed_body_is_a_typed_refusal() -> None:
         loop.close()
     assert any("JSONDecodeError" in item or "arbitrary" in item for item in bad), bad
     assert good == [], good
-    assert RefusedBeforeEffect.__mro__[1] is KazmaXError or issubclass(RefusedBeforeEffect, KazmaXError)
+    assert RefusedBeforeEffect.__mro__[1] is KazSocialError or issubclass(RefusedBeforeEffect, KazSocialError)

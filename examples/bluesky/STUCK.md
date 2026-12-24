@@ -5,7 +5,7 @@
 
 This commit settles items 1, 2, 3, 4, 5, 7, 11, and 17.
 
-The check `python -m kazmax.testing bluesky.network` ended with `No problems. لا مشكلات.` The choices below are the ones the guide did not settle. The stricter reading is the one in the code, except where the check command contradicted the prose. In that case the check won, because the task was to run it until it reported zero problems.
+The check `python -m kazsocial.testing bluesky.network` ended with `No problems. لا مشكلات.` The choices below are the ones the guide did not settle. The stricter reading is the one in the code, except where the check command contradicted the prose. In that case the check won, because the task was to run it until it reported zero problems.
 
 ## 1. `floors` and `check` must answer, and must also raise
 
@@ -18,8 +18,8 @@ Expected: a verdict type, and `floors` and `check` returning verdicts.
 What happened: the check printed
 
 ```text
-problem: bluesky.network: kazmax_bluesky_network.adapters.network:BlueskyNetwork.check: returned instead of raising NotWired
-problem: bluesky.network: kazmax_bluesky_network.adapters.network:BlueskyNetwork.floors: returned instead of raising NotWired
+problem: bluesky.network: kazsocial_bluesky_network.adapters.network:BlueskyNetwork.check: returned instead of raising NotWired
+problem: bluesky.network: kazsocial_bluesky_network.adapters.network:BlueskyNetwork.floors: returned instead of raising NotWired
 what to do: Raise NotWired(option_id) from every stub method.
 ```
 
@@ -147,7 +147,7 @@ What I did: the Python handler still raises `NotWired` for `bluesky.deletion`. T
 
 ## 16. `OutboundRequest` was used as the starter uses it
 
-The guide lists the fields and then points at `src/kazmax/modules/security/ports.py`. This task forbids `src/`.
+The guide lists the fields and then points at `src/kazsocial/modules/security/ports.py`. This task forbids `src/`.
 
 What I did: kept the starter's `post_json`. The only URL is `https://127.0.0.1/bluesky`. `publish` calls `outward_action` before that, then raises `NotWired`. No Bluesky host is called. I do not know whether the real constructor has another required field. The import of `OutboundRequest` succeeds with `method`, `url`, `body`, and `timeout_s`.
 
@@ -165,7 +165,7 @@ The guide's pip command needs `python -m pip`. This environment has no `pip` mod
 uv pip install -e examples/bluesky --python .venv\Scripts\python.exe
 ```
 
-KazmaX was already installed from this checkout. I did not install it again.
+KazSocial was already installed from this checkout. I did not install it again.
 
 ## Files outside `examples/bluesky` that were read
 
@@ -175,6 +175,6 @@ Read because the guide says to, or because the guide links them and this task al
 - `docs/10-developer-guide.ar.md`, the verdict paragraph (about lines 410–459) — to see whether the Arabic copy names the verdict type. It does not.
 - `docs/08-modules.md`, "X's rules as floors" and "Instagram, WhatsApp and Messenger as floors" (about lines 672–810) — the worked examples the guide names. The opt-out sentence in the X section is why item 8 does not redeclare that id.
 - `scripts/new_module.py` — the copy command.
-- `templates/network/` — the starter the command copies: `pyproject.toml`, `tests/test_module.py`, and the package files under `kazmax_place_network/`.
+- `templates/network/` — the starter the command copies: `pyproject.toml`, `tests/test_module.py`, and the package files under `kazsocial_place_network/`.
 
 Not read, on purpose: `src/`, `tests/`, `AGENTS.md`, `docs/04-decisions.md`, `docs/06-architecture.md`, `docs/07-conventions.md`, `docs/09-progress.md`, the previous `examples/bluesky` tree, and `examples/bluesky-run1-STUCK.md`. The guide links `src/` for `NetworkPort`, `OutboundRequest`, `Permit`, and the testing module. Those links could not be followed under this task. The check output was the substitute for the testing module.

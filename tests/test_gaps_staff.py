@@ -15,11 +15,11 @@ import test_runtime_repair as repair
 import test_private_approval as private
 import test_text_survival as survival
 import test_approved_then_erased as erased
-from kazmax.kernel.errors import ConfigError, PolicyRefused, RefusedBeforeEffect
-from kazmax.modules.channels.ports import SentMessage
-from kazmax.modules.governor.ports import KillScope
-from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
-from kazmax.modules.storage.ports import NotYet
+from kazsocial.kernel.errors import ConfigError, PolicyRefused, RefusedBeforeEffect
+from kazsocial.modules.channels.ports import SentMessage
+from kazsocial.modules.governor.ports import KillScope
+from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
+from kazsocial.modules.storage.ports import NotYet
 from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -163,8 +163,8 @@ def test_a_card_that_could_not_be_replaced_is_tried_again(ready) -> None:  # noq
     ({"deletes"}, "deleted"), (set(), "unreachable"),
 ], ids=["deletes-only", "neither"])
 def test_a_channel_that_cannot_edit(ready, monkeypatch, has, outcome) -> None:  # noqa: F811
-    from kazmax.modules.channels.ports import Capability
-    from kazmax.modules.channels.services import desk
+    from kazsocial.modules.channels.ports import Capability
+    from kazsocial.modules.channels.services import desk
 
     async def scenario() -> None:
         world, case, cards = await _carded(ready)
@@ -240,9 +240,9 @@ def test_telegram_replaces_and_deletes_a_card() -> None:
     import json
     from types import SimpleNamespace
 
-    from kazmax.modules.channels.services.desk import gone_card
-    from kazmax.modules.channels.telegram.adapters.telegram import TelegramChannel
-    from kazmax.modules.security.ports import SecretValue
+    from kazsocial.modules.channels.services.desk import gone_card
+    from kazsocial.modules.channels.telegram.adapters.telegram import TelegramChannel
+    from kazsocial.modules.security.ports import SecretValue
 
     calls: list = []
 
@@ -282,12 +282,12 @@ def test_the_slack_example_replaces_its_card() -> None:
     from pathlib import Path
     from types import SimpleNamespace
 
-    from kazmax.modules.channels.services.desk import gone_card
-    from kazmax.modules.security.ports import OutboundResponse
+    from kazsocial.modules.channels.services.desk import gone_card
+    from kazsocial.modules.security.ports import OutboundResponse
 
     sys.path.insert(0, str(Path(__file__).parents[1] / "examples" / "slack"))
-    from kazmax_slack_channel.adapters.channel import SlackChannel
-    from kazmax_slack_channel.simulator import SlackChannelSimulator
+    from kazsocial_slack_channel.adapters.channel import SlackChannel
+    from kazsocial_slack_channel.simulator import SlackChannelSimulator
 
     sim = SlackChannelSimulator()
     sim.cards.append({"text": "old words", "draft_id": "chat", "version": "shown"})
@@ -324,11 +324,11 @@ def test_the_discord_example_replaces_its_card() -> None:
     import sys
     from pathlib import Path
 
-    from kazmax.modules.channels.services.desk import gone_card
-    from kazmax.modules.security.ports import OutboundResponse
+    from kazsocial.modules.channels.services.desk import gone_card
+    from kazsocial.modules.security.ports import OutboundResponse
 
     sys.path.insert(0, str(Path(__file__).parents[1] / "examples" / "discord"))
-    from kazmax_discord_channel.adapters.channel import DiscordChannel
+    from kazsocial_discord_channel.adapters.channel import DiscordChannel
 
     calls: list = []
 
@@ -348,8 +348,8 @@ def test_the_discord_example_replaces_its_card() -> None:
 def _quiet_rows(action):
     from datetime import time
 
-    from kazmax.kernel.ids import new_id
-    from kazmax.modules.governor.ports import QuietHours
+    from kazsocial.kernel.ids import new_id
+    from kazsocial.modules.governor.ports import QuietHours
 
     return (QuietHours(
         id=new_id(), weekdays=tuple(range(7)), start=time(0, 0),
@@ -374,7 +374,7 @@ class _Quiet:
         world.governor._policies = _Policies()
 
     def begin(self, action=None) -> None:
-        from kazmax.modules.governor.ports import QuietAction
+        from kazsocial.modules.governor.ports import QuietAction
 
         self.rows = _quiet_rows(action or QuietAction.HOLD)
 
@@ -440,7 +440,7 @@ def test_an_approved_reply_waits_and_is_sent_once(ready) -> None:  # noqa: F811
 
 
 def test_quiet_hours_that_refuse_still_end_the_reply(ready) -> None:  # noqa: F811
-    from kazmax.modules.governor.ports import QuietAction
+    from kazsocial.modules.governor.ports import QuietAction
 
     async def scenario() -> None:
         world = await private._sending_world(ready, False, "quiet-deny")
@@ -521,9 +521,9 @@ def test_quiet_hours_that_begin_at_the_handoff_hold_it(ready, approved) -> None:
 def test_quiet_hours_over_midnight_end_the_next_morning() -> None:
     from datetime import time
 
-    from kazmax.kernel.ids import new_id
-    from kazmax.modules.governor.ports import QuietHours
-    from kazmax.modules.governor.services.decide import _quiet_ends
+    from kazsocial.kernel.ids import new_id
+    from kazsocial.modules.governor.ports import QuietHours
+    from kazsocial.modules.governor.services.decide import _quiet_ends
 
     night = QuietHours(id=new_id(), weekdays=tuple(range(7)), start=time(22, 0),
                        end=time(7, 0), time_zone="Asia/Kuwait")
@@ -536,8 +536,8 @@ def test_quiet_hours_over_midnight_end_the_next_morning() -> None:
 # -- D4: a flow or a circuit the database would refuse is refused in words ----
 
 def _a_flow(**changes):
-    from kazmax.kernel.ids import new_id
-    from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+    from kazsocial.kernel.ids import new_id
+    from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 
     given = {
         "id": FlowId(new_id()), "name": f"d4-{new_id()}", "status": FlowStatus.ACTIVE,
@@ -549,8 +549,8 @@ def _a_flow(**changes):
 
 
 def _bad_flows():
-    from kazmax.kernel.ids import new_id
-    from kazmax.modules.flows.ports import FlowApproval, LimitScope
+    from kazsocial.kernel.ids import new_id
+    from kazsocial.modules.flows.ports import FlowApproval, LimitScope
 
     some, one = new_id(), LimitScope.ONE
     return {
@@ -591,8 +591,8 @@ def test_a_flow_the_database_would_refuse_is_refused_in_words(ready) -> None:  #
 
 
 def test_a_circuit_the_database_would_refuse_is_refused_in_words(ready) -> None:  # noqa: F811
-    from kazmax.kernel.ids import new_id
-    from kazmax.modules.governor.ports import Circuit, CircuitMode, UseKind
+    from kazsocial.kernel.ids import new_id
+    from kazsocial.modules.governor.ports import Circuit, CircuitMode, UseKind
 
     async def scenario() -> None:
         world = await private._sending_world(ready, False, "d4-circuits")
@@ -612,14 +612,14 @@ def test_a_circuit_the_database_would_refuse_is_refused_in_words(ready) -> None:
 # -- D5: a module whose platform terms were not read is not ready --------------
 
 _EXAMPLES = ("bluesky", "discord", "line", "mastodon", "slack")
-_LINE = ROOT / "examples" / "line" / "kazmax_line_network"
+_LINE = ROOT / "examples" / "line" / "kazsocial_line_network"
 
 
 def _terms_problems(tmp_path, notice_changes, source=_LINE) -> list[str]:
     """The check's profile problems for a copy of a module, its profile changed."""
-    from kazmax.kernel.loader import ModuleInfo, find_builtin
-    from kazmax.kernel.manifest import load_manifest
-    from kazmax.testing.profiles import profile_problems
+    from kazsocial.kernel.loader import ModuleInfo, find_builtin
+    from kazsocial.kernel.manifest import load_manifest
+    from kazsocial.testing.profiles import profile_problems
 
     copy = tmp_path / source.name
     shutil.copytree(source, copy, ignore=shutil.ignore_patterns("__pycache__"))
@@ -646,7 +646,7 @@ def test_the_check_refuses_terms_that_were_not_read(tmp_path, changed, refused) 
 
 
 def test_an_untouched_starter_has_nothing_wired_to_refuse(tmp_path) -> None:
-    starter = ROOT / "templates" / "network" / "kazmax_place_network"
+    starter = ROOT / "templates" / "network" / "kazsocial_place_network"
     text = (starter / "profiles" / "place.profile.toml").read_text(encoding="utf-8")
     assert "terms_read = false" in text
     assert not [
@@ -662,7 +662,7 @@ def test_a_terms_reading_is_a_date_or_false(tmp_path, value) -> None:
 
 @pytest.mark.parametrize("name", _EXAMPLES)
 def test_each_example_states_a_reading_its_terms_file_records(name) -> None:
-    (path,) = (ROOT / "examples" / name).glob("kazmax_*/profiles/*.toml")
+    (path,) = (ROOT / "examples" / name).glob("kazsocial_*/profiles/*.toml")
     notices = tomllib.loads(path.read_text(encoding="utf-8"))["notices"]
     dated = [item for item in notices if item.get("terms_read")]
     assert dated, "no notice records a reading"

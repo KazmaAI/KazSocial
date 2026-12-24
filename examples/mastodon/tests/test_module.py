@@ -13,15 +13,15 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.kernel.errors import NotWired
-from kazmax.kernel.ids import TenantId
-from kazmax.kernel.loader import find_modules
-from kazmax.kernel.permit import Permit
-from kazmax.kernel.registry import registries_at_start
-from kazmax.modules.profiles.adapters.settings import OrganisationSettings
-from kazmax_mastodon_network.adapters.network import MastodonNetwork
-from kazmax_mastodon_network.checks import empty_secret_refused
-from kazmax_mastodon_network.simulator import MastodonSimulator, SimResponse
+from kazsocial.kernel.errors import NotWired
+from kazsocial.kernel.ids import TenantId
+from kazsocial.kernel.loader import find_modules
+from kazsocial.kernel.permit import Permit
+from kazsocial.kernel.registry import registries_at_start
+from kazsocial.modules.profiles.adapters.settings import OrganisationSettings
+from kazsocial_mastodon_network.adapters.network import MastodonNetwork
+from kazsocial_mastodon_network.checks import empty_secret_refused
+from kazsocial_mastodon_network.simulator import MastodonSimulator, SimResponse
 
 _TOKEN = "made-up-token"
 _SECRET = "secret://00000000-0000-7000-8000-0000000000aa"
@@ -63,7 +63,7 @@ class _Store:
 
     async def resolve(self, ctx: object, ref: object) -> object:
         del ctx, ref
-        from kazmax.modules.security.ports import SecretValue
+        from kazsocial.modules.security.ports import SecretValue
 
         return SecretValue(self._token)
 
@@ -140,7 +140,7 @@ def test_a_stub_method_raises_not_wired() -> None:
 
 
 def test_floors_check_and_capabilities_answer() -> None:
-    from kazmax.modules.conversations.ports import (
+    from kazsocial.modules.conversations.ports import (
         FloorVerdict, NetworkCapabilities, NetworkFloor, ProposedAction,
     )
 

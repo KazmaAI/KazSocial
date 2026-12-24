@@ -1,0 +1,45 @@
+# Migrations run before every install and upgrade, as the schema owner, then the new pods roll out.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "kazsocial.fullname" . }}-migrate-{{ .Release.Revision }}
+  labels:
+    {{- include "kazsocial.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "kazsocial.image" . }}
+          args: ["migrate"]
+          env:
+            - name: KAZSOCIAL_DATABASE__HOST
+              value: {{ .Values.database.host | quote }}
+            - name: KAZSOCIAL_DATABASE__NAME
+              value: {{ .Values.database.name | quote }}
+            - name: KAZSOCIAL_DATABASE__USER
+              value: kazsocial_owner
+            - name: KAZSOCIAL_DATABASE__PASSWORD_FILE
+              value: /run/secrets/kazsocial/db_password
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: secrets
+              mountPath: /run/secrets/kazsocial
+              readOnly: true
+      volumes:
+        - name: secrets
+          secret:
+            secretName: {{ .Values.database.ownerPasswordSecret }}
+            defaultMode: 0400
+            items: [{key: password, path: db_password}]

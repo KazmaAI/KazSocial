@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 #
-# KazmaX: one image for every process role (api, worker, scheduler, dispatcher, migrate, backup,
+# KazSocial: one image for every process role (api, worker, scheduler, dispatcher, migrate, backup,
 # restore, restore-drill, all). Python 3.12 slim, a non-root user, no compiler in the final image.
 #
 # Runtime dependencies are added with the options that need them, pinned with hashes in
@@ -21,25 +21,25 @@ RUN python -m pip wheel --no-deps --wheel-dir /wheels .
 # RUN python -m pip wheel --require-hashes --requirement requirements.lock --wheel-dir /wheels
 
 FROM ${PYTHON_IMAGE} AS runtime
-ARG KAZMAX_UID=10001
-LABEL org.opencontainers.image.title="KazmaX" \
+ARG KAZSOCIAL_UID=10001
+LABEL org.opencontainers.image.title="KazSocial" \
       org.opencontainers.image.description="An AI agent on X with memory, controlled from chat apps." \
-      org.opencontainers.image.source="https://github.com/Mubder/KazmaX"
+      org.opencontainers.image.source="https://github.com/KazmaAI/KazSocial"
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    KAZMAX_DEPLOYMENT__DATA_DIR=/var/lib/kazmax
-RUN groupadd --system --gid "${KAZMAX_UID}" kazmax \
- && useradd --system --uid "${KAZMAX_UID}" --gid kazmax --home-dir /var/lib/kazmax \
-        --shell /usr/sbin/nologin kazmax \
- && mkdir -p /var/lib/kazmax \
- && chown kazmax:kazmax /var/lib/kazmax
+    KAZSOCIAL_DEPLOYMENT__DATA_DIR=/var/lib/kazsocial
+RUN groupadd --system --gid "${KAZSOCIAL_UID}" kazsocial \
+ && useradd --system --uid "${KAZSOCIAL_UID}" --gid kazsocial --home-dir /var/lib/kazsocial \
+        --shell /usr/sbin/nologin kazsocial \
+ && mkdir -p /var/lib/kazsocial \
+ && chown kazsocial:kazsocial /var/lib/kazsocial
 COPY --from=build /wheels /wheels
-RUN python -m pip install --no-index --find-links=/wheels kazmax \
+RUN python -m pip install --no-index --find-links=/wheels kazsocial \
  && rm -rf /wheels
-USER kazmax:kazmax
-WORKDIR /var/lib/kazmax
+USER kazsocial:kazsocial
+WORKDIR /var/lib/kazsocial
 EXPOSE 8080
-ENTRYPOINT ["python", "-m", "kazmax.config.deployment"]
+ENTRYPOINT ["python", "-m", "kazsocial.config.deployment"]
 CMD ["api"]

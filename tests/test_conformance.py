@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from kazmax.kernel.loader import find_builtin
-from kazmax.kernel.registry import build_registries
-from kazmax.modules.storage.services.migrations import discover
-from kazmax.testing.channel import problems as channel_problems
-from kazmax.testing.network import problems as network_problems
+from kazsocial.kernel.loader import find_builtin
+from kazsocial.kernel.registry import build_registries
+from kazsocial.modules.storage.services.migrations import discover
+from kazsocial.testing.channel import problems as channel_problems
+from kazsocial.testing.network import problems as network_problems
 from test_schema_postgres import apply_sql, fresh_schema
 
 _NETWORKS = ("networks.x", "networks.instagram", "networks.whatsapp", "networks.messenger")

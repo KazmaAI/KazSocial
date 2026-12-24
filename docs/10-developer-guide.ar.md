@@ -1,17 +1,17 @@
 # بناء وحدة
 
-هذا الدليل لمطوّر ثبّت KazmaX ويريد إضافة منصة من غير أن يعدّل KazmaX.
-المنصة قد تكون شبكة عامة أو قناة موظفين. الحزمة حزمتك. يحمّل KazmaX
-الحزمة عبر مجموعة المداخل `kazmax.modules`.
+هذا الدليل لمطوّر ثبّت KazSocial ويريد إضافة منصة من غير أن يعدّل KazSocial.
+المنصة قد تكون شبكة عامة أو قناة موظفين. الحزمة حزمتك. يحمّل KazSocial
+الحزمة عبر مجموعة المداخل `kazsocial.modules`.
 
 نقطتا البداية هما [templates/network](../templates/network) و
 [templates/channel](../templates/channel). انسخ إحداهما بالأمر
 [scripts/new_module.py](../scripts/new_module.py). لا تعدّل النسختين في
 هذا المستودع. عدّل النسخة التي عندك.
 
-## 1. ما هو KazmaX
+## 1. ما هو KazSocial
 
-KazmaX إطار. تدير المنظمة وكيلا يقرأ ويرد على الشبكات، ويتحكم فيه الموظفون
+KazSocial إطار. تدير المنظمة وكيلا يقرأ ويرد على الشبكات، ويتحكم فيه الموظفون
 من تطبيقات المحادثة. المنظمة حدّ كل صف. الإنجليزية والعربية متساويتان.
 
 الطبقات من الأسفل:
@@ -54,7 +54,7 @@ KazmaX إطار. تدير المنظمة وكيلا يقرأ ويرد على ا�
 
 ## 3. ابدأ من القالب
 
-من نسخة KazmaX:
+من نسخة KazSocial:
 
 ```text
 python scripts/new_module.py network river --title-ar نهر --into river
@@ -64,9 +64,9 @@ python scripts/new_module.py channel river --title-ar نهر --into river-channe
 يجب ألا يكون مجلد `--into` موجودا: يرفض الأمر مجلدا قائما. احفظ ملاحظاتك،
 ومنها قراءتك لشروط المنصة، خارجه حتى تنسخ.
 
-ويرفض الأمر أيضا اسما أو بادئة تملكها وحدة أخرى: وحدة تشحنها KazmaX، أو
+ويرفض الأمر أيضا اسما أو بادئة تملكها وحدة أخرى: وحدة تشحنها KazSocial، أو
 وحدة مثبتة هنا، أو وحدة تحت `examples/`. ويذكر أيها. اختر اسما آخر أو
-`--prefix` آخر، أو استعمل تلك الوحدة. مثلا تشحن KazmaX الوحدة
+`--prefix` آخر، أو استعمل تلك الوحدة. مثلا تشحن KazSocial الوحدة
 `networks.whatsapp` وهي تملك `whatsapp.`. اعرض المحجوز:
 
 ```text
@@ -83,8 +83,8 @@ python scripts/new_module.py --taken
 `place` وحدها في مضيف أو مسار. والكلمة الأطول التي تحويه فقط، مثل
 `replace_all`، تبقى.
 
-KazmaX غير منشور في فهرس حزم. ثبّت هذه النسخة في بيئة افتراضية من جذر
-المستودع. قد تكون البيئة من صنع uv. استخدم الأداة نفسها لـ KazmaX ولحزمتك.
+KazSocial غير منشور في فهرس حزم. ثبّت هذه النسخة في بيئة افتراضية من جذر
+المستودع. قد تكون البيئة من صنع uv. استخدم الأداة نفسها لـ KazSocial ولحزمتك.
 
 مع uv:
 
@@ -126,16 +126,16 @@ python -m venv .venv
 
 ```text
 .venv\Scripts\python.exe -m pip install --no-deps river
-.venv\Scripts\python.exe -m kazmax.testing river.network
+.venv\Scripts\python.exe -m kazsocial.testing river.network
 .venv\Scripts\python.exe -m pip install --no-deps river-channel
-.venv\Scripts\python.exe -m kazmax.testing riverch.channel
+.venv\Scripts\python.exe -m kazsocial.testing riverch.channel
 ```
 
 نسخة القناة تستخدم بادئتها. لأمر العينة الذي يكتب `river-channel`،
 المعرّف هو `riverch.channel` ومسار التثبيت هو `river-channel`.
 
 سمّ الترحيلات `migrations/0001_name.sql` ثم `0002_name.sql` بالترتيب.
-لا تغيّر ملفا طُبّق من قبل. أضف الملف التالي. `python -m kazmax.testing`
+لا تغيّر ملفا طُبّق من قبل. أضف الملف التالي. `python -m kazsocial.testing`
 يطبّق هذه الملفات على Postgres جديد يستمع على 127.0.0.1. بدء العملية
 يشغّل ترتيب الترحيل نفسه بعد تثبيت الحزمة.
 
@@ -148,7 +148,7 @@ python -m venv .venv
 تُضبط بعد. مرّر الملف الذي تشحنه الوحدة، أو اتركه عندما تشحن الوحدة ملفا
 واحدا. ملف وحدة أخرى يُرفض. مدخل الأصل يبقى مطلوبا عندما يمدده الفرع،
 حتى عندما تمرر الخيارات بنفسك. مرّر `query`. الخدمة تستدعيه بـ
-`select kazmax_tenant_settings_json(<معرّف الجهة>)::text`.
+`select kazsocial_tenant_settings_json(<معرّف الجهة>)::text`.
 أرجع ذلك النص. الخدمة تقرأ إعدادات الجهة منه. لا تمرّر خريطة إعدادات. مفتاح مضبوط مسبقا يبقى،
 بما في ذلك `governor.circuit.default` و `governor.public_approval`. هذان
 يغطيان الشبكة الجديدة عندما يكونان مضبوطين مسبقا. النداء لا يوقف ولا يغيّر
@@ -161,8 +161,8 @@ python -m venv .venv
 مثبّتة. الرسالة بالإنجليزية والعربية وتقول ماذا تفعل. النداء نفسه مرة أخرى،
 بالخيارات نفسها والإعدادات نفسها، لا يكتب شيئا ولا يرفض، حتى حين يسمي الملف
 خيارا أوقفته الجهة. ذلك الخيار يبقى متوقفا، والخيارات المعادة لا تذكره.
-الخدمة تقرأ `kazmax_tenant_option_choices_json` لذلك. قاعدة البيانات تقرأ
-`kazmax_tenant_settings_json` مرة أخرى وترفض قيمة مختلفة. وترفض أيضا
+الخدمة تقرأ `kazsocial_tenant_option_choices_json` لذلك. قاعدة البيانات تقرأ
+`kazsocial_tenant_settings_json` مرة أخرى وترفض قيمة مختلفة. وترفض أيضا
 اعتمادا ناقصا، ومدخلا مطلوبا تُرك، وخيارا يخص وحدة أخرى.
 
 `remove_module` يوقف تلك الوحدة ويوقف الخيارات التي كانت مضاءة. لا يحذف صفوف
@@ -178,9 +178,9 @@ python -m venv .venv
 مع reset. وحدة تحتاج إليها وحدة مضاءة أخرى تبقى مضاءة.
 
 شغّل اختبارات الحزمة نفسها بـ pytest الخاص بالبيئة. اكتشاف pytest في
-المستودع يقرأ `tests` في جذر KazmaX، فشغّلها من الجذر ومرّر مسار الحزمة
+المستودع يقرأ `tests` في جذر KazSocial، فشغّلها من الجذر ومرّر مسار الحزمة
 (ومن داخل الحزمة مرّر `.`):
-اكتشاف pytest في المستودع يقرأ `tests` في جذر KazmaX، لذلك مرّر مسار
+اكتشاف pytest في المستودع يقرأ `tests` في جذر KazSocial، لذلك مرّر مسار
 الحزمة:
 
 ```text
@@ -198,14 +198,14 @@ python -m venv .venv
 .venv\Scripts\python.exe -m pip wheel --no-deps --no-build-isolation -w dist river-channel
 python -m venv .clean
 .clean\Scripts\python.exe -m pip install -e .
-.clean\Scripts\python.exe -m pip install --no-deps dist\kazmax_river_network-0.1.0-py3-none-any.whl
-.clean\Scripts\python.exe -m pip install --no-deps dist\kazmax_river_channel-0.1.0-py3-none-any.whl
-.clean\Scripts\python.exe -m kazmax.testing river.network
-.clean\Scripts\python.exe -m kazmax.testing riverch.channel
+.clean\Scripts\python.exe -m pip install --no-deps dist\kazsocial_river_network-0.1.0-py3-none-any.whl
+.clean\Scripts\python.exe -m pip install --no-deps dist\kazsocial_river_channel-0.1.0-py3-none-any.whl
+.clean\Scripts\python.exe -m kazsocial.testing river.network
+.clean\Scripts\python.exe -m kazsocial.testing riverch.channel
 ```
 
 يجب أن تحوي العجلة `module.toml` وملفات SQL وملفات التعريف. ثم شغّل
-`python -m kazmax.testing river.network` مرة أخرى.
+`python -m kazsocial.testing river.network` مرة أخرى.
 
 اسم المدخل هو معرّف الوحدة. في قالب الشبكة هذا المعرّف `river.network`.
 يجب أن يطابق `id` في `module.toml`.
@@ -237,8 +237,8 @@ python -m venv .clean
 ```python runnable
 def demo_kinds() -> None:
     """A network id is a dotted id under the module prefix."""
-    from kazmax.kernel.i18n import Bilingual as B
-    from kazmax.kernel.registry import Declaration
+    from kazsocial.kernel.i18n import Bilingual as B
+    from kazsocial.kernel.registry import Declaration
 
     networks = (Declaration("place.network", B("Place", "مكان")),)
     floors = (
@@ -294,15 +294,15 @@ if __name__ == "guide_example":
 والحذف تبقى على `NetworkPort`. الإعجاب والمتابعة وأي إجراء خارج آخر ليست
 طرقا جديدة على ذلك المنفذ. أعلن المعرّف في `ACTION_KINDS`. أعلنه في
 `PUBLIC_ACTIONS` عندما يراه الجمهور، وفي `HELD` عندما يجب أن يبقى متوقفا.
-نفّذه كما تنفّذ النشر: KazmaX يصدر الإذن ويسجّل النداء في الدفتر، وإجراءك
+نفّذه كما تنفّذ النشر: KazSocial يصدر الإذن ويسجّل النداء في الدفتر، وإجراءك
 يستخدم `HttpClientPort`. إعلان المعرّف لا يضيف طريقة. يشغّله وقت التشغيل
 فقط عندما تسمي خريطة الإجراءات طريقة المنفذ.
 
 ```python runnable
 def demo_like() -> None:
     """Like is an action id. It is not a new method on NetworkPort."""
-    from kazmax.kernel.i18n import Bilingual as B
-    from kazmax.kernel.registry import Declaration
+    from kazsocial.kernel.i18n import Bilingual as B
+    from kazsocial.kernel.registry import Declaration
 
     like = Declaration("place.like", B("Like", "إعجاب"))
     assert like.id != "place.publish"
@@ -342,9 +342,9 @@ deletions(ctx, account_id, since)
 max_bytes و allow_http و allow_private و local_only و
 follow_checked_redirects و client_certificate. `headers` و `body`
 والحقول بعد `body` لها قيم أصلية. `body` أصله `None`. الصنف في
-[src/kazmax/modules/security/ports.py](../src/kazmax/modules/security/ports.py).
+[src/kazsocial/modules/security/ports.py](../src/kazsocial/modules/security/ports.py).
 `NetworkPort` في
-[src/kazmax/modules/conversations/ports.py](../src/kazmax/modules/conversations/ports.py).
+[src/kazsocial/modules/conversations/ports.py](../src/kazsocial/modules/conversations/ports.py).
 
 `timeout_s` مهلة واحدة للتبادل كله، بما فيه التحويلات وجسم الرد. التحويل إلى
 أصل آخر لا يحمل اعتمادا ولا كعكة ولا ترويسة خاصة، ويُرفض 307 أو 308 يحمل
@@ -432,7 +432,7 @@ if __name__ == "guide_example":
 ```python runnable
 def demo_resolve() -> None:
     """Resolve a vault reference. The store method is resolve, not reveal."""
-    from kazmax.modules.security.ports import SecretRef, SecretValue, parse_secret_uri
+    from kazsocial.modules.security.ports import SecretRef, SecretValue, parse_secret_uri
 
     ref = parse_secret_uri("secret://00000000-0000-7000-8000-0000000000aa")
     assert isinstance(ref, SecretRef)
@@ -452,7 +452,7 @@ if __name__ == "guide_example":
 ثم يبني `Context` من الجهة التي يسميها النداء. المفتاح غير المعروف يُرفض،
 ولا يُخمَّن. على `tenant_routes` أمن صفوف مفروض: الجهة تقرأ توجيهاتها
 وحدها وتغيرها وحدها. `resolve` عليها `@tenantless`: تعمل عبر معاملة المنفذ
-بلا جهة وتنادي `kazmax_route_tenant`، التي تجيب عن مفتاح واحد بمعرّف
+بلا جهة وتنادي `kazsocial_route_tenant`، التي تجيب عن مفتاح واحد بمعرّف
 جهته النشطة ولا تسرد شيئا. `add` يرفض مفتاحا موجها إلى جهة أخرى دون أن
 يسميها. الجهة التي يوجَّه إليها المفتاح وحدها تحذفه.
 
@@ -588,7 +588,7 @@ if __name__ == "guide_example":
 الرسائل. ولا تخفي الكلمةَ شرطةٌ مائلة أو علامة قبلها (`/stop`، `/stop@some_bot`).
 وعند الشك تُعد الرسالة طلب إيقاف. وما يوشك المحوّل أن يرسله يرفضه `is_opt_out` الأشد،
 الذي يحتسب أي كلمة منها في أول النص.
-وتُقارَن الكلمات بـ `kazmax.kernel.text.fold`. لا يفعل محوّلك شيئا: أبلغ عن
+وتُقارَن الكلمات بـ `kazsocial.kernel.text.fold`. لا يفعل محوّلك شيئا: أبلغ عن
 الرسالة كما وصلت، ولا تبلّغ عن طلب الإيقاف على أنه حظر. وتضيف الجهة كلماتها بـ
 `ConversationStorePort.add_opt_out_words`، ولا يمكنها إزالة الكلمات المدمجة.
 
@@ -628,7 +628,7 @@ if __name__ == "guide_example":
 
 **عنوان خطاف الويب للشبكة.** تصل المنصة إلى محولك بنداء واحد:
 `runtime.host.receive_webhook(key, method, query, headers, body)`. لا يأتي مع
-KazmaX خادم ويب: يناديه أي إطار عمل من مسار واحد، مثل `/webhooks/network/{key}`.
+KazSocial خادم ويب: يناديه أي إطار عمل من مسار واحد، مثل `/webhooks/network/{key}`.
 `key` هو آخر جزء من المسار، و`query` خريطة سلسلة الاستعلام، و`headers` خريطة
 ترويسات الطلب، و`body` البايتات الخام كما هي. أجب بالحالة والترويسات والمتن التي
 يعيدها. ولا يرمي استثناء عند التسليم. ضع حدا لحجم المتن في خادمك.
@@ -652,9 +652,9 @@ async def network_webhook(runtime, key, method, query, headers, body):
 آخر حساب فيه. والمفتاح المفقود يُستبدل بـ `open_webhook` جديد ثم `join_webhook`
 للبقية.
 
-**تسجيل العنوان لدى المنصة** ليس له في KazmaX طريقة منفذ ولا تصريح ولا قيد في
+**تسجيل العنوان لدى المنصة** ليس له في KazSocial طريقة منفذ ولا تصريح ولا قيد في
 السجل. يلصق مشغل الرابط في لوحة المنصة. وإن لم تقبله المنصة إلا بنداء API
-فيجريه المشغل مرة واحدة خارج KazmaX. لا تجره من محول.
+فيجريه المشغل مرة واحدة خارج KazSocial. لا تجره من محول.
 
 **شبكة ويب هوك من أولها إلى آخرها.** يعمل هذا كما هو مطبوع، و `runtime` من
 `build_runtime` (وعميل HTTP لمحولك تحت `module_config`)، و `vault` مخزن أسراره،
@@ -668,11 +668,11 @@ async def connect_and_receive(
     """A LINE account from its console values to one stored delivery."""
     from datetime import datetime, timezone
 
-    from kazmax.kernel.ids import new_id
-    from kazmax.modules.conversations.ports import (
+    from kazsocial.kernel.ids import new_id
+    from kazsocial.modules.conversations.ports import (
         AccountStatus, ConnectedAccount, ConnectedAccountId, NetworkId, ReplyWindow,
     )
-    from kazmax.modules.security.ports import SecretValue
+    from kazsocial.modules.security.ports import SecretValue
 
     secret = await vault.put(
         ctx, f"line-secret-{destination}", SecretValue(channel_secret), purpose="network")
@@ -709,7 +709,7 @@ async def connect_and_receive(
 **سر التحدي.** المنصة التي ترسل رمز تحقق مع تحديها تُقارن بسر يخص الحساب:
 ضعه في الخزنة واحفظ الحساب مع `webhook_challenge_ref`، وهو معرّف السر. في
 `accept_challenge` اقرأه بـ `challenge_secret(self.config)` (من
-`kazmax.modules.conversations.ports`)، وقارن بـ `hmac.compare_digest`، وأعد
+`kazsocial.modules.conversations.ports`)، وقارن بـ `hmac.compare_digest`، وأعد
 None إن كان فارغا أو لم يطابق. ليس إعدادا ولا قيمة في `module_config` أبدا.
 والمنصة التي يُجاب تحديها بتوقيع الاستعلام تقرأ هناك `webhook_secret(self.config)`
 كما يفعل `verify_webhook`.
@@ -751,7 +751,7 @@ None إن كان فارغا أو لم يطابق. ليس إعدادا ولا ق�
 ```python runnable
 def demo_stub() -> None:
     """A stub raises NotWired for its option id."""
-    from kazmax.kernel.errors import NotWired, not_wired
+    from kazsocial.kernel.errors import NotWired, not_wired
 
     try:
         not_wired("place.network")
@@ -766,14 +766,14 @@ if __name__ == "guide_example":
 ```
 
 HTTP الخارج يمر عبر `HttpClientPort` في
-[src/kazmax/modules/security/ports.py](../src/kazmax/modules/security/ports.py).
+[src/kazsocial/modules/security/ports.py](../src/kazsocial/modules/security/ports.py).
 مرّر العميل في إعداد المحوّل تحت `http`. لا تستورد `httpx`. العينة لا تفتح
 مقبسا:
 
 ```python runnable
 async def post_json(ctx: object, client: object, url: str, body: bytes) -> object:
     """Send one POST. ``client`` is an HttpClientPort. This function opens no socket."""
-    from kazmax.modules.security.ports import OutboundRequest
+    from kazsocial.modules.security.ports import OutboundRequest
 
     # allow_private: the sample URL is loopback. Other fields keep the port defaults.
     request = OutboundRequest(method="POST", url=url, body=body, allow_private=True)
@@ -784,7 +784,7 @@ def demo_http() -> None:
     """A fake client records the request. Nothing is sent."""
     import asyncio
 
-    from kazmax.modules.security.ports import OutboundRequest
+    from kazsocial.modules.security.ports import OutboundRequest
 
     class FakeHttp:
         """Stands in for HttpClientPort. It does not open a socket."""
@@ -889,9 +889,9 @@ if __name__ == "guide_example":
 والرمز المشترك الذي لا يوقّع الجسم يضع `no_body_binding` على صفحة من هذا
 النوع. ومن دونها يجب رفض الجسم المغيّر. `external_id`، إن وُجد، يجب أن
 يرجع من `receive` أو `parse_webhook`. يعرض قالب القناة الشكل في
-[templates/channel/kazmax_desk_channel/fixtures.py](../templates/channel/kazmax_desk_channel/fixtures.py).
+[templates/channel/kazsocial_desk_channel/fixtures.py](../templates/channel/kazsocial_desk_channel/fixtures.py).
 المتحققات الموصولة المدمجة تُثبت بالطريقة نفسها. مثال تيليجرام في
-`kazmax.modules.channels.telegram.fixtures`. يطلب الفحص
+`kazsocial.modules.channels.telegram.fixtures`. يطلب الفحص
 `SIGNED_WEBHOOK` فقط عندما يكون `INTAKE` هو `webhook`. وحدة السحب أو
 البث لا تُسأل. وإن استطاعت `verify_webhook` أن ترجع true يرفضها الفحص:
 هذه الوحدة ما زالت تقبل ويب هوك. ويُطعم الفحص `verify_webhook` جسما
@@ -911,7 +911,7 @@ if __name__ == "guide_example":
 
 وحدة الشبكة تضعه في `fixtures.py` الخاص بها أيضا؛ والبادئة الشبكية تشحن
 مثالا في
-[templates/network/kazmax_place_network/fixtures.py](../templates/network/kazmax_place_network/fixtures.py).
+[templates/network/kazsocial_place_network/fixtures.py](../templates/network/kazsocial_place_network/fixtures.py).
 المفاتيح هي نفسها للشبكة: `secret` و `body` (بايتات) و `headers` مطلوبة؛
 و `timestamp` أو `no_timestamp`؛ واختياريا `wrong_secret` و
 `no_body_binding` و `external_id`. وتحتاج شبكة الويب هوك الموصولة أيضا
@@ -925,8 +925,8 @@ if __name__ == "guide_example":
 لا من متغير عام في الوحدة.
 
 جدول المنظمة فيه `tenant_id uuid not null`، وأمن الصفوف مفعّل ومفروض،
-وسياسة واحدة على الإعداد kazmax.tenant_id. العينة هي
-[templates/network/kazmax_place_network/migrations/0001_notes.sql](../templates/network/kazmax_place_network/migrations/0001_notes.sql).
+وسياسة واحدة على الإعداد kazsocial.tenant_id. العينة هي
+[templates/network/kazsocial_place_network/migrations/0001_notes.sql](../templates/network/kazsocial_place_network/migrations/0001_notes.sql).
 
 الحذف على الشبكة شاهد في `conv_network_deletions`. لا يخزّن محتوى. محفّزك هو:
 
@@ -970,17 +970,17 @@ after insert or update of kind, lifted_at on conv_network_deletions
 
 ### دفتر الأثر والإذن والحاكم
 
-KazmaX ينادي `Governor.decide` ثم `Governor.permit`. ذلك الإذن وحده يصل
-إلى محوّلك. المحوّل لا ينشئ `Permit` أبدا. ثم ينادي KazmaX
+KazSocial ينادي `Governor.decide` ثم `Governor.permit`. ذلك الإذن وحده يصل
+إلى محوّلك. المحوّل لا ينشئ `Permit` أبدا. ثم ينادي KazSocial
 `EffectService.perform`. ذلك النداء يفحص مفتاح الإيقاف الشامل، ويسجّل
 القصد في الدفتر، ويشغّل إجراءك، ويسجّل النتيجة. النتيجة غير المعروفة لا
 تُعاد. وحدتك تنفّذ الإجراء. حتى يُوصَّل `reconcile` يرفع `NotWired`. عندما
 يُوصَّل يرجع `EffectResult`، ويجوز أن يكون `outcome` هو `unknown`. جواب
 المصالحة لا يدخل الدفتر إلا عبر
 `journal_reconciliation(result, checked_by=...)` في
-`kazmax.modules.effects.ports`: `done` حدث، و`refused` لم يحدث، و`unknown`
+`kazsocial.modules.effects.ports`: `done` حدث، و`refused` لم يحدث، و`unknown`
 ما زال لا يستطيع الجزم ولا يكون سببا لإعادة الإرسال أبدا. الإجراء
-لا يبني إذنا. يفحص الإذن الذي مرّره KazmaX بـ `Permit.allows`:
+لا يبني إذنا. يفحص الإذن الذي مرّره KazSocial بـ `Permit.allows`:
 
 `permit.action` هو معرف الإجراء الذي أطلق. طريقة المحول المربوطة بإجرائك
 وبإجراء مشترك (`place.reply` و `conversations.reply`) تتلقى تصريحا لأيهما جرى،
@@ -995,7 +995,7 @@ KazmaX ينادي `Governor.decide` ثم `Governor.permit`. ذلك الإذن و
 
 ```python runnable
 def outward_action(permit: object, ctx: object, action: str, network: str, account: str) -> str:
-    """The module's action. KazmaX issued the permit and journals the call.
+    """The module's action. KazSocial issued the permit and journals the call.
 
     This function does not construct a Permit. It uses Permit.allows for the
     tenant, the action, the network, the account and the expiry. Return
@@ -1004,7 +1004,7 @@ def outward_action(permit: object, ctx: object, action: str, network: str, accou
     """
     from datetime import datetime, timezone
 
-    from kazmax.kernel.permit import Permit
+    from kazsocial.kernel.permit import Permit
 
     tenant = getattr(ctx, "tenant_id", None)
     if not isinstance(permit, Permit) or tenant is None:
@@ -1022,7 +1022,7 @@ def demo_journal() -> None:
     """
     from uuid import uuid4
 
-    from kazmax.kernel.ids import TenantId
+    from kazsocial.kernel.ids import TenantId
 
     tenant = TenantId(uuid4())
 
@@ -1038,8 +1038,8 @@ if __name__ == "guide_example":
 ```
 
 `publish` ينادي `outward_action` قبل أن يلمس HTTP. انظر
-[src/kazmax/kernel/permit.py](../src/kazmax/kernel/permit.py) و
-[src/kazmax/modules/effects/permit.py](../src/kazmax/modules/effects/permit.py).
+[src/kazsocial/kernel/permit.py](../src/kazsocial/kernel/permit.py) و
+[src/kazsocial/modules/effects/permit.py](../src/kazsocial/modules/effects/permit.py).
 
 الجواب الناقص يرفض. الحاكم ينادي `NetworkPort.check`. إذا رفع ذلك النداء،
 بما فيه `NotWired`، يرفض الحاكم: لم يستطع قراءة قواعد الشبكة.
@@ -1117,7 +1117,7 @@ Declaration("place.floor.one_rule", B("One rule", "قاعدة واحدة"),
 `options_on`. المعرّفات الموقوفة ليست هناك أيضا. خيار الجدول ليس إجراء؛
 اتركه.
 العينة هي
-[templates/network/kazmax_place_network/profiles/place.profile.toml](../templates/network/kazmax_place_network/profiles/place.profile.toml).
+[templates/network/kazsocial_place_network/profiles/place.profile.toml](../templates/network/kazsocial_place_network/profiles/place.profile.toml).
 ملف تعريف يشغّل شبكة يجب أن يضبط `governor.circuit.default` و
 `governor.public_approval` في ذلك الملف، و`governor.private_approval` أيضا إذا
 كان للوحدة فعل إرسال خاص. العينة تستخدم `open` و
@@ -1137,7 +1137,7 @@ Declaration("place.floor.one_rule", B("One rule", "قاعدة واحدة"),
 حين يربط `ACTION_METHODS` ردا (`in_reply_to` أو `person` أو `conversation`)،
 ويسمي `governor.circuit.default`. والجهة التي تريد دائرة أضيق تحفظ `Circuit`
 بالنداء `runtime.governor.save_circuit(ctx, circuit)`
-(من `kazmax.modules.governor.ports`: `Circuit` و `CircuitId` و `CircuitMode`
+(من `kazsocial.modules.governor.ports`: `Circuit` و `CircuitId` و `CircuitMode`
 و `UseKind`؛ صف لكل حساب متصل ولكل استخدام)، ثم تضبط الوضع. وإضافة وحدة لا
 تغير أبدا إعداد دائرة ضبطته الجهة من قبل. و `governor.private_approval` قيمته
 `none` أو `required`. وهو للرد الخاص ما يكونه `governor.public_approval` للرد
@@ -1174,15 +1174,15 @@ Declaration("place.floor.one_rule", B("One rule", "قاعدة واحدة"),
 كل جواب هو القراءة الواحدة التي يقبلها الفحص.
 
 **إضافة وحدة إلى جهة لها ملف تعريف.** ناد
-`add_module` في `kazmax.modules.profiles.services.profiles`:
+`add_module` في `kazsocial.modules.profiles.services.profiles`:
 `add_module(module_id, profiles, modules, registries, tenant_id, write, *,
 query, profile_id=None, options_on=None, settings=None, supplied=None,
 existing_modules=None, existing_options=None)`. `profiles` هو
 `load_registered(modules)`، و `registries` هو
 `registries_at_start(modules)`. `query(sql)` يشغّل عبارة واحدة ويرجع نصها:
 الخدمة تطلب
-`kazmax_tenant_settings_json(<معرّف الجهة>)::text` و
-`kazmax_tenant_option_choices_json(<معرّف الجهة>)::text`. `write(sql)`
+`kazsocial_tenant_settings_json(<معرّف الجهة>)::text` و
+`kazsocial_tenant_option_choices_json(<معرّف الجهة>)::text`. `write(sql)`
 يستلم العبارة؛ تشغيلها خطوتك. و `add_module` متزامنة: كلتا الدالتين دالة عادية لا `async`، وتنادي
 `query(sql).strip()`. والملف الذي يعلن `inputs` يحتاج كل واحد منها في
 `supplied`، وإلا رُفض النداء. ملف بداية الشبكة يطلب `place.contact.email`
@@ -1198,9 +1198,9 @@ def add_one(
 
     import psycopg
 
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import add_module, load_registered
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import add_module, load_registered
 
     modules = find_modules()
     with psycopg.connect(owner) as connection:  # one transaction for all of it
@@ -1234,9 +1234,9 @@ def demo_add_module() -> None:
     """Add one module to an organisation that already has a profile."""
     import json
 
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import add_module, load_registered
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import add_module, load_registered
 
     modules = find_modules()
     registries = registries_at_start(modules)
@@ -1245,7 +1245,7 @@ def demo_add_module() -> None:
 
     def query(sql: str) -> str:
         """The organisation's settings and choices, as the database returns them."""
-        if "kazmax_tenant_option_choices_json" in sql:
+        if "kazsocial_tenant_option_choices_json" in sql:
             return "[]"
         return json.dumps([
             {"key": key, "value": value}
@@ -1257,7 +1257,7 @@ def demo_add_module() -> None:
         "00000000-0000-7000-8000-000000000010", written.append, query=query,
     )
     assert resolved.id
-    assert "kazmax_add_module" in written[0]
+    assert "kazsocial_add_module" in written[0]
     assert "governor.public_approval" not in written[0]
 
 
@@ -1275,9 +1275,9 @@ reset=False, supplied=None)`. `reset` يبدل كل خيار وحدة وكل خ�
 ```python runnable
 def demo_apply_profile() -> None:
     """Apply one profile to an organisation. The input it declares is supplied."""
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
 
     modules = find_modules()
     registries = registries_at_start(modules)
@@ -1288,7 +1288,7 @@ def demo_apply_profile() -> None:
         "00000000-0000-7000-8000-000000000010", written.append,
         supplied={"privacy.residency.region": "sa"},
     )
-    assert "kazmax_apply_profile" in written[0]
+    assert "kazsocial_apply_profile" in written[0]
 
 
 if __name__ == "guide_example":
@@ -1329,7 +1329,7 @@ if __name__ == "guide_example":
 `EffectResult(outcome, effect_id, external_id=None, detail="")`. `outcome`
 هو `Outcome.DONE` أو `Outcome.REFUSED` أو `Outcome.UNKNOWN`: رفض القاعدة هو
 `REFUSED`، ومهلة بعد خروج الطلب هي `UNKNOWN`، لا طلب ثان. وهي في
-`kazmax.modules.conversations.ports` و `kazmax.kernel.effects`. لا تعرّف نوع
+`kazsocial.modules.conversations.ports` و `kazsocial.kernel.effects`. لا تعرّف نوع
 نتيجتك الخاص؛ الفحص يرفضه.
 
 ```python runnable
@@ -1337,8 +1337,8 @@ def demo_results() -> None:
     """fetch_new returns FetchResult. An action returns EffectResult."""
     from uuid import uuid4
 
-    from kazmax.kernel.effects import EffectResult, Outcome
-    from kazmax.modules.conversations.ports import FetchResult
+    from kazsocial.kernel.effects import EffectResult, Outcome
+    from kazsocial.modules.conversations.ports import FetchResult
 
     page = FetchResult(interactions=())
     assert page.cursor is None
@@ -1393,9 +1393,9 @@ def demo_setting_limit() -> None:
     import asyncio
     from uuid import uuid4
 
-    from kazmax.kernel.context import Actor, ActorKind, Context
-    from kazmax.kernel.errors import RefusedBeforeEffect
-    from kazmax.kernel.ids import TenantId
+    from kazsocial.kernel.context import Actor, ActorKind, Context
+    from kazsocial.kernel.errors import RefusedBeforeEffect
+    from kazsocial.kernel.ids import TenantId
 
     def organisation() -> Context:
         return Context(
@@ -1532,7 +1532,7 @@ found = await self.config["database"].transaction(ctx, work)
 ```python runnable
 def demo_response() -> None:
     """HttpClientPort.request returns OutboundResponse."""
-    from kazmax.modules.security.ports import OutboundResponse
+    from kazsocial.modules.security.ports import OutboundResponse
 
     response = OutboundResponse(
         status=200, headers={"x-ratelimit-remaining": "9"}, body=b"{}",
@@ -1552,8 +1552,8 @@ if __name__ == "guide_example":
 ```python runnable
 def demo_reason() -> None:
     """FloorVerdict.reason is a Bilingual or None."""
-    from kazmax.kernel.i18n import Bilingual
-    from kazmax.modules.conversations.ports import FloorVerdict
+    from kazsocial.kernel.i18n import Bilingual
+    from kazsocial.modules.conversations.ports import FloorVerdict
 
     silent = FloorVerdict("place.floor.one_rule", True)
     assert silent.reason is None
@@ -1599,7 +1599,7 @@ if __name__ == "guide_example":
 بمعرّف سر التوقيع و `external_id` بالمعرّف الذي ترسله المنصة. واحفظ مرجع الرمز،
 لا الرمز أبدا، في جدول لوحدتك عبر منفذ خاص بك، وحلّه عند كل إرسال.
 [examples/line](../examples/line) يفعل ذلك: `save_token_ref` في
-[محوّله](../examples/line/kazmax_line_network/adapters/network.py).
+[محوّله](../examples/line/kazsocial_line_network/adapters/network.py).
 
 **`send_private` وإشارة مباشرة.** `conversation_external_id` هو المعرّف
 الخارجي للمحادثة المخزّنة (الخيط): `ReceivedInteraction.conversation_external_id`
@@ -1615,8 +1615,8 @@ if __name__ == "guide_example":
 تدفق `interaction_kind`:
 
 ```python
-from kazmax.kernel.ids import new_id
-from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazsocial.kernel.ids import new_id
+from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 
 flow = Flow(
     id=FlowId(new_id()), name="Answer private messages", status=FlowStatus.ACTIVE,
@@ -1638,7 +1638,7 @@ flow = Flow(
 بملف التعريف. و [examples/line](../examples/line) مرسل خاص كامل.
 
 **أين كلمات الرسالة الخاصة.** في `conv_interactions.text`؛ لا تحفظ نسخة في
-جدول لك. بلا سجل موافقة تفرغ KazmaX ذلك العمود حين ينتهي عمل الاستقبال على
+جدول لك. بلا سجل موافقة تفرغ KazSocial ذلك العمود حين ينتهي عمل الاستقبال على
 الرسالة، ومنه رد ما زال ينتظر الاعتماد، وفي موعد لا يتجاوز `text_expires_at`.
 فوجود `''` هناك بعد ذلك متوقع. ولإثبات أن الحذف يمسح الكلمات، استقبل الرسالة
 ولا تشغل العامل: اقرأ النص، ثم أبلغ الحذف (`EventEffect.DELETES`)، ثم اقرأ
@@ -1676,21 +1676,21 @@ flow = Flow(
 من البيئة التي ثُبّتت فيها حزمتك:
 
 ```text
-python -m kazmax.testing river.network
+python -m kazsocial.testing river.network
 ```
 
 احذف المعرّف لفحص كل وحدة إضافة مثبّتة. يحمّل الأمر المدخل بجانب الوحدات
 المدمجة، ويشغّل
-[src/kazmax/testing/network.py](../src/kazmax/testing/network.py) أو
-[src/kazmax/testing/channel.py](../src/kazmax/testing/channel.py)، ويطبّق
+[src/kazsocial/testing/network.py](../src/kazsocial/testing/network.py) أو
+[src/kazsocial/testing/channel.py](../src/kazsocial/testing/channel.py)، ويطبّق
 الترحيلات على Postgres جديد يستمع على 127.0.0.1، ويقرأ كل جدول من جداولك
 بدور ليس مستخدما فائقا. يجب أن يستطيع Docker تشغيل
-`pgvector/pgvector:pg18`. اسم الحاوية يبدأ بـ `kazmax-module-check-`
+`pgvector/pgvector:pg18`. اسم الحاوية يبدأ بـ `kazsocial-module-check-`
 ومعرّف جديد. يزيل الفحص الحاوية التي أنشأتها تلك الجولة فقط. لا تُستدعى
 شبكة حية.
 
 يطبع الأمر كل خطوة أنهاها، بالإنجليزية والعربية: تحميل الوحدة، تطبيق
-الترحيلات على `kazmax-module-check`، فحص أمن الصفوف بدور ليس مستخدما
+الترحيلات على `kazsocial-module-check`، فحص أمن الصفوف بدور ليس مستخدما
 فائقا، إثبات سلوك الحذف (لوحدة شبكة فقط)، والتحقق من ملفات التعريف. لا
 يطبع خطوة تخطاها. إذا كان Docker متوقفا، يطبع جملة واحدة بالإنجليزية
 والعربية ولا يبلغ أن الوحدة معطوبة، ولا يطبع `No problems`، ويخرج بالرمز 3:
@@ -1720,7 +1720,7 @@ python -m kazmax.testing river.network
 | `wrong port signature` | استخدم أسماء معاملات المنفذ. |
 | `no 'tenant_id uuid not null'` | أضف هذا العمود. |
 | `row level security not forced` | افرض أمن الصفوف. |
-| `a row was visible to another organisation` | يجب أن تصفّي السياسة على الإعداد kazmax.tenant_id. |
+| `a row was visible to another organisation` | يجب أن تصفّي السياسة على الإعداد kazsocial.tenant_id. |
 | `implements NetworkPort` | قناة الموظفين تنفّذ `ChannelPort` فقط. |
 
 اختباراتك تعيش بجانب الحزمة، لا داخلها، حتى لا يستوردها الفحص. اختبارات
@@ -1751,10 +1751,10 @@ python -m kazmax.testing river.network
 علم الخيار في `options.py`؛ الخيار الجديد غير موصول:
 
 ```python
-from kazmax.kernel.options import Option, Status
+from kazsocial.kernel.options import Option, Status
 
 Option("place.reply", "place.network", B("Reply", "رد"),
-       "py:kazmax_place_network.adapters.network:PlaceNetwork.reply",
+       "py:kazsocial_place_network.adapters.network:PlaceNetwork.reply",
        action="place.reply", status=Status.WIRED)
 ```
 
@@ -1768,17 +1768,17 @@ def demo_walkthrough() -> None:
     from datetime import datetime, timezone
     from uuid import uuid4
 
-    from kazmax.kernel.context import Actor, ActorKind, Context
-    from kazmax.kernel.ids import TenantId, WorkspaceId
-    from kazmax.kernel.registry import Registries, Registered, RegistryKind, registries_at_start
-    from kazmax.modules.conversations.ports import (
+    from kazsocial.kernel.context import Actor, ActorKind, Context
+    from kazsocial.kernel.ids import TenantId, WorkspaceId
+    from kazsocial.kernel.registry import Registries, Registered, RegistryKind, registries_at_start
+    from kazsocial.modules.conversations.ports import (
         AccountStatus, ConnectedAccount, ConnectedAccountId, FetchResult, IntakeBatch,
         NetworkId, ReceivedInteraction, Visibility,
     )
-    from kazmax.modules.runtime.services.host import Host
-    from kazmax.modules.runtime.services.registry import AdapterRegistry
-    from kazmax_place_network.adapters.network import PlaceNetwork
-    from kazmax_place_network.simulator import PlaceSimulator
+    from kazsocial.modules.runtime.services.host import Host
+    from kazsocial.modules.runtime.services.registry import AdapterRegistry
+    from kazsocial_place_network.adapters.network import PlaceNetwork
+    from kazsocial_place_network.simulator import PlaceSimulator
 
     class AlwaysOpen:
         """The organisation has the module and its network option on."""
@@ -1825,7 +1825,7 @@ def demo_walkthrough() -> None:
         """The starter with one capability wired: fetching new interactions."""
 
         async def fetch_new(self, ctx, account_id, cursor):
-            # account_id is KazmaX's internal id. The platform wants its own.
+            # account_id is KazSocial's internal id. The platform wants its own.
             account = await self.config["accounts"].get_account(ctx, account_id)
             start = 0 if cursor is None else int(cursor)
             events = self.config["simulator"].fetch()
@@ -1848,7 +1848,7 @@ def demo_walkthrough() -> None:
 
     base = registries_at_start()
     extra = () if "place.network" in base.ids(RegistryKind.OPTIONS) else (
-        Registered(RegistryKind.OPTIONS, "place.network", "kazmax_place_network", None),
+        Registered(RegistryKind.OPTIONS, "place.network", "kazsocial_place_network", None),
     )
     registries = Registries(base.entries + extra)
     account = ConnectedAccount(
@@ -1886,10 +1886,10 @@ def demo_walkthrough() -> None:
     """Wire one capability, build the registry, and send a card through it."""
     import asyncio
 
-    from kazmax.modules.channels.ports import Button, OutgoingCard, SentMessage
-    from kazmax.modules.runtime.services.registry import AdapterRegistry
-    from kazmax_desk_channel.adapters.channel import DeskChannel
-    from kazmax_desk_channel.simulator import DeskChannelSimulator
+    from kazsocial.modules.channels.ports import Button, OutgoingCard, SentMessage
+    from kazsocial.modules.runtime.services.registry import AdapterRegistry
+    from kazsocial_desk_channel.adapters.channel import DeskChannel
+    from kazsocial_desk_channel.simulator import DeskChannelSimulator
 
     class SimulatedDeskChannel(DeskChannel):
         """The starter with one capability wired: sending a card."""
@@ -1922,7 +1922,7 @@ def demo_walkthrough() -> None:
 - لا `NETWORKS`، ولا أنواع تفاعل، ولا قواعد خاصة بها، ولا
   `on_network_deletion`، ولا صف في `conv_private_kinds`.
 - ينفّذ المحوّل `ChannelPort` في
-  [src/kazmax/modules/channels/ports.py](../src/kazmax/modules/channels/ports.py).
+  [src/kazsocial/modules/channels/ports.py](../src/kazsocial/modules/channels/ports.py).
   لا ينفّذ `NetworkPort`.
 - بطاقة الاعتماد رسالة بأزرار. إرسالها يمر أيضا عبر `HttpClientPort`.
   القرار صف يملكه الحاكم من قبل. محوّلك لا يحسب الأصوات.
@@ -2009,8 +2009,8 @@ if __name__ == "guide_example":
 ```
 
 مخزن الربط في الإنتاج هو `PostgresChannelLinks` في الوحدة
-`kazmax.modules.channels.adapters.store_postgres`؛ والمنفذ الذي ينفّذه هو
-`ChannelLinkStore` في `kazmax.modules.channels.ports`. الرمز الذي يُرى مرتين لا يربط أحدا.
+`kazsocial.modules.channels.adapters.store_postgres`؛ والمنفذ الذي ينفّذه هو
+`ChannelLinkStore` في `kazsocial.modules.channels.ports`. الرمز الذي يُرى مرتين لا يربط أحدا.
 
 قراءة واحدة لقناة الموظفين. قواعد القسم 2 لشبكة. قناة الموظفين لا تعلن
 قواعد. صفا `no floors` و `no network id` للشبكة فقط. اطلب `storage` و
@@ -2030,7 +2030,7 @@ if __name__ == "guide_example":
 اخترت القراءة الأشد. قيمة تساوي ذلك الحد مسموحة. لا تعلن رقما لم تذكره
 المنصة. `verify_webhook` يستلم السر المحلول، لا مرجع `secret://`. قناة
 الموظفين بلا مدخل بريد مراقب إلا إذا طلبته المنصة. إرسال القناة لا يأخذ
-`Permit`. KazmaX يسجّل النداء في الدفتر. لا تخزّن النص الوارد على أنه شيء
+`Permit`. KazSocial يسجّل النداء في الدفتر. لا تخزّن النص الوارد على أنه شيء
 قاله عضو. الملاحظات والتعليقات يجوز أن تكون بالإنجليزية. العناوين
 والتنبيهات بالإنجليزية والعربية. `kernel` هو المدى `>=0.1,<1`. إصدار
 الحزمة `0.0.0` ليس ذلك المدى.
@@ -2050,7 +2050,7 @@ if __name__ == "guide_example":
 نفسه. ويجب أن يكون تكرار الاستدعاءين آمنا. وتحت تحفّظ قانوني يُبقي نص
 البطاقة المخزون تُترك البطاقة حتى ينتهي التحفّظ؛ أما التعديل وحذف الشبكة
 فلا يوقفهما تحفّظ. وما ينقله الرد المنشور نفسه على المنصة العامة خارج عن
-متناول KazmaX. والبطاقة التي أُرسلت قبيل توقف العملية فلم تُسجَّل لا يمكن
+متناول KazSocial. والبطاقة التي أُرسلت قبيل توقف العملية فلم تُسجَّل لا يمكن
 العثور عليها.
 
 ### عقود القناة
@@ -2260,7 +2260,7 @@ deletions(ctx: Context, account_id: ConnectedAccountId, since: datetime) -> tupl
 **ربط عضو.** `ApprovalDesk.issue_code(ctx, member_id)` يصدر الرمز لمرة واحدة؛
 يكتبه العضو في دردشة مباشرة، و`ApprovalDesk.receive` يقرأه ويستهلكه. مخزن الإنتاج هو
 `PostgresChannelLinks` في
-[kazmax.modules.channels.adapters.store_postgres](../src/kazmax/modules/channels/adapters/store_postgres.py)،
+[kazsocial.modules.channels.adapters.store_postgres](../src/kazsocial/modules/channels/adapters/store_postgres.py)،
 وينفّذ `ChannelLinkStore`: `issue_code` و`redeem_code` و`take_attempt` و`member_for`
 و`links_of` و`card_recipients` و`list_links` و`unlink` و`set_direct_chat`. الرمز
 يُستهلك مرة: الاستهلاك الثاني لا يربط أحدا. ينتهي الرمز بعد 15 دقيقة
@@ -2278,7 +2278,7 @@ deletions(ctx: Context, account_id: ConnectedAccountId, since: datetime) -> tupl
 **التوقيعات.** لا أحد يكتب التشفير في وحدة. في `verify_webhook` صرّح بـ
 `SignatureScheme` الخاص بالمنصة وأرجع
 `verify_signed_request(scheme, secret, headers, body, now=…, tolerance_s=…)`
-من `kazmax.modules.security.ports`؛ تغطي HMAC-SHA256 و Ed25519 وترجع `False`
+من `kazsocial.modules.security.ports`؛ تغطي HMAC-SHA256 و Ed25519 وترجع `False`
 عند كل فشل. `verify_signed_request` يقارن في زمن ثابت؛ لا تقارن التوقيع
 بنفسك. أما `RequestSignerPort` (`security.signing.ed25519`
 و`security.signing.hmac_sha256`) فللشفرة التي تحمل `Context` و `SecretRef`.
@@ -2294,7 +2294,7 @@ deletions(ctx: Context, account_id: ConnectedAccountId, since: datetime) -> tupl
 ```python runnable
 def demo_hmac() -> None:
     """RFC 4231, case 2: HMAC-SHA256("Jefe", "what do ya want for nothing?")."""
-    from kazmax.modules.security.ports import (
+    from kazsocial.modules.security.ports import (
         SignatureEncoding,
         SignatureScheme,
         verify_signed_request,
@@ -2329,7 +2329,7 @@ if __name__ == "guide_example":
 ```python runnable
 def demo_ed25519() -> None:
     """RFC 8032, section 7.1, test 1: the public key, the empty message, the signature."""
-    from kazmax.modules.security.ports import (
+    from kazsocial.modules.security.ports import (
         SignatureAlgorithm,
         SignatureEncoding,
         SignatureScheme,
@@ -2413,13 +2413,13 @@ Authorization. لا تخزّن الرمز ولا نسخة منه في صف.
 ### التركيبة المدعومة
 
 لا تجمع زمن التشغيل بيدك. `build_runtime` في
-[src/kazmax/composition.py](../src/kazmax/composition.py) يبني زمن التشغيل كله
+[src/kazsocial/composition.py](../src/kazsocial/composition.py) يبني زمن التشغيل كله
 من الوحدات المثبتة ومن مجموعة اعتماديات موثقة: المخازن، والحاكم، وخدمة الأثر،
 وخدمة الصياغة، وحلقة التدفق، و`Host`، والعامل الواحد، ومكتبا واحدا لكل اتصال
 دردشة.
 
 ```python
-from kazmax.composition import RuntimeNeeds, build_runtime
+from kazsocial.composition import RuntimeNeeds, build_runtime
 
 runtime = build_runtime(RuntimeNeeds(
     database=database,         # المخزن العلائقي (storage)
@@ -2509,7 +2509,7 @@ async def demo(
     ctx, account, cursor, interaction, draft, version, press,
 ) -> None:
     """From one incoming message to one approved, sent reply."""
-    from kazmax.composition import RuntimeNeeds, build_runtime
+    from kazsocial.composition import RuntimeNeeds, build_runtime
 
     runtime = build_runtime(RuntimeNeeds(
         database=database, registries=registries, modules=modules,
@@ -2543,7 +2543,7 @@ async def demo(
 
 السكربت أدناه هو الطريق كله من Postgres فارغة إلى رد واحد اعتمده شخص. وهو
 محفوظ في [scripts/first_reply.py](../scripts/first_reply.py)، ويشغّله
-`tests/test_empty_to_reply.py` كما هو مطبوع تماما. يحتاج إلى حزمة `kazmax`
+`tests/test_empty_to_reply.py` كما هو مطبوع تماما. يحتاج إلى حزمة `kazsocial`
 المثبتة وإلى Postgres فيها pgvector. ويستخدم `x.network` المدمجة بمحاكيها في
 الذاكرة، وقناة Telegram المدمجة أمام بديل على 127.0.0.1، وبديلا لنموذج محلي.
 
@@ -2551,13 +2551,13 @@ async def demo(
 وحده):
 
 ```text
-docker run -d --name kazmax-pg -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=local-only pgvector/pgvector:pg18
-docker exec kazmax-pg createdb -U postgres kazmax
+docker run -d --name kazsocial-pg -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=local-only pgvector/pgvector:pg18
+docker exec kazsocial-pg createdb -U postgres kazsocial
 ```
 
 ونص الاتصال عندئذ
-`host=127.0.0.1 port=5432 dbname=kazmax user=postgres password=local-only`.
-و `docker rm -f kazmax-pg` يزيله.
+`host=127.0.0.1 port=5432 dbname=kazsocial user=postgres password=local-only`.
+و `docker rm -f kazsocial-pg` يزيله.
 
 ضع نص اتصال المالك في ملف، بصيغة الكلمات المفتاحية
 (`host=... port=... dbname=... user=... password=...`)، ثم شغّل
@@ -2579,7 +2579,7 @@ docker exec kazmax-pg createdb -U postgres kazmax
 
 ما تفعله الخطوات، وما تغيره في تثبيت حقيقي:
 
-1. **مالك قاعدة البيانات.** `kazmax.start` يطبق ترحيلات كل وحدة مثبتة ويثبت
+1. **مالك قاعدة البيانات.** `kazsocial.start` يطبق ترحيلات كل وحدة مثبتة ويثبت
    القواعد.
 2. **مالك قاعدة البيانات.** `prepare_runtime_role` ينشئ الدور الذي يتصل به وقت
    التشغيل: ليس مستخدما فائقا، وليس له `bypassrls`، ولا يحق له إنشاء جهة. أمن
@@ -2653,30 +2653,30 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from uuid import uuid4
 
-from kazmax import start
-from kazmax.composition import RuntimeNeeds, build_runtime, prepare_runtime_role
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.i18n import Locale
-from kazmax.kernel.ids import new_id
-from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
-from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
-from kazmax.modules.identity.adapters.users_postgres import PostgresUserStore
-from kazmax.modules.models.adapters.ollama import OllamaProvider
-from kazmax.modules.networks.x.adapters.simulator import FakeX
-from kazmax.modules.networks.x.ports import XPostRef
-from kazmax.modules.networks.x.services.mentions import XMentionService
-from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-from kazmax.modules.security.adapters.http import PinnedHttpClient
-from kazmax.modules.security.adapters.vault import BuiltinVault
-from kazmax.modules.security.ports import SecretValue
-from kazmax.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
-from kazmax.modules.tenancy.adapters.authz_postgres import PostgresRoleStore
-from kazmax.modules.tenancy.adapters.tenancy_postgres import (
+from kazsocial import start
+from kazsocial.composition import RuntimeNeeds, build_runtime, prepare_runtime_role
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.i18n import Locale
+from kazsocial.kernel.ids import new_id
+from kazsocial.modules.channels.ports import ChannelConnection, ChannelConnectionId
+from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazsocial.modules.identity.adapters.users_postgres import PostgresUserStore
+from kazsocial.modules.models.adapters.ollama import OllamaProvider
+from kazsocial.modules.networks.x.adapters.simulator import FakeX
+from kazsocial.modules.networks.x.ports import XPostRef
+from kazsocial.modules.networks.x.services.mentions import XMentionService
+from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+from kazsocial.modules.security.adapters.http import PinnedHttpClient
+from kazsocial.modules.security.adapters.vault import BuiltinVault
+from kazsocial.modules.security.ports import SecretValue
+from kazsocial.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
+from kazsocial.modules.tenancy.adapters.authz_postgres import PostgresRoleStore
+from kazsocial.modules.tenancy.adapters.tenancy_postgres import (
     PostgresMemberStore,
     PostgresOrgStore,
     PostgresTenantStore,
 )
-from kazmax.modules.tenancy.ports import (
+from kazsocial.modules.tenancy.ports import (
     GrantId,
     Principal,
     PrincipalKind,
@@ -2757,7 +2757,7 @@ async def main(owner: str, key_file: Path) -> None:
     #    A role belongs to the whole Postgres server, so this example makes one of
     #    its own and never changes another installation's. Drop it when you are
     #    done. A real installation keeps one name and one password.
-    role = f"kazmax_example_{secrets.token_hex(8)}"
+    role = f"kazsocial_example_{secrets.token_hex(8)}"
     password = secrets.token_hex(16)
     await prepare_runtime_role(migrator, role, password)
     connections.values["secret://app"] = f"{owner} user={role} password={password}"
@@ -2903,21 +2903,21 @@ if __name__ == "__main__":
 ## 6. النشر والإصدارات والعقود المجمدة
 
 انشر الحزمة بـ `pyproject.toml`. الإصدار إصدار حزمتك. مجموعة المداخل هي
-`kazmax.modules`. اسم المدخل هو معرّف الوحدة. اعتمد على KazmaX. لا تعتمد
+`kazsocial.modules`. اسم المدخل هو معرّف الوحدة. اعتمد على KazSocial. لا تعتمد
 على حزمة تطوير المنصة وقت الاستيراد. استوردها داخل طريقة المحوّل التي
 تناديها.
 
 بوابة استيراد هذا المستودع لا تفحص حزمة خارجية. فحص الوحدة ما زال يفحص
-استيراد تلك الحزمة لوحدات KazmaX الأخرى. أبق أي استيراد لحزمة تطوير داخل
-طريقة المحوّل على كل حال. لا تعدّل بوابة KazmaX، ولا تضف سطر `sdk_homes`
+استيراد تلك الحزمة لوحدات KazSocial الأخرى. أبق أي استيراد لحزمة تطوير داخل
+طريقة المحوّل على كل حال. لا تعدّل بوابة KazSocial، ولا تضف سطر `sdk_homes`
 لحزمة لا يفحصها هذا المستودع.
 
 `version` في `module.toml` إصدار الوحدة. ليس إصدار النواة. `kernel` هو
-مدى KazmaX الذي يقبله بيانك، مثل `>=0.1,<1`.
+مدى KazSocial الذي يقبله بيانك، مثل `>=0.1,<1`.
 
 حالة العقد على البيان. المفاتيح هي `contract` و `contract_fingerprint` و
 `contract_decision`. إذا حُذفت، `contract` هو `draft`. `frozen` يحتاج
-بصمة و `contract_decision` أكبر من صفر. يعرف الفحص أرقام قرارات KazmaX من
+بصمة و `contract_decision` أكبر من صفر. يعرف الفحص أرقام قرارات KazSocial من
 الحزمة المثبّتة، فلا يحتاج نسخة المستودع. والوحدة الخارجية تسجّل قرارها في
 `decisions.md` بجانب `module.toml`، بالجدول نفسه: صف أول خانة فيه الرقم
 وآخر خانة تقول **Decided**. القالب يحذف المفاتيح، فيبقى
@@ -2926,7 +2926,7 @@ if __name__ == "__main__":
 
 أثبتت الخطوة 9 هذه العقود على المحاكي. هي التي مر بها مسار يعمل:
 
-- `kazmax.start`، بما فيه السجلات والترحيلات وتثبيت الملف.
+- `kazsocial.start`، بما فيه السجلات والترحيلات وتثبيت الملف.
 - `DatabasePort.transaction` على محوّل Postgres.
 - تطبيق الملف للشخصي وللشركة.
 - طرق مخزن المحادثات التي يناديها ذلك المسار: الحسابات، والأشخاص،
@@ -2964,5 +2964,5 @@ if __name__ == "__main__":
 10. للشبكة: `tenant_id`، وأمن صفوف مفروض، ومحفّز الحذف على `kind` و
     `lifted_at`، وأنواع خاصة تعلنها أيضا. للقناة: `tenant_id` وأمن صفوف
     مفروض، ولا شيء من صفوف الشبكة تلك.
-11. شغّل `python -m kazmax.testing` واختباراتك. الاثنان نظيفان.
+11. شغّل `python -m kazsocial.testing` واختباراتك. الاثنان نظيفان.
 12. انشر الحزمة. اترك العقد `draft` حتى يمر به مسار يعمل.

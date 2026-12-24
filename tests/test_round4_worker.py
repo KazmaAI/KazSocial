@@ -13,12 +13,12 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import KillSwitchEngaged
-from kazmax.kernel.ids import TenantId
-from kazmax.modules.runtime.services import worker as worker_module
-from kazmax.modules.runtime.services.worker import RuntimeWorker
-from kazmax.modules.storage.ports import CouldNotTell
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import KillSwitchEngaged
+from kazsocial.kernel.ids import TenantId
+from kazsocial.modules.runtime.services import worker as worker_module
+from kazsocial.modules.runtime.services.worker import RuntimeWorker
+from kazsocial.modules.storage.ports import CouldNotTell
 
 
 @pytest.fixture(autouse=True)

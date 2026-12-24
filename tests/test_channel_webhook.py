@@ -22,20 +22,20 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from kazmax.kernel.context import Context
-from kazmax.kernel.ids import new_id
-from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
-from kazmax.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
-from kazmax.modules.models.adapters.ollama import OllamaProvider
-from kazmax.modules.networks.x.adapters.simulator import FakeX
-from kazmax.modules.networks.x.ports import XAccountId, XPostRef
-from kazmax.modules.networks.x.services.mentions import XMentionService
-from kazmax.modules.profiles.services.profiles import add_module, apply_profile, load_registered
-from kazmax.modules.security.adapters.http import PinnedHttpClient
+from kazsocial.kernel.context import Context
+from kazsocial.kernel.ids import new_id
+from kazsocial.modules.channels.ports import ChannelConnection, ChannelConnectionId
+from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazsocial.modules.models.adapters.ollama import OllamaProvider
+from kazsocial.modules.networks.x.adapters.simulator import FakeX
+from kazsocial.modules.networks.x.ports import XAccountId, XPostRef
+from kazsocial.modules.networks.x.services.mentions import XMentionService
+from kazsocial.modules.profiles.services.profiles import add_module, apply_profile, load_registered
+from kazsocial.modules.security.adapters.http import PinnedHttpClient
 from test_personal_path import _Rules
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
 
-_CONTAINER = f"kazmax-pg18-hook-{uuid4().hex[:10]}"
+_CONTAINER = f"kazsocial-pg18-hook-{uuid4().hex[:10]}"
 _REF = "secret://00000000-0000-7000-8000-0000000000e5"
 _APP_REF = "secret://00000000-0000-7000-8000-0000000000e6"
 _TENANT = "00000000-0000-7000-8000-0000000000c1"
@@ -46,10 +46,10 @@ _SLACK_SECRET = "not-a-real-signing-secret"
 
 
 def _listen() -> SimpleNamespace:
-    named = os.environ.get("KAZMAX_TEST_DATABASE")
+    named = os.environ.get("KAZSOCIAL_TEST_DATABASE")
     if named:
         return SimpleNamespace(admin=named, container=None, owned=False)
-    password = "kazmax-test-password"
+    password = "kazsocial-test-password"
     # A name of its own for each start: Docker may still be removing the last one.
     name = f"{_CONTAINER}-{uuid4().hex[:6]}"
     proc = subprocess.run(
@@ -80,15 +80,15 @@ class _Entry:
 
 @pytest.fixture(scope="module")
 def ready():
-    from kazmax import start
-    from kazmax.kernel import loader
-    from kazmax.modules.storage.adapters.postgres import PostgresMigrator
+    from kazsocial import start
+    from kazsocial.kernel import loader
+    from kazsocial.modules.storage.adapters.postgres import PostgresMigrator
 
     root = Path(__file__).resolve().parents[1]
     folder = root / "examples" / "slack"
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
-    endpoints = (_Entry("slack.channel", "kazmax_slack_channel"),)
+    endpoints = (_Entry("slack.channel", "kazsocial_slack_channel"),)
     real = loader.find_modules
 
     def with_entry(root_path=loader.MODULES_ROOT, package=loader.MODULES_PACKAGE, eps=None):
@@ -102,20 +102,20 @@ def ready():
     try:
         started = run(start(migrator, migrator))
         app_password = "app-password-not-in-config"
-        exists = run(migrator.fetch_text("select 1 from pg_roles where rolname = 'kazmax_app'"))
+        exists = run(migrator.fetch_text("select 1 from pg_roles where rolname = 'kazsocial_app'"))
         role = (
-            f"alter role kazmax_app password '{app_password}' nosuperuser nobypassrls"
+            f"alter role kazsocial_app password '{app_password}' nosuperuser nobypassrls"
             if exists == "1"
-            else f"create role kazmax_app login password '{app_password}' nosuperuser nobypassrls"
+            else f"create role kazsocial_app login password '{app_password}' nosuperuser nobypassrls"
         )
         run(migrator.execute(role))
-        run(migrator.execute("grant usage on schema public to kazmax_app"))
+        run(migrator.execute("grant usage on schema public to kazsocial_app"))
         run(migrator.execute(
-            "grant select, insert, update, delete on all tables in schema public to kazmax_app"
+            "grant select, insert, update, delete on all tables in schema public to kazsocial_app"
         ))
-        run(migrator.execute("grant execute on all functions in schema public to kazmax_app"))
-        vault._values[_APP_REF] = _as_role(database, "kazmax_app", app_password)
-        from kazmax.modules.storage.adapters.postgres import PostgresDatabase
+        run(migrator.execute("grant execute on all functions in schema public to kazsocial_app"))
+        vault._values[_APP_REF] = _as_role(database, "kazsocial_app", app_password)
+        from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
 
         app = PostgresDatabase({"dsn_ref": _APP_REF, "secrets": vault})
         yield SimpleNamespace(migrator=migrator, started=started, app=app, vault=vault)
@@ -130,8 +130,8 @@ def test_a_slack_press_routes_approves_and_replies_once(ready) -> None:
 
 
 def _ctx(tenant: str, workspace: str, trace: str) -> Context:
-    from kazmax.kernel.context import Actor, ActorKind
-    from kazmax.kernel.ids import TenantId
+    from kazsocial.kernel.context import Actor, ActorKind
+    from kazsocial.kernel.ids import TenantId
 
     return Context(
         tenant_id=TenantId(UUID(tenant)), actor=Actor(ActorKind.SYSTEM, uuid4()),
@@ -148,7 +148,7 @@ async def _count(ready, ctx, table: str) -> int:
 
 
 def _signed(secret: str, body: bytes, timestamp: str) -> dict[str, str]:
-    from kazmax_slack_channel.checks import slack_signature
+    from kazsocial_slack_channel.checks import slack_signature
 
     return {
         "X-Slack-Signature": slack_signature(secret, timestamp, body),
@@ -184,7 +184,7 @@ async def _serve(handler):
 
 
 async def _worker_pass(ctx, host, flows) -> int:
-    from kazmax.modules.runtime.services.worker import RuntimeWorker
+    from kazsocial.modules.runtime.services.worker import RuntimeWorker
 
     return await RuntimeWorker(host, flows, organisations=(ctx,)).pass_once()
 
@@ -208,13 +208,13 @@ async def _organisations(ready) -> None:
     )
     await ready.migrator.execute(sqls[0])
     stored = await ready.migrator.fetch_text(
-        f"select kazmax_tenant_settings_json('{_TENANT}'::uuid)::text"
+        f"select kazsocial_tenant_settings_json('{_TENANT}'::uuid)::text"
     )
 
     def query(sql: str) -> str:
-        if "kazmax_tenant_option_choices_json" in sql:
+        if "kazsocial_tenant_option_choices_json" in sql:
             return "[]"
-        if "kazmax_tenant_settings_json" not in sql:
+        if "kazsocial_tenant_settings_json" not in sql:
             raise AssertionError(sql)
         return stored
 
@@ -253,7 +253,7 @@ async def _member(ready, tenant: str, name: str, *, reviewer: bool) -> UUID:
 
 
 async def _scenario(ready) -> None:
-    from kazmax_slack_channel.simulator import SlackChannelSimulator
+    from kazsocial_slack_channel.simulator import SlackChannelSimulator
 
     await _organisations(ready)
     ctx = _ctx(_TENANT, _WORKSPACE, "hook")
@@ -276,7 +276,7 @@ async def _scenario(ready) -> None:
 
 
 async def _walk(ready, ctx, other, member, other_member, slack, slack_port, model_port, seen) -> None:
-    from kazmax.composition import RuntimeNeeds, build_runtime
+    from kazsocial.composition import RuntimeNeeds, build_runtime
 
     http = PinnedHttpClient()
     rules = _Rules()
@@ -408,7 +408,7 @@ async def _walk(ready, ctx, other, member, other_member, slack, slack_port, mode
     routed = await store.route(key)
     assert routed[0] == ctx.tenant_id
     assert await store.route(other_connection.settings["webhook_key"]) is None
-    from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
+    from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
 
     links = PostgresChannelLinks({"database": ready.app})
     other_code = (await links.issue_code(

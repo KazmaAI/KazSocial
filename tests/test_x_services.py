@@ -14,16 +14,16 @@ from uuid import uuid4
 
 import pytest
 
-import kazmax.modules.networks.x.services as x_services
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import NotWired
-from kazmax.kernel.options import Status
-from kazmax.kernel.ids import TenantId
-from kazmax.modules.networks.x.adapters.client_xdk import XdkApiClient
-from kazmax.modules.networks.x.options import OPTIONS
-from kazmax.kernel.base import Port
+import kazsocial.modules.networks.x.services as x_services
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import NotWired
+from kazsocial.kernel.options import Status
+from kazsocial.kernel.ids import TenantId
+from kazsocial.modules.networks.x.adapters.client_xdk import XdkApiClient
+from kazsocial.modules.networks.x.options import OPTIONS
+from kazsocial.kernel.base import Port
 
-_PREFIX = "py:kazmax.modules.networks.x.services."
+_PREFIX = "py:kazsocial.modules.networks.x.services."
 
 
 @pytest.fixture(autouse=True)
@@ -129,10 +129,10 @@ def test_services_take_ports_never_adapters() -> None:
     for module in _modules():
         tree = ast.parse(inspect.getsource(module))
         for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("kazmax"):
-                allowed = ("kazmax.kernel", "kazmax.ports", "kazmax.services",
-                           "kazmax.modules.networks.x.services")
-                module_port = node.module.startswith("kazmax.modules.") and node.module.endswith(".ports")
+            if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("kazsocial"):
+                allowed = ("kazsocial.kernel", "kazsocial.ports", "kazsocial.services",
+                           "kazsocial.modules.networks.x.services")
+                module_port = node.module.startswith("kazsocial.modules.") and node.module.endswith(".ports")
                 assert node.module.startswith(allowed) or module_port, (module.__name__, node.module)
     siblings = set(_service_classes())
     for cls in _service_classes():
@@ -148,9 +148,9 @@ def _non_port_params(cls: type, siblings: set[type]) -> list[str]:
         if typing.get_args(kind):
             kind = next((item for item in typing.get_args(kind) if item is not type(None)), kind)
         home = getattr(kind, "__module__", "")
-        module_port = home.startswith("kazmax.modules.") and home.endswith(".ports")
+        module_port = home.startswith("kazsocial.modules.") and home.endswith(".ports")
         is_port = (inspect.isclass(kind) and issubclass(kind, Port)
-                   and (home.startswith("kazmax.ports.") or module_port))
+                   and (home.startswith("kazsocial.ports.") or module_port))
         if not (is_port or kind in siblings):
             out.append(name)
     return out
@@ -165,5 +165,5 @@ class _TakesAnAdapter:
 
 
 def test_service_constructor_check_catches_an_adapter() -> None:
-    # Negative control: an adapter (a Port subclass outside kazmax.ports) and a plain value are caught.
+    # Negative control: an adapter (a Port subclass outside kazsocial.ports) and a plain value are caught.
     assert _non_port_params(_TakesAnAdapter, set()) == ["api", "retries"]

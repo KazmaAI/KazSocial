@@ -25,34 +25,34 @@ from uuid import uuid4
 
 import pytest
 
-import kazmax
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import NotWired
-from kazmax.kernel.options import Status
-from kazmax.options.registry import all_options
-from kazmax.kernel.ids import TenantId
+import kazsocial
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import NotWired
+from kazsocial.kernel.options import Status
+from kazsocial.options.registry import all_options
+from kazsocial.kernel.ids import TenantId
 from conftest import PEOPLE_MODULES, allowed_import
 
-from kazmax.options.areas.people import OPTIONS
-from kazmax.options.registry import by_id
-from kazmax.kernel.base import Adapter, Port, is_tenantless
+from kazsocial.options.areas.people import OPTIONS
+from kazsocial.options.registry import by_id
+from kazsocial.kernel.base import Adapter, Port, is_tenantless
 
-PACKAGE = Path(kazmax.__file__).resolve().parent
+PACKAGE = Path(kazsocial.__file__).resolve().parent
 #: The people part's modules (tenancy so far), then its areas not yet moved.
 PORT_MODULES = (
-    *(f"kazmax.modules.{m}.ports" for m in PEOPLE_MODULES),
-    "kazmax.modules.channels.notifications",
+    *(f"kazsocial.modules.{m}.ports" for m in PEOPLE_MODULES),
+    "kazsocial.modules.channels.notifications",
 )
-ADAPTER_PACKAGES = (*(f"kazmax.modules.{m}.adapters" for m in PEOPLE_MODULES
-                      if (Path(kazmax.__file__).parent / "modules" / m / "adapters").is_dir()),
-                    "kazmax.modules.channels.notifiers",
-                    "kazmax.modules.channels.telegram.adapters",
-                    "kazmax.modules.channels.discord.adapters",
-                    "kazmax.modules.channels.slack.adapters",
-                    "kazmax.modules.channels.whatsapp.adapters",
-                    "kazmax.modules.channels.teams.adapters",
-                    "kazmax.modules.channels.email.adapters",
-                    "kazmax.modules.channels.web_push.adapters")
+ADAPTER_PACKAGES = (*(f"kazsocial.modules.{m}.adapters" for m in PEOPLE_MODULES
+                      if (Path(kazsocial.__file__).parent / "modules" / m / "adapters").is_dir()),
+                    "kazsocial.modules.channels.notifiers",
+                    "kazsocial.modules.channels.telegram.adapters",
+                    "kazsocial.modules.channels.discord.adapters",
+                    "kazsocial.modules.channels.slack.adapters",
+                    "kazsocial.modules.channels.whatsapp.adapters",
+                    "kazsocial.modules.channels.teams.adapters",
+                    "kazsocial.modules.channels.email.adapters",
+                    "kazsocial.modules.channels.web_push.adapters")
 OPTIONS_BY_ID = by_id()
 CTX = Context(TenantId(uuid4()), Actor(ActorKind.SYSTEM, uuid4()), "test-trace")
 
@@ -183,7 +183,7 @@ def import_problems(source: str, allowed: tuple[str, ...]) -> list[str]:
             names = [node.module or ""]
         for name in names:
             top = name.split(".")[0]
-            if top == "__future__" or (top in sys.stdlib_module_names and top != "kazmax"):
+            if top == "__future__" or (top in sys.stdlib_module_names and top != "kazsocial"):
                 continue
             if not any(name == prefix or name.startswith(prefix + ".") for prefix in allowed):
                 out.append(name)
@@ -224,8 +224,8 @@ def test_every_port_has_an_adapter() -> None:
 @pytest.mark.parametrize("name", PORT_MODULES)
 def test_ports_import_only_core_and_ports(name: str) -> None:
     source = Path(importlib.import_module(name).__file__).read_text(encoding="utf-8")
-    bad = import_problems(source, ("kazmax.kernel", "kazmax.ports"))
-    assert [b for b in bad if not allowed_import(b, name, ("kazmax.kernel", "kazmax.ports"))] == []
+    bad = import_problems(source, ("kazsocial.kernel", "kazsocial.ports"))
+    assert [b for b in bad if not allowed_import(b, name, ("kazsocial.kernel", "kazsocial.ports"))] == []
 
 
 # --- the adapters --------------------------------------------------------------------------------
@@ -275,8 +275,8 @@ def test_adapter_stub_bodies_are_only_not_wired(name: str) -> None:
 @pytest.mark.parametrize("name", _adapter_modules())
 def test_adapters_import_only_core_and_ports(name: str) -> None:
     source = Path(importlib.import_module(name).__file__).read_text(encoding="utf-8")
-    bad = import_problems(source, ("kazmax.kernel", "kazmax.ports"))
-    assert [b for b in bad if not allowed_import(b, name, ("kazmax.kernel", "kazmax.ports"))] == []
+    bad = import_problems(source, ("kazsocial.kernel", "kazsocial.ports"))
+    assert [b for b in bad if not allowed_import(b, name, ("kazsocial.kernel", "kazsocial.ports"))] == []
 
 
 def test_structural_checks_negative_controls() -> None:
@@ -289,10 +289,10 @@ def test_structural_checks_negative_controls() -> None:
     assert stub_body_problems(bad_stub) == ["X.__init__", "X.a"]
     bad_imports = (
         "import httpx\n"
-        "from kazmax.modules.channels.adapters import teams\n"
-        "from kazmax.kernel.base import Port\n"
+        "from kazsocial.modules.channels.adapters import teams\n"
+        "from kazsocial.kernel.base import Port\n"
     )
-    assert import_problems(bad_imports, ("kazmax.kernel", "kazmax.ports")) == [
+    assert import_problems(bad_imports, ("kazsocial.kernel", "kazsocial.ports")) == [
         "httpx",
-        "kazmax.modules.channels.adapters",
+        "kazsocial.modules.channels.adapters",
     ]

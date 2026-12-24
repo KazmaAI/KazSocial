@@ -6,11 +6,11 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.ids import TenantId
-from kazmax.modules.channels.ports import ChannelConnection
-from kazmax.modules.channels.services.desk import ApprovalDesk
-from kazmax.modules.security.ports import SecretValue
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.ids import TenantId
+from kazsocial.modules.channels.ports import ChannelConnection
+from kazsocial.modules.channels.services.desk import ApprovalDesk
+from kazsocial.modules.security.ports import SecretValue
 from test_start import run
 
 _TENANT = "00000000-0000-7000-8000-0000000000f1"
@@ -68,7 +68,7 @@ def test_a_failed_secret_read_raises() -> None:
 
 
 def test_a_missing_secret_refuses_by_name() -> None:
-    from kazmax.kernel.errors import ConfigError
+    from kazsocial.kernel.errors import ConfigError
 
     desk = ApprovalDesk(None, None, None, None)
     with pytest.raises(ConfigError, match="secret"):
@@ -82,7 +82,7 @@ def test_a_failed_reviewer_read_raises() -> None:
 
 
 def test_an_unrouted_webhook_is_refused() -> None:
-    from kazmax.modules.channels.services.service import ChannelService
+    from kazsocial.modules.channels.services.service import ChannelService
 
     class _NoRoute:
         async def route(self, key):
@@ -93,7 +93,7 @@ def test_an_unrouted_webhook_is_refused() -> None:
 
 
 def test_a_failed_route_raises() -> None:
-    from kazmax.modules.channels.services.service import ChannelService
+    from kazsocial.modules.channels.services.service import ChannelService
 
     class _DownRoute:
         async def route(self, key):
@@ -104,7 +104,7 @@ def test_a_failed_route_raises() -> None:
 
 
 def test_a_failed_desk_read_raises() -> None:
-    from kazmax.modules.channels.services.service import ChannelService
+    from kazsocial.modules.channels.services.service import ChannelService
 
     class _Store:
         async def route(self, key):

@@ -1,13 +1,13 @@
 # Where the guide did not say what to do
 
 Read on 18 December 2026, while building the Mastodon network module.
-Each item is `guide` (KazmaX's documentation or tools should answer it) or
+Each item is `guide` (KazSocial's documentation or tools should answer it) or
 `platform` (only Mastodon, or a server's admins, can answer it).
 
 The module check's last line was `No problems. لا مشكلات.`
 The mention-to-reply path runs in this package's tests, against the
 in-process simulator and against a listener on 127.0.0.1.
-It does not run through KazmaX's governor or effect journal.
+It does not run through KazSocial's governor or effect journal.
 That is item 1. Contract state in `module.toml` stays omitted, so it is
 `draft`, because that runtime path has not run.
 
@@ -15,7 +15,7 @@ That is item 1. Contract state in `module.toml` stays omitted, so it is
 
 - Section: "3. Start from the template", the paragraphs that start "Add a platform with `add_module`".
 - Kind: guide.
-- Expected: the import path, the argument names, and a call that loads one organisation which already uses the Company profile. The call passes `query`. `query` runs `select kazmax_tenant_settings_json(<organisation id>)::text` and returns that text. The call does not replace `governor.circuit.default` or `governor.public_approval`. Then a made-up mention is fetched and a reply is permitted and journaled against the simulator.
+- Expected: the import path, the argument names, and a call that loads one organisation which already uses the Company profile. The call passes `query`. `query` runs `select kazsocial_tenant_settings_json(<organisation id>)::text` and returns that text. The call does not replace `governor.circuit.default` or `governor.public_approval`. Then a made-up mention is fetched and a reply is permitted and journaled against the simulator.
 - What the guide gives: the name `add_module`, the rule that the organisation already has a profile, the `query` contract, and the list of reasons the add is refused. Section 6 names `Governor.decide`, `Governor.permit`, `EffectService.perform`, and `FlowService.run` as contracts that were proved elsewhere. It does not show a call.
 - What I did: I did not call `add_module`. I did not open `src/` to find it. Step 4 did not run.
 
@@ -184,20 +184,20 @@ I opened these. I did not open `src/`, `tests/`, `AGENTS.md`, `docs/06-architect
 - `docs/10-developer-guide.md`. The assignment says to follow it.
 - `docs/10-developer-guide.ar.md`. Grep only, for `add_module`, `NotWired`, and `fetch_new`, to see whether the Arabic guide named a call the English guide omitted. The matching lines track the English section. I did not read the Arabic file through.
 - `docs/08-modules.md`, the sections "X's rules as floors" and "Instagram, WhatsApp and Messenger as floors" (from heading to the next heading). The read window also included the first lines of "X tables, table by table". A heading search of the whole file was used only to find those two sections. I did not use the X floor ids on Mastodon.
-- `templates/network/` including `pyproject.toml`, `tests/test_module.py`, and the package under `kazmax_place_network/`. The guide says to copy that starter and not to edit the starter in place.
+- `templates/network/` including `pyproject.toml`, `tests/test_module.py`, and the package under `kazsocial_place_network/`. The guide says to copy that starter and not to edit the starter in place.
 - `scripts/new_module.py`. The guide says to copy with this command. I read it to see the arguments and the hyphen rule in item 23.
 
 I did not open these source files. I called `inspect.signature` (and, for two ids, `__supertype__`) because the guide names the fields and not the constructor types:
 
-- `kazmax.modules.conversations.ports.NetworkCapabilities`
-- `kazmax.modules.conversations.ports.FloorVerdict`
-- `kazmax.modules.conversations.ports.NetworkFloor`
-- `kazmax.modules.conversations.ports.ProposedAction`
-- `kazmax.modules.conversations.ports.NetworkId`
-- `kazmax.modules.conversations.ports.ConnectedAccountId`
-- `kazmax.modules.conversations.ports.InteractionId`
-- `kazmax.modules.security.ports.OutboundRequest`
-- `kazmax.modules.security.ports.SecretStorePort.resolve`
-- `kazmax.kernel.base.Adapter.__init__`
+- `kazsocial.modules.conversations.ports.NetworkCapabilities`
+- `kazsocial.modules.conversations.ports.FloorVerdict`
+- `kazsocial.modules.conversations.ports.NetworkFloor`
+- `kazsocial.modules.conversations.ports.ProposedAction`
+- `kazsocial.modules.conversations.ports.NetworkId`
+- `kazsocial.modules.conversations.ports.ConnectedAccountId`
+- `kazsocial.modules.conversations.ports.InteractionId`
+- `kazsocial.modules.security.ports.OutboundRequest`
+- `kazsocial.modules.security.ports.SecretStorePort.resolve`
+- `kazsocial.kernel.base.Adapter.__init__`
 
 `FloorVerdict.reason` is `Bilingual | None`. `SecretStorePort.resolve` is a coroutine. `Adapter.__init__` takes a mapping. `ConnectedAccountId` and `InteractionId` name `uuid.UUID` as their supertype. The guide's own sample still passes the string `"account"` into `ProposedAction`, and that call succeeded, so the tests pass strings the same way.

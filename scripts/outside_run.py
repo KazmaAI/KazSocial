@@ -1,12 +1,12 @@
 """One outside module from its wheel, end to end.
 
-Run by a Python that has the KazmaX wheel and the module's wheel installed, with
+Run by a Python that has the KazSocial wheel and the module's wheel installed, with
 no repository on ``sys.path``. It starts a disposable pgvector Postgres, applies
 every migration, applies the module's own profile to a new organisation, then
 runs the composition example printed in ``docs/10-developer-guide.md`` and
 delivers one reply through the module's simulator. No real platform is called.
 
-``KAZMAX_OUTSIDE_MODULE`` names the module (default ``bluesky.network``).
+``KAZSOCIAL_OUTSIDE_MODULE`` names the module (default ``bluesky.network``).
 The exit code is 0 only when the simulator received the reply.
 """
 
@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 from uuid import UUID, uuid4
 
-CONTAINER = f"kazmax-pg18-outside-{uuid4().hex[:10]}"
+CONTAINER = f"kazsocial-pg18-outside-{uuid4().hex[:10]}"
 REF = "secret://00000000-0000-7000-8000-0000000000c1"
 TENANT = "00000000-0000-7000-8000-0000000000c2"
 WORKSPACE = "00000000-0000-7000-8000-0000000000c3"
@@ -45,8 +45,8 @@ def _cmd(args: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def main() -> int:
-    module = os.environ.get("KAZMAX_OUTSIDE_MODULE", "bluesky.network")
-    password = "kazmax-outside-password"
+    module = os.environ.get("KAZSOCIAL_OUTSIDE_MODULE", "bluesky.network")
+    password = "kazsocial-outside-password"
     _cmd(["docker", "rm", "-f", CONTAINER])
     started = _cmd([
         "docker", "run", "-d", "--name", CONTAINER, "--rm", "-p", "127.0.0.1::5432",
@@ -78,13 +78,13 @@ def _run(work):
 async def _path(admin: str, module_id: str) -> int:
     import psycopg
 
-    from kazmax import start
-    from kazmax.modules.profiles.services.profiles import (
+    from kazsocial import start
+    from kazsocial.modules.profiles.services.profiles import (
         add_module, apply_profile, load_registered,
     )
-    from kazmax.modules.runtime.services.registry import AdapterRegistry, build_registry
-    from kazmax.modules.security.adapters.http import PinnedHttpClient
-    from kazmax.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
+    from kazsocial.modules.runtime.services.registry import AdapterRegistry, build_registry
+    from kazsocial.modules.security.adapters.http import PinnedHttpClient
+    from kazsocial.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
 
     dsn = await _ready(psycopg, admin)
     say("Postgres is ready.")
@@ -116,7 +116,7 @@ async def _path(admin: str, module_id: str) -> int:
 
     def query(sql: str) -> str:
         with psycopg.connect(dsn, autocommit=True) as conn:
-            conn.execute("select set_config('kazmax.tenant_id', %s, false)", (TENANT,))
+            conn.execute("select set_config('kazsocial.tenant_id', %s, false)", (TENANT,))
             row = conn.execute(sql).fetchone()
         return "" if row is None or row[0] is None else str(row[0])
 
@@ -131,7 +131,7 @@ async def _path(admin: str, module_id: str) -> int:
 
     app = PostgresDatabase({"dsn_ref": REF, "secrets": vault})
     http = PinnedHttpClient()
-    from kazmax_bluesky_network.simulator import BlueskySimulator
+    from kazsocial_bluesky_network.simulator import BlueskySimulator
 
     sim = BlueskySimulator()
     server = await sim.serve()
@@ -165,16 +165,16 @@ async def _path(admin: str, module_id: str) -> int:
 async def _deliver(migrator, app, vault, registry, started, sim, channel, module_id) -> int:
     from datetime import datetime, timezone
 
-    from kazmax.kernel.context import Actor, ActorKind, Context
-    from kazmax.kernel.ids import TenantId, WorkspaceId, new_id
-    from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId
-    from kazmax.modules.conversations.ports import (
+    from kazsocial.kernel.context import Actor, ActorKind, Context
+    from kazsocial.kernel.ids import TenantId, WorkspaceId, new_id
+    from kazsocial.modules.channels.ports import ChannelConnection, ChannelConnectionId
+    from kazsocial.modules.conversations.ports import (
         AccountStatus, ConnectedAccount, ConnectedAccountId, Draft, DraftId, DraftState,
         DraftVersion, IntakeCursor, IntakeReceive, Interaction, InteractionId, NetworkId,
         Visibility,
     )
-    from kazmax.modules.governor.adapters.postgres import PostgresCircuitStore
-    from kazmax.modules.governor.ports import (
+    from kazsocial.modules.governor.adapters.postgres import PostgresCircuitStore
+    from kazsocial.modules.governor.ports import (
         Circuit, CircuitId, CircuitMode, TrustLevel, UseKind,
     )
 
@@ -249,7 +249,7 @@ async def _deliver(migrator, app, vault, registry, started, sim, channel, module
         language="en", written_at=now, by_agent=True,
     )
 
-    from kazmax.modules.conversations.adapters.postgres import PostgresConversationStore
+    from kazsocial.modules.conversations.adapters.postgres import PostgresConversationStore
 
     await PostgresConversationStore(
         {"database": app}, registries=started.registries,
@@ -266,7 +266,7 @@ async def _deliver(migrator, app, vault, registry, started, sim, channel, module
     namespace: dict = {}
     exec(block.group(1), namespace)  # noqa: S102 - the guide's own code
 
-    import kazmax.composition as composition
+    import kazsocial.composition as composition
 
     original = composition.build_runtime
     holder: dict = {}
@@ -332,7 +332,7 @@ class _Channel:
     async def parse_webhook(self, headers, body):
         from datetime import datetime, timezone
 
-        from kazmax.modules.channels.ports import ChatType, IncomingMessage, MessageKind
+        from kazsocial.modules.channels.ports import ChatType, IncomingMessage, MessageKind
 
         del headers, body
         return (IncomingMessage(
@@ -343,7 +343,7 @@ class _Channel:
         ),)
 
     async def send_card(self, ctx, connection, chat_id, card):
-        from kazmax.modules.channels.ports import SentMessage
+        from kazsocial.modules.channels.ports import SentMessage
 
         del ctx, connection
         self.cards.append((str(chat_id), card.body))
@@ -361,11 +361,11 @@ async def _ready(psycopg, admin: str) -> str:
             current = str((await (await conn.execute("select current_database()")).fetchone())[0])
             if "test" not in current.lower():
                 exists = await conn.execute(
-                    "select 1 from pg_database where datname = %s", ("kazmax_test",),
+                    "select 1 from pg_database where datname = %s", ("kazsocial_test",),
                 )
                 if await exists.fetchone() is None:
-                    await conn.execute("create database kazmax_test")
-                admin = admin.replace("dbname=postgres", "dbname=kazmax_test")
+                    await conn.execute("create database kazsocial_test")
+                admin = admin.replace("dbname=postgres", "dbname=kazsocial_test")
                 continue
             return admin
         finally:
@@ -386,7 +386,7 @@ class _Vault:
         return self._values[ref]
 
     async def resolve(self, ctx, ref) -> object:
-        from kazmax.modules.security.ports import SecretValue
+        from kazsocial.modules.security.ports import SecretValue
 
         del ctx
         key = ref.uri() if hasattr(ref, "uri") else str(ref)

@@ -19,9 +19,9 @@ from uuid import UUID
 
 import pytest
 
-from kazmax.kernel.errors import PolicyRefused
-from kazmax.kernel.ids import WorkspaceId, new_id
-from kazmax.modules.conversations.ports import (
+from kazsocial.kernel.errors import PolicyRefused
+from kazsocial.kernel.ids import WorkspaceId, new_id
+from kazsocial.modules.conversations.ports import (
     AccountStatus,
     ConnectedAccount,
     ConnectedAccountId,
@@ -43,11 +43,11 @@ from kazmax.modules.conversations.ports import (
     challenge_secret,
     webhook_secret,
 )
-from kazmax.modules.runtime.services.host import Host
-from kazmax.modules.runtime.services.worker import RuntimeWorker
-from kazmax.modules.security.ports import SecretValue
-from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
-from kazmax.modules.storage.ports import RouteKind
+from kazsocial.modules.runtime.services.host import Host
+from kazsocial.modules.runtime.services.worker import RuntimeWorker
+from kazsocial.modules.security.ports import SecretValue
+from kazsocial.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+from kazsocial.modules.storage.ports import RouteKind
 
 import test_inbound_events as inbound
 import test_runtime_repair as repair
@@ -404,7 +404,7 @@ def test_the_webhook_example_in_both_guides_runs_as_printed(ready) -> None:
 
 
 def test_the_built_runtime_takes_a_webhook(ready) -> None:
-    from kazmax.composition import RuntimeNeeds, build_runtime
+    from kazsocial.composition import RuntimeNeeds, build_runtime
     from test_start import MemoryVault
 
     runtime = build_runtime(RuntimeNeeds(

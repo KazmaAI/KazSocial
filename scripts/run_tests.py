@@ -99,17 +99,17 @@ def share(parts: dict[str, list[str]], job: int, of: int) -> list[str]:
 
 
 def _database(part: str) -> str:
-    box = f"kazmax-tests-{part.replace('_', '-')}"
+    box = f"kazsocial-tests-{part.replace('_', '-')}"
     subprocess.run(["docker", "rm", "-f", box], capture_output=True)
     subprocess.run(
         ["docker", "run", "-d", "--name", box, "-e", "POSTGRES_PASSWORD=test",
-         "-e", "POSTGRES_DB=kazmax_test", "--tmpfs", "/var/lib/postgresql", IMAGE],
+         "-e", "POSTGRES_DB=kazsocial_test", "--tmpfs", "/var/lib/postgresql", IMAGE],
         check=True, stdout=subprocess.DEVNULL,
     )
     for _ in range(240):
         ready = subprocess.run(
             ["docker", "exec", box, "pg_isready", "-h", "127.0.0.1", "-U", "postgres",
-             "-d", "kazmax_test"], capture_output=True)
+             "-d", "kazsocial_test"], capture_output=True)
         if ready.returncode == 0:
             return box
         time.sleep(0.5)
@@ -140,7 +140,7 @@ def main() -> int:
     parts = split(ids)
     waiting = share(parts, args.job, args.of)
     print(f"{len(ids)} tests in {len(parts)} parts. This job runs {', '.join(waiting)}.", flush=True)
-    temp = Path(tempfile.mkdtemp(prefix="kazmax-tests-"))
+    temp = Path(tempfile.mkdtemp(prefix="kazsocial-tests-"))
     running: dict[str, tuple[subprocess.Popen, float, str]] = {}
     clean, passed = True, 0
     try:
@@ -153,7 +153,7 @@ def main() -> int:
                     python = _own_environment(temp / f"env-{name}")
                 (temp / f"{name}.ids").write_text("\n".join(parts[name]) + "\n", encoding="utf-8")
                 env = {
-                    **os.environ, "PYTHONUTF8": "1", "KAZMAX_TEST_PG_CONTAINER": box,
+                    **os.environ, "PYTHONUTF8": "1", "KAZSOCIAL_TEST_PG_CONTAINER": box,
                     "PATH": str(Path(python).parent) + os.pathsep + os.environ["PATH"],
                 }
                 with (temp / f"{name}.log").open("w", encoding="utf-8") as log:

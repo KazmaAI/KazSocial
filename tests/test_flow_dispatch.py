@@ -10,14 +10,14 @@ import asyncio
 from datetime import datetime, time, timezone
 from uuid import uuid4
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.ids import TenantId, WorkspaceId
-from kazmax.modules.conversations.ports import Visibility
-from kazmax.modules.flows.ports import (
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.ids import TenantId, WorkspaceId
+from kazsocial.modules.conversations.ports import Visibility
+from kazsocial.modules.flows.ports import (
     Flow, FlowApproval, FlowId, FlowStatus, LimitScope,
 )
-from kazmax.modules.flows.services.loop import FlowService
-from kazmax.modules.governor.ports import Outcome as GovernorOutcome
+from kazsocial.modules.flows.services.loop import FlowService
+from kazsocial.modules.governor.ports import Outcome as GovernorOutcome
 
 
 def _ctx() -> Context:
@@ -104,8 +104,8 @@ def _flow(**changed) -> Flow:
 
 def _registry(public=(), private=()):
     """The built-in kinds a flow needs, plus one outside module's action."""
-    from kazmax.kernel.i18n import Bilingual
-    from kazmax.kernel.registry import Declaration, Registered, Registries, RegistryKind
+    from kazsocial.kernel.i18n import Bilingual
+    from kazsocial.kernel.registry import Declaration, Registered, Registries, RegistryKind
 
     like = Declaration("placeext.like", Bilingual("Like", "إعجاب"))
     entries = [
@@ -140,9 +140,9 @@ def _service(flow: Flow, visibility: Visibility, registries=None):
 
 
 def test_the_conversation_registry_classifies_every_shared_action() -> None:
-    from kazmax.kernel.registry import Registered, Registries, RegistryKind
-    from kazmax.modules.conversations.kinds import PRIVATE_ACTIONS, PUBLIC_ACTIONS
-    from kazmax.modules.conversations.ports import action_visibility
+    from kazsocial.kernel.registry import Registered, Registries, RegistryKind
+    from kazsocial.modules.conversations.kinds import PRIVATE_ACTIONS, PUBLIC_ACTIONS
+    from kazsocial.modules.conversations.ports import action_visibility
 
     entries = tuple(
         Registered(RegistryKind.PUBLIC_ACTIONS, item.id, "conversations", item)

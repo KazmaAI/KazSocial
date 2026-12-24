@@ -11,7 +11,7 @@ import pytest
 
 import test_gap_events as events
 import test_inbound_events as inbound
-from kazmax.modules.conversations.ports import EventEffect, FetchResult, Visibility
+from kazsocial.modules.conversations.ports import EventEffect, FetchResult, Visibility
 from test_private_approval import ready, run  # noqa: F401  (the module fixture)
 
 
@@ -85,7 +85,7 @@ def test_a_deleted_person_leaves_nothing_behind(ready, off) -> None:  # noqa: F8
 
 
 async def _drafted(ready, world, interaction):
-    from kazmax.kernel.ids import new_id
+    from kazsocial.kernel.ids import new_id
 
     draft = new_id()
     await ready.migrator.execute(
@@ -220,7 +220,7 @@ class _Polled:
 
 
 def _runtime(ready, adapter, **needs):  # noqa: F811
-    from kazmax.composition import RuntimeNeeds, build_runtime
+    from kazsocial.composition import RuntimeNeeds, build_runtime
 
     runtime = build_runtime(RuntimeNeeds(
         database=ready.app, registries=ready.started.registries, modules=ready.started.modules,
@@ -330,7 +330,7 @@ def test_two_workers_never_poll_one_account_together(ready) -> None:  # noqa: F8
 
 def test_a_failing_or_hanging_account_delays_no_other(ready) -> None:  # noqa: F811
     async def body() -> None:
-        from kazmax.kernel.errors import RefusedBeforeEffect
+        from kazsocial.kernel.errors import RefusedBeforeEffect
 
         adapter = _Polled()
         hangs = await _polled_org(ready, adapter, "a-hang")
@@ -439,7 +439,7 @@ def test_many_polls_leave_most_database_connections_free(ready) -> None:  # noqa
 
 
 def test_no_more_accounts_are_claimed_while_too_many_polls_run() -> None:
-    from kazmax.modules.runtime.services.poller import MAX_POLLS, Poller
+    from kazsocial.modules.runtime.services.poller import MAX_POLLS, Poller
 
     async def body() -> None:
         host = SimpleNamespace(claimed=0)

@@ -14,22 +14,22 @@ from types import SimpleNamespace
 
 import pytest
 
-from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import PolicyRefused, RefusedBeforeEffect
-from kazmax.kernel.i18n import Bilingual
-from kazmax.kernel.ids import new_id
-from kazmax.modules.channels.adapters.store_postgres import PostgresChannelLinks
-from kazmax.modules.channels.ports import ChatType, MessageKind
-from kazmax.modules.channels.services.desk import ApprovalDesk
-from kazmax.modules.channels.services.service import ChannelService
-from kazmax.modules.flows.ports import (
+from kazsocial.kernel.effects import EffectResult, Outcome
+from kazsocial.kernel.errors import PolicyRefused, RefusedBeforeEffect
+from kazsocial.kernel.i18n import Bilingual
+from kazsocial.kernel.ids import new_id
+from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
+from kazsocial.modules.channels.ports import ChatType, MessageKind
+from kazsocial.modules.channels.services.desk import ApprovalDesk
+from kazsocial.modules.channels.services.service import ChannelService
+from kazsocial.modules.flows.ports import (
     ApprovalPending, Flow, FlowApproval, FlowId, FlowStatus,
 )
-from kazmax.modules.runtime.services.host import Host
-from kazmax.modules.governor.ports import JudgedAction
-from kazmax.modules.profiles.ports import SettingRefused
-from kazmax.modules.profiles.services.profiles import change_refusal, load_registered
-from kazmax.modules.storage.ports import CouldNotTell, NotYet
+from kazsocial.modules.runtime.services.host import Host
+from kazsocial.modules.governor.ports import JudgedAction
+from kazsocial.modules.profiles.ports import SettingRefused
+from kazsocial.modules.profiles.services.profiles import change_refusal, load_registered
+from kazsocial.modules.storage.ports import CouldNotTell, NotYet
 
 import test_runtime_repair as repair
 from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
@@ -50,8 +50,8 @@ async def _set(world, value: str | None, key: str = _PRIVATE) -> None:
     else:
         statement = f"""update tenant_settings set value = '"{value}"' where {where}"""
     await world.ready.migrator.execute(
-        f"select set_config('kazmax.tenant_id', '{world.tenant}', false);\n"
-        f"{statement};\nreset kazmax.tenant_id;"
+        f"select set_config('kazsocial.tenant_id', '{world.tenant}', false);\n"
+        f"{statement};\nreset kazsocial.tenant_id;"
     )
 
 
@@ -378,9 +378,9 @@ def test_a_caller_cannot_state_a_fact(ready) -> None:
 async def _block(world) -> None:
     """The platform reported that this person blocked the account."""
     await world.ready.migrator.execute(
-        f"select set_config('kazmax.tenant_id', '{world.tenant}', false);\n"
+        f"select set_config('kazsocial.tenant_id', '{world.tenant}', false);\n"
         f"update conv_people set blocked_us = true where id = '{world.person_id}';\n"
-        "reset kazmax.tenant_id;"
+        "reset kazsocial.tenant_id;"
     )
 
 
@@ -553,7 +553,7 @@ def _starter_settings() -> dict:
     """The governor settings the network starter's own profile declares."""
     path = (
         Path(__file__).resolve().parents[1] / "templates" / "network"
-        / "kazmax_place_network" / "profiles" / "place.profile.toml"
+        / "kazsocial_place_network" / "profiles" / "place.profile.toml"
     )
     return tomllib.loads(path.read_text(encoding="utf-8"))["settings"]
 
@@ -561,11 +561,11 @@ def _starter_settings() -> dict:
 async def _store_settings(world, settings: dict) -> None:
     for key, value in settings.items():
         await world.ready.migrator.execute(
-            f"select set_config('kazmax.tenant_id', '{world.tenant}', false);\n"
+            f"select set_config('kazsocial.tenant_id', '{world.tenant}', false);\n"
             "insert into tenant_settings (id, tenant_id, key, value) values "
             f"""('{new_id()}', '{world.tenant}', '{key}', '"{value}"') """
             "on conflict (tenant_id, key) do update set value = excluded.value;\n"
-            "reset kazmax.tenant_id;"
+            "reset kazsocial.tenant_id;"
         )
 
 
@@ -648,12 +648,12 @@ class _Vault:
 
 async def _hold_token(world, *, ends: str = "1 hour") -> None:
     await world.ready.migrator.execute(
-        f"select set_config('kazmax.tenant_id', '{world.tenant}', false);\n"
+        f"select set_config('kazsocial.tenant_id', '{world.tenant}', false);\n"
         "insert into conv_reply_tokens "
         "(id, tenant_id, account_id, interaction_id, state, sealed, expires_at) values "
         f"('{new_id()}', '{world.tenant}', '{world.account_id}', '{world.interaction.id}', "
         f"'held', convert_to('made-up-token', 'UTF8'), now() + interval '{ends}');\n"
-        "reset kazmax.tenant_id;"
+        "reset kazsocial.tenant_id;"
     )
 
 
@@ -956,7 +956,7 @@ def test_automatic_waits_are_bounded_from_the_first_attempt(ready) -> None:
 
 def test_the_bluesky_rate_limit_names_its_time(monkeypatch) -> None:
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "examples" / "bluesky"))
-    from kazmax_bluesky_network.ports import RateLimited
+    from kazsocial_bluesky_network.ports import RateLimited
 
     until = _later(minutes=5)
     assert RateLimited(until).not_before == until
@@ -981,7 +981,7 @@ async def _vote(world, request, member) -> None:
 async def _request_row(world, request) -> str:
     return await world.ready.migrator.fetch_text(
         "select status || ' ' || approvals_count || ' ' || "
-        f"kazmax_request_permits(tenant_id, id) from approval_requests where id = '{request}'"
+        f"kazsocial_request_permits(tenant_id, id) from approval_requests where id = '{request}'"
     )
 
 
@@ -1176,7 +1176,7 @@ def test_a_suspended_members_press_is_an_ordinary_refusal(ready) -> None:
         said = str(refused.value.safe_message)
         assert "not active" in said and "غير نشط" in said
         assert refused.value.__cause__ is None and refused.value.__context__ is None
-        for leak in ("RaiseException", "CONTEXT", "PL/pgSQL", "kazmax_"):
+        for leak in ("RaiseException", "CONTEXT", "PL/pgSQL", "kazsocial_"):
             assert leak not in said
         assert world.sender.sent == []
         assert await world.ready.migrator.fetch_text(
@@ -1190,8 +1190,8 @@ def test_a_suspended_members_press_is_an_ordinary_refusal(ready) -> None:
 
 def test_the_private_send_option_is_wired_and_off_it_stops_the_send(ready) -> None:
     """With it on, ``test_none_lets_the_private_reply_leave`` sends."""
-    from kazmax.kernel.options import Status
-    from kazmax.kernel.registry import RegistryKind
+    from kazsocial.kernel.options import Status
+    from kazsocial.kernel.registry import RegistryKind
 
     option_id = "conversations.approval.send_private"
     option = ready.started.registries.get(RegistryKind.OPTIONS, option_id).value
@@ -1201,10 +1201,10 @@ def test_the_private_send_option_is_wired_and_off_it_stops_the_send(ready) -> No
         world = await _private_world(ready, "option-off")
         await _set(world, "none")
         await world.ready.migrator.execute(
-            f"select set_config('kazmax.tenant_id', '{world.tenant}', false);\n"
+            f"select set_config('kazsocial.tenant_id', '{world.tenant}', false);\n"
             "update profile_options set enabled = false "
             f"where tenant_id = '{world.tenant}' and option_id = '{option_id}';\n"
-            "reset kazmax.tenant_id;"
+            "reset kazsocial.tenant_id;"
         )
         with pytest.raises(PolicyRefused):
             await _send(world)

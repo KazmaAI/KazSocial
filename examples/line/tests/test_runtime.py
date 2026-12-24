@@ -4,9 +4,9 @@ A signed webhook in, a card to a reviewer, the approval, one reply through the
 simulator. Nothing leaves this machine: LINE, the chat app and the model are
 in-process doubles.
 
-It needs ``KAZMAX_LINE_DSN``, the owner's connection string of a new database,
+It needs ``KAZSOCIAL_LINE_DSN``, the owner's connection string of a new database,
 and ``line.network`` as an installed module. ``tests/test_line_example.py`` at
-the root of KazmaX supplies both.
+the root of KazSocial supplies both.
 """
 
 from __future__ import annotations
@@ -24,40 +24,40 @@ from uuid import uuid4
 
 import pytest
 
-DSN = os.environ.get("KAZMAX_LINE_DSN")
-pytestmark = pytest.mark.skipif(not DSN, reason="set KAZMAX_LINE_DSN")
+DSN = os.environ.get("KAZSOCIAL_LINE_DSN")
+pytestmark = pytest.mark.skipif(not DSN, reason="set KAZSOCIAL_LINE_DSN")
 
-from kazmax import start  # noqa: E402
-from kazmax.composition import RuntimeNeeds, build_runtime, prepare_runtime_role  # noqa: E402
-from kazmax.kernel.context import Actor, ActorKind, Context  # noqa: E402
-from kazmax.kernel.i18n import Locale  # noqa: E402
-from kazmax.kernel.ids import new_id  # noqa: E402
-from kazmax.modules.channels.ports import ChannelConnection, ChannelConnectionId  # noqa: E402
-from kazmax.modules.conversations.ports import (  # noqa: E402
+from kazsocial import start  # noqa: E402
+from kazsocial.composition import RuntimeNeeds, build_runtime, prepare_runtime_role  # noqa: E402
+from kazsocial.kernel.context import Actor, ActorKind, Context  # noqa: E402
+from kazsocial.kernel.i18n import Locale  # noqa: E402
+from kazsocial.kernel.ids import new_id  # noqa: E402
+from kazsocial.modules.channels.ports import ChannelConnection, ChannelConnectionId  # noqa: E402
+from kazsocial.modules.conversations.ports import (  # noqa: E402
     AccountStatus, ConnectedAccount, ConnectedAccountId, Draft, DraftId, DraftState, DraftVersion,
     NetworkId, ReplyWindow,
 )
-from kazmax.modules.flows.ports import (  # noqa: E402
+from kazsocial.modules.flows.ports import (  # noqa: E402
     ApprovalPending, Flow, FlowApproval, FlowId, FlowStatus,
 )
-from kazmax.modules.identity.adapters.users_postgres import PostgresUserStore  # noqa: E402
-from kazmax.modules.models.adapters.ollama import OllamaProvider  # noqa: E402
-from kazmax.modules.profiles.services.profiles import (  # noqa: E402
+from kazsocial.modules.identity.adapters.users_postgres import PostgresUserStore  # noqa: E402
+from kazsocial.modules.models.adapters.ollama import OllamaProvider  # noqa: E402
+from kazsocial.modules.profiles.services.profiles import (  # noqa: E402
     add_module, apply_profile, load_registered,
 )
-from kazmax.modules.security.adapters.vault import BuiltinVault  # noqa: E402
-from kazmax.modules.security.ports import OutboundResponse, SecretValue  # noqa: E402
-from kazmax.modules.storage.adapters.postgres import (  # noqa: E402
+from kazsocial.modules.security.adapters.vault import BuiltinVault  # noqa: E402
+from kazsocial.modules.security.ports import OutboundResponse, SecretValue  # noqa: E402
+from kazsocial.modules.storage.adapters.postgres import (  # noqa: E402
     PostgresDatabase, PostgresMigrator,
 )
-from kazmax.modules.tenancy.adapters.authz_postgres import PostgresRoleStore  # noqa: E402
-from kazmax.modules.tenancy.adapters.tenancy_postgres import (  # noqa: E402
+from kazsocial.modules.tenancy.adapters.authz_postgres import PostgresRoleStore  # noqa: E402
+from kazsocial.modules.tenancy.adapters.tenancy_postgres import (  # noqa: E402
     PostgresMemberStore, PostgresOrgStore, PostgresTenantStore,
 )
-from kazmax.modules.tenancy.ports import (  # noqa: E402
+from kazsocial.modules.tenancy.ports import (  # noqa: E402
     GrantId, Principal, PrincipalKind, RoleGrant, Scope, ScopeKind, TenantKind, TenantRequest,
 )
-from kazmax_line_network import simulator as line  # noqa: E402
+from kazsocial_line_network import simulator as line  # noqa: E402
 
 HOOK = "made-up-chat-hook"
 REVIEWER = 4242
@@ -120,8 +120,8 @@ class World:
         migrator = PostgresMigrator({"dsn_ref": "secret://owner", "secrets": connections})
         started = await start(migrator, migrator)
         password = secrets.token_hex(16)
-        await prepare_runtime_role(migrator, "kazmax_line_app", password)
-        connections.values["secret://app"] = f"{DSN} user=kazmax_line_app password={password}"
+        await prepare_runtime_role(migrator, "kazsocial_line_app", password)
+        connections.values["secret://app"] = f"{DSN} user=kazsocial_line_app password={password}"
         database = self.database = PostgresDatabase(
             {"dsn_ref": "secret://app", "secrets": connections})
 
@@ -141,7 +141,7 @@ class World:
         # The staff app is the organisation's choice, not the network profile's.
         answers = {
             name: await migrator.fetch_text(f"select {name}('{tenant.id}'::uuid)::text")
-            for name in ("kazmax_tenant_settings_json", "kazmax_tenant_option_choices_json")
+            for name in ("kazsocial_tenant_settings_json", "kazsocial_tenant_option_choices_json")
         }
         added: list[str] = []
         add_module(

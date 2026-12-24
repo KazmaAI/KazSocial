@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from kazmax.kernel.i18n import Bilingual
-from kazmax.options.anchors import ID_PATTERN
-from kazmax.modules.networks.x import options as x_area
+from kazsocial.kernel.i18n import Bilingual
+from kazsocial.options.anchors import ID_PATTERN
+from kazsocial.modules.networks.x import options as x_area
 
 X_ADAPTERS = Path(x_area.__file__).resolve().parent / "adapters"
 _ARABIC_LETTER = re.compile("[ء-ي]")

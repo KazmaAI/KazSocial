@@ -1,0 +1,749 @@
+"""One supported composition of the whole runtime.
+
+:func:`build_runtime` is the one public function that builds the runtime an
+organisation needs: the stores, the governor, the effect service, the drafting
+service, the flow loop, the Host, the worker and a desk for each chat
+connection. It builds them from the installed modules and from
+:class:`RuntimeNeeds`, the documented set of dependencies.
+
+The composition is the answer to "what do I pass to start serving?". Nothing
+here names a platform: the adapters come from the installed modules, through
+the registry.
+
+What the caller supplies:
+
+* ``database``: the relational store (``storage``).
+* ``registries`` and ``modules``: the registries and the installed modules,
+  from ``registries_at_start(loader.find_modules())``.
+* ``secrets``: the secret store the adapters resolve vault references with.
+  When it is omitted, the built-in vault over ``database`` is built, reading
+  the declared local master key file at ``master_key_path``.
+* ``master_key_path``: the install's master key file
+  (``settings.secrets.master_key_path``). Only the vault is given it.
+  Each adapter also gets ``config["settings"]``, which reads its organisation's
+  applied settings (``SettingReader``), scoped to the adapter's module.
+* ``models``: the chat model the drafting service asks.
+* ``policies`` and ``moderation``: the organisation's rule and moderation
+  stores. The built-in Postgres stores are the defaults: they read what a
+  decision needs, answer with no rule when none is stored, and raise when a
+  read fails (the governor then denies). Their writes are still unwired.
+* ``http``: the HTTP client. The pinned client is built when it is omitted.
+* ``module_config``: each module's or adapter's own configuration, such as the
+  platform's real host in ``base_url``. It cannot be given with ``registry``.
+* ``registry``: an adapter registry already built and configured. One is
+  built from the modules when it is omitted.
+
+A network adapter that needs one of the runtime's own services says so on its
+class, and :func:`build_runtime` lends it those calls and no others before it
+returns::
+
+    runtime_needs = {"journal": ("get",), "store": ("get_account",)}
+
+Each entry becomes ``config[name]``, an object with only the named methods.
+``store`` lends ``save_account``, ``get_account``, ``get_person``,
+``get_interaction`` and ``template_name``; ``journal`` lends ``get``; ``flows`` lends
+``runs_for_interaction``. Any other name stops the build. A value the caller
+gave in ``module_config`` is kept. An adapter that declares nothing gets
+nothing new.
+* ``connections``: chat connections to seed before storage is read. The desks
+  are found per request by the organisation and the connection it names, and
+  storage is read each time, so a connection added or disabled while running
+  needs no restart.
+* ``clock``, ``allow_private``, ``lease_s``: the worker's clock, the local
+  addresses flag for the adapters, and the claim lease in seconds.
+
+``Runtime.start()`` starts the one worker; ``Runtime.stop()`` stops it and
+waits for its unit, so nothing stays open or claimed.
+
+Ownership: the caller owns the database, the HTTP client and the registries it
+passes in, and closes them when it is done. The runtime owns only the worker's
+task, and ``stop`` ends it. A start that fails leaves nothing running.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+
+from kazsocial.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused
+from kazsocial.kernel.registry import RegistryKind
+from kazsocial.modules.agent.services.drafting import DraftingService
+from kazsocial.modules.channels.adapters.store_postgres import (
+    PostgresChannelLinks,
+    PostgresChannelOutbox,
+    PostgresChannelStore,
+)
+from kazsocial.modules.channels.ports import ChannelConnection
+from kazsocial.modules.channels.services.desk import ApprovalDesk
+from kazsocial.modules.channels.services.service import ChannelService
+from kazsocial.modules.conversations.adapters.postgres import PostgresConversationStore
+from kazsocial.modules.conversations.services.private import PrivateTextService
+from kazsocial.modules.effects.adapters.effects import PostgresEffectJournal
+from kazsocial.modules.effects.services.service import EffectService
+from kazsocial.modules.flows.adapters.postgres import PostgresFlowStore
+from kazsocial.modules.flows.services.loop import FlowService
+from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
+from kazsocial.modules.governor.adapters.postgres import (
+    PostgresCircuitStore,
+    PostgresDecisionLog,
+    PostgresPolicyStore,
+)
+from kazsocial.modules.governor.services.decide import Governor
+from kazsocial.modules.moderation.adapters.store import PostgresModerationStore
+from kazsocial.modules.runtime.services.host import Host
+from kazsocial.modules.runtime.services.registry import build_registry
+from kazsocial.modules.runtime.services.worker import RuntimeWorker
+from kazsocial.modules.security.adapters.http import PinnedHttpClient
+from kazsocial.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+from kazsocial.modules.storage.ports import tenant_active
+
+
+#: What the runtime lends a network adapter that declares it, and no more.
+#: Sending stays with the runtime: nothing here writes the journal, a flow or
+#: a decision.
+_LENDABLE: dict[str, tuple[str, ...]] = {
+    "store": (
+        "save_account", "get_account", "get_person", "get_interaction", "template_name",
+    ),
+    "journal": ("get",),
+    "flows": ("runs_for_interaction",),
+}
+
+
+class _Lent:
+    """The declared calls of one of the runtime's services, and nothing else."""
+
+    def __init__(self, service: object, calls: Sequence[str]) -> None:
+        for name in calls:
+            setattr(self, name, _forward(getattr(service, name)))
+
+
+def _forward(method):
+    async def call(*args, **kwargs):
+        return await method(*args, **kwargs)
+
+    return call
+
+
+def _lend(registry, registries, services: Mapping[str, object]) -> None:
+    """Give each network adapter what its class declares it needs.
+
+    A declaration that asks for more than is lent is a refusal to build, not a
+    quiet gap that would show at the first call.
+    """
+    for entry in registries.entries:
+        if entry.kind is not RegistryKind.NETWORKS:
+            continue
+        try:
+            adapter = registry.network(entry.id)
+        except ConfigError:
+            continue
+        needs = getattr(type(adapter), "runtime_needs", None)
+        if needs is None:
+            continue
+        for name, calls in needs.items():
+            if (
+                name not in _LENDABLE or isinstance(calls, str)
+                or not set(calls) <= set(_LENDABLE[name])
+            ):
+                raise ConfigError(
+                    f"'{entry.id}' declares a need the runtime does not lend: {name}. "
+                    f"'{entry.id}' يعلن حاجة لا يعيرها وقت التشغيل: {name}."
+                )
+            current = adapter.config.get(name)
+            if current is None or isinstance(current, _Lent):
+                adapter.config[name] = _Lent(services[name], tuple(calls))
+
+
+class _Suspended:
+    """What the send path is told while the organisation is suspended."""
+
+    scope = "suspended"
+
+
+class _SwitchesWhileActive:
+    """The stop switch, with the organisation's status asked first.
+
+    The effect service and the approval cards ask it before anything leaves, so
+    a suspension during a run stops the send. A failed read raises, which they
+    take as "could not tell". The governor keeps the plain switch: a suspension
+    keeps work waiting and refuses nothing for good.
+    """
+
+    def __init__(self, switches, database) -> None:
+        self._switches = switches
+        self._database = database
+
+    async def engaged_for(self, ctx, **asked):
+        if not await tenant_active(self._database, ctx):
+            return _Suspended()
+        return await self._switches.engaged_for(ctx, **asked)
+
+
+class _DraftsWhileActive(DraftingService):
+    """No draft is generated for a suspended organisation."""
+
+    def __init__(self, database, models) -> None:
+        super().__init__(None, models)  # type: ignore[arg-type]
+        self._database = database
+
+    async def draft_reply(self, ctx, request):
+        if not await tenant_active(self._database, ctx):
+            raise KillSwitchEngaged("suspended")
+        return await super().draft_reply(ctx, request)
+
+
+_ROLE_NAME = re.compile(r"(?!pg_)[a-z_][a-z0-9_]{0,62}")
+
+#: Tables that belong to no organisation and hold what only the owner reads:
+#: people's addresses, how they sign in and their sessions.
+_OWNER_ONLY = "users, user_identities, user_credentials, user_sessions"
+
+
+def _no_shared_writes(name: str) -> str:
+    """Take every write from each table with no ``tenant_id``.
+
+    Such a table is shared by every organisation: the catalogue of rules and
+    floors, the private kinds, the applied migrations. Only the owner writes
+    one, and a table added later is covered without being named here.
+    """
+    return (
+        "do $$ declare shared regclass; begin for shared in "
+        "select c.oid from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+        "where n.nspname = 'public' and c.relkind in ('r', 'p') and not exists ("
+        "select 1 from pg_attribute a where a.attrelid = c.oid "
+        "and a.attname = 'tenant_id' and not a.attisdropped) loop "
+        f"execute format('revoke insert, update, delete on %s from {name}', shared); "
+        "end loop; end $$"
+    )
+
+
+def _still_narrow(name: str) -> str:
+    """Fail when the role would still reach what it must not.
+
+    A revoke takes back only what was granted to the role itself. PostgreSQL
+    gives a role more than that: through another role it inherits from or may
+    ``set role`` to, to everyone, on single columns, by owning an object, and by
+    default privileges on tables made later. So every role this one is a member
+    of, itself included, is asked in turn. A view or a foreign table reads with
+    rights of its own, so any reach to one is too much.
+    """
+    owner_only = ", ".join(f"'{table.strip()}'" for table in _OWNER_ONLY.split(","))
+    member = f"pg_has_role('{name}', r.oid, 'member')"
+    shared = (
+        "not exists (select 1 from pg_attribute a where a.attrelid = c.oid "
+        "and a.attname = 'tenant_id' and not a.attisdropped)"
+    )
+    own_schema = (
+        "n.nspname not in ('pg_catalog', 'information_schema') "
+        "and not starts_with(n.nspname, 'pg_toast') and not starts_with(n.nspname, 'pg_temp')"
+    )
+    reaches = (
+        # An attribute or a predefined role that no grant on a table shows.
+        f"select 1 from pg_roles r where {member} and (r.rolsuper or r.rolbypassrls "
+        "or r.rolcreaterole or r.rolreplication or starts_with(r.rolname, 'pg_'))",
+        # Ownership of anything: an owner grants to itself and lifts row security.
+        f"select 1 from pg_roles r join pg_shdepend d on d.refobjid = r.oid where {member} "
+        "and d.refclassid = 'pg_authid'::regclass and d.deptype = 'o' and d.dbid in "
+        "(0, (select oid from pg_database where datname = current_database()))",
+        # A table or a schema made later would be granted before the next call here.
+        "select 1 from pg_default_acl d cross join lateral aclexplode(d.defaclacl) x "
+        "where d.defaclobjtype in ('r', 'n') and case when x.grantee = 0 then true "
+        f"else pg_has_role('{name}', x.grantee, 'member') end",
+        f"select 1 from pg_roles r where {member} "
+        "and has_database_privilege(r.oid, current_database(), 'create')",
+        f"select 1 from pg_roles r cross join pg_namespace n where {member} "
+        f"and {own_schema} and has_schema_privilege(r.oid, n.oid, 'create')",
+        "select 1 from pg_roles r cross join pg_class c "
+        f"join pg_namespace n on n.oid = c.relnamespace where {member} and ("
+        "n.nspname = 'public' and c.relkind in ('r', 'p') and ("
+        "has_table_privilege(r.oid, c.oid, 'truncate, trigger') "
+        f"or (c.relname in ({owner_only}) and ("
+        "has_table_privilege(r.oid, c.oid, 'select, insert, update, delete, references') "
+        "or has_any_column_privilege(r.oid, c.oid, 'select, insert, update, references'))) "
+        f"or ({shared} and ("
+        "has_table_privilege(r.oid, c.oid, 'insert, update, delete') "
+        "or has_any_column_privilege(r.oid, c.oid, 'insert, update')))) "
+        f"or {own_schema} and c.relkind in ('v', 'm', 'f') "
+        "and not exists (select 1 from pg_depend e where e.classid = 'pg_class'::regclass "
+        "and e.objid = c.oid and e.deptype = 'e') "
+        "and not coalesce((select o.option_value::boolean from pg_options_to_table("
+        "c.reloptions) o where o.option_name = 'security_invoker'), false) "
+        "and (has_table_privilege(r.oid, c.oid, 'select, insert, update, delete') "
+        "or has_any_column_privilege(r.oid, c.oid, 'select, insert, update')))",
+    )
+    found = " or ".join(f"exists ({query})" for query in reaches)
+    return (
+        f"do $$ begin if {found} "
+        "then raise exception 'the runtime role reaches too much'; end if; end $$"
+    )
+
+
+async def prepare_runtime_role(migrations: object, name: str, password: str) -> None:
+    """Create, or update, the database role the runtime connects as.
+
+    *migrations* is the migrator connected as the database's owner. The role can
+    log in, is no superuser and does not bypass row security. It may read and
+    write the tables and call the functions that exist now, so call this again
+    after an upgrade. A table that belongs to no organisation it may only read,
+    and it has no right at all on users, their identities, credentials and
+    sessions: identity reaches them through narrow functions. The owner and a
+    superuser are never turned into it. The whole change is one transaction, and
+    a role that would still reach those tables through another role is refused.
+
+    Refusals carry no statement: a statement here holds the password.
+    """
+    if _ROLE_NAME.fullmatch(name) is None:
+        raise ConfigError(
+            "A role name is a-z, 0-9 and _, and does not start with pg_. "
+            "اسم الدور من a-z و0-9 و_ ولا يبدأ بـ pg_."
+        )
+    if not password or "\\" in password or "\0" in password:
+        raise ConfigError(
+            "The password is empty or holds a backslash. كلمة المرور فارغة أو فيها شرطة مائلة."
+        )
+    quoted = "'" + password.replace("'", "''") + "'"
+    state = await migrations.fetch_text(
+        "select case when r.rolsuper or r.rolname = current_user or pg_has_role("
+        "r.oid, (select relowner from pg_class where oid = 'tenants'::regclass), 'member') "
+        "then 'owner' when r.rolbypassrls then 'bypass' else 'role' end "
+        f"from pg_roles r where r.rolname = '{name}'"
+    )
+    if state == "owner":
+        raise ConfigError(
+            "That role owns the database. The runtime needs its own. "
+            "هذا الدور يملك قاعدة البيانات، ووقت التشغيل يحتاج دوره الخاص."
+        )
+    change = "alter" if state in ("role", "bypass") else "create"
+    # Only a superuser may name these attributes on a role that exists, so an
+    # owner who is none names them when there is something to take away, and is
+    # refused if it may not.
+    superuser = await migrations.fetch_text(
+        "select rolsuper from pg_roles where rolname = current_user")
+    attributes = (
+        "" if state == "role" and superuser != "t" else " nosuperuser nobypassrls"
+    )
+    # One transaction: the grant on every table is never seen without what takes
+    # the shared and the owner's tables back, and a change that stops in the
+    # middle leaves the role as it was.
+    statements = (
+        "begin",
+        f"{change} role {name} login password {quoted}{attributes}",
+        f"grant usage on schema public to {name}",
+        f"grant select, insert, update, delete on all tables in schema public to {name}",
+        f"grant execute on all functions in schema public to {name}",
+        _no_shared_writes(name),
+        f"revoke all on {_OWNER_ONLY} from {name}",
+        _still_narrow(name),
+        "commit",
+    )
+    try:
+        await migrations.execute(";\n".join(statements))
+    except Exception:
+        raise ConfigError(
+            "The runtime's role could not be prepared, and nothing was changed. "
+            "تعذر إعداد دور وقت التشغيل، ولم يتغير شيء."
+        ) from None
+
+
+@dataclass(frozen=True, slots=True)
+class RuntimeNeeds:
+    """The documented dependencies of :func:`build_runtime`."""
+
+    database: object
+    registries: object
+    modules: Sequence[object]
+    models: object
+    #: The secret store. The built-in vault over ``database`` and
+    #: ``master_key_path`` is built when it is omitted.
+    secrets: object | None = None
+    #: The declared local master key file (``settings.secrets.master_key_path``):
+    #: only the built vault is given it.
+    master_key_path: str | None = None
+    policies: object | None = None
+    moderation: object | None = None
+    http: object | None = None
+    registry: object | None = None
+    connections: tuple[ChannelConnection, ...] = ()
+    clock: Callable[[], datetime] | None = None
+    allow_private: bool = False
+    lease_s: float = 60.0
+    #: The worker's bounded idle check (``runtime.worker.idle_s``).
+    idle_s: float | None = None
+    #: How often each organisation's housekeeping runs
+    #: (``runtime.worker.maintenance_s``).
+    maintenance_s: float | None = None
+    #: Seconds between polls of one account (``runtime.poll.interval_s``).
+    poll_s: float | None = None
+    #: The longest one poll may take.
+    poll_deadline_s: float | None = None
+    #: How many organisations' units run together (``runtime.worker.units``),
+    #: lowered to the database pool's limit.
+    max_units: int | None = None
+    #: Each module's or adapter's own configuration, by module id or by
+    #: network or channel id (``base_url``, ``endpoint``, ``secret``, ``now``,
+    #: ``http``). The adapter id wins. No adapter sees another's entry.
+    module_config: Mapping[str, Mapping[str, object]] | None = None
+
+
+class DeskDirectory:
+    """The runtime's desks, one per stored chat connection, found by organisation.
+
+    A request belongs to the organisation, not to one desk: it is opened once,
+    and its cards go to every eligible reviewer through the connection where
+    that reviewer is linked, across every active connection. A desk is chosen
+    by the account's workspace only when a request is opened. The connections
+    are read from storage on every call, so one added or disabled while
+    running takes effect without a restart. No active connection is a readable
+    refusal, never silence.
+    """
+
+    def __init__(
+        self, database, conversations, adapters, opener, executed, *,
+        registries=None, effects=None, wake=None,
+    ) -> None:
+        self._database = database
+        self._conversations = conversations
+        self._adapters = adapters
+        self._opener = opener
+        self._executed = executed
+        self._registries = registries
+        self._effects = effects
+        self._wake = wake
+        self._cards_changed = None
+        self._desks: dict[str, ApprovalDesk] = {}
+        self._owners: dict[str, str] = {}
+
+    @property
+    def desks(self) -> dict[str, ApprovalDesk]:
+        """The desks built so far, by connection id."""
+        return self._desks
+
+    def seed(self, connection: ChannelConnection) -> ApprovalDesk:
+        """A connection the caller supplied, before storage has it."""
+        return self._bind(connection, owner=None)
+
+    async def for_connection(self, ctx, connection: ChannelConnection) -> ApprovalDesk:
+        """The desk of one routed connection (its store already read it for this organisation)."""
+        return self._bind(connection, owner=str(ctx.tenant_id))
+
+    def set_cards_changed(self, callback) -> None:
+        """Every desk, now and later, tells the flow loop that reviewers changed."""
+        self._cards_changed = callback
+        for desk in self._desks.values():
+            desk._cards_changed = callback
+
+    def _bind(self, connection: ChannelConnection, owner: str | None) -> ApprovalDesk:
+        key = str(connection.id)
+        desk = self._desks.get(key)
+        if desk is None:
+            desk = ApprovalDesk(
+                self._database, self._adapters.channel(str(connection.adapter)),
+                self._opener, self._executed,
+                adapters=self._adapters, registries=self._registries,
+                effects=self._effects, wake=self._wake,
+            )
+            desk._cards_changed = self._cards_changed
+            self._desks[key] = desk
+        desk.connection = connection
+        if owner is not None:
+            self._owners[key] = owner
+        return desk
+
+    async def _stored(self, ctx) -> tuple[ApprovalDesk, ...]:
+        """This organisation's active connections, read now."""
+        from kazsocial.modules.channels.adapters.store_postgres import (
+            CONNECTION_COLUMNS,
+            connection_from_row,
+        )
+
+        transaction = getattr(self._database, "transaction", None)
+        if transaction is None:
+            return tuple(self._desks.values())
+
+        async def work(session):
+            return await session.fetch_all(
+                f"select {CONNECTION_COLUMNS} from channel_connections "
+                "where tenant_id = %s and status = 'active' order by created_at, id",
+                (ctx.tenant_id,),
+            )
+
+        rows = await transaction(ctx, work)
+        owner = str(ctx.tenant_id)
+        found = []
+        seen = set()
+        for row in rows:
+            connection = connection_from_row(row)
+            found.append(self._bind(connection, owner))
+            seen.add(str(row["id"]))
+        for key, held in list(self._owners.items()):
+            if held == owner and key not in seen:
+                self._owners.pop(key)
+                self._desks.pop(key, None)
+        return tuple(found)
+
+    async def desk_for(self, ctx, *, account_id=None) -> ApprovalDesk:
+        """The one desk that serves this organisation and account, or a refusal.
+
+        Used to open a request. Sending its cards uses every desk
+        (:meth:`send_card`): the request names no single connection. A desk
+        that is switched off is passed over for the next one that may serve
+        the account. When none is on, the first is returned and refuses as
+        closed. A desk that cannot be read raises: it is not one that is off.
+        """
+        desks = {str(desk.connection.id): desk for desk in await self._stored(ctx)}
+        workspace = None
+        if account_id is not None and self._conversations is not None:
+            account = await self._conversations.get_account(ctx, account_id)
+            workspace = account.workspace_id
+        # The connection whose workspace is the request's own, then one that
+        # names no workspace and so serves every one of its organisation. The
+        # first stored is the same answer every time.
+        exact = [
+            desk for desk in desks.values()
+            if workspace is not None and desk.connection.workspace_id == workspace
+        ]
+        general = [desk for desk in desks.values() if desk.connection.workspace_id is None]
+        matching = exact + general
+        if not matching and workspace is None:
+            matching = list(desks.values())
+        # With one there is nothing to choose: it refuses for itself.
+        if len(matching) > 1:
+            for desk in matching:
+                if await desk._open(ctx):
+                    return desk
+        if matching:
+            return matching[0]
+        raise PolicyRefused(
+            "No approval desk serves this request. لا مكتب اعتماد يخدم هذا الطلب.",
+            policy_id="approval.desk",
+        )
+
+    async def open_request(
+        self, ctx, interaction, draft, version, proposed=None, policy_id=None,
+    ):
+        """Open (or reuse) the request of this proposal once.
+
+        The request is the organisation's. The desk only reaches the governor
+        that stores it, so a request names no single connection.
+        """
+        desk = await self.desk_for(ctx, account_id=interaction.account_id)
+        return await desk.open_request(
+            ctx, interaction, draft, version, proposed, policy_id,
+        )
+
+    async def send_card(self, ctx, interaction, request_id, draft, version):
+        """Send each eligible reviewer's card through their own connection.
+
+        Every active connection of the organisation is asked, in stored
+        order. A reviewer linked on a connection receives the card there;
+        the request-and-link journal key means a second call sends nothing
+        twice. A connection that is switched off is passed over. One that
+        cannot be read, or cannot send, refuses the call, and so does a call
+        that passed one over and reached nobody: no reviewer is skipped in
+        silence.
+        """
+        desks = await self._stored(ctx)
+        if not desks:
+            raise PolicyRefused(
+                "No approval desk serves this request. لا مكتب اعتماد يخدم هذا الطلب.",
+                policy_id="approval.desk",
+            )
+        delivered = []
+        off = 0
+        for desk in desks:
+            if len(desks) > 1 and not await desk._open(ctx):
+                off += 1
+                continue
+            delivered.extend(
+                await desk.send_card(ctx, interaction, request_id, draft, version)
+            )
+        if off and not delivered:
+            raise PolicyRefused(
+                "The channel is switched off. القناة متوقفة.", policy_id="channels.desk",
+            )
+        return tuple(delivered)
+
+    async def clear_cards(self, ctx) -> int:
+        """Each connection replaces its own cards whose words are gone."""
+        cleared = 0
+        for desk in await self._stored(ctx):
+            cleared += await desk.clear_cards(ctx)
+        return cleared
+
+    async def next_card_cleanup_at(self, ctx):
+        """When a clean-up is next due on any active connection, or None."""
+        moments = [await desk.next_card_cleanup_at(ctx) for desk in await self._stored(ctx)]
+        return min((moment for moment in moments if moment is not None), default=None)
+
+    async def mark_sent(self, ctx, request_id) -> None:
+        """The decision is executed; no chat connection is needed for it."""
+        await self._executed(ctx, request_id)
+
+
+@dataclass
+class Runtime:
+    """The built runtime. ``start`` runs stored work; ``stop`` leaves nothing open."""
+
+    database: object
+    registry: object
+    store: object
+    journal: object
+    flows: object
+    governor: object
+    effects: object
+    drafting: object
+    flow: object
+    host: object
+    worker: RuntimeWorker
+    directory: DeskDirectory
+    maintenance: object
+    #: The one channel service: webhooks in, by their routed connection.
+    channels: object
+    #: Chat connections, read and written the one way.
+    connections: object
+    started: bool = False
+
+    @property
+    def desks(self) -> dict[str, ApprovalDesk]:
+        """The desks built so far, by connection id."""
+        return self.directory.desks
+
+    @property
+    def desk(self) -> ApprovalDesk | None:
+        """The only desk built so far, or None."""
+        return next(iter(self.desks.values()), None)
+
+    def desk_for(self, connection_id) -> ApprovalDesk | None:
+        """The desk of one connection id."""
+        return self.desks.get(str(connection_id))
+
+    async def start(self) -> None:
+        """Start the one worker. Every organisation with stored work is served.
+
+        A start that fails half way leaves nothing running: the runtime is not
+        marked started, and a later start tries again.
+        """
+        if self.started:
+            return
+        self.worker.start()
+        self.started = True
+
+    async def stop(self) -> None:
+        """Stop the worker and wait for its unit. Nothing stays claimed or open.
+
+        The runtime owns only the worker's task. The caller owns the database,
+        the HTTP client and the registries it supplied, and closes them.
+        """
+        if not self.started:
+            return
+        self.started = False
+        await self.worker.stop()
+
+
+def build_runtime(needs: RuntimeNeeds) -> Runtime:
+    """Build the whole runtime from the installed modules and *needs*.
+
+    One call is enough. The returned object exposes each part for a caller
+    that must reach one (a proof, a desk for another connection), and
+    ``start``/``stop`` run it.
+    """
+    config = {"database": needs.database}
+    secrets = needs.secrets
+    if secrets is None:
+        from kazsocial.modules.security.adapters.vault import BuiltinVault
+
+        secrets = BuiltinVault({
+            "database": needs.database, "master_key_path": needs.master_key_path,
+        })
+    registry = needs.registry
+    if registry is None:
+        own = {"module_config": needs.module_config} if needs.module_config else {}
+        registry = build_registry(needs.modules, needs.registries, {
+            "database": needs.database,
+            "http": needs.http if needs.http is not None else PinnedHttpClient(),
+            "secrets": secrets,
+            "allow_private": needs.allow_private,
+        }, **own)
+    elif needs.module_config:
+        raise ConfigError(
+            "Give module_config or a built registry, not both. "
+            "أعط module_config أو سجلا مبنيا، لا الاثنين."
+        )
+    store = PostgresConversationStore(config, registries=needs.registries)
+    journal = PostgresEffectJournal(config)
+    flow_store = PostgresFlowStore(config)
+    _lend(registry, needs.registries, {"store": store, "journal": journal, "flows": flow_store})
+    switches = PostgresKillSwitch(config)
+    policies = needs.policies if needs.policies is not None else PostgresPolicyStore(config)
+    moderation = (
+        needs.moderation if needs.moderation is not None else PostgresModerationStore(config)
+    )
+    governor = Governor(
+        PostgresCircuitStore(config), PostgresDecisionLog(config), switches,
+        policies, None, store, None, moderation, needs.registries,
+        needs.database, registry,
+    )
+    effects = EffectService(  # type: ignore[arg-type]
+        journal, _SwitchesWhileActive(switches, needs.database), None,
+    )
+    drafting = _DraftsWhileActive(needs.database, needs.models)
+    holder: list = []
+
+    def wake(ctx, account_id=None) -> None:
+        if holder:
+            holder[0].wake(ctx, account_id)
+
+    directory = DeskDirectory(
+        needs.database, store, registry, governor._open_request, governor._mark_executed,
+        registries=needs.registries, effects=effects, wake=wake,
+    )
+    for connection in needs.connections:
+        directory.seed(connection)
+    tenant_routes = PostgresTenantRoutes(config)
+    channel_store = PostgresChannelStore({
+        "database": needs.database, "routes": tenant_routes,
+        "registries": needs.registries,
+    })
+    channel_service = ChannelService(
+        channel_store, PostgresChannelLinks(config), PostgresChannelOutbox(config),
+        {}, desks=directory,
+    )
+    flow = FlowService(
+        flow_store, store, needs.registries, governor, effects, None, drafting,
+        directory, registry, modules=needs.modules,
+    )
+    host = Host(
+        registry, store, flow, effects, clock=needs.clock, wake=wake, routes=tenant_routes,
+    )
+    # One send has the same time whether a message or an approval started it.
+    flow.item_deadline_s = host.item_deadline_s
+    maintenance = PrivateTextService(store)
+    worker = RuntimeWorker(
+        host, flow, clock=needs.clock, lease_s=needs.lease_s,
+        tenants=getattr(needs.database, "tenant_ids", None), idle_s=needs.idle_s,
+        max_units=_unit_bound(needs), maintenance=maintenance.clear_expired_private_text,
+        maintenance_s=needs.maintenance_s, poll_s=needs.poll_s,
+        poll_deadline_s=needs.poll_deadline_s,
+        pool_limit=getattr(needs.database, "pool_limit", None),
+    )
+    holder.append(worker)
+    return Runtime(
+        database=needs.database, registry=registry, store=store, journal=journal,
+        flows=flow_store, governor=governor, effects=effects, drafting=drafting,
+        flow=flow, host=host, worker=worker, directory=directory,
+        maintenance=maintenance, channels=channel_service, connections=channel_store,
+    )
+
+
+def _unit_bound(needs: RuntimeNeeds) -> int:
+    """The worker's unit bound: the declared setting, never past the pool."""
+    from kazsocial.modules.runtime.settings import units_at_once
+
+    bound = units_at_once(needs.max_units)
+    limit = getattr(needs.database, "pool_limit", None)
+    if isinstance(limit, int) and limit > 0:
+        bound = min(bound, limit)
+    return bound

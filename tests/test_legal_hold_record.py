@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from kazmax.kernel.ids import new_id
+from kazsocial.kernel.ids import new_id
 
 import test_runtime_repair as repair
 from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)

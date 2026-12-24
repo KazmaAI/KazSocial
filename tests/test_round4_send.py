@@ -12,13 +12,13 @@ import pytest
 import test_private_approval as private
 import test_runtime_repair as repair
 from test_private_approval import ready, run  # noqa: F401
-from kazmax.kernel.effects import EffectResult, Outcome
-from kazmax.kernel.errors import KillSwitchEngaged, PolicyRefused
-from kazmax.kernel.ids import new_id
-from kazmax.modules.conversations.ports import Conversation, ConversationId, Visibility
-from kazmax.modules.storage.ports import NotYet
-from kazmax.modules.effects.ports import EffectIntent, EffectStatus, delivery_is_stale
-from kazmax.modules.effects.services import service as effect_service
+from kazsocial.kernel.effects import EffectResult, Outcome
+from kazsocial.kernel.errors import KillSwitchEngaged, PolicyRefused
+from kazsocial.kernel.ids import new_id
+from kazsocial.modules.conversations.ports import Conversation, ConversationId, Visibility
+from kazsocial.modules.storage.ports import NotYet
+from kazsocial.modules.effects.ports import EffectIntent, EffectStatus, delivery_is_stale
+from kazsocial.modules.effects.services import service as effect_service
 from test_reply_record_failures import _failing_record
 
 
@@ -57,7 +57,7 @@ def test_a_retry_is_judged_by_its_own_start(ready) -> None:  # noqa: F811
 
         assert not delivery_is_stale(retried.record)
         assert await _value(world, (
-            "select ask_from > now() from kazmax_unresolved_effects("
+            "select ask_from > now() from kazsocial_unresolved_effects("
             f"'{world.tenant}') where id = '{first.id}'")) == "t"
         with pytest.raises(PolicyRefused):
             await effects.record_reconciliation(
@@ -65,7 +65,7 @@ def test_a_retry_is_judged_by_its_own_start(ready) -> None:  # noqa: F811
                 checked_by="test", account_id=world.account_id,
             )
         await _value(world, (
-            f"select status from kazmax_reconcile_effect('{world.tenant}', '{first.id}', "
+            f"select status from kazsocial_reconcile_effect('{world.tenant}', '{first.id}', "
             f"'{world.account_id}', 'reconciled_absent', null, '', 'test')"))
         assert (await journal.get(world.ctx, first.id)).status is EffectStatus.RUNNING
 

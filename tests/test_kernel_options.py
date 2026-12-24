@@ -5,13 +5,13 @@ from __future__ import annotations
 import pytest
 from conftest import SampleTree
 
-from kazmax.kernel.errors import ConfigError
-from kazmax.kernel.i18n import Bilingual
-from kazmax.kernel.options import Option, Status
-from kazmax.options.anchors import legacy_tables, schema_tables
-from kazmax.options.catalog_doc import render
-from kazmax.options.model import Area
-from kazmax.options.registry import module_options
+from kazsocial.kernel.errors import ConfigError
+from kazsocial.kernel.i18n import Bilingual
+from kazsocial.kernel.options import Option, Status
+from kazsocial.options.anchors import legacy_tables, schema_tables
+from kazsocial.options.catalog_doc import render
+from kazsocial.options.model import Area
+from kazsocial.options.registry import module_options
 
 B = Bilingual("Sample", "عينة")
 
@@ -19,13 +19,14 @@ OPTIONS = '''"""Options."""
 
 from __future__ import annotations
 
-from kazmax.kernel.i18n import Bilingual as B
-from kazmax.kernel.options import Option, Status
+from kazsocial.kernel.i18n import Bilingual as B
+from kazsocial.kernel.options import Option, Status
 
 OPTIONS = (
     Option("memory.store.postgres", "{area}", B("Memory in Postgres", "الذاكرة في Postgres"),
-           "py:kazmax.kernel.ids:new_id"),
-    Option("memory.recall", "{area}", B("Recall", "الاسترجاع"), "py:kazmax.kernel.ids:new_id", Status.WIRED),
+           "py:kazsocial.kernel.ids:new_id"),
+    Option("memory.recall", "{area}", B("Recall", "الاسترجاع"), "py:kazsocial.kernel.ids:new_id",
+        Status.WIRED),
 )
 '''
 
@@ -45,8 +46,8 @@ def test_a_module_option_must_name_its_own_module_as_its_area(sample_tree: Sampl
 
 
 def test_the_catalogue_lists_module_options_after_the_areas() -> None:
-    text = render((Option("core.ids.uuid7", Area.CORE, B, "py:kazmax.kernel.ids:new_id", Status.WIRED),
-                   Option("memory.recall", "memory", B, "py:kazmax.kernel.ids:new_id")))
+    text = render((Option("core.ids.uuid7", Area.CORE, B, "py:kazsocial.kernel.ids:new_id", Status.WIRED),
+                   Option("memory.recall", "memory", B, "py:kazsocial.kernel.ids:new_id")))
     assert "| memory | 1 | 0 | 1 |" in text
     assert "| **all** | **2** | **1** | **1** |" in text
     assert text.index("## core") < text.index("## memory")

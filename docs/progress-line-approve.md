@@ -192,7 +192,7 @@ Arabic:
 
 ## Item 10: only an active member's vote counts
 
-- Governor `0019_active_voters.sql`: `kazmax_matching_approvals` (only 0004
+- Governor `0019_active_voters.sql`: `kazsocial_matching_approvals` (only 0004
   defines it) counts a vote only when its member, and the lender of a delegated
   right, are active now, whatever the policy.
 - An approved, unsent reply whose votes no longer reach the number is ended:

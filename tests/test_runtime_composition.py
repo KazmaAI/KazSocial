@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from kazmax.composition import Runtime, RuntimeNeeds, build_runtime
+from kazsocial.composition import Runtime, RuntimeNeeds, build_runtime
 from test_start import run
 
 
@@ -84,7 +84,7 @@ def test_the_runtime_binds_one_desk_per_connection() -> None:
     async def scenario() -> None:
         from uuid import uuid4
 
-        from kazmax.modules.channels.ports import ChannelConnection
+        from kazsocial.modules.channels.ports import ChannelConnection
 
         class _Channel:
             pass
@@ -115,8 +115,8 @@ def test_the_runtime_binds_one_desk_per_connection() -> None:
 
 def test_the_declared_master_key_path_builds_the_vault(tmp_path, monkeypatch) -> None:
     """The install's master key file reaches the vault, and no adapter is told where it is."""
-    from kazmax.modules.runtime.services.registry import build_registry
-    from kazmax.modules.security.adapters.vault import BuiltinVault
+    from kazsocial.modules.runtime.services.registry import build_registry
+    from kazsocial.modules.security.adapters.vault import BuiltinVault
 
     seen: dict = {}
     real = build_registry
@@ -125,7 +125,7 @@ def test_the_declared_master_key_path_builds_the_vault(tmp_path, monkeypatch) ->
         seen.update(config)
         return real(modules, registries, config)
 
-    monkeypatch.setattr("kazmax.composition.build_registry", capture)
+    monkeypatch.setattr("kazsocial.composition.build_registry", capture)
     path = tmp_path / "master.key"
     path.write_bytes(bytes(range(32)))
     build_runtime(RuntimeNeeds(
@@ -143,9 +143,9 @@ def test_the_runtime_reads_a_stored_connection_through_the_store_reader() -> Non
     """The desk sees the adapter, settings and locale stored in the row, as the store reads it."""
     from uuid import UUID, uuid4
 
-    from kazmax.kernel.context import Actor, ActorKind, Context
-    from kazmax.kernel.i18n import Locale
-    from kazmax.kernel.ids import TenantId
+    from kazsocial.kernel.context import Actor, ActorKind, Context
+    from kazsocial.kernel.i18n import Locale
+    from kazsocial.kernel.ids import TenantId
 
     row = {
         "id": uuid4(), "kind": "channel.telegram", "adapter": "channel.telegram.alt",
@@ -185,7 +185,7 @@ def test_the_runtime_reads_a_stored_connection_through_the_store_reader() -> Non
 
 def test_the_worker_runs_the_private_text_cleanup() -> None:
     """Second 16: the composition hands the real service to the worker's unit."""
-    from kazmax.modules.conversations.services.private import PrivateTextService
+    from kazsocial.modules.conversations.services.private import PrivateTextService
 
     async def scenario() -> None:
         runtime = build_runtime(_needs())

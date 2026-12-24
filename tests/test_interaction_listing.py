@@ -7,8 +7,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import test_inbound_events as inbound
-from kazmax.kernel.errors import ConfigError
-from kazmax.kernel.paging import PageRequest
+from kazsocial.kernel.errors import ConfigError
+from kazsocial.kernel.paging import PageRequest
 from test_runtime_repair import ready, run  # noqa: F401
 
 _ALL = frozenset()

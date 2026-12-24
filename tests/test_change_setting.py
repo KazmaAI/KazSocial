@@ -7,17 +7,17 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import NotPermitted
-from kazmax.kernel.ids import TenantId, new_id
-from kazmax.modules.profiles.adapters.settings import (
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import NotPermitted
+from kazsocial.kernel.ids import TenantId, new_id
+from kazsocial.modules.profiles.adapters.settings import (
     OrganisationSettings,
     OrganisationSettingsChange,
 )
-from kazmax.modules.profiles.ports import ProfileRefused
-from kazmax.modules.profiles.services.profiles import apply_profile, load_registered
-from kazmax.modules.tenancy.adapters.tenancy_postgres import PostgresSettingsStore
-from kazmax.modules.tenancy.ports import SettingScope
+from kazsocial.modules.profiles.ports import ProfileRefused
+from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+from kazsocial.modules.tenancy.adapters.tenancy_postgres import PostgresSettingsStore
+from kazsocial.modules.tenancy.ports import SettingScope
 from test_company_path import ready  # noqa: F401  (the module fixture)
 from test_start import run
 
@@ -134,12 +134,12 @@ def test_a_value_the_floor_or_the_profile_forbids_is_refused(ready, setting_id, 
         ctx = await _organisation(ready)
         admin = await _member(ready, ctx)
         before = await ready.migrator.fetch_text(
-            f"select kazmax_tenant_settings_json('{ctx.tenant_id}')::text")
+            f"select kazsocial_tenant_settings_json('{ctx.tenant_id}')::text")
         with pytest.raises(ProfileRefused) as refused:
             await _parts(ready).change.change(admin, setting_id, value)
         assert refused.value.problem.code == code
         assert await ready.migrator.fetch_text(
-            f"select kazmax_tenant_settings_json('{ctx.tenant_id}')::text") == before
+            f"select kazsocial_tenant_settings_json('{ctx.tenant_id}')::text") == before
         assert await _audit(ready, ctx) == []
 
     run(scenario())

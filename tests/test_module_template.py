@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from kazmax.testing.check import explain
+from kazsocial.testing.check import explain
 
 # A hyphenated token such as x-place-secret is the sample header, not the
 # platform name. The copy command leaves it. A bare place is still a miss.
@@ -20,9 +20,9 @@ _ROOT = Path(__file__).resolve().parents[1]
 
 def test_the_check_uses_the_same_migration_order() -> None:
     """The check does not import the storage service. The order still matches."""
-    from kazmax.kernel.loader import find_builtin
-    from kazmax.modules.storage.services.migrations import discover
-    from kazmax.testing.check import ordered_migrations
+    from kazsocial.kernel.loader import find_builtin
+    from kazsocial.modules.storage.services.migrations import discover
+    from kazsocial.testing.check import ordered_migrations
 
     got = [path for _label, path in ordered_migrations(find_builtin())]
     assert got == [item.path for item in discover()]
@@ -30,7 +30,7 @@ def test_the_check_uses_the_same_migration_order() -> None:
 
 def test_a_known_problem_has_arabic_and_a_remedy() -> None:
     """The code carries the Arabic. A bare English sentence is not matched."""
-    from kazmax.kernel.diagnostics import note
+    from kazsocial.kernel.diagnostics import note
 
     item = explain(note("no_floors", "river.network: no floors"))
     assert item.code == "no_floors"
@@ -94,7 +94,7 @@ def _uninstall_command(python: str, dist: str) -> list[str]:
 
 
 def test_each_template_installs_and_checks_clean(tmp_path: Path) -> None:
-    """Copy, install, and run python -m kazmax.testing with no problems."""
+    """Copy, install, and run python -m kazsocial.testing with no problems."""
     python = sys.executable
     env = os.environ.copy()
     src = str(_ROOT / "src")
@@ -110,18 +110,18 @@ def test_each_template_installs_and_checks_clean(tmp_path: Path) -> None:
         _filled(dest, kind)
         installed = _run(_install_command(python, dest))
         assert installed.returncode == 0, (installed.stdout + installed.stderr)[-2000:]
-        dist = f"kazmax-river-{kind}"
+        dist = f"kazsocial-river-{kind}"
         try:
             module_id = "river.network" if kind == "network" else "riverch.channel"
             checked = _run(
-                [python, "-m", "kazmax.testing", module_id],
+                [python, "-m", "kazsocial.testing", module_id],
                 _cp1252(env),
             )
             assert checked.returncode == 0, checked.stdout + "\n" + checked.stderr
             assert "No problems." in checked.stdout
             assert "لا مشكلات" in checked.stdout
             assert f"Module loaded: {module_id}." in checked.stdout
-            assert "Migrations applied on kazmax-module-check-" in checked.stdout
+            assert "Migrations applied on kazsocial-module-check-" in checked.stdout
             assert "Row security checked as a non-superuser." in checked.stdout
             assert "Profiles validated." in checked.stdout
             if kind == "network":
@@ -141,7 +141,7 @@ def test_the_package_version_is_not_the_kernel_version() -> None:
     """0.0.0 is the distribution. 0.1.0 is the kernel a module's kernel field names."""
     import tomllib
 
-    from kazmax.kernel.versions import KERNEL_VERSION
+    from kazsocial.kernel.versions import KERNEL_VERSION
 
     project = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert project["project"]["version"] == "0.0.0"
@@ -185,7 +185,8 @@ def test_a_published_wheel_installs_from_a_local_path(tmp_path: Path) -> None:
     names = zipfile.ZipFile(found[0]).namelist()
     assert any(name.endswith("module.toml") for name in names)
     assert any(name.endswith(".sql") for name in names)
-    assert any(name.startswith("kazmax_river_network/profiles/") and name.endswith(".toml") for name in names)
+    assert any(
+        name.startswith("kazsocial_river_network/profiles/") and name.endswith(".toml") for name in names)
     clean = tmp_path / "clean"
     made = _run(["uv", "venv", str(clean)])
     assert made.returncode == 0, (made.stdout + made.stderr)[-2000:]
@@ -202,16 +203,16 @@ def test_a_published_wheel_installs_from_a_local_path(tmp_path: Path) -> None:
         assert installed.returncode == 0, (installed.stdout + installed.stderr)[-2000:]
     env = os.environ.copy()
     env.pop("PYTHONPATH", None)
-    checked = _run([str(clean_python), "-m", "kazmax.testing", "river.network"], _cp1252(env))
+    checked = _run([str(clean_python), "-m", "kazsocial.testing", "river.network"], _cp1252(env))
     assert checked.returncode == 0, checked.stdout + "\n" + checked.stderr
     assert "No problems." in checked.stdout
-    assert "Migrations applied on kazmax-module-check-" in checked.stdout
+    assert "Migrations applied on kazsocial-module-check-" in checked.stdout
 
 
 def test_an_outside_module_from_its_wheel_runs_the_runtime_and_replies(tmp_path: Path) -> None:
     """Second 38: the whole path from wheels, with no repository on the path.
 
-    The clean environment has only the KazmaX wheel and the outside module's
+    The clean environment has only the KazSocial wheel and the outside module's
     wheel. ``scripts/outside_run.py`` starts a disposable Postgres, applies the
     module's profile to an empty database, builds the runtime from the
     composition example in the developer guide, and delivers one reply through
@@ -281,7 +282,7 @@ def test_a_header_token_is_not_rewritten(tmp_path: Path) -> None:
     )
     assert "x-place-secret" in blob
     assert "x-river-secret" not in blob
-    assert "kazmax-river-network" in blob
+    assert "kazsocial-river-network" in blob
 
 
 def test_the_two_starters_do_not_share_a_prefix(tmp_path: Path) -> None:
@@ -289,12 +290,12 @@ def test_the_two_starters_do_not_share_a_prefix(tmp_path: Path) -> None:
     channel = tmp_path / "channel"
     _copy(network, "network", "river")
     _copy(channel, "channel", "river")
-    net = (network / "kazmax_river_network" / "module.toml").read_text(encoding="utf-8")
-    chan = (channel / "kazmax_river_channel" / "module.toml").read_text(encoding="utf-8")
+    net = (network / "kazsocial_river_network" / "module.toml").read_text(encoding="utf-8")
+    chan = (channel / "kazsocial_river_channel" / "module.toml").read_text(encoding="utf-8")
     assert 'prefixes = ["river."]' in net
     assert 'prefixes = ["riverch."]' in chan
-    net_profiles = (network / "kazmax_river_network" / "profiles.py").read_text(encoding="utf-8")
-    chan_profiles = (channel / "kazmax_river_channel" / "profiles.py").read_text(encoding="utf-8")
+    net_profiles = (network / "kazsocial_river_network" / "profiles.py").read_text(encoding="utf-8")
+    chan_profiles = (channel / "kazsocial_river_channel" / "profiles.py").read_text(encoding="utf-8")
     assert 'Declaration("river.profile"' in net_profiles
     assert 'Declaration("riverch.profile"' in chan_profiles
 
@@ -345,7 +346,7 @@ def test_an_arabic_title_is_required(tmp_path: Path) -> None:
 def _load(dest: Path, module_id: str, package: str):
     import importlib
 
-    from kazmax.kernel.loader import find_builtin, find_plugins
+    from kazsocial.kernel.loader import find_builtin, find_plugins
 
     sys.path.insert(0, str(dest))
     for key in list(sys.modules):
@@ -369,12 +370,12 @@ def test_a_flow_action_must_declare_its_privacy(tmp_path: Path) -> None:
     module's own action only when the module declares it private, so the check
     must refuse an undeclared action and a doubly declared one.
     """
-    from kazmax.testing.check import explain
-    from kazmax.testing.network import problems as network_problems
+    from kazsocial.testing.check import explain
+    from kazsocial.testing.network import problems as network_problems
 
     dest = tmp_path / "network"
     _copy(dest, "network", "brook")
-    kinds = dest / "kazmax_brook_network" / "kinds.py"
+    kinds = dest / "kazsocial_brook_network" / "kinds.py"
     text = kinds.read_text(encoding="utf-8")
     added = """ACTION_KINDS = ACTION_KINDS + (
     Declaration("brook.like", B("Like", "إعجاب")),
@@ -386,12 +387,12 @@ FLOW_ACTIONS = (
 
 PUBLIC_ACTIONS = ("""
     kinds.write_text(text.replace("PUBLIC_ACTIONS = (", added, 1), encoding="utf-8")
-    module, installed = _load(dest, "brook.network", "kazmax_brook_network")
+    module, installed = _load(dest, "brook.network", "kazsocial_brook_network")
     found = network_problems(module, installed)
     assert any(
         "brook.like" in item and "is not declared public or private" in item for item in found
     ), found
-    from kazmax.kernel.diagnostics import note
+    from kazsocial.kernel.diagnostics import note
 
     item = explain(note(
         "is_not_declared_public_or_private",
@@ -410,7 +411,7 @@ PUBLIC_ACTIONS = ("""
         kinds.read_text(encoding="utf-8").replace("PUBLIC_ACTIONS = (", private, 1),
         encoding="utf-8",
     )
-    module, installed = _load(dest, "brook.network", "kazmax_brook_network")
+    module, installed = _load(dest, "brook.network", "kazsocial_brook_network")
     found = network_problems(module, installed)
     assert any(
         "brook.publish" in item and "is declared public and private" in item for item in found
@@ -419,25 +420,25 @@ PUBLIC_ACTIONS = ("""
 
 def test_a_profile_needs_a_version_and_a_module_needs_a_profile(tmp_path: Path) -> None:
     """A profile the database would refuse, or a module with none, fails earlier."""
-    from kazmax.testing.profiles import profile_problems
+    from kazsocial.testing.profiles import profile_problems
 
     dest = tmp_path / "fern"
     _copy(dest, "network", "fern")
-    path = next((dest / "kazmax_fern_network" / "profiles").glob("*.toml"))
+    path = next((dest / "kazsocial_fern_network" / "profiles").glob("*.toml"))
     text = path.read_text(encoding="utf-8")
     assert 'version = "1"' in text
     path.write_text(text.replace('version = "1"', 'version = ""', 1), encoding="utf-8")
-    module, installed = _load(dest, "fern.network", "kazmax_fern_network")
+    module, installed = _load(dest, "fern.network", "kazsocial_fern_network")
     found = profile_problems(module, installed)
     assert any("no usable version" in item for item in found), found
 
     dest = tmp_path / "elm"
     _copy(dest, "network", "elm")
-    next((dest / "kazmax_elm_network" / "profiles").glob("*.toml")).unlink()
-    profiles_py = dest / "kazmax_elm_network" / "profiles.py"
+    next((dest / "kazsocial_elm_network" / "profiles").glob("*.toml")).unlink()
+    profiles_py = dest / "kazsocial_elm_network" / "profiles.py"
     text = profiles_py.read_text(encoding="utf-8")
     profiles_py.write_text(text[:text.index("PROFILES = (")] + "PROFILES = ()\n", encoding="utf-8")
-    module, installed = _load(dest, "elm.network", "kazmax_elm_network")
+    module, installed = _load(dest, "elm.network", "kazsocial_elm_network")
     found = profile_problems(module, installed)
     assert any("no profile" in item for item in found), found
 
@@ -450,16 +451,16 @@ def test_an_advertised_capability_has_a_declared_action(tmp_path: Path) -> None:
     import asyncio
     import importlib
 
-    from kazmax.kernel.registry import RegistryKind, declarations
-    from kazmax.modules.conversations.ports import NetworkPort
-    from kazmax.testing.support import adapter_subclasses
+    from kazsocial.kernel.registry import RegistryKind, declarations
+    from kazsocial.modules.conversations.ports import NetworkPort
+    from kazsocial.testing.support import adapter_subclasses
 
     dest = tmp_path / "network"
     _copy(dest, "network", "reed")
-    module, _installed = _load(dest, "reed.network", "kazmax_reed_network")
+    module, _installed = _load(dest, "reed.network", "kazsocial_reed_network")
     adapter_cls = adapter_subclasses(module, NetworkPort)[0]
     caps = asyncio.run(adapter_cls().capabilities(None, None))
-    kinds = importlib.import_module("kazmax_reed_network.kinds")
+    kinds = importlib.import_module("kazsocial_reed_network.kinds")
     bindings = tuple(getattr(kinds, "ACTION_METHODS", ()))
     found, _problems = declarations(module)
     private = {
@@ -481,12 +482,12 @@ def test_the_starter_profile_can_run_the_path_alone(tmp_path: Path) -> None:
 
     Without them the advertised reply path cannot run on a fresh organisation.
     """
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import examine, load_registered
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import examine, load_registered
 
     dest = tmp_path / "network"
     _copy(dest, "network", "pine")
-    _module, installed = _load(dest, "pine.network", "kazmax_pine_network")
+    _module, installed = _load(dest, "pine.network", "kazsocial_pine_network")
     registries = registries_at_start(installed)
     profiles = load_registered(installed)
     found, resolved = examine(profiles["pine.profile"], profiles, installed, registries)
@@ -503,25 +504,25 @@ def test_a_network_with_no_floors_is_refused(tmp_path: Path) -> None:
     The stricter reading: a network that states no rule is not accepted. Its
     check would return an empty tuple, which the governor accepts only then.
     """
-    from kazmax.testing.network import problems as network_problems
+    from kazsocial.testing.network import problems as network_problems
 
     dest = tmp_path / "network"
     _copy(dest, "network", "pine")
-    kinds = dest / "kazmax_pine_network" / "kinds.py"
+    kinds = dest / "kazsocial_pine_network" / "kinds.py"
     kinds.write_text(
         kinds.read_text(encoding="utf-8") + "\nFLOORS = ()\n", encoding="utf-8",
     )
-    module, installed = _load(dest, "pine.network", "kazmax_pine_network")
+    module, installed = _load(dest, "pine.network", "kazsocial_pine_network")
     found = network_problems(module, installed)
     assert any("no floors" in item for item in found), found
 
 
 def test_an_interaction_kind_is_not_an_action_kind(tmp_path: Path) -> None:
-    from kazmax.testing.network import problems as network_problems
+    from kazsocial.testing.network import problems as network_problems
 
     dest = tmp_path / "network"
     _copy(dest, "network", "brook")
-    kinds = dest / "kazmax_brook_network" / "kinds.py"
+    kinds = dest / "kazsocial_brook_network" / "kinds.py"
     text = kinds.read_text(encoding="utf-8")
     kinds.write_text(text.replace(
         'ACTION_KINDS = (\n    Declaration("brook.publish"',
@@ -529,17 +530,17 @@ def test_an_interaction_kind_is_not_an_action_kind(tmp_path: Path) -> None:
         '    Declaration("brook.publish"',
         1,
     ), encoding="utf-8", newline="\n")
-    module, installed = _load(dest, "brook.network", "kazmax_brook_network")
+    module, installed = _load(dest, "brook.network", "kazsocial_brook_network")
     found = network_problems(module, installed)
     assert any("is also an action kind" in item for item in found), found
 
 
 def test_a_public_action_must_be_an_action_kind(tmp_path: Path) -> None:
-    from kazmax.testing.network import problems as network_problems
+    from kazsocial.testing.network import problems as network_problems
 
     dest = tmp_path / "network"
     _copy(dest, "network", "brook")
-    kinds = dest / "kazmax_brook_network" / "kinds.py"
+    kinds = dest / "kazsocial_brook_network" / "kinds.py"
     text = kinds.read_text(encoding="utf-8")
     kinds.write_text(text.replace(
         'PUBLIC_ACTIONS = (\n    Declaration("brook.publish"',
@@ -547,48 +548,48 @@ def test_a_public_action_must_be_an_action_kind(tmp_path: Path) -> None:
         '    Declaration("brook.publish"',
         1,
     ), encoding="utf-8", newline="\n")
-    module, installed = _load(dest, "brook.network", "kazmax_brook_network")
+    module, installed = _load(dest, "brook.network", "kazsocial_brook_network")
     found = network_problems(module, installed)
     assert any("brook.solo" in item and "is not an action kind" in item for item in found), found
 
 
 def test_an_unregistered_profile_file_is_refused(tmp_path: Path) -> None:
-    from kazmax.testing.profiles import profile_problems
+    from kazsocial.testing.profiles import profile_problems
 
     dest = tmp_path / "network"
     _copy(dest, "network", "brook")
-    folder = dest / "kazmax_brook_network" / "profiles"
+    folder = dest / "kazsocial_brook_network" / "profiles"
     (folder / "brook.extra.toml").write_text('id = "brook.extra"\n', encoding="utf-8", newline="\n")
-    module, installed = _load(dest, "brook.network", "kazmax_brook_network")
+    module, installed = _load(dest, "brook.network", "kazsocial_brook_network")
     found = profile_problems(module, installed)
     assert any("is not registered" in item for item in found), found
 
 
 def test_a_profile_registration_without_a_file_is_refused(tmp_path: Path) -> None:
-    from kazmax.testing.profiles import profile_problems
+    from kazsocial.testing.profiles import profile_problems
 
     dest = tmp_path / "network"
     _copy(dest, "network", "brook")
-    path = dest / "kazmax_brook_network" / "profiles.py"
+    path = dest / "kazsocial_brook_network" / "profiles.py"
     text = path.read_text(encoding="utf-8")
     path.write_text(text.replace(
         "PROFILES = (\n",
         'PROFILES = (\n    Declaration("brook.missing", B("Missing", "ناقص")),\n',
         1,
     ), encoding="utf-8", newline="\n")
-    module, installed = _load(dest, "brook.network", "kazmax_brook_network")
+    module, installed = _load(dest, "brook.network", "kazsocial_brook_network")
     found = profile_problems(module, installed)
     assert any("has no data file" in item for item in found), found
 
 
 def test_profile_rules_match_the_built_in_validator() -> None:
     """The check refuses a profile for the same English reason as the built-in loader."""
-    from kazmax.kernel.i18n import Bilingual as B
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.ports import Profile
-    from kazmax.modules.profiles.services.profiles import examine
-    from kazmax.testing.profiles import examine_profile
+    from kazsocial.kernel.i18n import Bilingual as B
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.ports import Profile
+    from kazsocial.modules.profiles.services.profiles import examine
+    from kazsocial.testing.profiles import examine_profile
 
     modules = find_modules()
     registries = registries_at_start(modules)
@@ -621,12 +622,12 @@ def test_profile_rules_match_the_built_in_validator() -> None:
 
 def test_a_network_profile_that_enables_no_action_is_refused() -> None:
     """Both validators refuse it for the same reason, and one action clears it."""
-    from kazmax.kernel.i18n import Bilingual as B
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.ports import Notice, Profile
-    from kazmax.modules.profiles.services.profiles import examine
-    from kazmax.testing.profiles import examine_profile
+    from kazsocial.kernel.i18n import Bilingual as B
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.ports import Notice, Profile
+    from kazsocial.modules.profiles.services.profiles import examine
+    from kazsocial.testing.profiles import examine_profile
 
     modules = find_modules()
     registries = registries_at_start(modules)
@@ -688,7 +689,7 @@ def test_the_old_deletion_body_fails_the_check(tmp_path: Path) -> None:
     assert installed.returncode == 0, (installed.stdout + installed.stderr)[-2000:]
     try:
         checked = _run(
-            [python, "-m", "kazmax.testing", "creek.network"],
+            [python, "-m", "kazsocial.testing", "creek.network"],
             _cp1252(env),
         )
         assert checked.returncode != 0, checked.stdout
@@ -696,7 +697,7 @@ def test_the_old_deletion_body_fails_the_check(tmp_path: Path) -> None:
         assert "Deletion behaviour proved." not in checked.stdout
         assert "No problems." not in checked.stdout
     finally:
-        _run(_uninstall_command(python, "kazmax-creek-network"))
+        _run(_uninstall_command(python, "kazsocial-creek-network"))
 
 
 def _checked(dest: Path, module_id: str, dist: str) -> subprocess.CompletedProcess[str]:
@@ -706,7 +707,7 @@ def _checked(dest: Path, module_id: str, dist: str) -> subprocess.CompletedProce
     installed = _run(_install_command(python, dest))
     assert installed.returncode == 0, (installed.stdout + installed.stderr)[-2000:]
     try:
-        return _run([python, "-m", "kazmax.testing", module_id], _cp1252(env))
+        return _run([python, "-m", "kazsocial.testing", module_id], _cp1252(env))
     finally:
         _run(_uninstall_command(python, dist))
 
@@ -722,7 +723,7 @@ def test_a_tombstone_that_accepts_text_fails_the_check(tmp_path: Path) -> None:
         text.replace("raise exception 'active tombstone refuses text';", "null;", 1),
         encoding="utf-8", newline="\n",
     )
-    checked = _checked(dest, "ford.network", "kazmax-ford-network")
+    checked = _checked(dest, "ford.network", "kazsocial-ford-network")
     assert checked.returncode != 0, checked.stdout
     assert "accepted text" in checked.stdout
 
@@ -737,7 +738,7 @@ def test_a_trigger_that_clears_every_row_fails_the_check(tmp_path: Path) -> None
         text.replace("          and external_id = NEW.external_id;", ";", 1),
         encoding="utf-8", newline="\n",
     )
-    checked = _checked(dest, "glen.network", "kazmax-glen-network")
+    checked = _checked(dest, "glen.network", "kazsocial-glen-network")
     assert checked.returncode != 0, checked.stdout
     assert "other than the deleted" in checked.stdout
 
@@ -763,14 +764,14 @@ def test_a_constrained_schema_is_placeable_with_a_declared_fixture(tmp_path: Pat
         ),
         encoding="utf-8", newline="\n",
     )
-    checked = _checked(dest, "moss.network", "kazmax-moss-network")
+    checked = _checked(dest, "moss.network", "kazsocial-moss-network")
     assert checked.returncode != 0, checked.stdout
     assert "could not place a row" in checked.stdout
-    (dest / "kazmax_moss_network" / "fixtures.py").write_text(
+    (dest / "kazsocial_moss_network" / "fixtures.py").write_text(
         'ROWS = {"moss_notes": {"state": "alpha"}}\n',
         encoding="utf-8", newline="\n",
     )
-    checked = _checked(dest, "moss.network", "kazmax-moss-network")
+    checked = _checked(dest, "moss.network", "kazsocial-moss-network")
     assert checked.returncode == 0, checked.stdout
     assert "No problems." in checked.stdout
 
@@ -794,11 +795,11 @@ def test_a_pattern_constrained_content_column_is_proved_with_its_value(tmp_path:
         ),
         encoding="utf-8", newline="\n",
     )
-    (dest / "kazmax_moss_network" / "fixtures.py").write_text(
+    (dest / "kazsocial_moss_network" / "fixtures.py").write_text(
         'ROWS = {"moss_notes": {"body": "alpha-1"}}\n',
         encoding="utf-8", newline="\n",
     )
-    checked = _checked(dest, "moss.network", "kazmax-moss-network")
+    checked = _checked(dest, "moss.network", "kazsocial-moss-network")
     assert checked.returncode == 0, checked.stdout
     assert "No problems." in checked.stdout
     kept = sql_path.read_text(encoding="utf-8")
@@ -809,7 +810,7 @@ def test_a_pattern_constrained_content_column_is_proved_with_its_value(tmp_path:
         .replace("raise exception 'active tombstone refuses text';", "null;", 1),
         encoding="utf-8", newline="\n",
     )
-    checked = _checked(dest, "moss.network", "kazmax-moss-network")
+    checked = _checked(dest, "moss.network", "kazsocial-moss-network")
     assert checked.returncode != 0, checked.stdout
     assert "did not clear the copy" in checked.stdout
 
@@ -818,7 +819,7 @@ def test_rows_does_not_exempt_a_content_column_from_the_deletion_proof(tmp_path:
     """A module cannot take its body out of the proof by naming it in ROWS."""
     dest = tmp_path / "network"
     _copy(dest, "network", "moss")
-    (dest / "kazmax_moss_network" / "fixtures.py").write_text(
+    (dest / "kazsocial_moss_network" / "fixtures.py").write_text(
         'ROWS = {"moss_notes": {"body": "kept"}}\n',
         encoding="utf-8", newline="\n",
     )
@@ -831,7 +832,7 @@ def test_rows_does_not_exempt_a_content_column_from_the_deletion_proof(tmp_path:
         .replace("raise exception 'active tombstone refuses text';", "null;", 1),
         encoding="utf-8", newline="\n",
     )
-    checked = _checked(dest, "moss.network", "kazmax-moss-network")
+    checked = _checked(dest, "moss.network", "kazsocial-moss-network")
     assert checked.returncode != 0, checked.stdout
     assert "did not clear the copy" in checked.stdout
 
@@ -839,11 +840,11 @@ def test_rows_does_not_exempt_a_content_column_from_the_deletion_proof(tmp_path:
 def test_a_malformed_fixture_is_refused_in_both_languages(tmp_path: Path) -> None:
     dest = tmp_path / "network"
     _copy(dest, "network", "moss")
-    (dest / "kazmax_moss_network" / "fixtures.py").write_text(
+    (dest / "kazsocial_moss_network" / "fixtures.py").write_text(
         'ROWS = {"moss_notes": {"nope": "x"}}\n',
         encoding="utf-8", newline="\n",
     )
-    checked = _checked(dest, "moss.network", "kazmax-moss-network")
+    checked = _checked(dest, "moss.network", "kazsocial-moss-network")
     assert checked.returncode != 0, checked.stdout
     assert "fixtures.ROWS names the column" in checked.stdout
     assert "fixtures.ROWS يسمي العمود" in checked.stdout
@@ -856,19 +857,19 @@ def test_a_write_policy_that_ignores_the_tenant_fails_the_check(tmp_path: Path) 
     text = sql_path.read_text(encoding="utf-8")
     old = (
         "create policy hale_notes_tenant on hale_notes\n"
-        "    using (tenant_id = current_setting('kazmax.tenant_id')::uuid)\n"
-        "    with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);"
+        "    using (tenant_id = current_setting('kazsocial.tenant_id')::uuid)\n"
+        "    with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);"
     )
     new = (
         "create policy hale_notes_read on hale_notes for select\n"
-        "    using (tenant_id = current_setting('kazmax.tenant_id')::uuid);\n"
+        "    using (tenant_id = current_setting('kazsocial.tenant_id')::uuid);\n"
         "create policy hale_notes_write on hale_notes for insert with check (true);\n"
         "create policy hale_notes_change on hale_notes for update\n"
         "    using (true) with check (true);"
     )
     assert old in text
     sql_path.write_text(text.replace(old, new, 1), encoding="utf-8", newline="\n")
-    checked = _checked(dest, "hale.network", "kazmax-hale-network")
+    checked = _checked(dest, "hale.network", "kazsocial-hale-network")
     assert checked.returncode != 0, checked.stdout
     assert "written for another organisation" in checked.stdout
 
@@ -887,7 +888,7 @@ def test_a_delete_the_owner_cannot_make_fails_the_check(tmp_path: Path) -> None:
     sql_path.write_text(
         text.replace(anchor, policy + anchor, 1), encoding="utf-8",
     )
-    checked = _checked(dest, "kent.network", "kazmax-kent-network")
+    checked = _checked(dest, "kent.network", "kazsocial-kent-network")
     assert checked.returncode != 0, checked.stdout
     assert "could not delete its row" in checked.stdout
 
@@ -896,10 +897,10 @@ def test_an_outside_import_and_a_made_permit_fail_the_check(tmp_path: Path) -> N
     """The check runs the SDK and permit gates on an outside module."""
     dest = tmp_path / "network"
     _copy(dest, "network", "moss")
-    kinds = dest / "kazmax_moss_network" / "kinds.py"
+    kinds = dest / "kazsocial_moss_network" / "kinds.py"
     kinds.write_text(
         kinds.read_text(encoding="utf-8")
-        + "\nfrom kazmax.kernel.permit import Permit\n"
+        + "\nfrom kazsocial.kernel.permit import Permit\n"
         "\n"
         "def _lazy_http():\n"
         "    import httpx\n"
@@ -909,7 +910,7 @@ def test_an_outside_import_and_a_made_permit_fail_the_check(tmp_path: Path) -> N
         "    return Permit()\n",
         encoding="utf-8",
     )
-    checked = _checked(dest, "moss.network", "kazmax-moss-network")
+    checked = _checked(dest, "moss.network", "kazsocial-moss-network")
     assert checked.returncode != 0, checked.stdout
     assert "outside packages only in adapters" in checked.stdout
     assert "creates a Permit" in checked.stdout
@@ -919,7 +920,7 @@ def test_an_action_that_accepts_a_non_covering_permit_fails_the_check(tmp_path: 
     """The check calls the action with a permit for something else. It must refuse."""
     dest = tmp_path / "network"
     _copy(dest, "network", "wick")
-    adapter = dest / "kazmax_wick_network" / "adapters" / "network.py"
+    adapter = dest / "kazsocial_wick_network" / "adapters" / "network.py"
     text = adapter.read_text(encoding="utf-8")
     old = """    async def publish(self, ctx, permit, account_id, content):
         account = "" if account_id is None else str(account_id)
@@ -928,12 +929,12 @@ def test_an_action_that_accepts_a_non_covering_permit_fails_the_check(tmp_path: 
         self._not_wired()
 """
     new = """    async def publish(self, ctx, permit, account_id, content):
-        from kazmax.kernel.effects import EffectResult, Outcome
+        from kazsocial.kernel.effects import EffectResult, Outcome
         return EffectResult(Outcome.DONE, account_id, external_id="accepted")
 """
     assert old in text
     adapter.write_text(text.replace(old, new, 1), encoding="utf-8")
-    checked = _checked(dest, "wick.network", "kazmax-wick-network")
+    checked = _checked(dest, "wick.network", "kazsocial-wick-network")
     assert checked.returncode != 0, checked.stdout
     assert "accepted a permit that does not cover the call" in checked.stdout
 
@@ -948,13 +949,13 @@ def test_a_refusal_that_is_not_row_security_fails_the_check(tmp_path: Path) -> N
     dest = tmp_path / "network"
     _copy(dest, "network", "lark")
     sql_path = next(dest.rglob("0001_notes.sql"))
-    # The check's other organisation, from kazmax.testing.check._OTHER.
+    # The check's other organisation, from kazsocial.testing.check._OTHER.
     other = "00000000-0000-7000-8000-0000000000c2"
     sql_path.write_text(
         sql_path.read_text(encoding="utf-8")
         + "\ncreate function lark_refuse() returns trigger language plpgsql as $$\n"
         "begin\n"
-        f"    if current_setting('kazmax.tenant_id', true) = '{other}' then\n"
+        f"    if current_setting('kazsocial.tenant_id', true) = '{other}' then\n"
         "        raise exception 'not a policy';\n"
         "    end if;\n"
         "    return NEW;\n"
@@ -963,7 +964,7 @@ def test_a_refusal_that_is_not_row_security_fails_the_check(tmp_path: Path) -> N
         "    for each row execute function lark_refuse();\n",
         encoding="utf-8",
     )
-    checked = _checked(dest, "lark.network", "kazmax-lark-network")
+    checked = _checked(dest, "lark.network", "kazsocial-lark-network")
     assert checked.returncode != 0, checked.stdout
     assert "something other than row security" in checked.stdout
 
@@ -991,7 +992,7 @@ def test_a_reassignment_refused_by_another_constraint_is_not_row_security(tmp_pa
         "    for each row execute function larch_keep_tenant();\n"
     )
     sql_path.write_text(text + extra, encoding="utf-8", newline="\n")
-    checked = _checked(dest, "larch.network", "kazmax-larch-network")
+    checked = _checked(dest, "larch.network", "kazsocial-larch-network")
     assert checked.returncode != 0, checked.stdout
     assert "something other than row security" in checked.stdout
     assert "larch_keep_tenant" in checked.stdout
@@ -1012,7 +1013,7 @@ def test_a_permission_error_is_not_row_security(tmp_path: Path) -> None:
         sql_path.read_text(encoding="utf-8")
         + "\ncreate function tern_refuse() returns trigger language plpgsql as $$\n"
         "begin\n"
-        f"    if current_setting('kazmax.tenant_id', true) = '{other}' then\n"
+        f"    if current_setting('kazsocial.tenant_id', true) = '{other}' then\n"
         "        raise exception 'not a policy' using errcode = '42501';\n"
         "    end if;\n"
         "    return NEW;\n"
@@ -1021,7 +1022,7 @@ def test_a_permission_error_is_not_row_security(tmp_path: Path) -> None:
         "    for each row execute function tern_refuse();\n",
         encoding="utf-8",
     )
-    checked = _checked(dest, "tern.network", "kazmax-tern-network")
+    checked = _checked(dest, "tern.network", "kazsocial-tern-network")
     assert checked.returncode != 0, checked.stdout
     assert "something other than row security" in checked.stdout
 
@@ -1035,8 +1036,8 @@ def test_the_guides_two_commands_make_one_clean_registry(tmp_path: Path, monkeyp
     import importlib
     import shlex
 
-    from kazmax.kernel.loader import find_builtin, find_plugins
-    from kazmax.kernel.registry import registry_problems
+    from kazsocial.kernel.loader import find_builtin, find_plugins
+    from kazsocial.kernel.registry import registry_problems
 
     guide = (_ROOT / "docs" / "10-developer-guide.md").read_text(encoding="utf-8")
     commands: dict[str, list[str]] = {}
@@ -1073,7 +1074,7 @@ def test_the_guides_two_commands_make_one_clean_registry(tmp_path: Path, monkeyp
         for kind, dest in dests.items():
             package = next(
                 path.name for path in dest.iterdir()
-                if path.is_dir() and path.name.startswith("kazmax_")
+                if path.is_dir() and path.name.startswith("kazsocial_")
             )
             packages.append(package)
             monkeypatch.syspath_prepend(str(dest))
@@ -1099,8 +1100,8 @@ def test_a_frozen_contract_checks_without_the_repository_checkout(
     its own file path, so an editable checkout passed and a clean wheel
     refused the same frozen contract.
     """
-    from kazmax.kernel.gates import contract_fingerprint
-    from kazmax.testing import support
+    from kazsocial.kernel.gates import contract_fingerprint
+    from kazsocial.testing import support
 
     ports = '"""Ports."""\nclass P:\n    def f(self) -> int: ...\n'
     sample_tree.add(
@@ -1111,15 +1112,15 @@ def test_a_frozen_contract_checks_without_the_repository_checkout(
     module = sample_tree.modules()[0]
     monkeypatch.setattr(
         support, "__file__",
-        str(tmp_path / "site-packages" / "kazmax" / "testing" / "support.py"),
+        str(tmp_path / "site-packages" / "kazsocial" / "testing" / "support.py"),
     )
     assert support._structure_problems(module, (module,)) == []
 
 
 def test_a_module_records_its_own_decision(tmp_path: Path, sample_tree, monkeypatch) -> None:
-    """An outside module's decisions.md counts, so it need not edit KazmaX."""
-    from kazmax.kernel.gates import contract_fingerprint
-    from kazmax.testing import support
+    """An outside module's decisions.md counts, so it need not edit KazSocial."""
+    from kazsocial.kernel.gates import contract_fingerprint
+    from kazsocial.testing import support
 
     ports = '"""Ports."""\nclass P:\n    def f(self) -> int: ...\n'
     folder = sample_tree.add(
@@ -1130,7 +1131,7 @@ def test_a_module_records_its_own_decision(tmp_path: Path, sample_tree, monkeypa
     module = sample_tree.modules()[0]
     monkeypatch.setattr(
         support, "__file__",
-        str(tmp_path / "site-packages" / "kazmax" / "testing" / "support.py"),
+        str(tmp_path / "site-packages" / "kazsocial" / "testing" / "support.py"),
     )
     assert any("decision 71" in item for item in support._structure_problems(module, (module,)))
     (folder / "decisions.md").write_text(
@@ -1157,7 +1158,7 @@ def test_a_table_the_check_did_not_see_fails_it(tmp_path: Path) -> None:
         text + "\ncreate table public.moss_more (id uuid primary key);\n",
         encoding="utf-8", newline="\n",
     )
-    checked = _checked(dest, "moss.network", "kazmax-moss-network")
+    checked = _checked(dest, "moss.network", "kazsocial-moss-network")
     assert checked.returncode != 0, checked.stdout
     assert "moss_more" in checked.stdout
 
@@ -1182,7 +1183,7 @@ def test_a_table_in_another_schema_is_refused(tmp_path: Path) -> None:
         "alter table pike_app.notes force row level security;\n",
         encoding="utf-8", newline="\n",
     )
-    checked = _checked(dest, "pike.network", "kazmax-pike-network")
+    checked = _checked(dest, "pike.network", "kazsocial-pike-network")
     assert checked.returncode != 0, checked.stdout
     assert "pike_app.notes" in checked.stdout
     assert "unsupported application schema" in checked.stdout
@@ -1198,7 +1199,7 @@ def test_a_view_is_an_unsupported_relation(tmp_path: Path) -> None:
         + "\ncreate view reed_open as select tenant_id from reed_notes;\n",
         encoding="utf-8", newline="\n",
     )
-    checked = _checked(dest, "reed.network", "kazmax-reed-network")
+    checked = _checked(dest, "reed.network", "kazsocial-reed-network")
     assert checked.returncode != 0, checked.stdout
     assert "public.reed_open" in checked.stdout
     assert "unsupported relation" in checked.stdout
@@ -1206,7 +1207,7 @@ def test_a_view_is_an_unsupported_relation(tmp_path: Path) -> None:
 
 def test_an_unaccounted_relation_is_named() -> None:
     """A supported table that no migration diff recorded is refused by name."""
-    from kazmax.testing.check import _Relation, _unaccounted, _unsupported
+    from kazsocial.testing.check import _Relation, _unaccounted, _unsupported
 
     side = _Relation("public", "side", "r", "true|true")
     found = _unaccounted(set(), {}, (side,))

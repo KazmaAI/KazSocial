@@ -13,12 +13,12 @@ All 77 cited test names exist. `tests/test_settlement_table.py:42–77` checks t
 | Abbreviation | Path |
 |---|---|
 | EN / AR | `docs/10-developer-guide.md` / `docs/10-developer-guide.ar.md` |
-| K | `src/kazmax/kernel/` |
-| M | `src/kazmax/modules/` |
-| T | `src/kazmax/testing/` |
-| O | `src/kazmax/options/gates.py` |
-| N | `templates/network/kazmax_place_network/` |
-| C | `templates/channel/kazmax_desk_channel/` |
+| K | `src/kazsocial/kernel/` |
+| M | `src/kazsocial/modules/` |
+| T | `src/kazsocial/testing/` |
+| O | `src/kazsocial/options/gates.py` |
+| N | `templates/network/kazsocial_place_network/` |
+| C | `templates/channel/kazsocial_desk_channel/` |
 | H | `M/runtime/services/host.py` |
 | L | `M/flows/services/loop.py` |
 | G | `M/governor/services/decide.py` |
@@ -32,7 +32,7 @@ Profile SQL references below use the migration number in `M/profiles/migrations/
 
 | # | Verdict | Evidence |
 |---|---|---|
-| 1 | **partly** | `src/kazmax/__init__.py:40–50,84–87` constructs a registry with a database dependency. It does not construct the Host or compose the working services. `tests/test_step11_proof.py:122–141,211–260,274–300` substitutes discovery and manually constructs the composition. EN:477 claims the runtime builds the Host. |
+| 1 | **partly** | `src/kazsocial/__init__.py:40–50,84–87` constructs a registry with a database dependency. It does not construct the Host or compose the working services. `tests/test_step11_proof.py:122–141,211–260,274–300` substitutes discovery and manually constructs the composition. EN:477 claims the runtime builds the Host. |
 | 2 | **settled** | O:252–272,338–354 distinguishes `NetworkFloor` from `FloorVerdict`. N/adapters/network.py:89–95 implements the corrected contract. |
 | 3 | **partly** | L:50–75 supports module actions registered in both action registries. N/kinds.py:31–64 lacks the flow declaration. EN:269–276,1086–1100 omits requirements for making that path reachable. R:4280–4368 constructs its own registry and bindings. |
 | 4 | **partly** | G:261–301 checks coverage and duplicates. `M/conversations/ports.py:536–553` accepts additional verdicts from non-network modules. EN:720–726 prohibits additional IDs. T/network.py:63–64 rejects an empty declaration that the governor accepts. |
@@ -169,7 +169,7 @@ The visibility guard recognizes `PRIVATE_ACTIONS`. Private eligibility, use clas
 
 After calling the adapter, the flow converts `ConfigError` into a failed publication and `Outcome.REFUSED`. The supplied HTTP transport uses that exception for timeouts, oversized responses and connection failures, including failures while reading a response.
 
-**Failure.** A platform accepts a post and its response times out. An adapter propagates the transport exception. KazmaX records a refusal and releases the answer slot. A subsequent revision can publish another answer.
+**Failure.** A platform accepts a post and its response times out. An adapter propagates the transport exception. KazSocial records a refusal and releases the answer slot. A subsequent revision can publish another answer.
 
 **Fix.** Distinguish proven pre-dispatch errors from failures after dispatch begins. Preserve `UNKNOWN` whenever transmission or acceptance cannot be excluded. Require reconciliation before releasing the claim.
 
@@ -424,7 +424,7 @@ The example sets `external_account_id=str(account_id)`. The Host compares that f
 
 ### 30. [guide] Neither guide gives a deployable runtime composition
 
-**EN:457–478,1086–1183 · AR:421–438,1008–1107 · `src/kazmax/__init__.py:40–50,84–87` · `tests/test_step11_proof.py:211–300`**
+**EN:457–478,1086–1183 · AR:421–438,1008–1107 · `src/kazsocial/__init__.py:40–50,84–87` · `tests/test_step11_proof.py:211–300`**
 
 The guides describe a runtime-created Host and demonstrate locally constructed simulator subclasses. The public startup function builds adapters with a database dependency. The integration proof manually supplies the remaining services.
 
@@ -519,7 +519,7 @@ The first conflicts with the profile rules. The second supplies no working platf
 
 ### 39. [check] The checker and startup enforce different acceptance conditions
 
-**`src/kazmax/__init__.py:65–74` · K/gates.py:328–348 · T/support.py:69–98,171–194,210–233**
+**`src/kazsocial/__init__.py:65–74` · K/gates.py:328–348 · T/support.py:69–98,171–194,210–233**
 
 Startup runs the request-window validation. The external checker does not apply the same complete startup validation. The signature checker compares names and requiredness but omits parameter kinds and changed defaults. Its dependency check also does not enforce the documented exact network layer.
 

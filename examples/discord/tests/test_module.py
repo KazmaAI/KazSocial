@@ -12,14 +12,14 @@ from uuid import uuid4
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from kazmax.kernel.errors import NotWired
-from kazmax.kernel.loader import find_modules
-from kazmax.kernel.registry import registries_at_start
-from kazmax.modules.profiles.adapters.settings import OrganisationSettings
-from kazmax_discord_channel.adapters.channel import DiscordChannel
-from kazmax_discord_channel.checks import empty_secret_refused, parse_custom_id
-from kazmax_discord_channel.links import LinkCodes, hash_code
-from kazmax_discord_channel.simulator import DiscordChannelSimulator
+from kazsocial.kernel.errors import NotWired
+from kazsocial.kernel.loader import find_modules
+from kazsocial.kernel.registry import registries_at_start
+from kazsocial.modules.profiles.adapters.settings import OrganisationSettings
+from kazsocial_discord_channel.adapters.channel import DiscordChannel
+from kazsocial_discord_channel.checks import empty_secret_refused, parse_custom_id
+from kazsocial_discord_channel.links import LinkCodes, hash_code
+from kazsocial_discord_channel.simulator import DiscordChannelSimulator
 
 _SEED = bytes(range(32))
 _TIMESTAMP = "1700000000"
@@ -50,14 +50,14 @@ class SimulatorHttp:
 
 
 def _card(version: str = "1", draft: str = "draft-1") -> object:
-    from kazmax.modules.channels.ports import Button, OutgoingCard
+    from kazsocial.modules.channels.ports import Button, OutgoingCard
 
     return OutgoingCard(
         title="Approve a draft",
         body="made-up draft text",
         buttons=(
-            Button("Approve", f"kazmax:{draft}:{version}:approve"),
-            Button("Reject", f"kazmax:{draft}:{version}:reject"),
+            Button("Approve", f"kazsocial:{draft}:{version}:approve"),
+            Button("Reject", f"kazsocial:{draft}:{version}:reject"),
         ),
     )
 
@@ -156,7 +156,7 @@ def test_openssl_agrees_with_the_signature_check(tmp_path: object) -> None:
          "-in", str(message), "-out", str(signature)],
         check=True, capture_output=True,
     )
-    from kazmax.modules.security.adapters.signing import verify_ed25519
+    from kazsocial.modules.security.adapters.signing import verify_ed25519
 
     raw = message.read_bytes()
     der = public.read_bytes()
@@ -187,7 +187,7 @@ def test_send_card_posts_once_and_records_the_bound_card() -> None:
 
 
 def test_a_token_is_resolved_from_the_vault_and_only_used_in_the_header() -> None:
-    from kazmax.modules.security.ports import SecretValue
+    from kazsocial.modules.security.ports import SecretValue
 
     class FakeStore:
         def __init__(self) -> None:
@@ -216,7 +216,7 @@ def test_a_token_is_resolved_from_the_vault_and_only_used_in_the_header() -> Non
 
 
 def test_a_card_that_is_not_bound_is_refused() -> None:
-    from kazmax.modules.channels.ports import Button, OutgoingCard
+    from kazsocial.modules.channels.ports import Button, OutgoingCard
 
     sim = DiscordChannelSimulator()
     adapter = DiscordChannel({
@@ -229,8 +229,8 @@ def test_a_card_that_is_not_bound_is_refused() -> None:
         title="Approve",
         body="text",
         buttons=(
-            Button("Approve", "kazmax:draft-1:1:approve"),
-            Button("Reject", "kazmax:draft-1:2:reject"),
+            Button("Approve", "kazsocial:draft-1:1:approve"),
+            Button("Reject", "kazsocial:draft-1:2:reject"),
         ),
     )
     with pytest.raises(NotWired):
@@ -242,7 +242,7 @@ def test_the_decision_names_the_version_the_card_showed() -> None:
     sim = DiscordChannelSimulator()
     sim.send_card(
         "approve", "draft-1", "1", ("Approve", "Reject"),
-        ("kazmax:draft-1:1:approve", "kazmax:draft-1:1:reject"),
+        ("kazsocial:draft-1:1:approve", "kazsocial:draft-1:1:reject"),
     )
     decision = sim.click(0, "Approve", "made-up-user-1")
     assert decision == {
@@ -279,7 +279,7 @@ def test_parse_webhook_reads_a_component_decision() -> None:
         "type": 3,
         "channel_id": "made-up-chat",
         "member": {"user": {"id": "made-up-user-1"}},
-        "data": {"component_type": 2, "custom_id": "kazmax:draft-1:1:approve"},
+        "data": {"component_type": 2, "custom_id": "kazsocial:draft-1:1:approve"},
     }).encode("utf-8")
     found = asyncio.run(adapter.parse_webhook({}, body))
     assert len(found) == 1
@@ -290,7 +290,7 @@ def test_parse_webhook_reads_a_component_decision() -> None:
 
 
 def test_the_registry_walkthrough_sends_a_card() -> None:
-    from kazmax.modules.runtime.services.registry import AdapterRegistry
+    from kazsocial.modules.runtime.services.registry import AdapterRegistry
 
     sim = DiscordChannelSimulator()
     adapter = DiscordChannel({
@@ -305,10 +305,10 @@ def test_the_registry_walkthrough_sends_a_card() -> None:
 
 
 def test_add_to_a_company_organisation_and_run_the_approval_path() -> None:
-    from kazmax.kernel.loader import find_modules
-    from kazmax.kernel.registry import registries_at_start
-    from kazmax.modules.profiles.services.profiles import add_module, load_registered
-    from kazmax.modules.runtime.services.registry import AdapterRegistry
+    from kazsocial.kernel.loader import find_modules
+    from kazsocial.kernel.registry import registries_at_start
+    from kazsocial.modules.profiles.services.profiles import add_module, load_registered
+    from kazsocial.modules.runtime.services.registry import AdapterRegistry
 
     modules = find_modules()
     registries = registries_at_start(modules)
@@ -316,7 +316,7 @@ def test_add_to_a_company_organisation_and_run_the_approval_path() -> None:
     written: list[str] = []
 
     def query(sql: str) -> str:
-        if "kazmax_tenant_option_choices_json" in sql:
+        if "kazsocial_tenant_option_choices_json" in sql:
             return "[]"
         return json.dumps([
             {"key": key, "value": value}
@@ -329,7 +329,7 @@ def test_add_to_a_company_organisation_and_run_the_approval_path() -> None:
         profile_id="discord.profile",
     )
     assert resolved.id
-    assert "kazmax_add_module" in written[0]
+    assert "kazsocial_add_module" in written[0]
     assert "governor.public_approval" not in written[0]
     assert "governor.circuit.default" not in written[0]
 
@@ -391,17 +391,17 @@ def test_a_replayed_signed_request_changes_nothing() -> None:
     """The signature verifies a replay; the desk decides one card once."""
     import uuid
 
-    from kazmax.kernel.context import Actor, ActorKind, Context
-    from kazmax.kernel.ids import TenantId
-    from kazmax.modules.channels.ports import ChannelConnection
-    from kazmax.modules.channels.services.desk import ApprovalDesk
+    from kazsocial.kernel.context import Actor, ActorKind, Context
+    from kazsocial.kernel.ids import TenantId
+    from kazsocial.modules.channels.ports import ChannelConnection
+    from kazsocial.modules.channels.services.desk import ApprovalDesk
 
     body = json.dumps({
         "id": "made-up-interaction-1",
         "type": 3,
         "channel_id": "made-up-chat",
         "member": {"user": {"id": "made-up-user-1"}},
-        "data": {"component_type": 2, "custom_id": "kazmax:draft-1:1:approve"},
+        "data": {"component_type": 2, "custom_id": "kazsocial:draft-1:1:approve"},
     }).encode("utf-8")
     headers, body, key = _signed(body)
     adapter = DiscordChannel({"now": int(_TIMESTAMP)})

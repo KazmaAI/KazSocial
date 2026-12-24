@@ -1,8 +1,8 @@
 """People part: the message catalogue, plurals, digits, language choice, direction and contrast.
 
 Every error code a person or an API caller can be shown has a message in both
-languages: the test imports every module of ``kazmax`` and walks every
-``KazmaXError`` subclass defined there, so a new error anywhere is caught.
+languages: the test imports every module of ``kazsocial`` and walks every
+``KazSocialError`` subclass defined there, so a new error anywhere is caught.
 """
 
 from __future__ import annotations
@@ -14,16 +14,18 @@ import string
 
 import pytest
 
-import kazmax
-from kazmax.kernel.errors import KazmaXError
-from kazmax.kernel.i18n import Direction, Locale, NumeralSystem
-from kazmax.modules.i18n.services.bidi import isolate, strip_controls
-from kazmax.modules.i18n.services.catalog import MESSAGES, PLURALS, message
-from kazmax.modules.i18n.services.locales import FUTURE_LOCALES
-from kazmax.modules.i18n.services.negotiation import negotiate, parse_accept_language
-from kazmax.modules.i18n.services.numerals import to_numerals, to_western
-from kazmax.modules.i18n.services.plurals import PluralCategory, PluralText, arabic, english, plural_category
-from kazmax.ui.accessibility import contrast_ratio
+import kazsocial
+from kazsocial.kernel.errors import KazSocialError
+from kazsocial.kernel.i18n import Direction, Locale, NumeralSystem
+from kazsocial.modules.i18n.services.bidi import isolate, strip_controls
+from kazsocial.modules.i18n.services.catalog import MESSAGES, PLURALS, message
+from kazsocial.modules.i18n.services.locales import FUTURE_LOCALES
+from kazsocial.modules.i18n.services.negotiation import negotiate, parse_accept_language
+from kazsocial.modules.i18n.services.numerals import to_numerals, to_western
+from kazsocial.modules.i18n.services.plurals import (
+    PluralCategory, PluralText, arabic, english, plural_category,
+)
+from kazsocial.ui.accessibility import contrast_ratio
 
 C = PluralCategory
 
@@ -33,14 +35,14 @@ def _placeholders(text: str) -> set[str]:
 
 
 def error_classes() -> dict[str, list[str]]:
-    """Every KazmaXError subclass defined anywhere in kazmax, by code, after importing every module."""
-    for info in pkgutil.walk_packages(kazmax.__path__, prefix="kazmax."):
+    """Every KazSocialError subclass defined anywhere in kazsocial, by code, after importing every module."""
+    for info in pkgutil.walk_packages(kazsocial.__path__, prefix="kazsocial."):
         importlib.import_module(info.name)
     out: dict[str, list[str]] = {}
-    stack = [KazmaXError]
+    stack = [KazSocialError]
     while stack:
         cls = stack.pop()
-        if cls.__module__.startswith("kazmax."):
+        if cls.__module__.startswith("kazsocial."):
             out.setdefault(cls.code, []).append(f"{cls.__module__}.{cls.__qualname__}")
         stack.extend(cls.__subclasses__())
     return out
@@ -55,15 +57,15 @@ def missing_messages(codes: dict[str, list[str]], messages: dict[str, object]) -
     ]
 
 
-def test_every_error_code_in_kazmax_has_a_message() -> None:
+def test_every_error_code_in_kazsocial_has_a_message() -> None:
     codes = error_classes()
     assert {"not_wired", "not_permitted", "kill_switch_engaged", "unknown_outcome"} <= set(codes)
     assert missing_messages(codes, MESSAGES) == []
 
 
 def test_missing_messages_negative_control() -> None:
-    sample = {"not_wired": ["kazmax.kernel.errors.NotWired"], "made_up": ["kazmax.sample.MadeUp"]}
-    assert missing_messages(sample, MESSAGES) == ["made_up (kazmax.sample.MadeUp)"]
+    sample = {"not_wired": ["kazsocial.kernel.errors.NotWired"], "made_up": ["kazsocial.sample.MadeUp"]}
+    assert missing_messages(sample, MESSAGES) == ["made_up (kazsocial.sample.MadeUp)"]
 
 
 def test_message_keys_and_placeholders() -> None:
@@ -85,7 +87,7 @@ def test_common_buttons_exist() -> None:
 def test_message_fills_and_overrides() -> None:
     assert message("card.approved_by", Locale.EN, name="Sara") == "Approved by Sara"
     assert message("card.approved_by", Locale.AR, name="سارة") == "اعتمده سارة"
-    from kazmax.kernel.i18n import Bilingual
+    from kazsocial.kernel.i18n import Bilingual
 
     overrides = {"button.approve": Bilingual("Endorse", "اعتماد نهائي")}
     assert message("button.approve", Locale.AR, overrides) == "اعتماد نهائي"
@@ -141,7 +143,7 @@ def test_language_negotiation() -> None:
 
 
 def test_bidi() -> None:
-    assert isolate("@kazmax").startswith("⁨") and isolate("@kazmax").endswith("⁩")
+    assert isolate("@kazsocial").startswith("⁨") and isolate("@kazsocial").endswith("⁩")
     assert strip_controls("abc‮def⁦x⁩") == "abcdefx"
 
 

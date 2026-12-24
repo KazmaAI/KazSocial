@@ -12,21 +12,21 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from kazmax import start
-from kazmax.composition import prepare_runtime_role
-from kazmax.kernel.errors import PolicyRefused
-from kazmax.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
-from kazmax.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
-from kazmax.modules.storage.ports import RouteKind
-from kazmax.modules.tenancy.adapters.tenancy_postgres import PostgresTenantStore
-from kazmax.modules.tenancy.ports import TenantKind, TenantRequest, TenantStatus
+from kazsocial import start
+from kazsocial.composition import prepare_runtime_role
+from kazsocial.kernel.errors import PolicyRefused
+from kazsocial.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
+from kazsocial.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+from kazsocial.modules.storage.ports import RouteKind
+from kazsocial.modules.tenancy.adapters.tenancy_postgres import PostgresTenantStore
+from kazsocial.modules.tenancy.ports import TenantKind, TenantRequest, TenantStatus
 from test_company_path import ready  # noqa: F401  (the module fixture)
 from test_owner_without_superuser import _APP, _OWNER, boss  # noqa: F401
 from test_setup_calls import _organisation, _stores, _system
 from test_start import MemoryVault, _as_role, run
 
 _KIND = RouteKind.CHANNEL_WEBHOOK
-_UNBOUND = "kazmax.tenant_id|invalid input syntax for type uuid"
+_UNBOUND = "kazsocial.tenant_id|invalid input syntax for type uuid"
 _ROLE_REF = "secret://00000000-0000-7000-8000-0000000000f3"
 _UNFORCED = (
     "select coalesce(string_agg(c.relname, ',' order by c.relname), '') from pg_class c "
@@ -42,9 +42,9 @@ _UNFORCED = (
 @pytest.fixture(scope="module")
 def runtime(ready):
     """The database as the role prepare_runtime_role makes, not a hand-made one."""
-    run(prepare_runtime_role(ready.migrator, "kazmax_routes", "made-up-routes"))
+    run(prepare_runtime_role(ready.migrator, "kazsocial_routes", "made-up-routes"))
     owner = ready.migrator.config["secrets"]._values[ready.migrator.config["dsn_ref"]]
-    vault = MemoryVault({_ROLE_REF: _as_role(owner, "kazmax_routes", "made-up-routes")})
+    vault = MemoryVault({_ROLE_REF: _as_role(owner, "kazsocial_routes", "made-up-routes")})
     return PostgresDatabase({"dsn_ref": _ROLE_REF, "secrets": vault})
 
 
@@ -121,9 +121,9 @@ def test_an_unbound_connection_lists_no_route(ready, runtime) -> None:
         async def named(session):
             # Naming the key the way the lookup does opens nothing for this role.
             await session.execute(
-                "select set_config('kazmax.tenant_id', %s, true), "
-                "set_config('kazmax.route_kind', %s, true), "
-                "set_config('kazmax.route_key', %s, true)",
+                "select set_config('kazsocial.tenant_id', %s, true), "
+                "set_config('kazsocial.route_kind', %s, true), "
+                "set_config('kazsocial.route_key', %s, true)",
                 (str(UUID(int=0)), str(_KIND), w.theirs))
             return await session.fetch_all("select key from tenant_routes")
 
@@ -164,8 +164,8 @@ def test_the_lookup_works_for_an_owner_who_is_no_superuser(boss) -> None:
     async def scenario() -> None:
         migrator = PostgresMigrator({"dsn_ref": _OWNER, "secrets": boss.vault})
         await start(migrator, migrator)
-        await prepare_runtime_role(migrator, "kazmax_app", "made-up-app")
-        boss.vault._values[_APP] = _as_role(boss.owner, "kazmax_app", "made-up-app")
+        await prepare_runtime_role(migrator, "kazsocial_app", "made-up-app")
+        boss.vault._values[_APP] = _as_role(boss.owner, "kazsocial_app", "made-up-app")
         owner = PostgresDatabase({"dsn_ref": _OWNER, "secrets": boss.vault})
         app = PostgresDatabase({"dsn_ref": _APP, "secrets": boss.vault})
         tenants = PostgresTenantStore({"database": owner})
@@ -183,10 +183,10 @@ def test_the_lookup_works_for_an_owner_who_is_no_superuser(boss) -> None:
             await _sql(owner, None, "select key from tenant_routes", fetch=True)
 
         async def after(session):
-            await session.fetch_value("select kazmax_route_tenant(%s, %s)", (str(_KIND), key))
+            await session.fetch_value("select kazsocial_route_tenant(%s, %s)", (str(_KIND), key))
             # The lookup left no name behind, so the owner still reads nothing.
             await session.execute(
-                "select set_config('kazmax.tenant_id', %s, true)", (str(UUID(int=0)),))
+                "select set_config('kazsocial.tenant_id', %s, true)", (str(UUID(int=0)),))
             return await session.fetch_all("select key from tenant_routes")
 
         assert await owner.dispatcher_transaction(after) == []

@@ -7,15 +7,15 @@ import inspect
 
 import pytest
 
-from kazmax.kernel.errors import NotWired
-from kazmax.kernel.options import Status
-from kazmax.modules.conversations.options import OPTIONS
-from kazmax.modules.conversations.services.drafts import DraftService
-from kazmax.modules.conversations.services.inbox import InboxService
-from kazmax.modules.conversations.services.private import PeopleService, PrivateTextService, ThreadService
-from kazmax.modules.flows.services.loop import FlowService
-from kazmax.options.registry import all_options
-from kazmax.ui.pages import Pages
+from kazsocial.kernel.errors import NotWired
+from kazsocial.kernel.options import Status
+from kazsocial.modules.conversations.options import OPTIONS
+from kazsocial.modules.conversations.services.drafts import DraftService
+from kazsocial.modules.conversations.services.inbox import InboxService
+from kazsocial.modules.conversations.services.private import PeopleService, PrivateTextService, ThreadService
+from kazsocial.modules.flows.services.loop import FlowService
+from kazsocial.options.registry import all_options
+from kazsocial.ui.pages import Pages
 
 
 def test_conversations_catalogue_counts() -> None:

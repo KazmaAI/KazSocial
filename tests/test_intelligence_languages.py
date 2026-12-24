@@ -14,8 +14,8 @@ from types import ModuleType
 import pytest
 from conftest import contract_module
 
-from kazmax.kernel.i18n import Bilingual
-from kazmax.modules.memory.ports import MatchForm, SensitiveTrait
+from kazsocial.kernel.i18n import Bilingual
+from kazsocial.modules.memory.ports import MatchForm, SensitiveTrait
 
 PORT_MODULES = ("agent", "behaviour", "memory", "knowledge", "models", "tools", "moderation", "analytics",
                 "evals")
@@ -64,7 +64,7 @@ def test_title_check_catches_missing_titles() -> None:
 
 
 def test_sensitive_traits_cover_the_privacy_list() -> None:
-    privacy = importlib.import_module("kazmax.modules.privacy.ports")
+    privacy = importlib.import_module("kazsocial.modules.privacy.ports")
     names = {trait.value for trait in SensitiveTrait}
     assert sorted(set(privacy.SENSITIVE_CATEGORIES) - names) == []
 

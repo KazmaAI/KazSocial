@@ -8,17 +8,17 @@ from uuid import uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import NotWired
-from kazmax.kernel.ids import TenantId
-from kazmax.kernel.loader import find_builtin
-from kazmax.kernel.registry import RegistryKind, build_registries
-from kazmax.modules.networks.instagram.adapters.network import hub_signature_matches as instagram_signature
-from kazmax.modules.networks.instagram.kinds import on_network_deletion as instagram_deletion
-from kazmax.modules.networks.messenger.adapters.network import hub_signature_matches as messenger_signature
-from kazmax.modules.networks.messenger.kinds import on_network_deletion as messenger_deletion
-from kazmax.modules.networks.whatsapp.adapters.network import hub_signature_matches as whatsapp_signature
-from kazmax.modules.networks.whatsapp.kinds import on_network_deletion as whatsapp_deletion
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import NotWired
+from kazsocial.kernel.ids import TenantId
+from kazsocial.kernel.loader import find_builtin
+from kazsocial.kernel.registry import RegistryKind, build_registries
+from kazsocial.modules.networks.instagram.adapters.network import hub_signature_matches as instagram_signature
+from kazsocial.modules.networks.instagram.kinds import on_network_deletion as instagram_deletion
+from kazsocial.modules.networks.messenger.adapters.network import hub_signature_matches as messenger_signature
+from kazsocial.modules.networks.messenger.kinds import on_network_deletion as messenger_deletion
+from kazsocial.modules.networks.whatsapp.adapters.network import hub_signature_matches as whatsapp_signature
+from kazsocial.modules.networks.whatsapp.kinds import on_network_deletion as whatsapp_deletion
 
 _MODULES = ("networks.instagram", "networks.whatsapp", "networks.messenger")
 _NETWORKS = ("instagram.network", "whatsapp.network", "messenger.network")
@@ -37,9 +37,9 @@ def _ctx() -> Context:
 
 
 def test_a_missing_feed_is_a_capability() -> None:
-    from kazmax.modules.networks.instagram.adapters.network import CAPABILITIES as instagram
-    from kazmax.modules.networks.messenger.adapters.network import CAPABILITIES as messenger
-    from kazmax.modules.networks.whatsapp.adapters.network import CAPABILITIES as whatsapp
+    from kazsocial.modules.networks.instagram.adapters.network import CAPABILITIES as instagram
+    from kazsocial.modules.networks.messenger.adapters.network import CAPABILITIES as messenger
+    from kazsocial.modules.networks.whatsapp.adapters.network import CAPABILITIES as whatsapp
 
     floors = set(build_registries(find_builtin()).ids(RegistryKind.FLOORS))
     assert instagram.public_posts is True
@@ -56,8 +56,8 @@ def test_instagram_publish_and_comment_stubs_are_not_wired() -> None:
     import asyncio
     import inspect
 
-    from kazmax.modules.networks.instagram.adapters.network import InstagramActions, InstagramNetwork
-    from kazmax.modules.networks.instagram.ports import (
+    from kazsocial.modules.networks.instagram.adapters.network import InstagramActions, InstagramNetwork
+    from kazsocial.modules.networks.instagram.ports import (
         CarouselChild,
         InstagramPublish,
         InstagramReply,

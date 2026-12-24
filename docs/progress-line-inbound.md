@@ -97,7 +97,7 @@ content. A failure here means nothing was sent:
 
 ```python
 from dataclasses import replace
-from kazmax.modules.conversations.services.reply_tokens import take_reply_token
+from kazsocial.modules.conversations.services.reply_tokens import take_reply_token
 
 try:
     token = await take_reply_token(

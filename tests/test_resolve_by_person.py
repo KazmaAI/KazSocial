@@ -12,10 +12,10 @@ from uuid import UUID
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind
-from kazmax.kernel.errors import NotPermitted, PolicyRefused
-from kazmax.kernel.ids import new_id
-from kazmax.modules.effects.ports import EffectStatus
+from kazsocial.kernel.context import Actor, ActorKind
+from kazsocial.kernel.errors import NotPermitted, PolicyRefused
+from kazsocial.kernel.ids import new_id
+from kazsocial.modules.effects.ports import EffectStatus
 
 import test_runtime_repair as repair
 import test_send_records as records
@@ -136,8 +136,8 @@ def test_not_while_the_network_is_still_asked_and_not_a_settled_send(ready) -> N
 
 
 def test_of_two_people_at_once_one_records(ready) -> None:
-    from kazmax.modules.effects.adapters.effects import PostgresEffectJournal
-    from kazmax.modules.storage.adapters.postgres import PostgresDatabase
+    from kazsocial.modules.effects.adapters.effects import PostgresEffectJournal
+    from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
 
     async def scenario() -> None:
         world, case, effect = await _unknown(ready, "two-people")

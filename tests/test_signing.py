@@ -13,11 +13,11 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import NotWired
-from kazmax.kernel.ids import TenantId
-from kazmax.modules.security.adapters.signing import Ed25519Signer, HmacSha256Signer
-from kazmax.modules.security.ports import (
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import NotWired
+from kazsocial.kernel.ids import TenantId
+from kazsocial.modules.security.adapters.signing import Ed25519Signer, HmacSha256Signer
+from kazsocial.modules.security.ports import (
     RequestSignerPort,
     SecretRef,
     SecretValue,
@@ -167,7 +167,7 @@ def test_every_failure_is_false() -> None:
 
 
 def test_a_stale_or_future_timestamp_is_false() -> None:
-    from kazmax.modules.security.ports import sign_request_headers
+    from kazsocial.modules.security.ports import sign_request_headers
 
     headers = sign_request_headers(
         _TIMED, "s3cret", b"{}", message_id="m-1",
@@ -202,7 +202,7 @@ def test_no_header_or_secret_value_raises() -> None:
     """The contract is False for every failure, for every scheme: never a raise."""
     from dataclasses import replace
 
-    from kazmax.modules.security.ports import sign_request_headers
+    from kazsocial.modules.security.ports import sign_request_headers
 
     timed = SignatureScheme(
         signature_header="x-signature",
@@ -264,7 +264,7 @@ def test_a_scheme_that_proves_nothing_is_refused_at_construction() -> None:
     """A declaration whose template leaves a live header out proves nothing."""
     from dataclasses import replace
 
-    from kazmax.kernel.errors import ConfigError
+    from kazsocial.kernel.errors import ConfigError
 
     shared = SignatureScheme(
         shared_token=True,
@@ -330,7 +330,7 @@ def test_a_shared_token_scheme() -> None:
 
 def test_a_platform_is_declared_as_data() -> None:
     """The same helper reads Slack's prefixed, timestamped text signature."""
-    from kazmax.modules.security.ports import sign_request_headers
+    from kazsocial.modules.security.ports import sign_request_headers
 
     slack = SignatureScheme(
         signature_header="X-Slack-Signature",
@@ -357,7 +357,7 @@ def test_a_platform_is_declared_as_data() -> None:
 
 
 def test_the_signer_reads_the_secret_from_the_store() -> None:
-    from kazmax.modules.security.ports import STANDARD_WEBHOOKS, sign_request_headers
+    from kazsocial.modules.security.ports import STANDARD_WEBHOOKS, sign_request_headers
 
     store = _Store(_RFC4231_KEY_2.decode())
     signer = HmacSha256Signer({"secrets": store, "now": 1700000000})
@@ -380,7 +380,7 @@ def test_the_ed25519_public_key_is_read_through_the_store_too() -> None:
     store = _Store(_ED_PUBLIC_1)
     signer = Ed25519Signer({"secrets": store})
     headers = {"webhook-signature": "v1," + _base64(bytes.fromhex(_ED_SIGNATURE_1))}
-    from kazmax.modules.security.ports import STANDARD_WEBHOOKS
+    from kazsocial.modules.security.ports import STANDARD_WEBHOOKS
 
     scheme = SignatureScheme(
         algorithm=SignatureAlgorithm.ED25519,

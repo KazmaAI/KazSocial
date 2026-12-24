@@ -7,11 +7,11 @@ import selectors
 import sys
 from uuid import UUID, uuid4
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.ids import TenantId
-from kazmax.modules.channels.ports import ChannelConnection
-from kazmax.modules.channels.services.desk import ApprovalDesk
-from kazmax.modules.security.ports import SecretValue
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.ids import TenantId
+from kazsocial.modules.channels.ports import ChannelConnection
+from kazsocial.modules.channels.services.desk import ApprovalDesk
+from kazsocial.modules.security.ports import SecretValue
 
 _REF = "secret://00000000-0000-7000-8000-0000000000aa"
 
@@ -72,7 +72,7 @@ class _Regs:
     def __init__(self) -> None:
         from types import SimpleNamespace
 
-        from kazmax.kernel.registry import RegistryKind
+        from kazsocial.kernel.registry import RegistryKind
 
         self.entries = (SimpleNamespace(
             kind=RegistryKind.OPTIONS, id="channel.telegram", module="channels",
@@ -104,7 +104,7 @@ def test_the_desk_resolves_a_secret_and_does_not_call_reveal_on_the_store() -> N
     # A reference that is not one is a named refusal, not a silent drop.
     import pytest
 
-    from kazmax.kernel.errors import ConfigError
+    from kazsocial.kernel.errors import ConfigError
 
     with pytest.raises(ConfigError):
         _run(other.receive(ctx, {}, b"{}"))

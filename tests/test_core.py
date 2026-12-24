@@ -6,10 +6,10 @@ import uuid
 
 import pytest
 
-from kazmax.kernel.context import Actor, ActorKind, Context
-from kazmax.kernel.errors import NoTenant, NotPermitted, NotWired, RefusedBeforeEffect, not_wired
-from kazmax.kernel.i18n import Bilingual, Direction, Locale, direction_of
-from kazmax.kernel.ids import TenantId, new_id
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import NoTenant, NotPermitted, NotWired, RefusedBeforeEffect, not_wired
+from kazsocial.kernel.i18n import Bilingual, Direction, Locale, direction_of
+from kazsocial.kernel.ids import TenantId, new_id
 
 
 def _ctx(**kw: object) -> Context:
