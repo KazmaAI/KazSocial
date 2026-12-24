@@ -28,6 +28,8 @@ from kazsocial.testing.support import interaction_kinds
 
 _TEXTS = ("Hello from the harbour.", "The evening ferry is late.")
 _CURSORS = ("harbour-cursor", "ferry-cursor")
+#: What the last check could not prove about each network's first poll.
+_first_poll_notes: dict[str, str] = {}
 # The names the dispatcher passes for each role. The same count is not the same
 # call: person passes a person id where reply expects a post id, and external
 # passes an id where publish expects content.
@@ -363,14 +365,28 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
             out.append(coded("adapter_option",
             f"{module.id}: adapter option {option_id} is not {entry.id}"))
         await _signed_intake(module, registries, registry, adapter, entry.id, out)
+        # Before the drive, whose strict pass leaves the settings at their bounds.
+        first: list[str] = []
+        await _first_poll(module, registries, registry, adapter, entry.id, first)
         actions = _action_problems(module, registries, adapter, out)
         await _floor_fact_problems(module, adapter, actions, out)
         await _run_drive(
             reader, calls, module, registries, registry, adapter, entry.id, actions, out,
         )
+        _add_first_poll(out, first)
     if calls.unobserved:
         out.append(unobserved_sentence(module.id, calls))
     return out
+
+
+def _add_first_poll(out: list[str], first: list[str]) -> None:
+    """The first poll's own problems. An intake the drive reported is not said twice."""
+    failed = any(getattr(item, "code", "") == "intake_did_not_complete" for item in out)
+    out.extend(
+        item for item in first
+        if item not in out
+        and not (failed and getattr(item, "code", "") == "intake_did_not_complete")
+    )
 
 
 async def _run_drive(
@@ -968,6 +984,108 @@ class _Conversations:
             network=self._account.network, external_id="thread-harbour",  # type: ignore
             visibility=Visibility.PRIVATE, started_at=now, last_activity_at=now,
         )
+
+
+class _Polled(_Conversations):
+    """A store that starts with no cursor and keeps exactly the one it is given."""
+
+    def __init__(self, account: object, registries: object) -> None:
+        super().__init__(account, registries)
+        self.cursor: object = None
+        self.stored: set[str] = set()
+
+    async def intake_cursor(self, ctx: object, account_id: object, stream: str) -> object:
+        del ctx, account_id, stream
+        return self.cursor
+
+    async def advance_intake(
+        self, ctx: object, cursor: object, interactions: object, **rest: object,
+    ) -> object:
+        self.cursor = cursor
+        self.stored.update(item.external_id for item in interactions)  # type: ignore
+        return await super().advance_intake(ctx, cursor, interactions, **rest)
+
+
+def first_poll_note(network_id: str) -> str:
+    """What the last check did not prove about this network's polling, or empty."""
+    return _first_poll_notes.get(network_id, "")
+
+
+async def _first_poll(
+    module: ModuleInfo, registries: object, registry: object, adapter: object,
+    network_id: str, out: list[str],
+) -> None:
+    """A first poll with no cursor, then messages that arrive, read with what it kept.
+
+    ``for_check`` supplies ``message_arrives``: given the account's id on the
+    platform, it makes one new message arrive at the module's simulator and
+    returns that message's ``external_id``. One arrives after the first poll,
+    and one after a poll that found nothing.
+    """
+    from kazsocial.kernel.context import Actor, ActorKind, Context
+    from kazsocial.kernel.errors import NotWired
+    from kazsocial.kernel.ids import TenantId, WorkspaceId, new_id
+    from kazsocial.modules.conversations.ports import (
+        AccountStatus, ConnectedAccount, ConnectedAccountId, NetworkId,
+    )
+    from kazsocial.modules.runtime.services.host import Host
+
+    _first_poll_notes.pop(network_id, None)
+    if (
+        registry.intake(network_id) != "polling"  # type: ignore[attr-defined]
+        or not _method_is_wired(adapter, "fetch_new", registries)
+    ):
+        return
+    workspace = WorkspaceId(new_id())
+    ctx = Context(
+        tenant_id=TenantId(new_id()), actor=Actor(ActorKind.SYSTEM, new_id()),
+        trace_id="harbour-trace", workspace_id=workspace,
+    )
+    account = ConnectedAccount(
+        id=ConnectedAccountId(new_id()), workspace_id=workspace,
+        network=NetworkId(network_id), external_id="harbour-account", handle="harbour",
+        status=AccountStatus.CONNECTED, connected_at=datetime.now(timezone.utc),
+    )
+    arrives = getattr(adapter, "config", {}).get("message_arrives")
+    store = _Polled(account, registries)
+    host = Host(
+        _Registry(registry, {network_id: _Guard(adapter, module.id, out, set())}),
+        store, _Flows(),
+    )
+    try:
+        await host.poll(ctx, account.id)
+        if not callable(arrives):
+            _first_poll_notes[network_id] = (
+                f"It was not proved that {network_id} receives a message that arrives after "
+                "its first poll: for_check supplies no message_arrives. "
+                f"لم يثبت أن {network_id} يستقبل رسالة تصل بعد استطلاعه الأول: "
+                "لا يقدم for_check المفتاح message_arrives."
+            )
+            return
+        for after_an_empty_poll in (False, True):
+            if after_an_empty_poll:
+                await host.poll(ctx, account.id)
+            sent = arrives(account.external_id)
+            if inspect.isawaitable(sent):
+                sent = await sent
+            await host.poll(ctx, account.id)
+            if sent not in store.stored:
+                when = "after a poll that found nothing" if after_an_empty_poll \
+                    else "after the first poll"
+                out.append(coded(
+                    "first_poll_lost_a_message",
+                    f"{module.id}: a message that arrived {when} did not come with the cursor "
+                    "fetch_new had returned",
+                ))
+                return
+    except NotWired:
+        return
+    except Exception as exc:
+        out.append(coded(
+            "intake_did_not_complete",
+            f"{module.id}: the intake did not complete: the first poll, with no cursor, or one "
+            f"after it raised {raised_at(type(adapter), exc)[0]}",
+        ))
 
 
 class _Flows:
