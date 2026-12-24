@@ -36,13 +36,16 @@ inputs = ["privacy.residency.region"]
 en = "Government use of the X API requires the Enterprise tier. Read on 16 December 2026."
 ar = "الاستخدام الحكومي لواجهة X يتطلب فئة المؤسسات. تاريخ القراءة 16 ديسمبر 2026."
 source = "https://docs.x.com/developer-guidelines"
+terms_read = "2026-12-16"
 
 [[notices]]
 en = "A government entity must use WhatsApp through a solution provider, and political, campaign, law-enforcement, military and intelligence use is prohibited. Read on 17 December 2026."
 ar = "على الجهة الحكومية استخدام واتساب عبر مزوّد حلول، ويُحظر الاستخدام السياسي والحملات وإنفاذ القانون والجيش والاستخبارات. تاريخ القراءة 17 ديسمبر 2026."
 source = "https://whatsappbusiness.com/policy/"
+terms_read = "2026-12-17"
 
 [[notices]]
 en = "The Messenger and Instagram messaging policy page that was opened does not state a rule for government use, so that use is unverified. Read on 17 December 2026."
 ar = "صفحة سياسة مراسلة ماسنجر وإنستغرام التي فُتحت لا تذكر قاعدة للاستخدام الحكومي، لذلك هذا الاستخدام غير متحقَّق منه. تاريخ القراءة 17 ديسمبر 2026."
 source = "https://developers.facebook.com/docs/messenger-platform/policy-overview"
+terms_read = "2026-12-17"

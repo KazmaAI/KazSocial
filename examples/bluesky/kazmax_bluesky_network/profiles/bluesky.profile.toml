@@ -37,6 +37,7 @@ options_on = [
 en = "Bluesky's terms were read on 17 December 2026. Floors stay on. App-password sign-in stays off."
 ar = "قُرئت شروط بلوسكاي في 17 ديسمبر 2026. القواعد تبقى مضاءة. دخول كلمة مرور التطبيق يبقى متوقفا."
 source = "https://bsky.network/docs/developer-guidelines/"
+terms_read = "2026-12-17"
 
 [[notices]]
 en = "The circuit is open: anyone who writes and is not blocklisted can get an answer, after a person approves it. Set governor.circuit.default to allowlist or closed only after you list the people it admits. Bluesky's page was read on 17 December 2026: act only for people who asked."

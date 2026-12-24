@@ -18,6 +18,7 @@ from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.loader import ModuleInfo
 from kazmax.kernel.registry import (
+    terms_read_value, terms_were_read,
     RegistryKind,
     Registries,
     build_registries,
@@ -79,7 +80,10 @@ def read_profile(path: Path) -> Profile | str:
         source = item.get("source", "")
         if not isinstance(source, str):
             return note("profile_shape", "A notice source must be text.")
-        notices.append(Notice(text, source))
+        read = terms_read_value(item.get("terms_read"))
+        if read is None:
+            return note("profile_shape", "A notice's terms_read is a date (YYYY-MM-DD) or false.")
+        notices.append(Notice(text, source, terms_read=read))
     settings_raw = data.get("settings", {})
     if not isinstance(settings_raw, dict):
         return note("profile_shape", "Profile settings must be a table.")
@@ -575,8 +579,57 @@ def _profile_report(
         out.extend(off_bound_actions(module, profile, loaded, registries))
         out.extend(circuit_admits_nobody(module, profile, loaded))
         out.extend(private_approval_unset(module, profile, loaded, registries))
+        out.extend(terms_unread(module, profile, loaded))
         notices.extend(profile_notices(profile, loaded, installed, registries))
     return out, notices
+
+
+def _wired_outward(module: object, channel: bool) -> bool:
+    """A wired adapter that can send: a channel's cards, or a network's bound action."""
+    from kazmax.kernel.options import Status
+    from kazmax.kernel.registry import declarations
+
+    if not getattr(module, "path", None):
+        return False
+    found, _problems = declarations(module)
+    if not any(
+        kind is RegistryKind.OPTIONS and ".adapters." in getattr(item, "anchor", "")
+        and item.status is Status.WIRED
+        for kind, item in found
+    ):
+        return False
+    if channel:
+        return True
+    try:
+        kinds = importlib.import_module(f"{getattr(module, 'package', '')}.kinds")
+    except ImportError:
+        return False
+    return bool(getattr(kinds, "ACTION_METHODS", ()))
+
+
+def terms_unread(
+    module: object, profile: Profile, profiles: Mapping[str, Profile],
+) -> list[Diagnostic]:
+    """A module that can act outward, under a profile whose terms were not read."""
+    from kazmax.modules.channels.ports import ChannelPort
+    from kazmax.testing.support import adapter_subclasses
+
+    chain, broken = _chain(profile, profiles)
+    if broken:
+        return []
+    channel = bool(adapter_subclasses(module, ChannelPort)) or str(
+        getattr(module, "id", "")).endswith(".channel")
+    if not _wired_outward(module, channel):
+        return []
+    if terms_were_read(
+        [notice for item in chain for notice in item.notices], network=not channel,
+    ):
+        return []
+    return [note(
+        "platform_terms_unread",
+        f"{getattr(module, 'id', '')}: profile '{profile.id}' does not record that the "
+        "platform's terms were read, and the module can act outward. It is not ready.",
+    )]
 
 
 def private_approval_unset(

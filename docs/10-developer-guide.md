@@ -236,8 +236,8 @@ The entry point name is the module id. For the network starter that id is
 **What the network starter carries that is only a sample.** Replace or delete
 each, and run the check after every deletion:
 
-- the profile's notices: they cite `example.com` and a made-up date. Write the
-  platform's page and the day you read it;
+- the profile's notices: they cite `example.com` and a made-up date, and say
+  `terms_read = false`. Write the platform's page and the day you read it;
 - `checks.py`, `http_call.py` and `simulator.py`: code the guide quotes. The
   adapter imports only `checks.py`;
 - `ports.py` (`PlacePort`), `read_note`, `migrations/0001_notes.sql` and the
@@ -1172,9 +1172,8 @@ cannot prove the page is the platform's own. A person confirms that.
 
 **When the platform's terms cannot be read** (the page refuses, or needs a
 sign-in you do not have), say so in the profile's notice, in both languages,
-hold every action that depends on them (`HELD`), and do not publish the module.
-Never write them from memory. The check cannot tell a notice that says this
-from one that records a reading.
+set `terms_read = false` on that notice, hold every action that depends on them
+(`HELD`), and do not publish the module. Never write them from memory.
 
 **Quiet hours that hold.** A `HOLD` answer is not a refusal. The reply waits,
 and `Decision.not_before` says when the quiet hours end. It is then decided
@@ -1233,7 +1232,13 @@ supplies it at install. The general token pattern stays `[A-Za-z0-9_.]+`.
 An email is checked as an email, in Python and in SQL, and is not accepted
 by widening that pattern.
 
-A notice is a `[[notices]]` table with `en`, `ar` and an optional `source`.
+A notice is a `[[notices]]` table with `en`, `ar`, an optional `source` and an
+optional `terms_read`. `terms_read` is the day you read the platform's page
+(`"2026-12-17"`), or `false` when you could not. Once an option of your adapter
+is wired and can send, the module check refuses the profile
+(`platform_terms_unread`) when a notice says `false`, or when a network profile,
+or any profile that cites an `https://` page, records no day on any notice. The
+check cannot prove the day is true.
 `source` says where the rule was read: a page address or a document path. A
 profile may carry several notices. A profile that turns a network on needs at
 least one whose `en` and `ar` differ, each with the date the terms were

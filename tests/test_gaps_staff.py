@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import re
+import shutil
+import sys
+import tomllib
+from datetime import date, datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -16,6 +21,8 @@ from kazmax.modules.governor.ports import KillScope
 from kazmax.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
 from kazmax.modules.storage.ports import NotYet
 from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
+
+ROOT = Path(__file__).resolve().parents[1]
 
 _QUOTE = survival._QUOTE
 
@@ -599,3 +606,69 @@ def test_a_circuit_the_database_would_refuse_is_refused_in_words(ready) -> None:
             _bilingual(refused)
 
     run(scenario())
+
+
+# -- D5: a module whose platform terms were not read is not ready --------------
+
+_EXAMPLES = ("bluesky", "discord", "line", "mastodon", "slack")
+_LINE = ROOT / "examples" / "line" / "kazmax_line_network"
+
+
+def _terms_problems(tmp_path, notice_changes, source=_LINE) -> list[str]:
+    """The check's profile problems for a copy of a module, its profile changed."""
+    from kazmax.kernel.loader import ModuleInfo, find_builtin
+    from kazmax.kernel.manifest import load_manifest
+    from kazmax.testing.profiles import profile_problems
+
+    copy = tmp_path / source.name
+    shutil.copytree(source, copy, ignore=shutil.ignore_patterns("__pycache__"))
+    (profile,) = copy.glob("profiles/*.toml")
+    profile.write_text(notice_changes(profile.read_text(encoding="utf-8")), encoding="utf-8")
+    sys.path.insert(0, str(source.parent))
+    try:
+        module = ModuleInfo(
+            load_manifest(copy / "module.toml"), source.name, copy, builtin=False)
+        installed = tuple(find_builtin()) + (module,)
+        return [str(item) for item in profile_problems(module, installed)]
+    finally:
+        sys.path.remove(str(source.parent))
+
+
+@pytest.mark.parametrize("changed,refused", [
+    (lambda text: text, False),
+    (lambda text: re.sub(r'terms_read = "[^"]*"', "terms_read = false", text), True),
+    (lambda text: re.sub(r'terms_read = "[^"]*"\r?\n', "", text), True),
+], ids=["as-shipped", "said-not-read", "says-nothing"])
+def test_the_check_refuses_terms_that_were_not_read(tmp_path, changed, refused) -> None:
+    found = [item for item in _terms_problems(tmp_path, changed) if "terms" in item]
+    assert bool(found) is refused, found
+
+
+def test_an_untouched_starter_has_nothing_wired_to_refuse(tmp_path) -> None:
+    starter = ROOT / "templates" / "network" / "kazmax_place_network"
+    text = (starter / "profiles" / "place.profile.toml").read_text(encoding="utf-8")
+    assert "terms_read = false" in text
+    assert not [
+        item for item in _terms_problems(tmp_path, lambda said: said, starter) if "terms" in item]
+
+
+@pytest.mark.parametrize("value", ["true", '"yesterday"', '"2026-13-40"', "7"])
+def test_a_terms_reading_is_a_date_or_false(tmp_path, value) -> None:
+    found = _terms_problems(
+        tmp_path, lambda text: re.sub(r'terms_read = "[^"]*"', f"terms_read = {value}", text))
+    assert any("terms_read" in item for item in found), found
+
+
+@pytest.mark.parametrize("name", _EXAMPLES)
+def test_each_example_states_a_reading_its_terms_file_records(name) -> None:
+    (path,) = (ROOT / "examples" / name).glob("kazmax_*/profiles/*.toml")
+    notices = tomllib.loads(path.read_text(encoding="utf-8"))["notices"]
+    dated = [item for item in notices if item.get("terms_read")]
+    assert dated, "no notice records a reading"
+    record = (ROOT / "examples" / name / "TERMS.md").read_text(encoding="utf-8")
+    for item in dated:
+        day = date.fromisoformat(item["terms_read"])
+        assert day.isoformat() in record or f"{day.day} {day:%B %Y}" in record
+        page = item["source"].removeprefix("https://")
+        # LINE and Discord write some pages from their own root.
+        assert page in record or page.split("/en/")[-1] in record

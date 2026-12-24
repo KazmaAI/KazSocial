@@ -41,3 +41,6 @@ source = "https://example.com/network-terms"
 en = "Read the network's current terms before you turn a public action on. Read on 17 December 2026. Replace this page with the platform's, and confirm it yourself."
 ar = "اقرأ شروط الشبكة الحالية قبل تشغيل إجراء علني. تاريخ القراءة 17 ديسمبر 2026. استبدل هذه الصفحة بصفحة المنصة، وأكدها بنفسك."
 source = "https://example.com/network-terms"
+# Change to the day you read the platform's own page. While it is false, a module
+# with a wired action is not ready.
+terms_read = false

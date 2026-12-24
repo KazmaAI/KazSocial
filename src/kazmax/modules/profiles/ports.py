@@ -27,6 +27,9 @@ class Notice:
     source: str = ""
     #: Empty for a notice the profile wrote. ``option_not_wired`` for a stub.
     code: str = ""
+    #: The day the platform's terms were read, "no" when they were not, or empty
+    #: for a notice that does not speak of them.
+    terms_read: str = ""
 
 
 @dataclass(frozen=True, slots=True)
