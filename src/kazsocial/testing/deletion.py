@@ -690,10 +690,16 @@ def _insert_copy(
 def _clone(
     run: Callable[[str], str], table: str, source_id: str, overrides: dict[str, str],
 ) -> None:
+    run(_clone_sql(run, table, source_id, overrides))
+
+
+def _clone_sql(
+    run: Callable[[str], str], table: str, source_id: str, overrides: dict[str, str],
+) -> str:
     types = _types(run, table)
     columns = [name for name, _udt in _columns(run, table) if not types[name].generated]
     exprs = [_sql(overrides[name]) if name in overrides else name for name in columns]
-    run(
+    return (
         f"insert into {table} ({', '.join(columns)}) "
         f"select {', '.join(exprs)} from {table} where id = {_sql(source_id)};"
     )
@@ -703,7 +709,13 @@ def _tombstone(
     run: Callable[[str], str], row_id: str, tenant: str, account: str, external: str,
     subject: str = "content", kind: str = "suspended",
 ) -> None:
-    run(
+    run(_tombstone_sql(row_id, tenant, account, external, subject, kind))
+
+
+def _tombstone_sql(
+    row_id: str, tenant: str, account: str, external: str, subject: str, kind: str,
+) -> str:
+    return (
         "insert into conv_network_deletions "
         "(id, tenant_id, account_id, external_id, subject, kind, network_at) values "
         f"({_sql(row_id)}, {_sql(tenant)}, {_sql(account)}, {_sql(external)}, {_sql(subject)}, "
@@ -731,11 +743,15 @@ def prove_deletion(
     account: str,
     tables: Sequence[str] | None = None,
     rows: Mapping[str, Mapping[str, object]] | None = None,
+    unproved: list[str] | None = None,
 ) -> list[str]:
     """English problems. Empty when every copy is cleared, scoped, and not restored.
 
     *rows* are the values the module declares in ``fixtures.ROWS``. They supply
     the probe of a column they name. They never exempt a column from the proof.
+
+    With *unproved*, a copy and its tombstone are also written at the same time,
+    in both orders, and what that could not prove is added to the list.
     """
     values = rows or {}
     tables = content_tables(run, module, tables)
@@ -745,6 +761,9 @@ def prove_deletion(
         for column in _unplain(columns):
             return [plain_problem(table, column)]
         item = _prove_table(run, module, table, columns, tenant, account, values)
+        if not item and unproved is not None:
+            item = _prove_concurrent(
+                run, module, table, columns, tenant, account, values, unproved)
         if item:
             return [item]
     return []
@@ -1155,8 +1174,9 @@ def _first_insert(
     except RuntimeError:
         return note("could_not_be_written_before",
                     f"{module.id}: an insert failed before a tombstone")
-    if any(_read(run, table, column, before_id, types[column]) in _cleared(types[column])
-           for column in probe):
+    before = [_read(run, table, column, before_id, types[column]) for column in probe]
+    if any(value is None or value in _cleared(types[column])
+           for column, value in zip(probe, before)):
         return note("could_not_be_written_before",
                     f"{module.id}: an insert failed before a tombstone")
     # Out of the way of a unique index on the words, so that it cannot refuse
@@ -1173,10 +1193,129 @@ def _first_insert(
     except RuntimeError:
         return ""  # The same insert went in without the tombstone.
     for column in columns:
-        if _read(run, table, column, row_id, types[column]) not in _cleared(types[column]):
+        # No row is a refusal too: a before-insert trigger that returns null.
+        value = _read(run, table, column, row_id, types[column])
+        if value is not None and value not in _cleared(types[column]):
             return note(
                 "accepted_text",
                 f"{module.id}: a 'deleted' tombstone accepted an insert with text in "
                 f"{table}.{column}",
             )
+    return ""
+
+#: Two sessions, so that neither write can see the other before it commits.
+_RACE = """do $kxrace$
+declare other_pid int; waited int := 0;
+begin
+    perform {lib}.dblink_connect('kx_a', 'dbname=''' || current_database() || '''');
+    perform {lib}.dblink_connect('kx_b', 'dbname=''' || current_database() || '''');
+    perform {lib}.dblink_exec('kx_a', 'begin');
+    perform {lib}.dblink_exec('kx_a', $kxa${first}$kxa$);
+    select p into other_pid
+        from {lib}.dblink('kx_b', 'select pg_backend_pid()') as t(p int);
+    perform {lib}.dblink_send_query('kx_b', $kxb${second}$kxb$);
+    -- Until the second write ends or waits for the first.
+    while {lib}.dblink_is_busy('kx_b') = 1 and waited < 200 loop
+        exit when exists (
+            select 1 from pg_locks l where l.pid = other_pid and not l.granted);
+        perform pg_sleep(0.05);
+        waited := waited + 1;
+    end loop;
+    perform {lib}.dblink_exec('kx_a', 'commit');
+    perform * from {lib}.dblink_get_result('kx_b', false) as r(said text);
+    perform * from {lib}.dblink_get_result('kx_b', false) as r(said text);
+    perform {lib}.dblink_disconnect('kx_a');
+    perform {lib}.dblink_disconnect('kx_b');
+end $kxrace$;"""
+
+
+def _lines(out: str) -> list[str]:
+    return [line.strip() for line in out.splitlines() if line.strip()]
+
+
+def _prove_concurrent(
+    run: Callable[[str], str], module: ModuleInfo, table: str, columns: tuple[str, ...],
+    tenant: str, account: str, rows: Mapping[str, Mapping[str, object]],
+    unproved: list[str],
+) -> str:
+    """A copy and its content tombstone at the same time, in both orders.
+
+    Judged by what is left: once both have ended, an id with a tombstone holds
+    no words. A lock, or a refused write, passes. Returns the problem, or empty
+    with a sentence in *unproved* when the two writes could not be held open.
+    """
+    def not_proved(why_en: str, why_ar: str) -> str:
+        unproved.append(
+            f"It was not proved that {table} stays clear when a copy and its deletion are "
+            f"written at the same time: {why_en}. "
+            f"لم يثبت أن {table} يبقى خاليا عندما تكتب النسخة وحذفها في الوقت نفسه: {why_ar}."
+        )
+        return ""
+
+    types = _types(run, table)
+    if "external_id" not in {name for name, _udt in _columns(run, table)}:
+        return ""
+    words = _words(columns, types, rows.get(table, {}))
+    source = _one_id(run, table, tenant)
+    if isinstance(words, str) or not source:
+        return ""
+    probe, _control, other_word = words
+    try:
+        run("create schema if not exists kx_race;"
+            "create extension if not exists dblink schema kx_race;")
+        lib = _lines(run(
+            "select n.nspname from pg_extension e join pg_namespace n "
+            "on n.oid = e.extnamespace where e.extname = 'dblink';"))[0]
+    except (RuntimeError, IndexError):
+        return not_proved(
+            "this database cannot open a second session (the dblink extension)",
+            "قاعدة البيانات هذه لا تفتح جلسة ثانية (الامتداد dblink)")
+    width = types["external_id"].length
+
+    def shaped() -> tuple[str, str, str]:
+        row_id, external = str(uuid.uuid4()), _made_id("two", width)
+        row = {"id": row_id, "account_id": account, "external_id": external, **probe}
+        full = {**_fresh_unique(run, table, row), **row}
+        return row_id, external, _clone_sql(run, table, source, full)
+
+    def move_aside(row_id: str) -> None:
+        # So that a unique index on the words cannot refuse the next insert.
+        for column in probe:
+            _assign(run, table, row_id, [f"{column} = {_sql(other_word[column])}"])
+
+    rehearsal, _external, insert = shaped()
+    try:
+        run(insert)
+    except RuntimeError:
+        return not_proved("the copy could not be inserted a second time",
+                          "تعذر إدراج النسخة مرة ثانية")
+    try:
+        run(f"delete from {table} where id = {_sql(rehearsal)};")
+    except RuntimeError:
+        move_aside(rehearsal)
+    for copy_first in (True, False):
+        row_id, external, insert = shaped()
+        tombstone_id = str(uuid.uuid4())
+        delete = _tombstone_sql(
+            tombstone_id, tenant, account, external, "content", "deleted")
+        first, second = (insert, delete) if copy_first else (delete, insert)
+        try:
+            run(_RACE.format(lib=lib, first=first, second=second))
+        except RuntimeError:
+            return not_proved("the two writes could not be held open together",
+                              "تعذر إبقاء الكتابتين مفتوحتين معا")
+        if not _lines(run(
+            f"select id from conv_network_deletions where id = {_sql(tombstone_id)};")):
+            return not_proved("the deletion was refused beside the copy",
+                              "رفض الحذف بجانب النسخة")
+        for column in probe:
+            value = _read(run, table, column, row_id, types[column])
+            if value is not None and value not in _cleared(types[column]):
+                return note(
+                    "writes_passed_each_other",
+                    f"{module.id}: a copy and its deletion written at the same time left "
+                    f"text in {table}.{column}",
+                    detail=f"{table}.{column}",
+                )
+        move_aside(row_id)
     return ""

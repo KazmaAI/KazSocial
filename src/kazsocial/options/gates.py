@@ -825,6 +825,13 @@ class CallLog(list):
     def __init__(self) -> None:
         super().__init__()
         self.unobserved: list[str] = []
+        #: Told of each request as it is made. What it raises, the caller gets.
+        self.on_append: Callable[[object], None] | None = None
+
+    def append(self, item: object) -> None:
+        super().append(item)
+        if self.on_append is not None:
+            self.on_append(item)
 
 
 class _Observed:
@@ -1927,10 +1934,18 @@ def _signed_webhook_problems(
 
 
 def _annotated_return(cls: type, name: str) -> object:
-    """The port's declared return, walking past an override that declares none."""
+    """The port's declared return. An override cannot say something else.
+
+    The most basic port that annotates the method decides. A method no port
+    declares takes the first annotation the class hierarchy has.
+    """
     import typing
 
-    for base in cls.__mro__:
+    ports = [
+        base for base in reversed(cls.__mro__)
+        if issubclass(base, Port) and not issubclass(base, Adapter)
+    ]
+    for base in (*ports, *cls.__mro__):
         func = base.__dict__.get(name)
         if isinstance(func, (staticmethod, classmethod)):
             func = func.__func__

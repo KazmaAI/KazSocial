@@ -755,6 +755,35 @@ CODES: dict[str, Code] = {
         'Verify with webhook_secret(self.config) on every call, and keep no secret.',
         'تحقق بـ webhook_secret(self.config) في كل نداء، ولا تحتفظ بأي سر.',
     ),
+    'signed_event_names_no_account': Code(
+        'المتن الموقّع يسمّي الحساب ولم يسمّه receive.',
+        'Set external_account_id from the body on every item receive returns.',
+        'اضبط external_account_id من المتن في كل عنصر يرجعه receive.',
+    ),
+    'delivered_more_than_once': Code(
+        'إرسال واحد أرسل النص المعتمد أكثر من مرة.',
+        'Send the text in one request. A preparatory request goes to a path of its own.',
+        'أرسل النص في طلب واحد. الطلب التحضيري يذهب إلى مسار خاص به.',
+    ),
+    'sent_again_after_no_answer': Code(
+        'أُعيد إرسال النص المعتمد بعد طلب لم يأت له جواب.',
+        'Return Outcome.UNKNOWN or let the error rise. Let reconcile find out; never resend.',
+        'أرجع Outcome.UNKNOWN أو دع الخطأ يرتفع. دع reconcile يعرف؛ ولا تعد الإرسال أبدا.',
+    ),
+    'sent_after_the_permit_ended': Code(
+        'خرج النص المعتمد بعد انتهاء الإذن.',
+        'After the last wait and right before the request, call permit.allows again. If it '
+        'is false, raise RefusedBeforeEffect with reason="could_not_tell".',
+        'بعد آخر انتظار وقبل الطلب مباشرة ناد permit.allows ثانية. إن أرجعت خطأ فارفع '
+        'RefusedBeforeEffect مع reason="could_not_tell".',
+    ),
+    'writes_passed_each_other': Code(
+        'كتابة النسخة وحذفها في الوقت نفسه أبقت النص.',
+        'Before a copy stores text, and before a content deletion clears it, take one '
+        'transaction lock on tenant, account and external id.',
+        'قبل أن تخزّن النسخة نصا، وقبل أن يمسحها حذف المحتوى، خذ قفل معاملة واحدا على '
+        'المؤسسة والحساب والمعرف الخارجي.',
+    ),
     'sent_an_unavailable_template': Code(
         'أُرسل قالب لم يعد معتمدا.',
         'When template_name returns None, raise RefusedBeforeEffect and send nothing.',

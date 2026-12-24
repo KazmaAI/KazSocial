@@ -132,14 +132,18 @@ def _contract(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[Expla
 def _unproved_polls(module: ModuleInfo) -> list[str]:
     """What the contract stage could not prove about this module's polling."""
     from kazsocial.kernel.registry import RegistryKind, declarations
-    from kazsocial.testing.binding import first_poll_note
+    from kazsocial.testing.binding import first_poll_note, send_notes, webhook_note
 
     if not getattr(module, "path", None):
         return []
     found, _problems = declarations(module)
     notes = (
-        first_poll_note(str(value.id))
+        sentence
         for kind, value in found if kind is RegistryKind.NETWORKS
+        for sentence in (
+            first_poll_note(str(value.id)), webhook_note(str(value.id)),
+            *send_notes(str(value.id)),
+        )
     )
     return [item for item in notes if item]
 
@@ -1158,10 +1162,13 @@ def _prove(
                 continue
             for table, _columns_of in content_tables(run, module, owned):
                 run(_one_row_keys(table))
+            unproved: list[str] = []
             problems = prove_deletion(
                 run, module, _TENANT, _account_for(module.id), tables=owned,
-                rows=fixtures or {},
+                rows=fixtures or {}, unproved=unproved,
             )
+            for sentence in unproved:
+                print(sentence, flush=True)
         except RuntimeError as exc:
             return [_item(
                 f"{module.id}: the deletion proof could not run: {exc}",
