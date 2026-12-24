@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kazsocial-youtube-network"
+version = "0.1.0"
+description = "A KazSocial network module. Copy it with scripts/new_module.py."
+requires-python = ">=3.12"
+dependencies = ["kazsocial"]
+
+[project.entry-points."kazsocial.modules"]
+"youtube.network" = "kazsocial_youtube_network"
+
+[tool.setuptools.packages.find]
+include = ["kazsocial_youtube_network*"]
+
+[tool.setuptools.package-data]
+kazsocial_youtube_network = ["module.toml", "migrations/*.sql", "profiles/*.toml"]

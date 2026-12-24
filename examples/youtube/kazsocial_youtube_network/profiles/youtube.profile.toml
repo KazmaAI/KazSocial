@@ -1,0 +1,27 @@
+id = "youtube.profile"
+version = "1"
+title_en = "Youtube"
+title_ar = "يوتيوب"
+
+modules = ["youtube.network", "governor", "flows", "agent", "channels", "models"]
+
+options_on = [
+    "youtube.network",
+    "youtube.reply",
+    "conversations.approval.reply",
+    "model.provider.ollama",
+]
+
+# The channel owner's consent. The organisation supplies it.
+inputs = ["youtube.automation.consent"]
+
+[settings]
+"governor.public_approval" = "required"
+"governor.private_approval" = "required"
+"governor.circuit.default" = "open"
+
+[[notices]]
+en = "YouTube API Services Developer Policies, read on 24 December 2026: no automated comment without the owner's express consent; authorized data is deleted or refreshed within 30 days, and deleted after consent is revoked."
+ar = "قُرئت سياسات مطوري خدمات YouTube API في 24 ديسمبر 2026: لا تعليق آليا دون موافقة صريحة من صاحب القناة، وتُحذف البيانات أو تُحدَّث خلال 30 يوما، وتُحذف بعد سحب الموافقة."
+source = "https://developers.google.com/youtube/terms/developer-policies"
+terms_read = "2026-12-24"
