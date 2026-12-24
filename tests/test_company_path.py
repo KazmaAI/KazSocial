@@ -8,7 +8,6 @@ simulated server's log and every error mask it.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import os
 import subprocess
@@ -341,8 +340,10 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
         (card,),
     )
     # The presser is told the card expired (round 6b, send-9): it was silent before.
-    with contextlib.suppress(PolicyRefused):
+    with pytest.raises(PolicyRefused) as late:
         await desk.receive(ctx, _hook(_HOOK), _press(ada[1], card))
+    assert late.value.policy_id == "approval.member"
+    assert "expired" in late.value.safe_message and "انتهت" in late.value.safe_message
     assert await _card_row(ready, ctx, card) == "expired"
     assert await _permits(ready, ctx, old) is False
     assert await _published(ready, ctx) == 3

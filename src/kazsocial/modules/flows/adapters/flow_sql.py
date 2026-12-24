@@ -247,6 +247,15 @@ async def set_waiting_request(adapter, ctx, run_id, request_id, policy_id) -> No
     """Store the exact request a waiting run waits for, and the policy it is under."""
 
     async def work(session):
+        # A person is asked anew: the time they take is not quiet hours', and a
+        # later hold starts a new bound.
+        await session.execute(
+            "delete from flow_holds where tenant_id = %s and interaction_id in ("
+            "select interaction_id from flow_runs where id = %s "
+            "and status = 'waiting_for_approval' "
+            "and approval_request_id is distinct from %s)",
+            (ctx.tenant_id, run_id, request_id),
+        )
         await session.execute(
             "update flow_runs set approval_request_id = %s, approval_policy_id = %s "
             "where id = %s and status = 'waiting_for_approval'",
@@ -254,22 +263,6 @@ async def set_waiting_request(adapter, ctx, run_id, request_id, policy_id) -> No
         )
 
     await _db(adapter).transaction(ctx, work)
-
-
-async def mark_send_tried(adapter, ctx, run_id) -> bool:
-    """Note that the approved send of this run is tried. True when it was tried before."""
-
-    async def work(session):
-        tried = await session.fetch_value(
-            "select send_tried_at is not null from flow_runs where id = %s for update", (run_id,),
-        )
-        if tried is False:
-            await session.execute(
-                "update flow_runs set send_tried_at = now() where id = %s", (run_id,),
-            )
-        return tried is True
-
-    return await _db(adapter).transaction(ctx, work)
 
 
 async def cards_unsent(adapter, ctx, run_id) -> None:

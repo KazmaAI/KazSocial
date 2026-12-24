@@ -264,9 +264,8 @@ class Waiting:
 #: A closed approval that must not send. The waiting run is refused.
 #: Superseded and escalated are not here: the run stays for a replacement.
 _CLOSED = frozenset({"rejected", "expired", "cancelled", "changes_requested"})
-#: A journal state that proves nothing left. A row that only stopped on a read
-#: answers no state, so it stays the same send.
-_NEVER_LEFT = frozenset({"refused", "failed", "reconciled_absent", "abandoned"})
+#: A permit this close to its end is not handed to the adapter.
+_PERMIT_MARGIN = timedelta(seconds=1)
 #: A refusal that may pass: the approval is not the one yet, or not yet found.
 _APPROVAL_RETRY = frozenset({"approval", "approval.request"})
 #: A refusal that does not end the waiting run: a missing approval, or one
@@ -946,24 +945,25 @@ class FlowService:
         """The journal key of this draft's send. One draft always gets the same one.
 
         The plain key is one send of this version of the reply. While it may
-        have left, or only stopped on a read, it stays the key for every draft,
-        so nothing is sent twice. Once it proves that nothing left and it is
-        another draft's, this draft gets a key of its own. The row's draft is
-        the publication's, or its text where no publication was written.
+        have left, it stays the key for every draft, so nothing is sent twice.
+        Once it proves that nothing left and it is another draft's, this draft
+        gets a key of its own: it never takes over that row's age or attempts.
+        The row's draft is the publication's, or its text where no publication
+        was written.
         """
         plain = _effect_key(action, interaction_id, version, revision)
         database = flow_sql._db(self._store)
 
         async def work(session):
             return await session.fetch_one(
-                "select kazsocial_effect_status(%s, %s) as status, e.request_digest, "
+                "select kazsocial_effect_never_left(%s, %s) as free, e.request_digest, "
                 "kazsocial_publication_draft(%s, e.id) as draft_id "
                 "from kazsocial_effect_delivery(%s, %s) e",
                 (ctx.tenant_id, plain, ctx.tenant_id, ctx.tenant_id, plain),
             )
 
         row = await database.transaction(ctx, work)
-        if row is None or str(row["status"]) not in _NEVER_LEFT:
+        if row is None or row["free"] is not True:
             return plain
         found = row["draft_id"]
         mine = (
@@ -975,7 +975,7 @@ class FlowService:
         )
 
     async def _execute(
-        self, ctx, record: SendRecord, *, waiting=None, claimed_decision=None, waited=False,
+        self, ctx, record: SendRecord, *, waiting=None, claimed_decision=None,
     ) -> tuple[FlowRunId, EffectResult | ApprovalPending]:
         """The only place a send is decided, permitted, claimed, dispatched and settled.
 
@@ -990,7 +990,6 @@ class FlowService:
         try:
             return await self._execute_route(
                 ctx, record, waiting=waiting, claimed_decision=claimed_decision,
-                waited=waited,
             )
         except PolicyRefused as exc:
             if waiting is None or exc.policy_id in _KEEP_WAITING:
@@ -1001,7 +1000,7 @@ class FlowService:
             raise
 
     async def _execute_route(
-        self, ctx, record: SendRecord, *, waiting=None, claimed_decision=None, waited=False,
+        self, ctx, record: SendRecord, *, waiting=None, claimed_decision=None,
     ) -> tuple[FlowRunId, EffectResult | ApprovalPending]:
         self._refuse_public(record)
         if record.semantics.private:
@@ -1112,7 +1111,6 @@ class FlowService:
         answer_id, post_key, result, owned, stored = await self._deliver(
             ctx, record, permit, waiting_run_id=None if waiting is None else waiting.id,
             approval_request_id=None if waiting is None else decision.approval_request_id,
-            waited=waited,
         )
         if stored:
             # Another delivery claimed this slot and journal; its run is the
@@ -1282,8 +1280,6 @@ class FlowService:
             raise PolicyRefused(
                 "Nothing is waiting for approval. لا شيء ينتظر الاعتماد.", policy_id="approval",
             )
-        # Written before anything is read: a try that stops anywhere has waited.
-        waited = await flow_sql.mark_send_tried(self._store, ctx, waiting.id)
         try:
             interaction = await self._conversations.get_interaction(ctx, interaction_id)
             self._refuse_closed(await self._closed_person(ctx, interaction))
@@ -1303,7 +1299,7 @@ class FlowService:
             )
             record = replace(record, asked_by=state.asked_by)
             waiting, _state = await self._adopt_request(ctx, record, waiting, state)
-            _run_id, result = await self._execute(ctx, record, waiting=waiting, waited=waited)
+            _run_id, result = await self._execute(ctx, record, waiting=waiting)
             return result
         except PolicyRefused as exc:
             if exc.policy_id not in _KEEP_WAITING:
@@ -1315,9 +1311,10 @@ class FlowService:
     async def _ask_a_person(self, ctx, record: SendRecord, waiting, decision) -> bool:
         """Replace a request that was approved with no vote by one that needs a person.
 
-        Only where a person's yes changes the answer: crisis watch, and a
-        setting that now asks for a person. The cards are marked unsent first,
-        so a stop on the way still ends with cards going out.
+        Only where a person's yes changes the answer, as under crisis watch. A
+        setting that now asks a person does not come here: the old approval has
+        lapsed, and ``_end_if_lapsed`` refuses the run first. The cards are
+        marked unsent first, so a stop on the way still ends with cards going out.
         """
         if self._governor is None or decision.step not in (CheckStep.QUOTA, CheckStep.APPROVAL):
             return False
@@ -1979,9 +1976,8 @@ class FlowService:
             return True
         record = replace(record, asked_by=state.asked_by)
         try:
-            # Claimed and not sent: an earlier try stopped, so it has waited.
             await self._execute(
-                ctx, record, waiting=run, claimed_decision=decision, waited=True,
+                ctx, record, waiting=run, claimed_decision=decision,
             )
         except PolicyRefused:
             return True
@@ -2360,7 +2356,6 @@ class FlowService:
 
     async def _deliver(
         self, ctx, record: SendRecord, permit, *, waiting_run_id=None, approval_request_id=None,
-        waited=False,
     ):
         """Claim, gate, dispatch and record one send. Returns what this call owns.
 
@@ -2486,8 +2481,8 @@ class FlowService:
                     raise nothing_left() from exc
                 if lapsed:
                     return await refused_early(journal, _APPROVER_LEFT)
-            if approval_request_id is not None and (waited or journal.attempt > 1):
-                # This send waited. An approval that expired meanwhile ends it.
+            if approval_request_id is not None:
+                # An approval that ran out before this try is not used.
                 try:
                     expired = await self._sql_true(
                         ctx, "select kazsocial_approval_expired(%s)", (approval_request_id,),
@@ -2587,6 +2582,12 @@ class FlowService:
                 detail = _REVOKED.get(revoked, _SOURCE_ERASED)
                 await note(PublicationState.FAILED, None, detail)
                 return EffectResult(Outcome.REFUSED, journal.id, detail=detail)
+            # The reads above may have used up the permit's few seconds. The
+            # adapter refuses it then, and that must not read as unknown. No
+            # read comes after this.
+            if datetime.now(timezone.utc) >= permit.expires_at - _PERMIT_MARGIN:
+                await note(PublicationState.FAILED, None, _UNREAD_SEND)
+                raise nothing_left()
             try:
                 result = await perform_network(
                     adapter, method, role, ctx, permit, interaction, record.audience,

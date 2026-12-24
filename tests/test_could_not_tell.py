@@ -565,7 +565,7 @@ def test_a_failed_read_neither_ends_nor_releases_nor_sends(
 # ASIDE: the read serves the next poll or bookkeeping, not this reply. The reply
 #   that is already decided may go out while it fails, still exactly once.
 _PRIVATE_GATE = frozenset("""
-loop._send_key<loop._record|kazsocial_effect_status
+loop._send_key<loop._record|kazsocial_effect_never_left
 decide.check_circuit<decide.recheck|kazsocial_tenant_setting_text
 decide.check_feature<decide.recheck|kazsocial_option_enabled
 decide.check_feature<decide.recheck|kazsocial_profile_read_lock
@@ -688,7 +688,7 @@ flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
 """.split())
 _ASK_GATE = frozenset("""
 flow_sql.held_since<loop._wait|flow_holds
-loop._send_key<loop._record|kazsocial_effect_status
+loop._send_key<loop._record|kazsocial_effect_never_left
 ports.tenant_active<loop._active|kazsocial_tenant_active
 ports.tenant_active<composition.draft_reply|kazsocial_tenant_active
 ports.tenant_active<composition.engaged_for|kazsocial_tenant_active
@@ -814,8 +814,7 @@ desk.next_card_cleanup_at<loop._next_resume_at|channel_card_cleanups
 store_sql._unsettled<store_sql.settle_publications|conv_publications
 """.split())
 _APPROVED_GATE = frozenset("""
-flow_sql.mark_send_tried<loop._publish_approved|flow_runs
-loop._send_key<loop._record|kazsocial_effect_status
+loop._send_key<loop._record|kazsocial_effect_never_left
 decide.check_circuit<decide.recheck|kazsocial_tenant_setting_text
 decide.check_feature<decide.recheck|kazsocial_option_enabled
 decide.check_feature<decide.recheck|kazsocial_profile_read_lock
@@ -823,6 +822,7 @@ decide.check_feature<decide.recheck|profile_modules
 flow_sql.get_flow<loop._changed_meanwhile|flows
 flow_sql.held_since<loop._execute_route|flow_holds
 decide._request_permits<decide.recheck|kazsocial_request_permits
+loop.act<service.perform|kazsocial_approval_expired
 loop._revoked<loop.act|kazsocial_dispatch_revoked
 ports.tenant_active<loop._active|kazsocial_tenant_active
 ports.tenant_active<composition.engaged_for|kazsocial_tenant_active

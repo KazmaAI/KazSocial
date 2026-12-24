@@ -8,11 +8,13 @@ send-10 were refuted and are not touched; isolation-1 is send-5). Tests:
 
 - **send-0, a second draft.** The journal key stays
   `action:interaction:version[:eN]`. Only when the row under it proves that
-  nothing left (refused and finished, failed, reconciled absent, abandoned)
-  and is another draft's, the draft's key is
-  `action:interaction:draft:version[:eN]`. A row that may have left, or only
-  stopped on a failed read, keeps the plain key for every draft, and the
-  answer slot still allows one answer. The row's draft is its publication's;
+  nothing left (refused, failed, abandoned, or reconciled absent with a finish
+  time: `kazsocial_effect_never_left`, effects 0011) and is another draft's,
+  the draft's key is `action:interaction:draft:version[:eN]`. A row that only
+  stopped on a read is such proof too, so another draft never takes over its
+  age or attempts. A row that may have left keeps the plain key for every
+  draft, and so does an absent answer with no finish time: that attempt may
+  still land. The answer slot still allows one answer. The row's draft is its publication's;
   with no publication, the draft whose text it carries. Every lasting refusal
   before the send now writes a publication. Rows stored before this need no
   change: the plain key is the old key. An old refused row with no publication
@@ -28,20 +30,27 @@ send-10 were refuted and are not touched; isolation-1 is send-5). Tests:
 - **send-5.** `save_circuit` replaces every column and returns the stored id.
   `engage`, the other upsert in `rule_sql.py`, has no such fault: each action
   switch has its own row.
-- **send-6.** Storing a waiting run ends the interaction's quiet-hours hold.
-- **send-7.** `flow_runs.send_tried_at` marks the first try of an approved
-  send. A later try asks whether the approval ran out.
-- **send-8.** Under crisis watch, or a setting that now asks a person, an
-  unclaimed request approved with no vote is superseded by one that needs a
-  person, and its cards are sent.
+- **send-6.** Storing a waiting run ends the interaction's quiet-hours hold,
+  and so does giving a waiting run another request.
+- **send-7.** Every try of an approved send, the first included, asks whether
+  the approval ran out. flows 0015 drops `flow_runs.send_tried_at`.
+- **send-8.** Under crisis watch an unclaimed request approved with no vote is
+  superseded by one that needs a person, and its cards are sent. A setting that
+  now asks a person does not do this: the old approval has lapsed and the run
+  is refused.
 - **send-9.** A card expires with its request. A late press is refused with a
   message.
 - **send-11.** A permit that only ran out is "could not tell": the reply waits.
+  It is asked at the journal, and again with no read between it and the
+  adapter (within one second of its end).
 
 ## Still open
 
-- An approval that ran out before the worker's first try (the worker was down,
-  or the organisation suspended) still sends on that try.
+- A send that stopped and was then found absent with no finish time (its
+  process died) keeps the plain key for good: another draft of that version
+  reads its refusal. The stricter choice.
+- An unread row with no publication and the same words as a new draft is read
+  as that draft's own, with its age.
 - A subject policy that says "careful" answers ASK before the approval step
   also after a person approved, so such an approved reply is never sent and
   its run fails after ten tries. Not in these findings; not changed.
