@@ -89,6 +89,11 @@ def _checked(tmp_path: Path, package: str, reply: str, extra: str = "") -> list:
     return list(problems(module, installed))
 
 
+def _arabic(found: list) -> str:
+    """The Arabic of each problem that has one: a plain sentence has none."""
+    return " ".join(getattr(item, "ar", "") for item in found)
+
+
 @pytest.mark.parametrize(("name", "reply", "code", "detail"), [
     ("returned", _RETURNS, "refused", "the person left the room"),
     ("raised", _RAISES, "room_closed", "The room is closed."),
@@ -102,9 +107,9 @@ def test_a_call_that_does_not_complete_names_the_client_requests_and_refusal(
     text = " ".join(found)
     for needed in ("check's stand-in client", "GET /rooms/r1/members", code, detail):
         assert needed in text, (needed, text)
-        assert needed == "check's stand-in client" or needed in " ".join(i.ar for i in found)
+        assert needed == "check's stand-in client" or needed in _arabic(found)
     for secret in ("access_token", "hidden", "private words", "PUT /rooms"):
-        assert secret not in text and secret not in " ".join(i.ar for i in found), secret
+        assert secret not in text and secret not in _arabic(found), secret
 
 
 def test_the_message_says_when_the_client_is_the_modules_own(tmp_path: Path) -> None:
@@ -163,7 +168,7 @@ def test_a_missing_terms_record_names_the_profile_the_notice_and_the_parts(
         sys.path.remove(str(dest))
     said = [item for item in problems if item.code == "platform_terms"]
     assert len(said) == 1, problems
-    english, arabic = str(said[0]), said[0].ar
+    english, arabic = said[0].do_en, said[0].do_ar
     for needed in (
         "reed.profile", "notice 1 lacks: a date in the Arabic text",
         "notice 2 lacks: a date in the English text, an https page in source",
