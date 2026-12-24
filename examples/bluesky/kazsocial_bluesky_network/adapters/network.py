@@ -166,6 +166,7 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
         }).encode()
         payload = await _call(
             self, ctx, "POST", "/reply", body, None, account_id=account_id, points=3,
+            permit=permit,
         )
         if payload is None or not payload.get("external_id"):
             self._not_wired()
@@ -215,7 +216,7 @@ def _covers(ctx, permit, account_id) -> bool:
 
 async def _call(
     adapter, ctx, method: str, path: str, body: bytes | None, cursor,
-    *, account_id=None, points: int = 0,
+    *, account_id=None, points: int = 0, permit=None,
 ):
     """One request to the simulator. None when this adapter has no address.
 
@@ -235,6 +236,14 @@ async def _call(
         return None
     if account_id is not None:
         await limits.claim(adapter, ctx, account_id, points)
+    # Looked again: the permit may have ended while the send was counted.
+    if permit is not None and not _covers(ctx, permit, account_id):
+        from kazsocial.kernel.errors import RefusedBeforeEffect
+
+        raise RefusedBeforeEffect(
+            "The permit ran out before the send. انتهى التصريح قبل الإرسال.",
+            reason="could_not_tell",
+        )
     parsed = urlsplit(base)
     url = f"{base}{path}"
     if cursor:

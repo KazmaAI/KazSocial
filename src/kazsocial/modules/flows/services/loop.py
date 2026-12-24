@@ -560,6 +560,7 @@ class FlowService:
 
     async def _lease_reconciliations(self, ctx) -> list:
         """The unsettled sends due to be asked about, leased for their next wait."""
+        await self._forget_gone_due(ctx)
         await self._conversations.settle_publications(ctx, self._effects.get)
         return await flow_sql.lease_reconciliations(self._store, ctx)
 
@@ -1103,7 +1104,7 @@ class FlowService:
 
     async def _execute(
         self, ctx, record: SendRecord, *, waiting=None, claimed_decision=None,
-    ) -> tuple[FlowRunId, EffectResult | ApprovalPending]:
+    ) -> tuple[FlowRunId | None, EffectResult | ApprovalPending]:
         """The only place a send is decided, permitted, claimed, dispatched and settled.
 
         Every route hands its record here. It asks the governor, waits when the
@@ -1132,10 +1133,27 @@ class FlowService:
 
     async def _forget_gone(self, ctx, interaction) -> None:
         """Clear a message the platform says is gone, as a reported deletion does."""
+        await self._clear_gone(ctx, interaction.account_id, interaction.external_id)
+
+    async def _forget_gone_due(self, ctx) -> None:
+        """Clear what a crash or a failed clearing left behind.
+
+        The send's stored outcome says the message is gone, so it is asked for
+        until the words are gone. Clearing twice changes nothing.
+        """
+        try:
+            found = await flow_sql.gone_not_cleared(self._store, ctx, _CONTENT_GONE)
+        except Exception as exc:  # asked again on the next pass
+            logger.warning("Messages gone from their platform were not read: %s",
+                           type(exc).__name__)
+            return
+        for account_id, external_id in found:
+            await self._clear_gone(ctx, account_id, external_id)
+
+    async def _clear_gone(self, ctx, account_id, external_id: str) -> None:
         try:
             await self._conversations.mark_content_deleted(
-                ctx, interaction.account_id, interaction.external_id,
-                datetime.now(timezone.utc),
+                ctx, account_id, external_id, datetime.now(timezone.utc),
             )
         except Exception as exc:  # the send's outcome is stored: it is not lost for this
             logger.warning("A message gone from its platform was not cleared: %s",
@@ -1143,7 +1161,8 @@ class FlowService:
 
     async def _execute_route(
         self, ctx, record: SendRecord, *, waiting=None, claimed_decision=None,
-    ) -> tuple[FlowRunId, EffectResult | ApprovalPending]:
+    ) -> tuple[FlowRunId | None, EffectResult | ApprovalPending]:
+        """The run id is None when this attempt stored no run of its own."""
         # Before anything is decided or claimed: a refusal here would end the work.
         await self._require_signed_in(ctx, record.interaction.account_id)
         self._refuse_public(record)
@@ -1271,7 +1290,7 @@ class FlowService:
             # record. A waiting run is settled from that stored outcome.
             if waiting is not None and result.detail not in (STALE_EFFECT, IN_FLIGHT_EFFECT):
                 await self._settle_waiting_from_result(ctx, waiting, decision, result)
-            return FlowRunId(new_id()), result
+            return None, result
         if result.detail in (STALE_EFFECT, IN_FLIGHT_EFFECT):
             if waiting is not None and result.detail == STALE_EFFECT:
                 stored_effect = await self._effects.get(ctx, result.effect_id)
@@ -1281,7 +1300,7 @@ class FlowService:
                     await self._settle_recorded(
                         ctx, waiting, stored_effect.status.value, decision.approval_request_id,
                     )
-            return FlowRunId(new_id()), result
+            return None, result
         status = _settled_status(result)
         if waiting is None:
             run = FlowRun(
@@ -1379,12 +1398,74 @@ class FlowService:
                 raise
             refused = exc
         else:
-            return await self._execute(ctx, record)
+            run_id, result = await self._execute(ctx, record)
+            if run_id is None:
+                run_id = await self._met_another_attempt(ctx, record, result)
+            return run_id, result
         # Nothing was sent and no journal was opened: the run says why.
         run_id = await self._keep_refused(
             ctx, interaction, draft, flow, flow_action, _reason(refused.safe_message),
         )
         return run_id, EffectResult(Outcome.REFUSED, new_id(), detail=refused.safe_message)
+
+    async def _met_another_attempt(self, ctx, record: SendRecord, result) -> FlowRunId:
+        """The stored run for a reply that met another attempt at the same message.
+
+        While the other attempt may still land, ``CouldNotTell`` keeps the work:
+        it is tried again after a growing wait and nothing is finished.
+        """
+        unsettled = CouldNotTell("whether an earlier attempt to answer this message landed")
+        if result.detail in (STALE_EFFECT, IN_FLIGHT_EFFECT):
+            raise unsettled
+        effect = await self._effects.get(ctx, result.effect_id)
+        if effect is None or effect.status in (EffectStatus.PENDING, EffectStatus.RUNNING):
+            raise unsettled
+        interaction = record.interaction
+        post_key = _delivery_key(interaction)
+        runs = await self._store.runs_for_interaction(ctx, interaction.id)
+        if any(run.status is FlowRunStatus.WAITING_FOR_APPROVAL for run in runs):
+            raise unsettled
+        if effect.status in (
+            EffectStatus.REFUSED, EffectStatus.RECONCILED_ABSENT, EffectStatus.ABANDONED,
+        ):
+            await self._store.release_answer(ctx, interaction.account_id, post_key, effect.id)
+            if effect.idempotency_key != record.effect_key():
+                # Another attempt sent nothing: the next try claims a free slot.
+                raise unsettled
+            ended = (FlowRunStatus.REFUSED, FlowRunStatus.FAILED)
+            found = [run.id for run in runs if run.status in ended]
+            return found[-1] if found else await self._keep_refused(
+                ctx, interaction, record.draft, record.flow, record.flow_action, None,
+            )
+        # It was sent, or may have been: there is no second reply.
+        sent = (FlowRunStatus.DONE, FlowRunStatus.UNKNOWN)
+        answered = next((run.id for run in runs if run.status in sent), None)
+        if answered is not None:
+            return answered
+        slot = await flow_sql.slot_of(self._store, ctx, interaction.account_id, post_key)
+        if slot is None or str(slot[1]) != str(effect.id):
+            return await self._keep_refused(
+                ctx, interaction, record.draft, record.flow, record.flow_action, _reason(
+                    "Another attempt to answer this message was sent, or may have been, "
+                    "so this reply is not sent. أُرسلت محاولة أخرى للرد على هذه الرسالة، "
+                    "أو ربما أُرسلت، فلن يُرسل هذا الرد."
+                ),
+            )
+        # It left and its run was never stored: the run is stored now.
+        status = (
+            FlowRunStatus.UNKNOWN if effect.status is EffectStatus.UNKNOWN
+            else FlowRunStatus.DONE
+        )
+        run_id = FlowRunId(new_id())
+        await self._store.start_run(ctx, FlowRun(
+            id=run_id, flow_id=None if record.flow is None else record.flow.id,
+            action_id=record.flow_action, status=status, ask_kind=AskKind.QUESTION,
+            interaction_id=interaction.id, account_id=interaction.account_id,
+            person_id=record.audience, answer_id=slot[0],
+        ))
+        if status is FlowRunStatus.DONE:
+            await self._release_inbound(ctx, interaction.id)
+        return run_id
 
     async def _keep_refused(self, ctx, interaction, draft, flow, flow_action: str, reason):
         """Store a run that ended before any send, and tell staff why."""
@@ -2154,9 +2235,11 @@ class FlowService:
             return True
         record = replace(record, asked_by=state.asked_by)
         try:
-            await self._execute(
+            _run_id, result = await self._execute(
                 ctx, record, waiting=run, claimed_decision=decision,
             )
+            if result.detail in (STALE_EFFECT, IN_FLIGHT_EFFECT):
+                return False  # it may still land: the completion stays pending
         except PolicyRefused:
             return True
         except ConfigError as exc:
@@ -2443,6 +2526,16 @@ class FlowService:
             (run for run in runs if run.status is FlowRunStatus.WAITING_FOR_APPROVAL), None,
         )
         if waiting is not None:
+            if (
+                getattr(record.interaction, "revision", 0)
+                and waiting.draft_id is not None and waiting.draft_id != record.draft.id
+                and (
+                    await self._conversations.get_draft(ctx, waiting.draft_id)
+                ).state is DraftState.DISCARDED
+            ):
+                # It waits for the words before the edit, and its send is not
+                # over. These words are asked about when it is.
+                raise CouldNotTell("whether the reply to the earlier words is over")
             await self._resend_cards(ctx, record, waiting, await self._waiting(ctx, waiting))
             return waiting.id, ApprovalPending(waiting.id)
         run_id = FlowRunId(new_id())
@@ -2450,13 +2543,25 @@ class FlowService:
             id=new_id(), account_id=record.interaction.account_id,
             post_key=_delivery_key(record.interaction),
         )
-        await self._store.start_reply(ctx, FlowRun(
-            id=run_id, flow_id=None if record.flow is None else record.flow.id,
-            action_id=record.flow_action, status=FlowRunStatus.WAITING_FOR_APPROVAL,
-            ask_kind=AskKind.QUESTION, interaction_id=record.interaction.id,
-            account_id=record.interaction.account_id, person_id=record.audience,
-            draft_id=record.draft.id, decision_id=decision.id, answer_id=answer.id,
-        ), answer, policy_id=record.approval_policy_id, asked_by=record.asked_by)
+        try:
+            await self._store.start_reply(ctx, FlowRun(
+                id=run_id, flow_id=None if record.flow is None else record.flow.id,
+                action_id=record.flow_action, status=FlowRunStatus.WAITING_FOR_APPROVAL,
+                ask_kind=AskKind.QUESTION, interaction_id=record.interaction.id,
+                account_id=record.interaction.account_id, person_id=record.audience,
+                draft_id=record.draft.id, decision_id=decision.id, answer_id=answer.id,
+            ), answer, policy_id=record.approval_policy_id, asked_by=record.asked_by)
+        except Exception:
+            slot = await flow_sql.slot_of(
+                self._store, ctx, record.interaction.account_id, answer.post_key,
+            )
+            if slot is None or slot[1] is None:
+                raise
+            # Another attempt holds the slot: settle what it did, then try again.
+            await self._met_another_attempt(
+                ctx, record, EffectResult(Outcome.UNKNOWN, slot[1]),
+            )
+            raise CouldNotTell("whether another attempt holds this message")
         stored = await self._store.get_run(ctx, run_id)
         try:
             await self._resend_cards(ctx, record, stored, Waiting())

@@ -258,7 +258,7 @@ class MastodonNetwork(Adapter, NetworkPort, MastodonPort):
 
     async def _call(
         self, ctx: object, method: str, url: str, body: bytes | None, token: str,
-        extra: Mapping[str, str] | None = None,
+        extra: Mapping[str, str] | None = None, last_look=None,
     ) -> tuple[int, bytes]:
         from kazsocial.modules.security.ports import OutboundRequest
 
@@ -272,6 +272,8 @@ class MastodonNetwork(Adapter, NetworkPort, MastodonPort):
             allow_http=True, allow_private=True, local_only=True,
         )
         client = self._client()
+        if last_look is not None:
+            last_look()
         try:
             response = await client.request(ctx, request)  # type: ignore[attr-defined, union-attr]
         except TimeoutError:
@@ -389,12 +391,22 @@ async def _send(
     form = urlencode({
         "status": text, "in_reply_to_id": target, "visibility": visibility,
     }).encode("utf-8")
+
+    def still_covered() -> None:
+        """Asked right before the post leaves: the reads above take time."""
+        if outward_action(permit, ctx, action, "mastodon.network", account) != "action":
+            raise RefusedBeforeEffect(
+                "The permit ran out before the send. انتهى التصريح قبل الإرسال.",
+                reason="could_not_tell",
+            )
+
     posted, raw = await adapter._call(
         ctx, "POST", base + "/api/v1/statuses", form, token,
         {
             "content-type": "application/x-www-form-urlencoded",
             "idempotency-key": str(uuid4()),
         },
+        last_look=still_covered,
     )
     if posted == 0:
         return MastodonCall("unknown", "", "The outcome is unknown. النتيجة غير معروفة.")

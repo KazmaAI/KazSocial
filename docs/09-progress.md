@@ -10,8 +10,8 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 24 Dec 2026, on `main`. The full run is on GitHub Actions:
-4,001 tests in 32 independent parts (4,005 on Windows, which has two event
+*Last updated 25 Dec 2026, on `main`. The full run is on GitHub Actions:
+4,065 tests in 32 independent parts (4,069 on Windows, which has two event
 loops to try). The catalogue is 2,710 options. Finish line (the owner,
 24 Dec 2026): two proof rounds in a row with no serious problem, each an outside
 builder with the guide alone and an outside review. Serious means a message sent
@@ -64,6 +64,9 @@ What is merged, each with its own record:
 | `docs/progress-round7-desk.md` | One stopped desk holds up no other, unreadable key files, and refused LINE sign-ins |
 | `docs/progress-round7-check.md` | Deleted edits in any order, and the deletion kind the runtime writes |
 | `docs/progress-round7-inlet.md` | One webhook address for many organisations, answers made for a delivery, and refusals staff hear of |
+| `docs/progress-round8-send.md` | Permits that never outlive an approval, edits during a send, blank ids, and floor words that are not kept |
+| `docs/progress-round8-inlet.md` | A shared webhook address never guesses whose a message is, and the check proves the first copy and the first poll |
+| `docs/progress-round8-consent.md` | A platform rule can demand a person, withdrawn consent erases, and a platform's storage limit |
 
 The vault, the connection store and staff webhooks (`ChannelService.receive_webhook`)
 came from `modules-step-5`. A webhook body is verified before anything in it is
@@ -90,8 +93,15 @@ The seventh proof round did not count. An outside review found 20 problems, 14
 of them serious, and an outside developer built an Instagram module from the
 guide alone: it works, and it showed five more serious gaps. All 19 are repaired
 in the `progress-round7` records. The medium and low ones are under "Known
-debts". Next: the eighth proof round, with a platform not used before and a new
-outside review.
+debts".
+
+The eighth proof round did not count either. An outside review found 15
+problems, 8 of them serious, and an outside developer built a YouTube comments
+module from the guide alone: it works, and it showed three more serious gaps.
+All 11 are repaired in the `progress-round8` records, with one more found when
+they were put together: a platform rule that asks for a person kept its own words
+about a private message. The medium and low ones are under "Known debts". Next:
+the ninth proof round, with a platform not used before and a new outside review.
 
 One exception to "the stop-all switch is checked first": replacing a staff card
 whose words are gone (`REMOVAL_ONLY_ACTIONS`). A switch stops sending, and this
@@ -1219,6 +1229,11 @@ for later work by the owner's rule:
   the checkout's example of the same module does not.
 - **Medium. The module check accepts an `answer_delivery` that raises:** the
   delivery is stored, but the platform is asked to send it again each time.
+- **Medium. An adapter's own refusal text** can still reach a staff event, and a
+  card already sent to staff cannot be recalled.
+- **Medium. Looking for messages that are gone but not cleared** reads all of an
+  organisation's publications at each worker pass. It needs an index of its own
+  before an organisation has very many.
 - **Low. Both guides' lists of port methods leave out `answer_delivery`,** and
   their walkthrough puts a message before the first poll, which their own rule
   says is not read.
@@ -1531,6 +1546,8 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **25 Dec 2026**, the eighth proof round's repairs: 8 serious findings of an
+  outside review, 3 of an outside YouTube builder, and one found at the merge.
 - **24 Dec 2026**, the seventh proof round's repairs: 14 serious findings of an
   outside review and 5 of an outside Instagram builder. The medium and low ones
   are written down for later work, by the owner's rule.

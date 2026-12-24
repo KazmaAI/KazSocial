@@ -329,7 +329,9 @@ class Governor:
     async def _permit_life(self, ctx: Context, request_id) -> timedelta:
         """A few seconds, and never past the end of the approval it rests on.
 
-        What is left is counted by the database, whose clock set the end.
+        What is left is counted by the database, whose clock set the end. The
+        caller adds it to a moment taken before this question, so a slow answer
+        shortens the permit and never lengthens it.
         """
         life = timedelta(seconds=30)
         if request_id is None:
@@ -351,8 +353,9 @@ class Governor:
 
     async def _issue_permit(self, ctx: Context, decision: Decision) -> Permit:
         account = await self._people.get_account(ctx, decision.account_id)
-        life = await self._permit_life(ctx, decision.approval_request_id)
+        # Taken before the question: what is left was counted after it.
         now = datetime.now(timezone.utc)
+        life = await self._permit_life(ctx, decision.approval_request_id)
         return Permit(
             id=new_id(),
             tenant_id=ctx.tenant_id,
@@ -430,13 +433,13 @@ class Governor:
                     asks.append(verdict)
                     continue
                 return self._decision(
-                    ctx, proposed, None, Outcome.DENY, CheckStep.NETWORK_FLOOR, verdict.reason,
-                    (verdict.floor_id,),
+                    ctx, proposed, None, Outcome.DENY, CheckStep.NETWORK_FLOOR,
+                    self._floor_words(proposed, verdict), (verdict.floor_id,),
                 )
             if asks:
                 return self._decision(
                     ctx, proposed, None, Outcome.ASK, CheckStep.NETWORK_FLOOR,
-                    asks[0].reason
+                    self._floor_words(proposed, asks[0])
                     or _say("A person must approve this first.", "يجب أن يعتمد شخص هذا أولا."),
                     tuple(item.floor_id for item in asks),
                 )
@@ -448,6 +451,27 @@ class Governor:
                 "The network rules could not be read.", "تعذّر قراءة قواعد الشبكة.",
             )
         return None
+
+    def _floor_words(self, proposed: ProposedAction, verdict) -> Bilingual | None:
+        """What is stored, told and logged of a floor's reason, to refuse or to ask.
+
+        A floor's own words may quote the message, so for an action that is not
+        public its declared title stands for them.
+        """
+        if verdict.reason is None or (
+            action_visibility(self._registries, proposed.action) == "public"
+        ):
+            return verdict.reason
+        return self._floor_title(verdict.floor_id)
+
+    def _floor_title(self, floor_id: str) -> Bilingual:
+        try:
+            title = self._registries.get(RegistryKind.FLOORS, floor_id).value.title
+        except (KeyError, AttributeError, TypeError):
+            title = None
+        if isinstance(title, Bilingual):
+            return title
+        return _say("A network floor refused this.", "رفضت قاعدة الشبكة هذا.")
 
     async def _with_facts(self, ctx: Context, proposed: ProposedAction) -> ProposedAction:
         """*proposed* as a floor sees it: with what storage says about it.
