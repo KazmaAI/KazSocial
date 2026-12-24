@@ -507,15 +507,20 @@ def test_a_clearing_that_failed_is_tried_again(ready) -> None:  # noqa: F811
     async def scenario() -> None:
         world = await _gone_world(ready, "r8-failed-clearing")
         store = world.flows._conversations
-        real = store.mark_content_deleted
+        real = store.set_publication_state
+        said = []
 
-        async def fails(*args):
-            store.mark_content_deleted = real
-            raise RuntimeError("the database is away")
+        async def fails_once(*args, **kwargs):
+            if kwargs.get("gone_id") is not None:
+                said.append(kwargs["gone_id"])
+                if len(said) == 1:
+                    raise RuntimeError("the database is away")
+            await real(*args, **kwargs)
 
-        store.mark_content_deleted = fails
+        store.set_publication_state = fails_once
         await repair._route_automatic(world)
-        assert (await inlet._interaction(world))== "|true"
-        await _later(world)
+        # The note that failed is written again, and closes the message.
+        assert len(said) == 2
+        assert await inlet._interaction(world) == "|true"
 
     run(scenario())
