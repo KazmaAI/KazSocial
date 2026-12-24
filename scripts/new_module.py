@@ -211,14 +211,6 @@ def _package_taken(kind: str, name: str) -> str:
 def _check_free(kind: str, name: str, prefix: str) -> None:
     """Refuse a copy whose id, prefix or table prefix another module owns."""
     wanted = prefix + kind
-    used = _package_taken(kind, name)
-    if used:
-        said = f"kazsocial-{name}-{kind} (kazsocial_{name}_{kind})"
-        _fail(
-            f"{said}: the distribution or package name is taken by {used}. Choose another name; "
-            f"--prefix does not change it.\n"
-            f"{said}: اسم التوزيعة أو الحزمة محجوز: {used}. اختر اسما آخر، فالخيار --prefix "
-            f"لا يغيّر الحزمة.")
     # The package and the distribution are named for ``name``, whatever the prefix.
     package = f"{name}.{kind}"
     tables = _table_prefix(prefix)
@@ -239,6 +231,15 @@ def _check_free(kind: str, name: str, prefix: str) -> None:
                 f"--prefix, or use {module_id} itself. See what is taken with --taken.\n"
                 f"{said}: تملكه الوحدة {module_id} من قبل. اختر اسما آخر أو --prefix آخر، "
                 f"أو استعمل الوحدة {module_id} نفسها. اعرض المحجوز بـ --taken.")
+    # Last, so that a module that owns the name is the one named above.
+    used = _package_taken(kind, name)
+    if used:
+        said = f"kazsocial-{name}-{kind} (kazsocial_{name}_{kind})"
+        _fail(
+            f"{said}: the distribution or package name is taken by {used}. Choose another name; "
+            f"--prefix does not change it.\n"
+            f"{said}: اسم التوزيعة أو الحزمة محجوز: {used}. اختر اسما آخر، فالخيار --prefix "
+            f"لا يغيّر الحزمة.")
 
 
 def _print_taken() -> None:
