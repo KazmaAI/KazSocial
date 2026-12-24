@@ -35,6 +35,11 @@ copy and a deletion pass each other.
   deletion already holds the author's. An earlier message of an erased author
   gets no copy, also after they came back.
 - The Mastodon example returns `EffectResult`.
+- When the send ends unknown because a write may have delivered, what the
+  adapter said still holds (`loop.py` reads the cause of `DeliveryUnknown`):
+  `ConsentWithdrawn` closes the account and `ContentGone` clears the message in
+  the note's transaction, and `CredentialsRefused` marks the sign-in. Tests:
+  `tests/test_round9_guard_said.py`.
 - Both guides say what is stopped, what is not, and that a person other than the
   author reviews each module. Modules from strangers need a process of their own,
   which does not exist yet.
@@ -51,9 +56,6 @@ not tied to one call by any new code.
   idempotency key after a lost answer is refused too.
 - A token renewal sent without the flag counts as a write. An answered one makes
   a later failure that is not a 4xx unknown.
-- `CredentialsRefused` or `ConsentWithdrawn` raised after a write that may have
-  delivered is recorded unknown, so the sign-in is marked, or the account closed,
-  by the next call that meets it.
 - A 3xx answered write counts as written, also a 307 before a refused target.
 - A task the adapter starts is held to the call's rules until the permit ends,
   so unrelated work it does in those seconds is held too.
