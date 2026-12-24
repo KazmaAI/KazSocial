@@ -1197,6 +1197,26 @@ nothing is built. Leave them so until the owner asks.
 
 These are left for the steps named; none of them blocks step 5.
 
+Found by the eighth outside review (25 Dec 2026), rated medium or low, and left
+for later work by the owner's rule:
+
+- **Medium. An answer made for a delivery can carry a sender's data:** the
+  guard passes ids under four characters and words written as JSON escapes.
+  Only the platform that sent them gets the answer.
+- **Medium. A vault that fails with an unknown error** still counts as "no
+  secret" when a request is signed or verified (`signing.py`).
+- **Medium. The shared webhook's count of dropped reports** can miss one when
+  two organisations take the same report.
+- **Medium. The deletion proof can refuse a correct module by chance** when its
+  id column is only a few characters wide.
+- **Medium. `new_module.py` can miss a prefix** that an installed module owns and
+  the checkout's example of the same module does not.
+- **Medium. The module check accepts an `answer_delivery` that raises:** the
+  delivery is stored, but the platform is asked to send it again each time.
+- **Low. Both guides' lists of port methods leave out `answer_delivery`,** and
+  their walkthrough puts a message before the first poll, which their own rule
+  says is not read.
+
 Found by the seventh outside review (24 Dec 2026), rated medium or low, and left
 for later work by the owner's rule:
 
