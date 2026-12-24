@@ -84,9 +84,10 @@ notice, whose page is listed, has one. The network starter says `false`.
 ## Reads decided in tests/test_could_not_tell.py
 
 The four reads of the card clean-up are ASIDE: it runs beside the sends.
-`store_sql.advance_intake<host._keep|conv_private_kinds` had no decision on the
-approved-reply path at 2e30a29 either; it is ASIDE there, since an approved
-reply goes out while it fails.
+`store_sql.advance_intake<host._keep|conv_private_kinds` has no decision on the
+approved-reply path at 2e30a29, so those shards fail on this branch alone.
+d54b144 on combine removes the read; no line is added here, which would be
+stale after the merge. With that change applied the approved shards pass.
 
 ## Seen, not from this work
 

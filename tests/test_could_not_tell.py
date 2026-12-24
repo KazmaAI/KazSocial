@@ -893,7 +893,6 @@ store_sql.versions<loop._record|conv_draft_versions
 """.split())
 # The due accounts are read for new messages, beside an approved send and not for it.
 _APPROVED_ASIDE = frozenset("""
-store_sql.advance_intake<host._keep|conv_private_kinds
 composition._stored<composition.clear_cards|channel_connections
 composition._stored<composition.next_card_cleanup_at|channel_connections
 desk.claim<desk.clear_cards|channel_card_cleanups
