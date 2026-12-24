@@ -50,3 +50,16 @@ Branch `r6b-check`, 24 December 2026. Tests: `tests/test_round6b_check.py`.
   needs a `fixtures.ROWS` value.
 - A secret reference in the check resolves to one made-up value. An adapter
   that validates the token's shape cannot be checked with it.
+
+## Runs for the review's repairs
+
+- Unrepaired code, 51618765042: 21 failed, 42 passed. The `uuid` case of the
+  `external_id` test failed there because of a fault in the test, fixed with
+  the repair.
+- Code at 58be55a: 51624390090, 255 passed, 1 failed
+  (`test_diagnostics.py::test_every_code_has_its_own_text`, which fails on a
+  text already in the base: `intake_did_not_complete`); 51630749098, 142
+  passed; 51639136640, 34 passed.
+- Not run at 58be55a: the rest of `test_module_template.py` and of
+  `test_outside_conformance.py`. Together they pass the 20 minutes a chosen
+  run is allowed, and three runs were cancelled there.
