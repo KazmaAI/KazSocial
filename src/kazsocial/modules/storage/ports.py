@@ -37,7 +37,9 @@ This module's contracts, merged from four legacy port files (docs/08-modules.md)
 from __future__ import annotations
 
 from abc import abstractmethod
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager, contextmanager, nullcontext
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -249,8 +251,38 @@ class Session(Protocol):
     async def fetch_value(self, sql: str, params: Params = ()) -> Any: ...
 
 
+#: What every transaction of this context takes before it takes a connection.
+_GATE: ContextVar[AbstractAsyncContextManager | None] = ContextVar(
+    "kazsocial_connection_gate", default=None,
+)
+
+
+@contextmanager
+def connections_limited(gate: AbstractAsyncContextManager) -> Iterator[None]:
+    """Every transaction this context starts, and its child tasks, enters *gate* first.
+
+    A poll uses it so that its adapter's own database work counts in the
+    poller's share of the pool. *gate* must let a context that is already
+    inside it enter again, or a transaction opened there would wait for itself.
+    """
+    token = _GATE.set(gate)
+    try:
+        yield
+    finally:
+        _GATE.reset(token)
+
+
+def connection_gate() -> AbstractAsyncContextManager:
+    """What an adapter enters around each connection it takes from its pool."""
+    return _GATE.get() or nullcontext()
+
+
 class DatabasePort(Port):
-    """The relational store of every area."""
+    """The relational store of every area.
+
+    An adapter enters :func:`connection_gate` around each connection it takes
+    from its pool, and not again for a transaction nested in one it holds.
+    """
 
     @abstractmethod
     async def transaction(

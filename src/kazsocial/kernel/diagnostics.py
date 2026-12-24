@@ -491,6 +491,11 @@ CODES: dict[str, Code] = {
         'Set INTAKE in kinds.py to polling, stream, or webhook.',
         'اجعل INTAKE في kinds.py أحد polling أو stream أو webhook.',
     ),
+    'poll_interval': Code(
+        'الفترة بين استطلاعين ليست عدد ثوان مقبولا.',
+        'Set POLL_INTERVAL_S to a number of seconds from 0 to 86400, or leave it out.',
+        'اجعل POLL_INTERVAL_S عدد ثوان من 0 إلى 86400 أو احذفه.',
+    ),
     'action_methods': Code(
         'ربط الإجراء لا يقبله وقت التشغيل.',
         'Each ACTION_METHODS entry is an action, a port method, and a role the runtime calls.',

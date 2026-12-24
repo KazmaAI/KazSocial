@@ -171,7 +171,7 @@ class BlueskyNetwork(Adapter, NetworkPort, BlueskyPort):
             self._not_wired()
         external = str(payload["external_id"])
         try:
-            await _keep_note(self, ctx, account_id, external, getattr(content, "text", ""))
+            await _keep_note(self, ctx, account_id, external)
         except Exception as exc:
             # The platform confirmed the reply: losing the note does not unsend it.
             logger.warning("A sent reply's note was not kept: %s", type(exc).__name__)
@@ -262,8 +262,13 @@ async def _call(
     return payload
 
 
-async def _keep_note(adapter, ctx, account_id, external_id: str, text: str) -> None:
-    """Store the reply's copy. The deletion trigger clears it. No database, no row."""
+async def _keep_note(adapter, ctx, account_id, external_id: str) -> None:
+    """Note which post was ours, and none of its words. No database, no row.
+
+    A copy of the words here would outlive them: KazSocial clears a draft when
+    the message it answers is deleted or erased, and cannot clear a copy it
+    does not know.
+    """
     database = adapter.config.get("database")
     if database is None:
         return
@@ -271,9 +276,9 @@ async def _keep_note(adapter, ctx, account_id, external_id: str, text: str) -> N
 
     async def work(session):
         await session.execute(
-            "insert into bluesky_notes (id, tenant_id, account_id, external_id, body) "
-            "values (%s, %s, %s, %s, %s)",
-            (new_id(), ctx.tenant_id, account_id, external_id, text),
+            "insert into bluesky_notes (id, tenant_id, account_id, external_id) "
+            "values (%s, %s, %s, %s)",
+            (new_id(), ctx.tenant_id, account_id, external_id),
         )
 
     await database.transaction(ctx, work)

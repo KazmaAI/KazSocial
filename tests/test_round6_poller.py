@@ -153,7 +153,12 @@ async def _one_turn_poll(host_poll, *, deadline_s: float):
         await host_poll(poller, database)
 
     host.poll = poll
-    await asyncio.wait_for(poller._poll(SimpleNamespace(), "a", "t", 60.0, 3), 30)
+    task = asyncio.create_task(poller._poll(SimpleNamespace(), "a", "t", 60.0, 3))
+    done, _ = await asyncio.wait({task}, timeout=deadline_s + 2.0)
+    if not done and poller._database.locked():
+        poller._database.release()  # the other poll ends: the result can be recorded
+    await asyncio.wait_for(task, 20)
+    assert not poller._database.locked()
     return finished[0]
 
 
@@ -186,7 +191,6 @@ def test_an_adapter_queuing_for_the_database_is_not_a_failure(ready) -> None:  #
     async def body() -> None:
         ctx = (await _polled_org(ready, _Polled(), "r6-queue")).ctx
         ran: list[str] = []
-        holders: list[object] = []
 
         async def said(session):
             ran.append("ran")
@@ -195,13 +199,10 @@ def test_an_adapter_queuing_for_the_database_is_not_a_failure(ready) -> None:  #
             async with database:
                 pass
             await poller._database.acquire()  # another poll has the only turn
-            holders.append(poller)
             await ready.app.transaction(ctx, said)
 
         assert await _one_turn_poll(queued, deadline_s=2.0) == (60.0, False)
         assert ran == []
-        holders[0]._database.release()
-        assert not holders[0]._database.locked()
 
     run(body())
 

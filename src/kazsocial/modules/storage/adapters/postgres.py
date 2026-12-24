@@ -35,6 +35,7 @@ from kazsocial.modules.storage.ports import (
     PoolStats,
     ReplicaStatus,
     Session,
+    connection_gate,
 )
 
 #: Session advisory lock for one apply. A small key: classid 0, objid this value.
@@ -666,40 +667,41 @@ class PostgresDatabase(Adapter, DatabasePort):
             return await self._nested(
                 ctx, work, held, read_only=read_only, isolation=isolation, timeout_s=timeout_s
             )
-        pool = self._pool()
-        pooled = await pool.acquire()
-        token = _HELD.set(
-            _Held(
-                owner=self,
-                task=task,
-                pooled=pooled,
-                tenant=str(ctx.tenant_id),
-                read_only=read_only,
-                isolation=isolation,
+        async with connection_gate():
+            pool = self._pool()
+            pooled = await pool.acquire()
+            token = _HELD.set(
+                _Held(
+                    owner=self,
+                    task=task,
+                    pooled=pooled,
+                    tenant=str(ctx.tenant_id),
+                    read_only=read_only,
+                    isolation=isolation,
+                )
             )
-        )
-        broken = False
-        mode = "read only" if read_only else "read write"
-        try:
-            async with pooled.conn.transaction():  # type: ignore[attr-defined]
-                await pooled.conn.execute(  # type: ignore[attr-defined]
-                    f"set transaction isolation level {isolation.value} {mode}"
-                )
-                await pooled.conn.execute(  # type: ignore[attr-defined]
-                    TENANT_BIND_SQL.replace("$1", "%s"), (str(ctx.tenant_id),)
-                )
-                if timeout_s is not None:
+            broken = False
+            mode = "read only" if read_only else "read write"
+            try:
+                async with pooled.conn.transaction():  # type: ignore[attr-defined]
                     await pooled.conn.execute(  # type: ignore[attr-defined]
-                        "select set_config('statement_timeout', %s, true)",
-                        (str(int(timeout_s * 1000)),),
+                        f"set transaction isolation level {isolation.value} {mode}"
                     )
-                return await work(_PgSession(pooled.conn))
-        except BaseException:
-            broken = True
-            raise
-        finally:
-            _HELD.reset(token)
-            await pool.release(pooled, broken=broken)
+                    await pooled.conn.execute(  # type: ignore[attr-defined]
+                        TENANT_BIND_SQL.replace("$1", "%s"), (str(ctx.tenant_id),)
+                    )
+                    if timeout_s is not None:
+                        await pooled.conn.execute(  # type: ignore[attr-defined]
+                            "select set_config('statement_timeout', %s, true)",
+                            (str(int(timeout_s * 1000)),),
+                        )
+                    return await work(_PgSession(pooled.conn))
+            except BaseException:
+                broken = True
+                raise
+            finally:
+                _HELD.reset(token)
+                await pool.release(pooled, broken=broken)
 
     async def _nested(
         self,
@@ -755,17 +757,18 @@ class PostgresDatabase(Adapter, DatabasePort):
         self._not_wired()
 
     async def dispatcher_transaction(self, work: Callable[[Session], Awaitable[T]]) -> T:
-        pool = self._pool()
-        pooled = await pool.acquire()
-        broken = False
-        try:
-            async with pooled.conn.transaction():  # type: ignore[attr-defined]
-                return await work(_PgSession(pooled.conn))
-        except BaseException:
-            broken = True
-            raise
-        finally:
-            await pool.release(pooled, broken=broken)
+        async with connection_gate():
+            pool = self._pool()
+            pooled = await pool.acquire()
+            broken = False
+            try:
+                async with pooled.conn.transaction():  # type: ignore[attr-defined]
+                    return await work(_PgSession(pooled.conn))
+            except BaseException:
+                broken = True
+                raise
+            finally:
+                await pool.release(pooled, broken=broken)
 
     async def tenant_ids(self) -> list[TenantId]:
         async def work(session):

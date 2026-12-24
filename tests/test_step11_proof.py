@@ -308,8 +308,13 @@ async def _personal(ready, ctx, api, network, runtime, bluesky, model_seen) -> N
         (ctx.tenant_id,),
     )
     assert status == "done"
-    note = await _value(ready, ctx, "select body from bluesky_notes")
-    assert note == "A fixed local answer."
+    # The note says which post was ours and holds none of its words.
+    assert await _value(
+        ready, ctx,
+        "select count(*) from information_schema.columns "
+        "where table_name = 'bluesky_notes' and column_name = 'body'",
+    ) == 0
+    assert await _value(ready, ctx, "select cleared_at from bluesky_notes") is None
     external = await _value(ready, ctx, "select external_id from bluesky_notes")
     await _sql(
         ready, ctx,
@@ -317,7 +322,7 @@ async def _personal(ready, ctx, api, network, runtime, bluesky, model_seen) -> N
         "kind, network_at) values (%s, %s, %s, %s, 'content', 'deleted', now())",
         (new_id(), ctx.tenant_id, saved, external),
     )
-    assert await _value(ready, ctx, "select body from bluesky_notes") == ""
+    assert await _value(ready, ctx, "select cleared_at from bluesky_notes") is not None
 
     mentions = XMentionService(api, None, None, None, None, None, None, store)
     other = await api.sim_inject_post(ctx, "sam", "a post by someone else")

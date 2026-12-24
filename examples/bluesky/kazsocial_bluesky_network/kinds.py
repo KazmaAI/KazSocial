@@ -165,7 +165,7 @@ FLOORS = (
         "احذف المحتوى الذي طلب صاحبه حذفه",
         _READ + " https://bsky.network/docs/developer-guidelines/"
         " A service must be able to delete content a user asked to delete."
-        " The SQL trigger clears the stored copy. A profile cannot turn this off.",
+        " This module keeps no copy of the words. A profile cannot turn this off.",
     ),
     _d(
         "bluesky.floor.rate_limits",

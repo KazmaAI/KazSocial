@@ -236,10 +236,31 @@ def _intake_problems(module: ModuleInfo) -> list[str]:
     if intake not in _INTAKE:
         return [note("intake_must_be",
                  f"{module.id}: intake must be polling, stream, or webhook")]
+    if intake == "polling":
+        refused = _interval_problems(module)
+        if refused:
+            return refused
     got = _capabilities_intake(module)
     if got != intake:
         return [note("does_not_match_intake",
                  f"{module.id}: capabilities intake does not match INTAKE")]
+    return []
+
+
+def _interval_problems(module: ModuleInfo) -> list[str]:
+    """``POLL_INTERVAL_S``, when an adapter declares one, is a number of seconds."""
+    from kazsocial.modules.runtime.services.registry import PollIntervalError, poll_interval
+
+    for cls in adapter_subclasses(module, NetworkPort):
+        try:
+            adapter = cls()
+        except Exception:
+            adapter = cls  # the class's own value is still read
+        try:
+            poll_interval(adapter)
+        except PollIntervalError:
+            return [note("poll_interval",
+                     f"{module.id}: POLL_INTERVAL_S is not a number of seconds from 0 to 86400")]
     return []
 
 
