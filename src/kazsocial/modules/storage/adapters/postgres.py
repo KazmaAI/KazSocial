@@ -202,6 +202,13 @@ async def _reveal(config: Mapping[str, object]) -> str:
     return value
 
 
+def connection_string(**parts: object) -> str:
+    """A connection string from its parts, each quoted as the driver reads it."""
+    from psycopg.conninfo import make_conninfo
+
+    return make_conninfo(**{name: str(value) for name, value in parts.items()})
+
+
 async def _open(config: Mapping[str, object]):
     """One connection. The secret reaches the driver in memory and nowhere else."""
     import psycopg

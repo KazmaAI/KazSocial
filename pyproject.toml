@@ -21,6 +21,10 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest>=8"]
 
+# The image's migrate role (kazsocial.config.deployment) finds the step here.
+[project.entry-points."kazsocial.deployment"]
+migrate = "kazsocial:migrate_database"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/kazsocial"]
 

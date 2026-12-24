@@ -1,7 +1,8 @@
-# Migrations run before every install and upgrade, as the schema owner, then the new pods roll out.
-# The image's migrate role is not wired yet (option deploy.container_image). Until it is, run
-# scripts/migrate_database.py from a checkout: it also gives kazsocial_app its rights. The owner role
-# needs CREATEROLE, and no default privileges may grant kazsocial_app anything (deploy/postgres/).
+# The migrate role runs before every install and upgrade, as the schema owner, and Helm creates or
+# replaces no pod until it has succeeded. It applies the migrations and gives kazsocial_app its
+# rights. The owner role needs CREATEROLE (and ADMIN on kazsocial_app if that role exists already),
+# and no default privileges may grant kazsocial_app anything: a database made by an earlier
+# deploy/postgres/init script needs deploy/postgres/upgrade-roles.sql run once, as a superuser.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -28,12 +29,23 @@ spec:
           env:
             - name: KAZSOCIAL_DATABASE__HOST
               value: {{ .Values.database.host | quote }}
+            - name: KAZSOCIAL_DATABASE__PORT
+              value: {{ .Values.database.port | quote }}
             - name: KAZSOCIAL_DATABASE__NAME
               value: {{ .Values.database.name | quote }}
+            - name: KAZSOCIAL_DATABASE__SSLMODE
+              value: {{ .Values.database.sslmode | quote }}
             - name: KAZSOCIAL_DATABASE__USER
               value: kazsocial_owner
             - name: KAZSOCIAL_DATABASE__PASSWORD_FILE
               value: /run/secrets/kazsocial/db_password
+            - name: KAZSOCIAL_DATABASE__APP_PASSWORD_FILE
+              value: /run/secrets/kazsocial/app_db_password
+            {{- if .Values.database.sslRootCertSecret }}
+            # Read by the database driver: the authority that signed the server's certificate.
+            - name: PGSSLROOTCERT
+              value: /run/secrets/kazsocial/ca.crt
+            {{- end }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
           volumeMounts:
@@ -42,7 +54,17 @@ spec:
               readOnly: true
       volumes:
         - name: secrets
-          secret:
-            secretName: {{ .Values.database.ownerPasswordSecret }}
+          projected:
             defaultMode: 0400
-            items: [{key: password, path: db_password}]
+            sources:
+              - secret:
+                  name: {{ .Values.database.ownerPasswordSecret }}
+                  items: [{key: password, path: db_password}]
+              - secret:
+                  name: {{ .Values.database.appPasswordSecret }}
+                  items: [{key: password, path: app_db_password}]
+              {{- with .Values.database.sslRootCertSecret }}
+              - secret:
+                  name: {{ . }}
+                  items: [{key: ca.crt, path: ca.crt}]
+              {{- end }}

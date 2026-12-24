@@ -10,6 +10,7 @@ the core: see ``docs/06-architecture.md``.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 __version__ = "0.0.0"
 
@@ -112,3 +113,87 @@ async def start(migrations: object, db: object) -> Started:
 
     adapters = build_registry(tuple(modules), registries, {"database": db})
     return Started(registries, tuple(modules), tuple(applied), adapters)
+
+
+async def migrate_database(
+    *,
+    host: str,
+    port: str,
+    dbname: str,
+    sslmode: str,
+    owner: str,
+    owner_password_file: str | Path,
+    app_role: str,
+    app_password_file: str | Path,
+) -> None:
+    """The migrate step: apply the migrations as the owner, then prepare the application's role.
+
+    The image's ``migrate`` role and ``scripts/migrate_database.py`` both run
+    this. Both passwords are read from files and stay in memory. Every fault is
+    a ``ConfigError`` of one bilingual line that holds neither of them.
+    """
+    import asyncio
+
+    from kazsocial.composition import prepare_runtime_role
+    from kazsocial.kernel.errors import ConfigError, KazSocialError
+    from kazsocial.modules.storage.adapters.postgres import PostgresMigrator, connection_string
+
+    async def password(path: str | Path) -> str:
+        try:
+            value = await asyncio.to_thread(Path(path).read_text, encoding="utf-8")
+        except (OSError, UnicodeError):
+            raise ConfigError(_say(
+                f"The password file {path} cannot be read. It must be UTF-8 and readable by the "
+                "user this step runs as (10001 in the image).",
+                f"تعذرت قراءة ملف كلمة المرور {path}. يجب أن يكون بترميز UTF-8 وأن يقرأه مستخدم "
+                "هذه الخطوة (10001 في الصورة).",
+            )) from None
+        value = value.strip("\r\n")
+        if not value:
+            raise ConfigError(_say(
+                f"The password file {path} is empty.", f"ملف كلمة المرور {path} فارغ."))
+        return value
+
+    secrets = [await password(owner_password_file), await password(app_password_file)]
+
+    class _Owner:
+        """The owner's connection string, kept in memory."""
+
+        async def reveal_connection(self, ref: str) -> str:
+            del ref
+            return connection_string(
+                host=host, port=port, dbname=dbname, sslmode=sslmode,
+                user=owner, password=secrets[0],
+            )
+
+    def refusal(message: str) -> ConfigError:
+        for secret in secrets:
+            message = message.replace(secret, "****")
+        return ConfigError(" ".join(message.split()))
+
+    preparing = False
+    try:
+        migrator = PostgresMigrator({"dsn_ref": "secret://owner", "secrets": _Owner()})
+        # Asked first, so that a wrong address or password is said as itself.
+        await migrator.fetch_text("select 1")
+        await start(migrator, migrator)
+        preparing = True
+        await prepare_runtime_role(migrator, app_role, secrets[1])
+    except KazSocialError as exc:
+        said = [str(exc)]
+        if isinstance(exc.__cause__, KazSocialError):
+            said.append(str(exc.__cause__))
+        if preparing:
+            said.append(_say(
+                "An installation made by an earlier init script needs "
+                "deploy/postgres/upgrade-roles.sql run once, as a superuser.",
+                "التثبيت الذي أنشأه سكربت تهيئة سابق يحتاج تشغيل "
+                "deploy/postgres/upgrade-roles.sql مرة واحدة بصلاحية المستخدم الخارق.",
+            ))
+        raise refusal(" ".join(said)) from None
+    except Exception as exc:
+        # An unexpected error's own text may hold anything, so only its kind is told.
+        raise refusal(_say(
+            f"The migrate step failed ({type(exc).__name__}).",
+            f"فشلت خطوة الترحيل ({type(exc).__name__}).",
+        )) from None
