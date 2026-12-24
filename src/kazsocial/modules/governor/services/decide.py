@@ -325,7 +325,9 @@ class Governor:
     async def _permit_life(self, ctx: Context, request_id) -> timedelta:
         """A few seconds, and never past the end of the approval it rests on.
 
-        What is left is counted by the database, whose clock set the end.
+        What is left is counted by the database, whose clock set the end. The
+        caller adds it to a moment taken before this question, so a slow answer
+        shortens the permit and never lengthens it.
         """
         life = timedelta(seconds=30)
         if request_id is None:
@@ -347,8 +349,9 @@ class Governor:
 
     async def _issue_permit(self, ctx: Context, decision: Decision) -> Permit:
         account = await self._people.get_account(ctx, decision.account_id)
-        life = await self._permit_life(ctx, decision.approval_request_id)
+        # Taken before the question: what is left was counted after it.
         now = datetime.now(timezone.utc)
+        life = await self._permit_life(ctx, decision.approval_request_id)
         return Permit(
             id=new_id(),
             tenant_id=ctx.tenant_id,
@@ -420,8 +423,13 @@ class Governor:
                     )
                 if verdict.allowed is True:
                     continue
+                reason = verdict.reason
+                if action_visibility(self._registries, proposed.action) != "public":
+                    # A floor's own words may quote the message. Its declared
+                    # title is what is stored, told and logged.
+                    reason = self._floor_title(verdict.floor_id)
                 return self._decision(
-                    ctx, proposed, None, Outcome.DENY, CheckStep.NETWORK_FLOOR, verdict.reason,
+                    ctx, proposed, None, Outcome.DENY, CheckStep.NETWORK_FLOOR, reason,
                     (verdict.floor_id,),
                 )
         except Exception as exc:
@@ -432,6 +440,15 @@ class Governor:
                 "The network rules could not be read.", "تعذّر قراءة قواعد الشبكة.",
             )
         return None
+
+    def _floor_title(self, floor_id: str) -> Bilingual:
+        try:
+            title = self._registries.get(RegistryKind.FLOORS, floor_id).value.title
+        except (KeyError, AttributeError, TypeError):
+            title = None
+        if isinstance(title, Bilingual):
+            return title
+        return _say("A network floor refused this.", "رفضت قاعدة الشبكة هذا.")
 
     async def _with_facts(self, ctx: Context, proposed: ProposedAction) -> ProposedAction:
         """*proposed* as a floor sees it: with what storage says about it.

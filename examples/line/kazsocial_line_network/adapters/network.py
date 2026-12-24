@@ -287,11 +287,14 @@ class LineNetwork(Adapter, NetworkPort, LinePort):
             return EffectResult(
                 outcome=outcome, effect_id=effect, external_id=external, detail=detail)
 
-        if not isinstance(permit, Permit) or ctx is None or not any(
-            permit.allows(ctx.tenant_id, action, _NETWORK, str(account_id),
-                          datetime.now(timezone.utc))
-            for action in SEND_ACTIONS
-        ):
+        def covered() -> bool:
+            return isinstance(permit, Permit) and ctx is not None and any(
+                permit.allows(ctx.tenant_id, action, _NETWORK, str(account_id),
+                              datetime.now(timezone.utc))
+                for action in SEND_ACTIONS
+            )
+
+        if not covered():
             return answer(Outcome.REFUSED, "no permit covers this send")
         user, text = str(conversation_external_id or ""), _text(getattr(content, "text", ""))
         if not user or not 0 < utf16_length(text) <= MAX_TEXT:
@@ -299,6 +302,12 @@ class LineNetwork(Adapter, NetworkPort, LinePort):
         access = await self._access_token(ctx, account_id)
         if access is None:
             return answer(Outcome.REFUSED, "no access token is stored for this account")
+        # Looked again: the permit may have ended while the token was read.
+        if not covered():
+            raise RefusedBeforeEffect(
+                "The permit ran out before the send. انتهى التصريح قبل الإرسال.",
+                reason="could_not_tell",
+            )
         headers = {"Authorization": f"Bearer {access}", "Content-Type": "application/json"}
         payload: dict[str, object] = {"messages": [{"type": "text", "text": text}]}
         held = content.reply_token

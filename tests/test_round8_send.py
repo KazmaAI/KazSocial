@@ -129,8 +129,15 @@ def test_mastodon_looks_at_the_permit_again_before_it_posts() -> None:
             del ctx
             return {"mastodon.account.bot": "true"}.get(key, "read_18_December_2026")
 
+    class Http:
+        async def request(self, ctx, request):
+            if request.method == "POST":
+                posted.append(request.url)
+                return SimpleNamespace(status_code=200, body=b'{"id":"9"}')
+            return SimpleNamespace(status_code=200, body=b'{"id":"1","visibility":"public"}')
+
     adapter = MastodonNetwork({"settings": Settings(), "base_url": "http://127.0.0.1:9",
-                               "http": object()})
+                               "http": Http()})
 
     async def allowed(ctx):
         return {}
@@ -138,14 +145,16 @@ def test_mastodon_looks_at_the_permit_again_before_it_posts() -> None:
     async def token(ctx):
         return "made-up"
 
-    async def call(ctx, method, url, body, given, headers=None):
-        if method == "POST":
-            posted.append(url)
-            return 200, b'{"id":"9"}'
-        _expire_now(permit)
-        return 200, b'{"id":"1","visibility":"public"}'
+    async def counted(ctx):
+        # The permit ends while the request is counted, after every earlier read.
+        counts.append(1)
+        if len(counts) == 2:
+            _expire_now(permit)
+        return True
 
-    adapter._recorded, adapter._token, adapter._call = allowed, token, call
+    counts: list = []
+    adapter._recorded, adapter._token, adapter._take_rate = allowed, token, counted
+    adapter._client = lambda: adapter._given["http"]
     import kazsocial_mastodon_network.adapters.network as module
 
     floors, module.floors_allow = module.floors_allow, lambda *args: True

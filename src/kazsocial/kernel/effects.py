@@ -42,3 +42,10 @@ class EffectResult:
     external_id: str | None = None
     #: A safe description for people and logs, never an exception's text.
     detail: str = ""
+
+    def __post_init__(self) -> None:
+        # An id that is empty or only spaces is no id, for every send and every
+        # reconciliation. The database says the same (conversations 0042,
+        # effects 0014).
+        if isinstance(self.external_id, str) and not self.external_id.strip():
+            object.__setattr__(self, "external_id", None)
