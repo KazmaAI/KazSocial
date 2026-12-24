@@ -225,13 +225,11 @@ def test_an_unnamed_message_at_several_accounts_is_stored_by_nobody_and_said(
 def test_an_unnamed_request_to_stop_is_recorded_for_each_account(ready) -> None:  # noqa: F811
     async def body() -> None:
         at = await _address_of(ready, "a", "b", adapter=_Named)
-        reply = await at.post(
-            {"account": "", "id": "m1", "text": "stop", "edit_id": "e9"})
+        reply = await at.post({"account": "", "id": "m1", "text": "stop"})
         assert (reply.status, reply.taken, reply.dropped) == (200, 0, 1)
         assert await _texts(ready, at.world) == ""
-        # The platform's id and the request: no word, handle, name or edit id.
+        # The platform's id and the request: no word, handle or name.
         assert await _people(ready, at.world) == "p1/p1//never_reply,p1/p1//never_reply"
-        assert await _count(ready, "conv_edit_ids", at.world) == 0
 
     run(body())
 

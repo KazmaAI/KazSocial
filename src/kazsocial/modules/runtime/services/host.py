@@ -280,7 +280,12 @@ class Host:
         # Nothing is taken in and no cursor moves, but a withdrawal is still
         # honoured: a webhook is told the delivery arrived, so it is not sent
         # again, and a poll may not run before a waiting reply does.
-        return await self._forget(ctx, account, adapter, received)
+        applied = await self._forget(ctx, account, adapter, received)
+        # A webhook's answer counts what storage applied, requests to stop and
+        # withdrawn words included. A poll counts its events, as before.
+        if polled is None:
+            return applied
+        return sum(self._effect(adapter, item) in _HONOURED for item in received)
 
     async def _verified(self, ctx, account, adapter, headers, body: bytes) -> bool:
         """The network's check, against this account's secret when it stores one.
