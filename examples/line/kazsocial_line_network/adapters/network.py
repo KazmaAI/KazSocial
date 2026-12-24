@@ -8,6 +8,11 @@ for an account with no ``webhook_secret_ref``) and ``line_rate_wait_s`` from
 
 LINE facts are from developers.line.biz, read 2026-12-23:
 
+* reference/messaging-api/ "Status codes", read 2026-12-24: 401 "Valid channel
+  access token is not specified." 403 is a permission the account or plan
+  lacks, which says nothing about the sign-in. After a new token is stored,
+  save the account as connected with a later ``connected_at``.
+
 * reference/messaging-api/ "Send reply message": a reply token is used once,
   within one minute of the webhook; a 400 "Invalid reply token" sends nothing.
 * reference/messaging-api/ "Send push message": to a friend, or within 7 days
@@ -29,7 +34,9 @@ from uuid import uuid4
 from kazsocial.kernel.base import Adapter
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.effects import EffectResult, Outcome
-from kazsocial.kernel.errors import ConfigError, DeliveryNotStarted, RefusedBeforeEffect
+from kazsocial.kernel.errors import (
+    ConfigError, CredentialsRefused, DeliveryNotStarted, RefusedBeforeEffect,
+)
 from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.permit import Permit
@@ -342,6 +349,9 @@ class LineNetwork(Adapter, NetworkPort, LinePort):
                 "LINE refused the reply token. رفض لاين رمز الرد.",
                 reason="reply_token_invalid", not_before=datetime.now(timezone.utc),
             )
+        if status == 401:
+            raise CredentialsRefused(
+                "LINE refused the channel access token. رفض لاين رمز وصول القناة.")
         if 400 <= status < 500:
             return answer(Outcome.REFUSED, f"{path}: status {status}")
         return answer(Outcome.UNKNOWN, f"{path}: status {status}")

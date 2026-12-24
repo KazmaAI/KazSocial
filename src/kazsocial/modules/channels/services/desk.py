@@ -23,7 +23,7 @@ from kazsocial.modules.storage.ports import tenant_active
 from kazsocial.modules.security.ports import parse_secret_uri
 from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
 from kazsocial.modules.channels.ports import (
-    Button, Capability, ChannelConnection, MessageKind, OutgoingCard, RefusedByApp,
+    Button, Capability, ChannelConnection, ChatType, MessageKind, OutgoingCard, RefusedByApp,
 )
 from kazsocial.modules.conversations.ports import ProposedAction
 from kazsocial.modules.governor.ports import CARD_CLEANUP
@@ -410,6 +410,8 @@ class ApprovalDesk:
         for link in await self._links(ctx):
             if not await self._may_review(ctx, link.member_id, request_id):
                 continue
+            # A missing adapter is found before the journal claims a send.
+            self._adapter(self._connection())
             await self._require_open(ctx)
             workspace_id = await self._require_clear(ctx, effects, interaction)
             result = await self._deliver_card(
@@ -596,7 +598,7 @@ class ApprovalDesk:
                 "external_chat_id, external_message_id, member_id, kind, body, "
                 "approval_request_id, effect_id, sent_at) "
                 "select gen_random_uuid(), c.tenant_id, l.connection_id, 'outbound', "
-                "l.external_chat_id, e.external_id, l.member_id, 'card', "
+                "coalesce(c.sent_chat_id, l.external_chat_id), e.external_id, l.member_id, 'card', "
                 "kazsocial_draft_version_text(c.tenant_id, c.draft_id, c.draft_version), "
                 "c.approval_request_id, e.id, e.finished_at "
                 "from kazsocial_effects_noted(%s, 'channel.card', %s) e "
@@ -605,7 +607,7 @@ class ApprovalDesk:
                 "|| ':' || c.link_id::text "
                 "join channel_links l on l.tenant_id = c.tenant_id and l.id = c.link_id "
                 "where c.tenant_id = %s and l.connection_id = %s "
-                "and l.external_chat_id is not null and not exists ("
+                "and coalesce(c.sent_chat_id, l.external_chat_id) is not null and not exists ("
                 "select 1 from channel_messages m where m.tenant_id = c.tenant_id "
                 "and m.effect_id = e.id) on conflict do nothing",
                 (ctx.tenant_id, _NOTE_OWED, ctx.tenant_id, connection.id),
@@ -801,7 +803,10 @@ class ApprovalDesk:
         code = link_code(message)
         if code is None:
             return
-        if not await self._store.take_attempt(ctx, connection.kind, message.sender_id):
+        allowed = await self._store.take_attempt(ctx, connection.kind, message.sender_id)
+        # Over the allowance nothing is read in a direct chat, so nobody can guess.
+        # A code shown anywhere else is still spent: the store links nobody there.
+        if not allowed and message.chat_type == ChatType.DIRECT:
             return
         link = await self._store.redeem_code(
             ctx, connection.id, code, message.sender_id, message.chat_type,
@@ -964,16 +969,17 @@ class ApprovalDesk:
             return await session.fetch_one(
                 "insert into channel_approval_cards as card "
                 "(id, tenant_id, approval_request_id, link_id, "
-                "member_id, draft_id, draft_version, channel, expires_at) "
-                "values (%s, %s, %s, %s, %s, %s, %s, %s, "
+                "member_id, draft_id, draft_version, channel, sent_chat_id, expires_at) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, "
                 "coalesce(kazsocial_approval_expires_at(%s, %s), now() + interval '1 day')) "
                 "on conflict (tenant_id, approval_request_id, link_id) do update "
-                "set expires_at = excluded.expires_at "
+                "set expires_at = excluded.expires_at, sent_chat_id = excluded.sent_chat_id "
                 "where card.status = 'pending' and card.draft_version = excluded.draft_version "
                 "returning card.id, card.expires_at",
                 (
                     card_id, ctx.tenant_id, request_id, link.id, link.member_id,
-                    draft_id, number, channel_id, ctx.tenant_id, request_id,
+                    draft_id, number, channel_id, str(link.direct_chat_id),
+                    ctx.tenant_id, request_id,
                 ),
             )
 

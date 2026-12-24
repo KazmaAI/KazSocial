@@ -459,9 +459,16 @@ class PostgresChannelLinks(Adapter, ChannelLinkStore):
         chat_user_id: str, chat_type: ChatType, direct_chat_id: str,
     ) -> ChannelLink | None:
         digest = hashlib.sha256(code.strip().encode()).digest()
-        direct = chat_type == ChatType.DIRECT and bool(direct_chat_id)
-
         async def work(session):
+            if chat_type != ChatType.DIRECT:
+                # Seen by others: spent, whatever the allowance says, and links
+                # nobody. A guess learns nothing from this.
+                await session.execute(
+                    "update channel_links set verification_code_hash = null, revoked_at = now() "
+                    "where verified_at is null and revoked_at is null "
+                    "and verification_code_hash = %s", (digest,),
+                )
+                return None
             kind_row = await session.fetch_one(
                 "select kind from channel_connections where id = %s", (connection_id,),
             )
@@ -484,9 +491,9 @@ class PostgresChannelLinks(Adapter, ChannelLinkStore):
                 return None
             same = str(match["connection_id"]) == str(connection_id)
             fresh = _fresh(match["code_expires_at"])
-            if same and fresh and chat_type == ChatType.DIRECT and not direct_chat_id:
+            if same and fresh and not direct_chat_id:
                 return None
-            if same and direct and fresh:
+            if same and fresh:
                 spent = await session.fetch_one(
                     "update channel_links set external_user_id = %s, external_chat_id = %s, "
                     "verified_at = now(), verification_code_hash = null "

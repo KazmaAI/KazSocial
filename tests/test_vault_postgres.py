@@ -247,22 +247,22 @@ def test_a_master_key_file_is_read_as_exactly_its_bytes(tmp_path) -> None:
     key = b"\n" + bytes(range(31))
     plain = Path(tmp_path) / "master.key"
     plain.write_bytes(key)
-    assert LocalMasterKey({"master_key_path": str(plain)})._master() == key
+    assert run(LocalMasterKey({"master_key_path": str(plain)})._master()) == key
     ending = bytes(range(31)) + b" "
     spaced = Path(tmp_path) / "spaced.key"
     spaced.write_bytes(ending)
-    assert LocalMasterKey({"master_key_path": str(spaced)})._master() == ending
+    assert run(LocalMasterKey({"master_key_path": str(spaced)})._master()) == ending
     newline = Path(tmp_path) / "newline.key"
     newline.write_bytes(key + b"\n")
-    assert LocalMasterKey({"master_key_path": str(newline)})._master() == key
+    assert run(LocalMasterKey({"master_key_path": str(newline)})._master()) == key
     short = Path(tmp_path) / "short.key"
     short.write_bytes(key[:-1])
     with pytest.raises(ConfigError):
-        LocalMasterKey({"master_key_path": str(short)})._master()
+        run(LocalMasterKey({"master_key_path": str(short)})._master())
     extra = Path(tmp_path) / "extra.key"
     extra.write_bytes(key + b"x")
     with pytest.raises(ConfigError):
-        LocalMasterKey({"master_key_path": str(extra)})._master()
+        run(LocalMasterKey({"master_key_path": str(extra)})._master())
 
 
 async def _sealed(ready: SimpleNamespace) -> None:
