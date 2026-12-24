@@ -477,3 +477,228 @@ def test_the_runner_stops_when_written_tests_are_not_collected(
     with pytest.raises(SystemExit) as stopped:
         runner.collect()
     assert "test_two.py" in str(stopped.value)
+
+
+# -- the review of the repairs: generated columns in the placed row ---------------
+
+_GENERATED = (
+    "alter table {t} add column search tsvector not null"
+    " generated always as (to_tsvector('simple', body)) stored;\n"
+    "alter table {t} add column lowered text not null generated always as (lower(body)) stored;\n"
+    "alter table {t} add column seq bigint not null generated always as identity;\n"
+)
+
+
+def _copied(tmp_path: Path, kind: str, extra_sql: str, rows: str = "") -> subprocess.CompletedProcess:
+    """A copy of a starter with more SQL, run through the whole check."""
+    copy = tmp_path / f"wharf-{kind}"
+    subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "new_module.py"), kind, "wharf",
+         "--title-ar", "رصيف", "--into", str(copy)],
+        check=True, capture_output=True, cwd=ROOT,
+    )
+    package = copy / f"kazsocial_wharf_{kind}"
+    sql = sorted((package / "migrations").glob("*.sql"))[-1]
+    sql.write_text(sql.read_text(encoding="utf-8") + extra_sql, encoding="utf-8")
+    if rows:
+        fixtures = package / "fixtures.py"
+        fixtures.write_text(
+            fixtures.read_text(encoding="utf-8") + f"\nROWS = {rows}\n", encoding="utf-8")
+    name = "wharf.network" if kind == "network" else "wharfch.channel"
+    info = tmp_path / "site" / f"kazsocial_wharf_{kind}-0.1.0.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text(
+        f"Metadata-Version: 2.1\nName: kazsocial-wharf-{kind}\nVersion: 0.1.0\n", encoding="utf-8")
+    (info / "entry_points.txt").write_text(
+        f"[kazsocial.modules]\n{name} = kazsocial_wharf_{kind}\n", encoding="utf-8")
+    env = {**os.environ, "PYTHONUTF8": "1",
+           "PYTHONPATH": os.pathsep.join([str(info.parent), str(copy)])}
+    return subprocess.run(
+        [sys.executable, "-m", "kazsocial.testing", name], cwd=ROOT, env=env,
+        capture_output=True, check=False, timeout=900, text=True, encoding="utf-8",
+        errors="replace",
+    )
+
+
+def test_a_network_with_required_generated_columns_passes(tmp_path: Path) -> None:
+    done = _copied(tmp_path, "network", _GENERATED.format(t="wharf_notes") + (
+        "alter table wharf_notes alter column external_id type varchar(32);\n"
+        "alter table wharf_notes add unique (tenant_id, account_id, external_id);\n"))
+    out = done.stdout + done.stderr
+    assert done.returncode == 0 and "Deletion behaviour proved." in out, out[-5000:]
+
+
+def test_a_channel_with_required_generated_columns_passes(tmp_path: Path) -> None:
+    done = _copied(tmp_path, "channel", _GENERATED.format(t="wharfch_chats"))
+    out = done.stdout + done.stderr
+    assert done.returncode == 0 and "No problems." in out, out[-5000:]
+
+
+def test_a_rows_value_for_a_generated_column_is_refused_by_name(tmp_path: Path) -> None:
+    done = _copied(tmp_path, "channel", _GENERATED.format(t="wharfch_chats"),
+                   '{"wharfch_chats": {"lowered": "made-up"}}')
+    out = done.stdout + done.stderr
+    assert done.returncode == 1, out[-5000:]
+    assert "wharfch_chats.lowered is generated" in out, out[-5000:]
+
+
+def test_a_quoted_column_is_refused_by_the_whole_check(tmp_path: Path) -> None:
+    done = _copied(tmp_path, "network",
+                   "alter table wharf_notes add column \"reply-text\" text not null default '';\n")
+    out = done.stdout + done.stderr
+    assert done.returncode == 1 and "wharf_notes.reply-text" in out, out[-5000:]
+    assert "lower-case" in out, out[-5000:]
+
+
+# -- the review: what the deletion proof writes ----------------------------------
+
+_ONE = (("body", "text not null default ''", "''"),)
+
+
+def test_a_rows_value_on_a_unique_column_is_not_written_twice(tmp_path: Path) -> None:
+    sql = _copy_table((("permalink", "text", "null"),)) + (
+        "create unique index on kx_copy (tenant_id, account_id, permalink);")
+    found, _held = _prove(tmp_path, sql, {"kx_copy": {"permalink": "made-up-link"}})
+    assert found == [], found
+
+
+def test_a_unique_column_with_one_possible_value_is_named(tmp_path: Path) -> None:
+    sql = _copy_table((("code", "text check (code is null or code like 'x%')", "null"),)) + (
+        "create unique index on kx_copy (tenant_id, account_id, code);")
+    found, _held = _prove(tmp_path, sql, {"kx_copy": {"code": "x-made-up"}})
+    assert any("kx_copy.code" in item and "unique" in item for item in found), found
+
+
+def test_a_quoted_column_is_named_and_never_passed_over(tmp_path: Path) -> None:
+    sql = _copy_table((("flag", "int4", "null"),)) + (
+        "alter table kx_copy add column \"reply-text\" text not null default '';")
+    found, held = _prove(tmp_path, sql)
+    assert held == ("reply-text",), held
+    assert any("kx_copy.reply-text" in item and "lower-case" in item for item in found), found
+
+
+def test_an_empty_generated_column_names_its_source(tmp_path: Path) -> None:
+    sql = _copy_table((("payload", "jsonb", "null"),)) + (
+        "alter table kx_copy add column title text"
+        " generated always as (payload ->> 'text') stored;")
+    found, _held = _prove(tmp_path, sql)
+    said = "\n".join(found)
+    assert "kx_copy.title" in said and "value for payload" in said, found
+    found, _held = _prove(tmp_path, sql, {"kx_copy": {"payload": '{"text": "made-up"}'}})
+    assert found == [], found
+
+
+def test_a_generated_column_of_an_id_is_not_a_copy(tmp_path: Path) -> None:
+    sql = _copy_table(_ONE) + (
+        "alter table kx_copy add column draft_id uuid;\n"
+        "alter table kx_copy add column draft_key text"
+        " generated always as (coalesce(draft_id::text, '')) stored;")
+    found, held = _prove(tmp_path, sql)
+    assert found == [] and held == ("body",), (found, held)
+
+
+@pytest.mark.parametrize(("declared", "value"), [
+    ("varchar(32)", None),
+    ("uuid", "00000000-0000-7000-8000-0000000000e1"),
+])
+def test_an_external_id_that_takes_no_made_up_id(tmp_path: Path, declared: str, value) -> None:
+    sql = _copy_table(_ONE)
+    if value is not None:
+        # The trigger and the seed follow the column's type.
+        sql = sql.replace("external_id text not null", "external_id uuid not null")
+        sql = sql.replace("external_id = NEW.external_id", "external_id::text = NEW.external_id")
+        sql = sql.replace("d.external_id = NEW.external_id", "d.external_id = NEW.external_id::text")
+        sql = sql.replace("'seed'", f"'{value}'")
+    else:
+        sql = sql.replace("external_id text not null", "external_id varchar(32) not null")
+    found, _held = _prove(tmp_path, sql)
+    if value is None:
+        assert found == [], found
+    else:
+        assert any("kx_copy.external_id" in item and "text" in item for item in found), found
+        assert not any("fixtures.ROWS" in item for item in found), found
+
+
+@pytest.mark.parametrize("base", ["text", "varchar(8)"])
+def test_a_set_closed_by_a_domain_is_not_a_copy(tmp_path: Path, base: str) -> None:
+    sql = _copy_table(_ONE) + (
+        f"create domain kx_state as {base} check (value in ('open', 'closed'));\n"
+        "alter table kx_copy add column state kx_state not null default 'open';")
+    found, held = _prove(tmp_path, sql)
+    assert found == [] and held == ("body",), (found, held)
+
+
+# -- the review: definer writes to a global table --------------------------------
+
+_BODIES = {
+    "begin_atomic": "create function kx_w() returns void language sql security definer "
+                    "begin atomic insert into kx_lookup (code) values ('a'); end;",
+    "truncate": "create function kx_w() returns void language sql security definer "
+                "as 'truncate kx_lookup';",
+    "truncate_list": "create function kx_w() returns void language sql security definer "
+                     "as 'truncate table kx_more, kx_lookup';",
+    "merge": "create function kx_w() returns void language plpgsql security definer as $f$ "
+             "begin merge into kx_lookup l using (select 'a' as code) s on l.code = s.code "
+             "when not matched then insert (code) values (s.code); end $f$;",
+    "quoted": "create function kx_w() returns void language sql security definer "
+              "as 'insert into \"kx_lookup\" (code) values (''a'')';",
+    "qualified": "create function kx_w() returns void language sql security definer "
+                 "as 'update only \"public\".\"kx_lookup\" set code = code';",
+    "other_schema": "create schema kx_other; create function kx_other.kx_w() returns void "
+                    "language sql security definer as 'delete from public.kx_lookup';",
+}
+
+
+def _shared(monkeypatch, function: str) -> list:
+    from kazsocial.testing import check as module_check
+    from test_schema_postgres import apply_sql, fresh_schema
+
+    def database(_name: str, statement: str) -> str:
+        try:
+            return apply_sql(statement)
+        except AssertionError as exc:
+            raise RuntimeError(str(exc)) from exc
+
+    fresh_schema()
+    apply_sql("drop schema if exists kx_other cascade;")
+    apply_sql(
+        f"do $$ begin if not exists (select 1 from pg_roles where rolname = "
+        f"'{module_check._ROLE}') then create role {module_check._ROLE} nosuperuser; end if; "
+        "end $$; create table kx_lookup (code text); create table kx_more (code text); "
+        + function)
+    monkeypatch.setattr(module_check, "_psql", database)
+    monkeypatch.setitem(module_check._state, "tables", {"sample.network": {"kx_lookup"}})
+    module = SimpleNamespace(
+        id="sample.network", manifest=SimpleNamespace(global_tables=("kx_lookup",)))
+    try:
+        return module_check._shared_tables(module)
+    finally:
+        apply_sql("drop schema if exists kx_other cascade;")
+
+
+@pytest.mark.parametrize("name", list(_BODIES))
+def test_a_definer_function_that_writes_a_global_table_is_seen(monkeypatch, name: str) -> None:
+    found = _shared(monkeypatch, _BODIES[name])
+    assert any("kx_lookup: a global table can be written" in item.en for item in found), found
+
+
+def test_a_definer_function_that_only_reads_passes(monkeypatch) -> None:
+    assert _shared(monkeypatch, (
+        "create function kx_w() returns bigint language sql security definer "
+        "as 'select count(*) from kx_lookup';")) == []
+
+
+# -- the review: the connection hint without a KeyError ----------------------------
+
+def test_a_refusal_for_a_missing_reference_names_the_fixture(monkeypatch) -> None:
+    base = _desk_channel(monkeypatch)
+
+    class Refusing(base):
+        async def send_card(self, ctx, connection, chat_id, card):
+            from kazsocial.kernel.errors import RefusedBeforeEffect
+
+            if not connection.secret_refs.get("app_token"):
+                raise RefusedBeforeEffect("No token.", reason="no_token")
+
+    said = "\n".join(_checked(Refusing, "send_card"))
+    assert "RefusedBeforeEffect" in said and "fixtures.CONNECTION" in said, said
