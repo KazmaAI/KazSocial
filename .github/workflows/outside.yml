@@ -1,0 +1,32 @@
+name: Outside module
+
+# Only on the outside builder's own branch: it never goes to main.
+on:
+  push:
+    branches: [outside-matrix]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: outside-matrix
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - name: Install the project and the module
+        run: |
+          uv venv --python 3.12
+          uv pip install -e ".[test]" -e examples/matrix
+          docker pull --quiet pgvector/pgvector:pg18
+      - name: The module's own run
+        run: |
+          export PATH="$PWD/.venv/bin:$PATH"
+          bash examples/matrix/run.sh
