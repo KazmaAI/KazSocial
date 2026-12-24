@@ -498,10 +498,10 @@ async def _gone_world(ready, label: str):  # noqa: F811
 
 
 async def _later(world) -> None:
-    """Whoever comes next, twice: the words go and repeating changes nothing."""
-    await world.flows._lease_reconciliations(world.ctx)
+    """The scheduled upkeep, twice: the words go and repeating changes nothing."""
+    await world.flows._conversations.erase_due(world.ctx)
     assert await inlet._interaction(world) == "|true"
-    await world.flows._lease_reconciliations(world.ctx)
+    await world.flows._conversations.erase_due(world.ctx)
     assert await inlet._interaction(world) == "|true"
 
 
