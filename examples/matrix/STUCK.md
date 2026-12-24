@@ -91,6 +91,12 @@ came only from not being able to run anything on the development PC.
     only for ids it knows must know the ids the check sends". Neither says the
     error "against its own simulator" means the check's stand-in when the
     adapter has no `for_check`.
+18. **missing** The fields of `ReceivedInteraction`, `OutgoingContent` and
+    `ConnectedAccount` are not listed in the guide (those of
+    `NetworkCapabilities`, `ProposedAction` and `OutboundRequest` are). I read
+    `conversations/ports.py`, which the guide names, and, not named for this,
+    the `RefusedBeforeEffect` class in `kernel/errors.py`. Wanted: the two
+    records' fields beside the method block.
 
 ## What worked at the first try
 
