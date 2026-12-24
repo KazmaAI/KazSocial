@@ -2555,7 +2555,9 @@ class FlowService:
             if approval_request_id is not None:
                 # An approval that ran out before this try is not used.
                 try:
-                    expired = await self._ran_out(ctx, approval_request_id)
+                    expired = await self._sql_true(
+                        ctx, "select kazsocial_approval_expired(%s)", (approval_request_id,),
+                    )
                 except Exception as exc:
                     raise nothing_left() from exc
                 if expired:

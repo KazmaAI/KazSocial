@@ -36,6 +36,9 @@ which the check made at every try already stopped.
 
 ## Existing tests changed
 
+- `test_could_not_tell.py`: one line in the table of reads, for the read of the
+  approval's end that the permit makes.
+
 - `test_governor_closed.py`: the member of the closed circuit is now answered
   by the database, which the fake did not do.
 - `test_personal_path.py`: the member was a made-up id. It is now an active
