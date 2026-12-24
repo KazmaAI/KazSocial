@@ -11,7 +11,7 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 24 Dec 2026, on `main`. The full run is on GitHub Actions:
-3,934 tests in 32 independent parts (3,938 on Windows, which has two event
+4,001 tests in 32 independent parts (4,005 on Windows, which has two event
 loops to try). The catalogue is 2,710 options. Finish line (the owner,
 24 Dec 2026): two proof rounds in a row with no serious problem, each an outside
 builder with the guide alone and an outside review. Serious means a message sent
@@ -60,6 +60,10 @@ What is merged, each with its own record:
 | `docs/progress-round6b-check.md` | The module check: correct modules pass, and every column with words is proved deleted |
 | `docs/progress-round6b-inlet.md` | Deleted edits, unreadable messages, and an account that needs a new sign-in |
 | `docs/progress-round6b-edge.md` | Webhook challenges and signatures as data, who may remove whom, and lookalike addresses |
+| `docs/progress-round7-send.md` | Expired approvals, third drafts, suspended members and early requests to stop |
+| `docs/progress-round7-desk.md` | One stopped desk holds up no other, unreadable key files, and refused LINE sign-ins |
+| `docs/progress-round7-check.md` | Deleted edits in any order, and the deletion kind the runtime writes |
+| `docs/progress-round7-inlet.md` | One webhook address for many organisations, answers made for a delivery, and refusals staff hear of |
 
 The vault, the connection store and staff webhooks (`ChannelService.receive_webhook`)
 came from `modules-step-5`. A webhook body is verified before anything in it is
@@ -80,7 +84,14 @@ second, deeper one confirmed 36 more, and an outside developer built a Matrix
 module from the guide alone and listed 18 places where it stuck. They are
 repaired in the `progress-round6` and `progress-round6b` records, apart from
 what those records list as open and installations made under the old name, of
-which there are none. Next: the seventh proof round.
+which there are none.
+
+The seventh proof round did not count. An outside review found 20 problems, 14
+of them serious, and an outside developer built an Instagram module from the
+guide alone: it works, and it showed five more serious gaps. All 19 are repaired
+in the `progress-round7` records. The medium and low ones are under "Known
+debts". Next: the eighth proof round, with a platform not used before and a new
+outside review.
 
 One exception to "the stop-all switch is checked first": replacing a staff card
 whose words are gone (`REMOVAL_ONLY_ACTIONS`). A switch stops sending, and this
@@ -1471,6 +1482,9 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **24 Dec 2026**, the seventh proof round's repairs: 14 serious findings of an
+  outside review and 5 of an outside Instagram builder. The medium and low ones
+  are written down for later work, by the owner's rule.
 - **24 Dec 2026**, the sixth proof round's repairs: 24 findings of an outside
   review, 36 of a deeper one, and what an outside Matrix builder stuck on. Each
   second repair was read by an independent reviewer and corrected. A subject

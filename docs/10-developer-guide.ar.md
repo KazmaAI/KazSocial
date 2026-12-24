@@ -1277,6 +1277,11 @@ after insert or update of kind, lifted_at on conv_network_deletions
 والموضوع `content` والمعرّف الخارجي، حتى لا تسبق إحدى الكتابتين الأخرى.
 المسح يفرغ النص. لا يحذف الشاهد. يبقى الشاهد حتى يُحذف الحساب.
 
+امسح مهما كان `kind`: لا تمسح لبعض الأنواع دون غيرها. النوع الذي يكتبه
+KazSocial هو `deleted`، شاهدا جديدا وتغييرا في `kind` وحده على صف موجود،
+والفحص يثبت الحالتين. ويطلب أيضا أن يُرفض النص أو يُمسح تحت شاهد `deleted`،
+وأن يترك شاهد شخص من نوع `deleted` صفوف المحتوى عندك.
+
 أعمدة الشاهد هي `id` و `tenant_id` و `account_id` و `external_id` و
 `subject` (`content` أو `person`) و `kind` (`deleted` أو `withheld` أو
 `protected` أو `suspended`) و `network_at` و `received_at` و `handled_at`

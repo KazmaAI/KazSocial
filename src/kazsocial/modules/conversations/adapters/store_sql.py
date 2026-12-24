@@ -1200,11 +1200,10 @@ async def _retract(session, ctx, account_id, report) -> None:
     """An edit that is not taken in: the old words go, and their answer with them."""
     external = _identifier(report.external_id)[0]
     await _hold_ids(session, ctx, account_id, (external,))
-    if await _stored_message(session, ctx, account_id, external) is not None:
-        await _note_edit_id(
-            session, ctx, account_id, external, report.edit_external_id,
-            lambda author: author == _identifier(report.external_user_id)[0],
-        )
+    await _note_edit_id(
+        session, ctx, account_id, external, report.edit_external_id,
+        _identifier(report.external_user_id)[0],
+    )
     row = await _stored_message(session, ctx, account_id, external)
     edited_at = _time(report.edited_at)
     if row is None or edited_at is None or not _newer_edit(row, edited_at):
@@ -1484,8 +1483,9 @@ async def _hold_ids(session, ctx, account_id, external_ids, shared=(), deleted=(
     alone = set(external_ids)
     named = list(deleted)
     while named:
+        # A message still awaited too: it may be coming in just now.
         named = [
-            found for found in await _messages_of(session, ctx, account_id, named)
+            found for found in await _messages_of(session, ctx, account_id, named, waiting=True)
             if found not in alone
         ]
         alone.update(named)
@@ -1497,11 +1497,16 @@ async def _hold_ids(session, ctx, account_id, external_ids, shared=(), deleted=(
         )
 
 
-async def _messages_of(session, ctx, account_id, edit_ids) -> list[str]:
-    """The messages that any of *edit_ids* stands for, in one order."""
+async def _messages_of(session, ctx, account_id, edit_ids, waiting=False) -> list[str]:
+    """The messages that any of *edit_ids* stands for, in one order.
+
+    A row with a reporter waits for its message: who wrote it is not yet known.
+    It stands for nothing until then, unless *waiting* asks for it too.
+    """
     rows = await session.fetch_all(
         "select distinct external_id from conv_edit_ids where tenant_id = %s "
-        "and account_id = %s and edit_external_id = any(%s)",
+        "and account_id = %s and edit_external_id = any(%s)"
+        + ("" if waiting else " and external_user_id = ''"),
         (ctx.tenant_id, account_id, list(edit_ids)),
     )
     return sorted(str(row["external_id"]) for row in rows)
@@ -1542,16 +1547,32 @@ async def _tombstone(session, ctx, account_id, external_id: str, at: datetime | 
     return cleared
 
 
-async def _note_edit_id(session, ctx, account_id, report_id, edit_id, is_author) -> None:
-    """Remember the id of an edit of *report_id*, and apply a deletion of it
-    that arrived first.
+#: How long the id of an edit waits for a message that is not stored.
+_EDIT_WAITS = "30 days"
 
-    *is_author* says whether the stored message's person made the edit: another
-    person's edit gives them no id to delete the message by.
+
+async def _note_edit_id(session, ctx, account_id, report_id, edit_id, reporter: str) -> None:
+    """Remember the id of an edit of *report_id*, and apply a deletion of it
+    that arrived first. Ids only.
+
+    *reporter* is who made the edit: another person's edit gives them no id to
+    delete the message by. While the message is not stored its author is not
+    known, so the row waits with the reporter's id until it is
+    (``_meet_edit_ids``).
     """
     external = _identifier(report_id)[0]
     edit = _identifier(edit_id or "")[0]
     if not external or not edit or edit == external:
+        return
+    if await _stored_message(session, ctx, account_id, external) is None:
+        if not reporter:
+            return
+        await session.execute(
+            "delete from conv_edit_ids where tenant_id = %s and account_id = %s "
+            "and external_user_id <> '' and created_at < now() - %s::interval",
+            (ctx.tenant_id, account_id, _EDIT_WAITS),
+        )
+        await _keep_edit_id(session, ctx, account_id, edit, external, reporter)
         return
     author = await session.fetch_value(
         "select p.external_user_id from conv_interactions i join conv_people p "
@@ -1559,14 +1580,24 @@ async def _note_edit_id(session, ctx, account_id, report_id, edit_id, is_author)
         "where i.tenant_id = %s and i.account_id = %s and i.external_id = %s",
         (ctx.tenant_id, account_id, external),
     )
-    if author is not None and not is_author(str(author)):
+    if author is not None and str(author) != reporter:
         return
+    await _keep_edit_id(session, ctx, account_id, edit, external, "")
+    await _apply_edit_deletion(session, ctx, account_id, edit, external)
+
+
+async def _keep_edit_id(session, ctx, account_id, edit: str, external: str, reporter: str):
     await session.execute(
-        "insert into conv_edit_ids (tenant_id, account_id, edit_external_id, external_id) "
-        "values (%s, %s, %s, %s) "
-        "on conflict (tenant_id, account_id, edit_external_id, external_id) do nothing",
-        (ctx.tenant_id, account_id, edit, external),
+        "insert into conv_edit_ids "
+        "(tenant_id, account_id, edit_external_id, external_id, external_user_id) "
+        "values (%s, %s, %s, %s, %s) on conflict "
+        "(tenant_id, account_id, edit_external_id, external_id, external_user_id) do nothing",
+        (ctx.tenant_id, account_id, edit, external, reporter),
     )
+
+
+async def _apply_edit_deletion(session, ctx, account_id, edit: str, external: str) -> None:
+    """Delete the message where a deletion of its edit is already on record."""
     at = await session.fetch_value(
         "select network_at from conv_network_deletions where tenant_id = %s "
         "and account_id = %s and external_id = %s and subject = 'content'",
@@ -1574,6 +1605,39 @@ async def _note_edit_id(session, ctx, account_id, report_id, edit_id, is_author)
     )
     if at is not None:
         await _tombstone(session, ctx, account_id, external, at)
+
+
+async def _meet_edit_ids(session, ctx, account_id, external: str, person_id) -> None:
+    """The message is about to be stored: take the edit ids that waited for it.
+
+    Those its own author reported now stand for it, and a deletion of one
+    deletes it before its words are written. The others are dropped.
+    """
+    rows = await session.fetch_all(
+        "select edit_external_id, external_user_id, "
+        "created_at >= now() - %s::interval as fresh from conv_edit_ids "
+        "where tenant_id = %s and account_id = %s and external_id = %s "
+        "and external_user_id <> ''",
+        (_EDIT_WAITS, ctx.tenant_id, account_id, external),
+    )
+    if not rows:
+        return
+    author = await session.fetch_value(
+        "select external_user_id from conv_people where tenant_id = %s and id = %s",
+        (ctx.tenant_id, person_id),
+    )
+    await session.execute(
+        "delete from conv_edit_ids where tenant_id = %s and account_id = %s "
+        "and external_id = %s and external_user_id <> ''",
+        (ctx.tenant_id, account_id, external),
+    )
+    edits = sorted({
+        str(row["edit_external_id"]) for row in rows
+        if row["fresh"] and (author is None or str(row["external_user_id"]) == str(author))
+    })
+    for edit in edits:
+        await _keep_edit_id(session, ctx, account_id, edit, external, "")
+        await _apply_edit_deletion(session, ctx, account_id, edit, external)
 
 
 async def _delete_reported(session, ctx, account_id, events) -> list[str]:
@@ -2008,7 +2072,7 @@ async def advance_intake(
                 )
                 await _note_edit_id(
                     session, ctx, item.account_id, item.external_id, edit_ids.get(item.id),
-                    lambda author: author == editor,
+                    editor or "",
                 )
                 edited = await _apply_edit(
                     session, ctx, item, bad, tokens.get(item.id), immediate,
@@ -2023,6 +2087,8 @@ async def advance_intake(
                 refused += 1
                 continue
             text, expires, immediate = await _retained_private(session, ctx, item, immediate)
+            await _meet_edit_ids(
+                session, ctx, item.account_id, item.external_id, item.person_id)
             await session.execute(
                 "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
                 "external_id, visibility, occurred_at, received_at, person_id, conversation_id, "
@@ -2279,6 +2345,11 @@ async def clear_expired_private_text(adapter, ctx) -> int:
             "delete from conv_opt_out_reports where tenant_id = %s "
             "and reported_at < now() - %s::interval",
             (ctx.tenant_id, _REPORT_KEPT),
+        )
+        await session.execute(
+            "delete from conv_edit_ids where tenant_id = %s "
+            "and external_user_id <> '' and created_at < now() - %s::interval",
+            (ctx.tenant_id, _EDIT_WAITS),
         )
         return int(found or 0)
 
