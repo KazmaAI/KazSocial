@@ -478,7 +478,7 @@ While a legal hold is in force, removing a person or interaction row is
 refused. After a release, the next expiry run updates
 `derived_swept_releases`: clear again on that column too.
 
-`FloorVerdict` fields: floor_id, allowed, reason.
+`FloorVerdict` fields: floor_id, allowed, reason, needs_person.
 
 `ProposedAction` fields: action, account_id, interaction_id, person_id, text, draft_id, draft_version.
 
@@ -875,8 +875,10 @@ up 24 hours after its first try. It all starts again when the account is saved
 as connected with a later `connected_at`, which a new sign-in does. A refusal of
 an older sign-in changes nothing. When your own code calls an adapter method the
 core does not call (`conversation`, `lookup_person`, `deletions`), catch it and
-call `runtime.host.sign_in_needed(ctx, account)` with the account you read
-before the call.
+call `runtime.host.sign_in_needed(ctx, account, exc)` with the account you read
+before the call and the error you caught. When the owner withdrew consent, it
+is `ConsentWithdrawn` instead ([what a platform makes you erase or
+hold](#what-a-platform-makes-you-erase-or-hold)).
 
 **One thread, one visibility.** A thread keeps the visibility it was first
 stored with. A new message that reports the other one, or a public message of a
@@ -1455,6 +1457,49 @@ Keeping private text after its expiry needs a consent record. A row with
 a valid expiry may stay until that expiry. Do not infer or store a
 sensitive trait.
 
+### What a platform makes you erase or hold
+
+Five things a platform's terms may ask. Declare or raise what is yours; the
+core does the erasing and the holding.
+
+| The platform's rule | What you do as the author | What the core does |
+|---|---|---|
+| A message was deleted | Report a kind declared `EventEffect.DELETES`, or raise `ContentGone(message)` from a send. With no webhook, an operator's job calls `adapter.deletions` and `runtime.store.mark_content_deleted`. | Clears its words, the drafts made from them and the staff cards, and ends a reply that waits on it. |
+| A person's account was deleted, or the person asked to be erased | Report a kind declared `EventEffect.DELETES_PERSON`. An operator calls `runtime.host.erase_person(ctx, account_id, external_user_id)`. | The same for all of that person's messages, and their name and handle. A request to stop and a block stay. |
+| The owner withdrew consent | Raise `kazsocial.kernel.errors.ConsentWithdrawn(message)` from `fetch_new`, a send or `reconcile`. An operator calls `runtime.host.erase_account(ctx, account_id)`. | The account becomes `disconnected`, staff are told, and every person and message stored by then is erased as above, in batches. |
+| Content may be kept only so long | Set `CONTENT_MAX_AGE = timedelta(days=30)` on your adapter class. | Clears the words of older messages and what was made from them by itself. |
+| A person must approve what goes out | From `check`, return `FloorVerdict(floor_id, False, reason, needs_person=True)`. | The reply waits until a person approves it. |
+
+**Withdrawn consent.** Raise `ConsentWithdrawn` only when the platform itself
+says the owner took the consent back. A token that expired, or any answer that
+does not say so, is `CredentialsRefused`, which erases nothing. The erasing is
+recorded in the same transaction that disconnects the account: when it fails or
+the process stops, the worker finishes it on its schedule. A disconnected
+account takes no new message, though a deletion it still delivers is honoured.
+A new sign-in saved with a later `connected_at` connects it again. The account
+of another sign-in, and every other account of the organisation, is not
+touched. `erase_account` by hand erases and leaves the account connected:
+disconnect it first when nothing new may come in. Your own tables follow
+`conv_network_deletions` as for any deletion.
+
+**A storage limit.** `CONTENT_MAX_AGE` is a positive `timedelta`, or the module
+check and `build_runtime` refuse it. The age is counted from when the message
+was stored. The worker applies it on the schedule that clears expired private
+text, also while the account or the module is switched off. It clears the
+message's text, the drafts, cards and traces made from it, and the name and
+handle of a person with no newer message. No legal hold keeps these. Nothing
+says the message was deleted: an edit the platform reports later is stored as
+new words. A reply that waits ends, and staff are told why. A column of your
+own tables that copies words or names is yours to clear.
+
+**A person's approval.** `needs_person` is neither a yes nor a no, and it can
+only make things stricter. It holds whatever the organisation's approval
+setting, its profile or a flow says, `none` included, at the decision, at the
+last check before the send and for a claimed approval. A policy that approves
+with no vote does not count. Any floor that refuses still refuses. `allowed`
+True with `needs_person` True is a wrong verdict, which refuses. A send with no
+message to answer has nobody who can be asked, so it does not leave.
+
 ### The effect journal, the permit, and the governor
 
 KazSocial calls `Governor.decide`, then `Governor.permit`. Only that permit
@@ -1533,7 +1578,9 @@ A missing answer refuses. The governor calls `NetworkPort.check`. If that
 call raises, including `NotWired`, the governor denies: it could not read
 the network's rules. `floors` returns one `NetworkFloor` for every id in
 `FLOORS`. `check` returns one `FloorVerdict` for every id in `FLOORS`, and
-no other id. `allowed` false refuses. An exception is not a pass. An empty
+no other id. `allowed` false refuses, unless the verdict sets
+`needs_person` ([what a platform makes you erase or
+hold](#what-a-platform-makes-you-erase-or-hold)). An exception is not a pass. An empty
 tuple is an answer only when `FLOORS` is empty, and this step then allows.
 These two methods, and `capabilities`, do not raise `NotWired`. A value
 equal to the maximum in `settings.py` is allowed. A greater value is past

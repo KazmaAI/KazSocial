@@ -6,7 +6,7 @@ For tests, the simulator and a quick look; nothing survives a restart.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
@@ -64,7 +64,19 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
 
     async def require_sign_in(
         self, ctx: Context, account_id: ConnectedAccountId, connected_at: datetime,
+        *, withdrawn: bool = False,
     ) -> bool:
+        self._not_wired()
+
+    async def erase_account(self, ctx: Context, account_id: ConnectedAccountId) -> int:
+        self._not_wired()
+
+    async def erase_due(self, ctx: Context) -> int:
+        self._not_wired()
+
+    async def clear_content_older_than(
+        self, ctx: Context, network: str, age: timedelta,
+    ) -> int:
         self._not_wired()
 
     async def set_webhook_address(

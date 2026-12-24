@@ -71,6 +71,17 @@ class CredentialsRefused(RefusedBeforeEffect):
         super().__init__(safe_message, reason="credentials_refused")
 
 
+class ConsentWithdrawn(CredentialsRefused):
+    """The account's owner withdrew consent, and the platform itself said so.
+
+    Everything a refused sign-in does, and more: the account is disconnected,
+    and what its people wrote and who they are is erased. Never raise it for a
+    token that expired or a sign-in the platform did not call withdrawn.
+    """
+
+    code = "consent_withdrawn"
+
+
 class UnknownOutcome(KazSocialError):
     """An outward action may or may not have happened.
 

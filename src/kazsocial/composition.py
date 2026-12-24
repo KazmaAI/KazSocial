@@ -670,6 +670,23 @@ class Runtime:
         await self.worker.stop()
 
 
+class _Clearings:
+    """Every due clearing of one organisation. One that fails does not stop the others."""
+
+    def __init__(self, *jobs) -> None:
+        self.jobs = jobs
+
+    async def __call__(self, ctx) -> None:
+        failed = None
+        for job in self.jobs:
+            try:
+                await job(ctx)
+            except Exception as exc:
+                failed = exc
+        if failed is not None:
+            raise failed
+
+
 def build_runtime(needs: RuntimeNeeds) -> Runtime:
     """Build the whole runtime from the installed modules and *needs*.
 
@@ -752,10 +769,13 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     # One send has the same time whether a message or an approval started it.
     flow.item_deadline_s = host.item_deadline_s
     maintenance = PrivateTextService(store)
+    housekeeping = _Clearings(
+        maintenance.clear_expired_private_text, host.erase_due, host.apply_content_limits,
+    )
     worker = RuntimeWorker(
         host, flow, clock=needs.clock, lease_s=needs.lease_s,
         tenants=getattr(needs.database, "tenant_ids", None), idle_s=needs.idle_s,
-        max_units=_unit_bound(needs), maintenance=maintenance.clear_expired_private_text,
+        max_units=_unit_bound(needs), maintenance=housekeeping,
         maintenance_s=needs.maintenance_s, poll_s=needs.poll_s,
         poll_deadline_s=needs.poll_deadline_s,
         pool_limit=getattr(needs.database, "pool_limit", None),

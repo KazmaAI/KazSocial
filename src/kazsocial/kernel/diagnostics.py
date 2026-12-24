@@ -562,6 +562,11 @@ CODES: dict[str, Code] = {
         'Set POLL_INTERVAL_S to a number of seconds from 0 to 86400, or leave it out.',
         'اجعل POLL_INTERVAL_S عدد ثوان من 0 إلى 86400 أو احذفه.',
     ),
+    'content_max_age': Code(
+        'مدة حفظ المحتوى ليست مدة موجبة.',
+        'Set CONTENT_MAX_AGE to a positive datetime.timedelta, or leave it out.',
+        'اجعل CONTENT_MAX_AGE مدة موجبة من نوع datetime.timedelta أو احذفه.',
+    ),
     'action_methods': Code(
         'ربط الإجراء لا يقبله وقت التشغيل.',
         'Each ACTION_METHODS entry is an action, a port method, and a role the runtime calls.',

@@ -16,7 +16,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 
 from kazsocial.kernel.errors import (
-    ConfigError, CredentialsRefused, KillSwitchEngaged, NotWired, PolicyRefused,
+    ConfigError, ConsentWithdrawn, CredentialsRefused, KillSwitchEngaged, NotWired, PolicyRefused,
     RefusedBeforeEffect,
 )
 from kazsocial.kernel.ids import new_id
@@ -109,10 +109,10 @@ class Host:
         cursor = None if previous is None else previous.cursor
         try:
             fetched = await adapter.fetch_new(ctx, account.id, cursor)
-        except CredentialsRefused:
+        except CredentialsRefused as exc:
             # Not a failure to try again later: nothing is asked until a new sign-in.
             async with held:
-                await self.sign_in_needed(ctx, account)
+                await self.sign_in_needed(ctx, account, exc)
             return 0
         async with held:
             # Removed or disabled while the fetch was awaited, or not.
@@ -209,6 +209,32 @@ class Host:
             effect=EventEffect.DELETES_PERSON, external_id="", occurred_at=self._clock(),
             external_user_id=external_user_id,
         ),))
+
+    async def erase_account(self, ctx, account_id) -> int:
+        """Erase what this account's people wrote and who they are.
+
+        Messages, drafts, private text, names, handles, waiting replies and
+        cards, as for each person reported deleted. A request to stop is kept.
+        For an operator; an adapter raising ``ConsentWithdrawn`` does it by
+        itself. Safe to repeat. How many people and messages were erased.
+        """
+        account = await self._conversations.get_account(ctx, account_id)
+        return await self._conversations.erase_account(ctx, account.id)
+
+    async def erase_due(self, ctx) -> int:
+        """Finish an erasing that was cut short. The worker does this on its schedule."""
+        return await self._conversations.erase_due(ctx)
+
+    async def apply_content_limits(self, ctx) -> int:
+        """Clear what is older than its platform allows. How many messages.
+
+        Whether or not the account or the module is switched on.
+        """
+        limits = getattr(self._registry, "content_limits", None)
+        total = 0
+        for network, age in (limits() if limits is not None else {}).items():
+            total += await self._conversations.clear_content_older_than(ctx, network, age)
+        return total
 
     async def _take(
         self, ctx, account, adapter, received, operational: bool, *, polled=None,
@@ -333,8 +359,8 @@ class Host:
         adapter = self._registry.network(str(account.network))
         try:
             result = await adapter.reconcile(ctx, account.id, stored.id)
-        except CredentialsRefused:
-            await self.sign_in_needed(ctx, account)
+        except CredentialsRefused as exc:
+            await self.sign_in_needed(ctx, account, exc)
             raise
         if getattr(result, "effect_id", None) != stored.id:
             raise PolicyRefused(
@@ -375,6 +401,8 @@ class Host:
                             self.settle(ctx, str(account.network), account.id, effect_id),
                             RECONCILE_TIMEOUT_S,
                         )
+                    except ConsentWithdrawn:
+                        pass  # counted: nothing will ever answer, so it ends
                     except CredentialsRefused:
                         await self._flows._return_reconciliation(ctx, effect_id)
                         return False
@@ -407,13 +435,19 @@ class Host:
         config = getattr(self._conversations, "config", None)
         return config.get("database") if isinstance(config, dict) else None
 
-    async def sign_in_needed(self, ctx, account) -> None:
+    async def sign_in_needed(
+        self, ctx, account, refused: CredentialsRefused | None = None,
+    ) -> None:
         """The platform refused the credentials *account* was read with.
 
         Call it too around an adapter call of your own that raises
-        ``CredentialsRefused``, with the account as read before the call.
+        ``CredentialsRefused``, with the account as read before the call. Pass
+        what was raised: ``ConsentWithdrawn`` also erases the account's people.
         """
-        if await self._conversations.require_sign_in(ctx, account.id, account.connected_at):
+        if await self._conversations.require_sign_in(
+            ctx, account.id, account.connected_at,
+            withdrawn=isinstance(refused, ConsentWithdrawn),
+        ):
             logger.warning("Account %s needs signing in again.", account.id)
 
     async def _operational(self, ctx, account, *, delivery: bool = False) -> bool:

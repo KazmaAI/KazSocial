@@ -743,11 +743,18 @@ def content_digest(text: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class FloorVerdict:
-    """What one floor says about a proposed action."""
+    """What one floor says about a proposed action.
+
+    ``allowed`` True lets it pass. False refuses it, unless ``needs_person``
+    is True: then it is neither, and it waits until a person approves this
+    exact reply, whatever the organisation's own setting, profile or flow says.
+    ``needs_person`` with ``allowed`` True is not a verdict.
+    """
 
     floor_id: str
     allowed: bool
     reason: Bilingual | None = None
+    needs_person: bool = False
 
 
 def floor_verdict_problem(verdict: object) -> str | None:
@@ -762,6 +769,8 @@ def floor_verdict_problem(verdict: object) -> str | None:
         return "floor_id"
     if type(verdict.allowed) is not bool:
         return "allowed"
+    if type(verdict.needs_person) is not bool or (verdict.allowed and verdict.needs_person):
+        return "needs_person"
     return None
 
 
@@ -1065,12 +1074,43 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def require_sign_in(
         self, ctx: Context, account_id: ConnectedAccountId, connected_at: datetime,
+        *, withdrawn: bool = False,
     ) -> bool:
         """The platform refused the credentials of the sign-in made at *connected_at*.
 
         A connected account becomes ``needs_reauth`` and staff are told, once,
         in the same transaction. A later sign-in is left as it is. True when
         this call changed it.
+
+        *withdrawn*: the owner withdrew consent. The account becomes
+        ``disconnected`` and the same transaction records that its people are
+        to be erased; the erasing is tried at once and, when it fails,
+        finished by :meth:`erase_due`.
+        """
+
+    @abstractmethod
+    async def erase_account(self, ctx: Context, account_id: ConnectedAccountId) -> int:
+        """Erase what this account's people wrote and who they are, stored by now.
+
+        Each person goes as one reported deleted, and each message left as one
+        deleted on its network, in batches. A request to stop stays. How many
+        people and messages were erased. A run cut short is finished by
+        :meth:`erase_due`.
+        """
+
+    @abstractmethod
+    async def erase_due(self, ctx: Context) -> int:
+        """Finish every account's erasing that is recorded and not done."""
+
+    @abstractmethod
+    async def clear_content_older_than(
+        self, ctx: Context, network: str, age: timedelta,
+    ) -> int:
+        """Clear the words of this network's messages kept longer than *age*.
+
+        What was made from them goes too, and the names of people with no newer
+        message. A reply that waits on one ends and staff are told. How many
+        messages were cleared.
         """
 
     @abstractmethod
@@ -1581,6 +1621,10 @@ class NetworkPort(Port):
     #: The words this platform expects when a delivery was taken. None: an
     #: empty answer.
     WEBHOOK_ANSWER: ClassVar[DeliveryAnswer | None] = None
+
+    #: The longest the platform lets its content be kept. The runtime clears
+    #: the words of older messages by itself. None: no limit is declared.
+    CONTENT_MAX_AGE: ClassVar[timedelta | None] = None
 
     @pure
     @abstractmethod

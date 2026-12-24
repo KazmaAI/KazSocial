@@ -16,6 +16,7 @@ from __future__ import annotations
 import importlib
 import inspect
 import logging
+from datetime import timedelta
 from collections.abc import Mapping
 
 from kazsocial.kernel.base import Adapter
@@ -51,6 +52,20 @@ def poll_interval(adapter) -> float:
             f"{name}: يجب أن يكون POLL_INTERVAL_S عدد ثوان من 0 إلى {MAX_DEFER_S:.0f}."
         )
     return float(value)
+
+
+def content_max_age(adapter) -> timedelta | None:
+    """The adapter's storage limit, None when it declares none."""
+    value = getattr(adapter, "CONTENT_MAX_AGE", None)
+    if value is None:
+        return None
+    if not isinstance(value, timedelta) or value < timedelta(seconds=1):
+        name = str(getattr(adapter, "option_id", "") or type(adapter).__name__)
+        raise ConfigError(
+            f"{name}: CONTENT_MAX_AGE must be a positive timedelta. "
+            f"{name}: يجب أن يكون CONTENT_MAX_AGE مدة موجبة من نوع timedelta."
+        )
+    return value
 
 
 class AdapterRegistry:
@@ -90,6 +105,13 @@ class AdapterRegistry:
                         "The network %s is not polled: %s", network, type(exc).__name__,
                     )
         return found
+
+    def content_limits(self) -> dict[str, timedelta]:
+        """Each network that limits how long its content is kept, and for how long."""
+        found = {
+            network: content_max_age(adapter) for network, adapter in self._networks.items()
+        }
+        return {network: age for network, age in found.items() if age is not None}
 
     def network(self, network_id: str):
         """The adapter for a connected account's network."""
@@ -184,6 +206,8 @@ def build_registry(
         intake[entry.id] = mode
         if mode == "polling" and entry.id in networks:
             poll_interval(networks[entry.id])
+        if entry.id in networks:
+            content_max_age(networks[entry.id])
     return AdapterRegistry(networks, channels, methods, intake)
 
 
