@@ -1386,6 +1386,10 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **24 Dec 2026**, the full run moved to GitHub Actions: a pull request runs
+  every test in eight jobs (`scripts/run_tests.py`), and a push to `main` runs
+  the quick checks. The old check had failed on `main` since 17 Dec because it
+  installed no database packages; the full runs until now were on one PC.
 - **24 Dec 2026**, the gaps the outside modules showed: the receiving and staff
   sets merged, with a limit on how many polls use the database at once. The
   owner chose Kazma's house theme for the admin UI.

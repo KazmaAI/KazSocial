@@ -1,24 +1,60 @@
 name: CI
 
+# The full run is for a pull request, or when someone starts it by hand: it uses
+# paid minutes. A push to main repeats only the quick checks, because main takes
+# only commits that a full run passed.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  quick:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: "3.12"
-      - name: Install test tools
-        run: python -m pip install "pytest>=8"
-      - name: Catalogue document is current
-        run: python scripts/gen_catalog.py --check
-      - name: Tests and gates
-        run: python -m pytest
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - name: Install the project and the examples
+        run: |
+          uv venv --python 3.12
+          uv pip install -e ".[test]" -e examples/bluesky -e examples/discord -e examples/mastodon -e examples/slack
+      - name: Generated documents are current
+        run: |
+          .venv/bin/python scripts/gen_catalog.py --check
+          .venv/bin/python scripts/gen_guide_contracts.py --check
+      - name: Gates
+        run: .venv/bin/python -m pytest tests/test_gates.py tests/test_kernel_gates.py tests/test_platform_schema.py
+
+  tests:
+    needs: quick
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - name: Install the project and the examples
+        run: |
+          uv venv --python 3.12
+          uv pip install -e ".[test]" -e examples/bluesky -e examples/discord -e examples/mastodon -e examples/slack
+      - name: Tests, part ${{ matrix.job }} of 8
+        run: |
+          docker pull --quiet pgvector/pgvector:pg18
+          .venv/bin/python scripts/run_tests.py --job ${{ matrix.job }} --of 8
