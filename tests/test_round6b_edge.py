@@ -107,8 +107,11 @@ def test_a_lookalike_address_is_not_the_same_person(ready, held, other) -> None:
         await s.users.create_user(first, "lee", Locale.EN)
         assert await s.users.find_by_email(second) is None
         assert (await s.users.find_by_email(first.upper())) is not None
-        with pytest.raises(PolicyRefused):
+        with pytest.raises(PolicyRefused) as refused:
             await setup._organisation(s, email=second)
+        # Its own refusal: "already there" would send the operator to the short name.
+        assert refused.value.policy_id == "tenancy.lookalike_address"
+        assert second not in str(refused.value)
         assert await ready.migrator.fetch_text(
             "select count(*)::text from members m join users u on u.id = m.user_id "
             f"where u.email = '{first}'") == "0"
@@ -310,6 +313,45 @@ def test_a_token_in_the_body_is_the_proof_where_nothing_is_signed(ready) -> None
     run(scenario())
 
 
+def test_a_challenge_marked_by_a_header_is_answered_only_with_its_proof(ready) -> None:
+    from kazsocial.kernel.webhooks import BodyChallenge
+
+    class Marked(hooks._Platform):
+        WEBHOOK_CHALLENGE = BodyChallenge(
+            when_header={"X-Made-Type": "verification"}, echo="challenge")
+
+    async def scenario() -> None:
+        world = await _world(ready, Marked)
+        # Nothing in the body says what it is: the request's header does.
+        asked = {"challenge": "made-echo", "subscription": {"id": "made"}}
+        headers, raw = _sent(asked)
+        marked = {**headers, "x-made-type": "verification"}
+        answer = await _post(world, marked, raw)
+        assert (answer.status, answer.body) == (200, b"made-echo")
+        forged, raw_forged = _sent(asked, "another")
+        refused = await _post(world, {**forged, "x-made-type": "verification"}, raw_forged)
+        assert (refused.status, refused.body) == (401, b"refused")
+        # Without the marker the same body is a delivery, not a challenge.
+        delivery = [{"account": "one", "id": "h1"}]
+        sent, raw_delivery = _sent(delivery)
+        taken = await _post(world, {**sent, "x-made-type": "notification"}, raw_delivery)
+        assert (taken.status, taken.taken) == (200, 1)
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("bad", [
+    {}, {"when_header": {}}, {"when_header": {"x-type": ""}}, {"when_header": {"": "v"}},
+    {"when_header": {"x-type": 1}}, {"when_header": {"X-Type": "a", "x-type": "b"}},
+])
+def test_a_challenge_needs_a_marker_it_can_be_known_by(bad) -> None:
+    from kazsocial.kernel.webhooks import BodyChallenge
+
+    BodyChallenge(when_header={"x-type": "verification"}, echo="challenge")
+    with pytest.raises(ConfigError):
+        BodyChallenge(echo="challenge", **bad)
+
+
 def test_a_declaration_the_core_does_not_know_refuses(ready) -> None:
     class Odd(hooks._Platform):
         WEBHOOK_CHALLENGE = {"echo": "challenge"}
@@ -370,7 +412,7 @@ def test_a_staff_channels_delivery_answer_is_the_words_it_declares() -> None:
 # --- modules-8 and modules-9: what the check says about a fixture ---------------
 
 
-def _checked(monkeypatch, verifier, fixture: dict) -> list[str]:
+def _checked(monkeypatch, verifier, fixture: dict, parser=None) -> list[str]:
     """The check's codes for a made-up verifier and its signed webhook."""
     from kazsocial.options import gates
 
@@ -386,6 +428,11 @@ def _checked(monkeypatch, verifier, fixture: dict) -> list[str]:
         async def verify_webhook(self, headers, body) -> bool:
             return verifier(self.config, headers, body)
 
+    if parser is not None:
+        async def receive(self, headers, body):
+            return parser(self.config, headers, body)
+
+        Adapter.receive = receive
     Adapter.__module__ = f"{package}.adapters.made"
     loop = asyncio.new_event_loop()
     try:
@@ -451,6 +498,62 @@ def test_the_check_gives_a_fixtures_address_to_the_verifier(monkeypatch) -> None
     assert _checked(monkeypatch, addressed, _fixture("1700000000", "1700000000", url)) == []
 
 
+def test_a_verifier_that_swallows_the_missing_setting_is_named(monkeypatch) -> None:
+    def swallows(config, headers, body) -> bool:
+        try:
+            return verify_signed_request(
+                _timed(), webhook_secret(config), headers, body,
+                now=config["now"], tolerance_s=300)
+        except Exception:
+            return False
+
+    found = _checked(monkeypatch, swallows, _fixture("1700000000", "1700000000"))
+    assert found == ["reads_a_setting_only_the_check_has"]
+
+
+def test_a_parsers_own_refusal_is_not_blamed_on_the_checks_settings(monkeypatch) -> None:
+    def refuses(config, headers, body):
+        raise PolicyRefused("Made up. وهمي.", policy_id="made.refusal")
+
+    def needs_the_clock(config, headers, body):
+        return (config["now"],)
+
+    good = _fixture("1700000000", "1700000000")
+    assert _checked(monkeypatch, _with_get, good, refuses) == []
+    assert _checked(monkeypatch, _with_get, good, needs_the_clock) == [
+        "reads_a_setting_only_the_check_has"]
+
+
+def test_an_address_the_scheme_does_not_sign_is_named(monkeypatch) -> None:
+    fixture = _fixture("1700000000", "1700000000")
+    fixture["url"] = "https://hooks.example.test/webhooks/network/made"
+    assert _checked(monkeypatch, _with_get, fixture) == ["accepted_a_webhook_for_another_address"]
+
+
+def test_the_check_names_a_webhook_need_of_the_wrong_type() -> None:
+    from kazsocial.options.model import Area, Option, Status
+    from kazsocial.kernel.base import Adapter, Port, pure
+    from kazsocial.options import gates
+
+    class SamplePort(Port):
+        @pure
+        async def verify_webhook(self, headers, body):
+            """A signature check."""
+
+    class Odd(Adapter, SamplePort):
+        option_id = "core.sample"
+        WEBHOOK_ANSWER = "success"
+
+        async def verify_webhook(self, headers, body):
+            del headers, body
+            return False
+
+    opt = Option(
+        "core.sample", Area.CORE, Bilingual("a", "ا"), f"py:{__name__}:Odd", Status.WIRED)
+    found = gates.stub_problems([Odd], {"core.sample": opt})
+    assert "webhook_need_unknown" in [getattr(item, "code", "") for item in found]
+
+
 # --- modules-9 and modules-14: what the guides tell an author -------------------
 
 
@@ -460,3 +563,4 @@ def test_the_guides_send_an_author_the_way_that_works_at_run_time(name) -> None:
     assert 'self.config.get("now", time.time())' in text
     assert "adapter registry you build and pass as `registry`" not in text
     assert "network_webhook_url" in text and "BodyChallenge" in text
+    assert "with addressed_as(url):" in text and "when_header" in text
