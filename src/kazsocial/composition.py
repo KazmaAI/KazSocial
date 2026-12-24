@@ -67,6 +67,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from kazsocial.kernel.webhooks import check_address_template
 from kazsocial.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused
 from kazsocial.kernel.registry import RegistryKind
 from kazsocial.modules.agent.services.drafting import DraftingService
@@ -386,6 +387,11 @@ class RuntimeNeeds:
     #: network or channel id (``base_url``, ``endpoint``, ``secret``, ``now``,
     #: ``http``). The adapter id wins. No adapter sees another's entry.
     module_config: Mapping[str, Mapping[str, object]] | None = None
+    #: The public https addresses of the two webhook routes, each with ``{key}``
+    #: once in its path, as registered with the platform. Needed only by a
+    #: platform whose signature covers the address.
+    network_webhook_url: str | None = None
+    channel_webhook_url: str | None = None
 
 
 class DeskDirectory:
@@ -650,6 +656,9 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     that must reach one (a proof, a desk for another connection), and
     ``start``/``stop`` run it.
     """
+    for address in (needs.network_webhook_url, needs.channel_webhook_url):
+        if address is not None:
+            check_address_template(address)
     config = {"database": needs.database}
     secrets = needs.secrets
     if secrets is None:
@@ -709,7 +718,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     })
     channel_service = ChannelService(
         channel_store, PostgresChannelLinks(config), PostgresChannelOutbox(config),
-        {}, desks=directory,
+        {}, desks=directory, webhook_url=needs.channel_webhook_url,
     )
     flow = FlowService(
         flow_store, store, needs.registries, governor, effects, None, drafting,
@@ -717,6 +726,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     )
     host = Host(
         registry, store, flow, effects, clock=needs.clock, wake=wake, routes=tenant_routes,
+        webhook_url=needs.network_webhook_url,
     )
     # One send has the same time whether a message or an approval started it.
     flow.item_deadline_s = host.item_deadline_s

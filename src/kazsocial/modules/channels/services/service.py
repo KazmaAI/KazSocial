@@ -15,6 +15,7 @@ from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.effects import EffectResult
 from kazsocial.kernel.errors import ConfigError, not_wired
 from kazsocial.kernel.ids import MemberId, new_id
+from kazsocial.kernel.webhooks import DeliveryAnswer, address_of
 from kazsocial.modules.channels.ports import (
     ChannelConnection,
     ChannelConnectionId,
@@ -33,6 +34,7 @@ from kazsocial.modules.channels.ports import (
     OutgoingMessage,
     WebhookReply,
 )
+from kazsocial.modules.security.ports import addressed_as
 
 
 #: The one answer for an unknown key, a bad signature and a stale timestamp.
@@ -49,6 +51,7 @@ class ChannelService:
         outbox: ChannelOutbox,
         channels: Mapping[str, ChannelPort],
         desks: object | None = None,
+        webhook_url: str | None = None,
     ) -> None:
         self.store = store
         self.links = links
@@ -58,6 +61,9 @@ class ChannelService:
         #: The desks, one per connection, with ``for_connection``: a webhook
         #: is handled by the desk of the connection its key routed to.
         self.desks = desks
+        #: The public address of a chat webhook, with ``{key}``, for an app
+        #: that signs it.
+        self.webhook_url = webhook_url
 
     async def connect(self, ctx: Context, connection: ChannelConnection) -> ConnectionCheck:
         """Connect a bot or app: check it, register its webhook and command menu."""
@@ -96,14 +102,24 @@ class ChannelService:
             trace_id="channel-webhook",
         )
         desk = await self.desks.for_connection(ctx, connection)
-        if body and not await desk.verified(ctx, headers, body):
-            return _REFUSED
-        answer = await desk.handshake(headers, query, body)
-        if answer is not None:
-            return answer
-        if not await desk.receive(ctx, headers, body):
-            return _REFUSED
-        return WebhookReply(status=200)
+        with addressed_as(address_of(self.webhook_url, webhook_key)):
+            if body and not await desk.verified(ctx, headers, body):
+                return _REFUSED
+            answer = await desk.handshake(headers, query, body)
+            if answer is not None:
+                return answer
+            declared = getattr(desk, "delivery_answer", None)
+            words = None if declared is None else declared()
+            if not isinstance(words, DeliveryAnswer | None):
+                return _REFUSED
+            if not await desk.receive(ctx, headers, body):
+                return _REFUSED
+        if words is None:
+            return WebhookReply(status=200)
+        return WebhookReply(
+            status=200, body=words.words.encode(),
+            headers={"content-type": words.content_type},
+        )
 
     async def handle_incoming(
         self, ctx: Context, connection_id: ChannelConnectionId, message: IncomingMessage

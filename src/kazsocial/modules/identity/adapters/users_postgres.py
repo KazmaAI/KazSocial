@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Mapping
 
 from kazsocial.kernel.errors import ConfigError, PolicyRefused
@@ -23,6 +24,15 @@ def _address(email: str) -> tuple[str, str]:
     return given, fold(given)
 
 
+def _spelled(email: str) -> str:
+    """An address as two are told apart: composed, in lower case.
+
+    The folded form joins letters that different people's addresses differ by
+    (ß and ss, the Arabic ya and alef maqsura). It only finds a candidate.
+    """
+    return unicodedata.normalize("NFC", email.strip()).lower()
+
+
 class PostgresUserStore(Adapter, UserStore):
     """Users and their linked provider identities, in users and user_identities.
 
@@ -38,8 +48,11 @@ class PostgresUserStore(Adapter, UserStore):
 
     @tenantless
     async def find_by_email(self, email: str) -> User | None:
-        _, folded = _address(email)
-        return await self._find(None, folded)
+        given, folded = _address(email)
+        found = await self._find(None, folded)
+        if found is None or _spelled(found.email) != _spelled(given):
+            return None
+        return found
 
     @tenantless
     async def create_user(self, email: str, display_name: str, locale: Locale) -> User:

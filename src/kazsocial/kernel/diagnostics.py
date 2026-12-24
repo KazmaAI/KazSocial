@@ -646,6 +646,29 @@ CODES: dict[str, Code] = {
         'Give SIGNED_WEBHOOK a timestamp, or no_timestamp with the https page.',
         'أعط SIGNED_WEBHOOK وقتا، أو no_timestamp بصفحة https.',
     ),
+    'timestamp_is_not_epoch_seconds': Code(
+        'وقت المثال ليس الساعة بالثواني منذ 1970.',
+        'Give SIGNED_WEBHOOK timestamp as whole epoch seconds, whatever unit the header uses.',
+        'اجعل timestamp في SIGNED_WEBHOOK ثواني صحيحة منذ 1970 مهما كانت وحدة الترويسة.',
+    ),
+    'reads_a_setting_only_the_check_has': Code(
+        'التحقق يقرأ إعداداً لا يوجد إلا في الفحص.',
+        'Read the clock as self.config.get("now", time.time()) and the secret with '
+        'webhook_secret(self.config).',
+        'اقرأ الساعة بـ self.config.get("now", time.time()) والسر بـ webhook_secret(self.config).',
+    ),
+    'accepted_a_webhook_for_another_address': Code(
+        'التوقيع قُبل على عنوان غير العنوان الموقّع.',
+        'Name url in SIGNED_WEBHOOK only when the scheme signs {url}.',
+        'سمّ url في SIGNED_WEBHOOK فقط حين يوقّع المخطط {url}.',
+    ),
+    'webhook_need_unknown': Code(
+        'الوحدة تعلن حاجة خطاف لا يعرفها النواة.',
+        'Declare WEBHOOK_CHALLENGE as a BodyChallenge and WEBHOOK_ANSWER as a DeliveryAnswer, '
+        'or leave them out.',
+        'أعلن WEBHOOK_CHALLENGE من نوع BodyChallenge و WEBHOOK_ANSWER من نوع DeliveryAnswer '
+        'أو لا تعلنهما.',
+    ),
     'webhook_arbitrary': Code(
         'جسم موقّع تالف رفع استثناء غير مقصود.',
         'After a valid signature, raise a typed refusal or return an empty read.',

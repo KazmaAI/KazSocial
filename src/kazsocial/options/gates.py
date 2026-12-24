@@ -1591,13 +1591,53 @@ def _prepare_webhook(method: object, timestamp: str, *, stale: bool) -> None:
     if not isinstance(config, dict):
         return
     config["secret"] = _DECOY_SECRET
-    if not timestamp:
+    moment = _epoch_seconds(timestamp)
+    if moment is None:
         return
-    try:
-        moment = int(timestamp)
-    except ValueError:
-        moment = 0
     config["now"] = moment + 10_000 if stale else moment
+
+
+#: Seconds reach this in the year 5138; milliseconds passed it in 1973.
+_MILLISECONDS_FROM = 100_000_000_000
+
+#: What the check puts in an adapter's config that no running adapter has.
+_ONLY_IN_THE_CHECK = ("now", "secret")
+
+
+def _epoch_seconds(timestamp: str) -> int | None:
+    """A fixture's clock, or None when it is not whole epoch seconds."""
+    if not (timestamp.isascii() and timestamp.isdigit() and len(timestamp) <= 12):
+        return None
+    moment = int(timestamp)
+    return moment if moment < _MILLISECONDS_FROM else None
+
+
+def _run_time_problem(
+    loop: asyncio.AbstractEventLoop, method: object, where: str, secret: str,
+    headers: dict, body: bytes,
+) -> list[str]:
+    """The verifier and the parser once more, with the config a running adapter has."""
+    config = getattr(getattr(method, "__self__", None), "config", None)
+    if not isinstance(config, dict):
+        return []
+    from kazsocial.modules.conversations.ports import verifying_with
+
+    saved = {key: config.pop(key) for key in _ONLY_IN_THE_CHECK if key in config}
+    try:
+        with verifying_with(secret):
+            _invoke(loop, method, {
+                "headers": headers, "body": body, "secret": secret, "query": {},
+            })
+            _parsed_ids(loop, method, headers, body)
+    except Exception as exc:  # noqa: BLE001 - any raise here is a raise in production
+        return [note(
+            "reads_a_setting_only_the_check_has",
+            f"{where}.verify_webhook: without the check's clock and secret in the "
+            f"config it raised {type(exc).__name__}",
+        )]
+    finally:
+        config.update(saved)
+    return []
 
 
 def _parsed_ids(
@@ -1614,6 +1654,22 @@ def _parsed_ids(
     if not isinstance(result, tuple):
         return []
     return [str(getattr(item, "external_id", "")) for item in result]
+
+
+def _need_problems(cls: type, where: str) -> list[str]:
+    """What a module declares for the webhook entry is what the core understands."""
+    from kazsocial.kernel.webhooks import BodyChallenge, DeliveryAnswer
+
+    return [
+        note(
+            "webhook_need_unknown",
+            f"{where}.{name}: not a {kind.__name__}, so every webhook would be refused",
+        )
+        for name, kind in (
+            ("WEBHOOK_CHALLENGE", BodyChallenge), ("WEBHOOK_ANSWER", DeliveryAnswer),
+        )
+        if not isinstance(getattr(cls, name, None), kind | None)
+    ]
 
 
 def _signed_webhook_problems(
@@ -1648,15 +1704,26 @@ def _signed_webhook_problems(
             "the platform sends none",
         )]
     when = str(timestamp) if has_time else ""
+    if has_time and _epoch_seconds(when) is None:
+        return [note(
+            "timestamp_is_not_epoch_seconds",
+            f"{where}.verify_webhook: the fixture's timestamp is not the clock in "
+            "whole epoch seconds",
+        )]
     out: list[str] = []
+    url = str(found.get("url") or "")
 
     from kazsocial.modules.conversations.ports import verifying_with
+    from kazsocial.modules.security.ports import addressed_as
 
-    def call(body: bytes, secret: str, headers: dict, *, stale: bool = False) -> object:
-        # The secret is given as the runtime gives it: the argument for a staff
-        # channel, webhook_secret for a network. Never the setting.
+    def call(
+        body: bytes, secret: str, headers: dict, *, stale: bool = False, at: str = url,
+    ) -> object:
+        # The secret and the address are given as the runtime gives them: the
+        # argument for a staff channel, webhook_secret for a network. Never the
+        # setting.
         _prepare_webhook(method, when, stale=stale)
-        with verifying_with(secret):
+        with verifying_with(secret), addressed_as(at):
             return _invoke(loop, method, {
                 "headers": headers, "body": body, "secret": secret, "query": {},
             })
@@ -1685,6 +1752,12 @@ def _signed_webhook_problems(
                     "accepted_an_altered_webhook_body",
                     f"{where}.verify_webhook: accepted an altered webhook body",
                 ))
+        if url and call(body, secret, headers, at=url + "x") is not False:
+            out.append(note(
+                "accepted_a_webhook_for_another_address",
+                f"{where}.verify_webhook: the fixture names a signed address, and the "
+                "webhook was accepted at another",
+            ))
         if call(body, _other_secret(found, secret), headers) is not False:
             out.append(note(
                 "accepted_a_webhook_signed_with_the_wrong_secret",
@@ -1700,6 +1773,11 @@ def _signed_webhook_problems(
             "webhook_raised",
             f"{where}.verify_webhook: a webhook check raised {type(exc).__name__}",
         ))
+    if accepted is True:
+        _prepare_webhook(method, when, stale=False)
+        with addressed_as(url):
+            out.extend(_run_time_problem(loop, method, where, secret, headers, body))
+        _prepare_webhook(method, when, stale=False)
     expected = found.get("external_id")
     if isinstance(expected, str) and expected:
         with verifying_with(secret):
@@ -1900,7 +1978,7 @@ def stub_problems(
                                 parser = getattr(inst, "parse_webhook", None)
                             from kazsocial.modules.conversations.ports import verifying_with
 
-                            signed_headers, signer = None, None
+                            signed_headers, signer, address = None, None, ""
                             if _intake_mode(cls) not in {"polling", "stream"} and wired:
                                 fixture = _signed_fixture(cls)
                                 headers = fixture.get("headers") if fixture else None
@@ -1909,6 +1987,7 @@ def stub_problems(
                                         str(key): str(value) for key, value in headers.items()
                                     }
                                     signer = _signer(cls)
+                                    address = str(fixture.get("url") or "")
                                     if signer is not None:
                                         _prepare_fixture(method, fixture)
                                     elif (
@@ -1920,7 +1999,10 @@ def stub_problems(
                                             f"{where}: no fixtures.sign, so receive was never "
                                             "tried with a signed malformed body",
                                         ))
-                            with (
+                            from kazsocial.modules.security.ports import addressed_as
+
+                            out.extend(_need_problems(cls, where))
+                            with addressed_as(address), (
                                 verifying_with(str(fixture["secret"]))
                                 if signer is not None else nullcontext()
                             ):

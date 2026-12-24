@@ -1,6 +1,6 @@
 """The signed webhook the check uses once ``verify_webhook`` is wired.
 
-``timestamp`` is the platform's clock. A platform that sends none sets
+``timestamp`` is the platform's clock in whole epoch seconds. Without one set
 ``no_timestamp`` to the page that says so, and the check does not ask for a
 stale refusal. ``wrong_secret`` is another well-formed secret: appending
 ``x`` is not hex or base64. ``no_body_binding`` is the page that says the

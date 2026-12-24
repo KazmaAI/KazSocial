@@ -1087,7 +1087,11 @@ async def _signed_intake(
         if isinstance(when, str) and when.isdigit():
             config["now"] = int(when)
         try:
-            reply = await Host(registry, conversations, _Flows(), routes=_Routes()).receive_webhook(
+            host = Host(
+                registry, conversations, _Flows(), routes=_Routes(),
+                webhook_url=str(fixture.get("url") or "") or None,
+            )
+            reply = await host.receive_webhook(
                 "harbour-key", "POST", {}, dict(fixture["headers"]), bytes(fixture["body"]),
             )
         finally:

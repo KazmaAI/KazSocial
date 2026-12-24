@@ -171,14 +171,34 @@ def _has_sql(text: str) -> bool:
     return False
 
 
-def _quiet(text: str, dsn: str) -> str:
-    """*text* with the connection's password removed, so an error cannot carry it."""
-    for part in dsn.split():
-        if part.startswith("password="):
-            secret = part[len("password="):]
-            if secret:
-                text = text.replace(secret, "****")
-    return text
+#: What the driver's text may say, and our own words for it. The text itself is
+#: never passed on: the driver quotes pieces of the connection string, and a
+#: password with a space, an "@" or a "%" in it is split into such pieces.
+_CAUSES = (
+    ("password authentication failed", "The database refused the role or its password. "
+     "رفضت قاعدة البيانات الدور أو كلمة مروره."),
+    ("no pg_hba.conf entry", "The database does not admit this address or role. "
+     "قاعدة البيانات لا تقبل هذا العنوان أو الدور."),
+    ("could not translate host name", "The host name was not found. اسم المضيف غير موجود."),
+    ("failed to resolve host", "The host name was not found. اسم المضيف غير موجود."),
+    ("connection refused", "Nothing is listening at the host and port. "
+     "لا شيء يستمع على المضيف والمنفذ."),
+    ("timeout", "The host did not answer in time. لم يجب المضيف في الوقت."),
+    ("does not exist", "The database or role does not exist. قاعدة البيانات أو الدور غير موجود."),
+    ("ssl", "The encrypted connection failed. فشل الاتصال المشفر."),
+)
+_UNREADABLE = (
+    "The connection string cannot be read. Check how its values are quoted and encoded. "
+    "تعذرت قراءة نص الاتصال. تحقق من اقتباس قيمه وترميزها."
+)
+
+
+def _cause(exc: BaseException) -> str:
+    """Why a connection failed, without a byte of the connection string."""
+    said = str(exc).lower()
+    known = next((ours for mark, ours in _CAUSES if mark in said), "")
+    state = getattr(exc, "sqlstate", None)
+    return f"{known} [{type(exc).__name__}{f' {state}' if state else ''}]".strip()
 
 
 async def _reveal(config: Mapping[str, object]) -> str:
@@ -212,13 +232,18 @@ def connection_string(**parts: object) -> str:
 async def _open(config: Mapping[str, object]):
     """One connection. The secret reaches the driver in memory and nowhere else."""
     import psycopg
+    from psycopg.conninfo import conninfo_to_dict
     from psycopg.rows import dict_row
 
     dsn = await _reveal(config)
     try:
+        conninfo_to_dict(dsn)
+    except Exception:  # noqa: BLE001 - the driver's text quotes the string
+        raise StorageUnavailable(_FAILED + _UNREADABLE) from None
+    try:
         return await psycopg.AsyncConnection.connect(dsn, row_factory=dict_row, connect_timeout=10)
     except Exception as exc:
-        raise StorageUnavailable(_FAILED + _quiet(str(exc), dsn)[:300]) from None
+        raise StorageUnavailable(_FAILED + _cause(exc)) from None
 
 
 def _read_pool_settings(config: Mapping[str, object]) -> PoolSettings:

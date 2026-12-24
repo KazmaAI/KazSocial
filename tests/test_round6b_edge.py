@@ -392,12 +392,11 @@ def _checked(monkeypatch, verifier, fixture: dict) -> list[str]:
     return [getattr(item, "code", str(item)) for item in found]
 
 
-def _timed(unit: str = "SECONDS") -> SignatureScheme:
-    from kazsocial.modules.security.ports import TimestampUnit
-
-    return replace(
-        _scheme(SignatureAlgorithm.HMAC_SHA256, "{timestamp}.{body}"),
-        timestamp_header="x-time", timestamp_unit=getattr(TimestampUnit, unit),
+def _timed(signed: str = "{timestamp}.{body}") -> SignatureScheme:
+    return SignatureScheme(
+        signature_header="x-made", timestamp_header="x-time", message_id_header=None,
+        signed=signed, signature_encoding=SignatureEncoding.BASE64, signature_prefix="",
+        secret_encoding=SignatureEncoding.TEXT, secret_prefix="",
     )
 
 
@@ -439,7 +438,7 @@ def test_a_verifier_that_needs_the_checks_clock_is_named(monkeypatch) -> None:
 
 def test_the_check_gives_a_fixtures_address_to_the_verifier(monkeypatch) -> None:
     def addressed(config, headers, body) -> bool:
-        scheme = replace(_timed(), signed="{url}{timestamp}.{body}")
+        scheme = _timed("{url}{timestamp}.{body}")
         return verify_signed_request(
             scheme, webhook_secret(config), headers, body,
             now=config.get("now", 1_700_000_000), tolerance_s=300)

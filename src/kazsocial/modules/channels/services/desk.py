@@ -285,6 +285,10 @@ class ApprovalDesk:
         connection = self._connection()
         return await self._adapter(connection).handshake(headers, query, body)
 
+    def delivery_answer(self):
+        """The words this connection's app expects when a delivery was taken, or None."""
+        return getattr(self._adapter(self._connection()), "WEBHOOK_ANSWER", None)
+
     async def verified(self, ctx: Context, headers, body: bytes) -> bool:
         """Whether the channel is open and the chat app signed this body. A failed read raises."""
         if not await self._open(ctx):

@@ -2,7 +2,7 @@
 
 The check asks for it only when ``INTAKE`` is ``webhook``; this starter polls.
 ``secret``, ``body`` and ``headers`` are required. ``timestamp`` is the
-platform's clock; a platform that sends none sets ``no_timestamp`` to the page
+clock in whole epoch seconds; one that sends none sets ``no_timestamp`` to the page
 that says so. ``wrong_secret`` is another well-formed secret.
 ``no_body_binding`` is the page that says the body is not signed.
 ``external_id`` must come back from ``receive``, and a wired webhook network

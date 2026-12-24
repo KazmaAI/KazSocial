@@ -22,13 +22,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import NewType
+from typing import ClassVar, NewType
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.i18n import Bilingual, Locale
 from kazsocial.kernel.ids import MemberId, TenantId, WorkspaceId
 from kazsocial.kernel.paging import PageOf, PageRequest
+from kazsocial.kernel.webhooks import DeliveryAnswer
 from kazsocial.kernel.base import Port, pure, tenantless
 from kazsocial.modules.channels.notifications import NotificationStore as NotificationStore
 
@@ -722,6 +723,9 @@ CAPABILITIES: dict[ChannelKind, frozenset[Capability]] = {
 
 class ChannelPort(Port):
     """One chat app. Every method is here from day 0; an app without a feature refuses it before acting."""
+
+    #: The words this app expects when a delivery was taken. None: an empty answer.
+    WEBHOOK_ANSWER: ClassVar[DeliveryAnswer | None] = None
 
     @pure
     @tenantless
