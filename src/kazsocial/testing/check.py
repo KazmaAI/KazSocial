@@ -132,14 +132,18 @@ def _contract(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[Expla
 def _unproved_polls(module: ModuleInfo) -> list[str]:
     """What the contract stage could not prove about this module's polling."""
     from kazsocial.kernel.registry import RegistryKind, declarations
-    from kazsocial.testing.binding import first_poll_note
+    from kazsocial.testing.binding import first_poll_note, repeated_arrival_note, webhook_note
 
     if not getattr(module, "path", None):
         return []
     found, _problems = declarations(module)
     notes = (
-        first_poll_note(str(value.id))
+        sentence
         for kind, value in found if kind is RegistryKind.NETWORKS
+        for sentence in (
+            first_poll_note(str(value.id)), repeated_arrival_note(str(value.id)),
+            webhook_note(str(value.id)),
+        )
     )
     return [item for item in notes if item]
 
@@ -282,17 +286,23 @@ def _start(name: str) -> None:
         raise RuntimeError(f"the database port is not on 127.0.0.1: {binding!r}")
 
 
+class _NoAnswer(RuntimeError):
+    """psql failed without PostgreSQL saying the statement was wrong."""
+
+
 def _psql(database: str, sql: str) -> str:
     """Run *sql* inside the local container. psql is not a Python import.
 
     A missing socket means Postgres is still starting. That is retried.
-    A SQL error is not.
+    A SQL error is not: it is raised with its SQLSTATE and where the server
+    raised it, which the deletion proof reads. Any other failure raises
+    :class:`_NoAnswer`.
     """
     last = "psql failed"
     for _ in range(8):
         proc = subprocess.run(
             ["docker", "exec", "-i", _state["container"], "psql", "-v", "ON_ERROR_STOP=1",
-             "-U", "postgres", "-d", database, "-q", "-t", "-A"],
+             "-v", "VERBOSITY=verbose", "-U", "postgres", "-d", database, "-q", "-t", "-A"],
             input=sql.encode("utf-8"), capture_output=True, check=False,
         )
         err = proc.stderr.decode("utf-8", "replace")
@@ -303,7 +313,13 @@ def _psql(database: str, sql: str) -> str:
         if "No such file or directory" not in last and "starting up" not in last:
             break
         time.sleep(0.5)
-    raise RuntimeError(last[-500:])
+    if "ERROR:" not in last:
+        raise _NoAnswer(last[-500:])
+    # The first line holds the SQLSTATE, the end where the server raised it.
+    said = last[last.index("ERROR:"):]
+    if len(said) > 800:
+        said = said.split("\n", 1)[0][:300] + "\n" + said[-500:]
+    raise RuntimeError(said)
 
 
 def _wait() -> None:
@@ -1125,30 +1141,34 @@ def _prove(
     modules: Sequence[ModuleInfo], fixtures: dict[str, dict[str, object]] | None = None,
 ) -> list[Explained]:
     """Kind-only deletion clears the copy. A lift writes nothing back."""
-    from kazsocial.testing.deletion import content_tables, prove_deletion
+    from kazsocial.testing.deletion import Unanswered, content_tables, prove_deletion
 
     networks = [module for module in modules if _kind(module) == "network"]
     if not networks:
         return []
 
     def run(sql: str) -> str:
-        return _psql(_DATABASE, sql)
+        try:
+            return _psql(_DATABASE, sql)
+        except _NoAnswer as exc:
+            raise Unanswered(str(exc)) from exc
 
     found: list[Explained] = []
     proved = False
+    skipped = False
     for module in networks:
         _doing(f"Proving deletion for {module.id}.", f"يجري إثبات الحذف لـ {module.id}.")
-        owned = tuple(_organisation_tables(module))
-        shared = sorted(set(_actual(module)) - set(owned))
-        if shared:
-            names = ", ".join(shared)
-            _done(
-                f"Shared tables of {module.id}, read-only at run time, not proved for "
-                f"deletion: {names}. Put nothing a network sent in them.",
-                f"جداول {module.id} المشتركة للقراءة فقط وقت التشغيل ولم يثبت حذفها: "
-                f"{names}. لا تضع فيها ما أرسلته شبكة.",
-            )
         try:
+            owned = tuple(_organisation_tables(module))
+            shared = sorted(set(_actual(module)) - set(owned))
+            if shared:
+                names = ", ".join(shared)
+                _done(
+                    f"Shared tables of {module.id}, read-only at run time, not proved for "
+                    f"deletion: {names}. Put nothing a network sent in them.",
+                    f"جداول {module.id} المشتركة للقراءة فقط وقت التشغيل ولم يثبت حذفها: "
+                    f"{names}. لا تضع فيها ما أرسلته شبكة.",
+                )
             if not content_tables(run, module, owned):
                 _state["no_copy"].add(module.id)
                 _done(
@@ -1158,10 +1178,21 @@ def _prove(
                 continue
             for table, _columns_of in content_tables(run, module, owned):
                 run(_one_row_keys(table))
+            unproved: list[str] = []
             problems = prove_deletion(
                 run, module, _TENANT, _account_for(module.id), tables=owned,
-                rows=fixtures or {},
+                rows=fixtures or {}, unproved=unproved,
             )
+        except (Unanswered, _NoAnswer):
+            print(
+                f"It was not proved that {module.id} clears its copies: the database gave no "
+                "answer while its tables were read or prepared. "
+                f"لم يثبت أن {module.id} يمسح نسخه: لم تُجب قاعدة البيانات أثناء قراءة "
+                "جداوله أو تحضيرها.",
+                flush=True,
+            )
+            skipped = True
+            continue
         except RuntimeError as exc:
             return [_item(
                 f"{module.id}: the deletion proof could not run: {exc}",
@@ -1170,13 +1201,19 @@ def _prove(
                 "أصلح الترحيل. تحديث kind فقط يجب أن يمسح النسخة.",
             )]
         found.extend(explain(item) for item in problems)
-        if not problems:
+        for sentence in unproved:
+            print(sentence, flush=True)
+        skipped = skipped or bool(unproved)
+        if not problems and not unproved:
             _state["proved"].add(module.id)
             proved = True
     if found:
         return found
-    if proved:
-        _done("Deletion behaviour proved.", "أُثبت سلوك الحذف.")
+    if proved and not skipped:
+        _done(
+            "Deletion behaviour proved. Writes made at the same time were not tried.",
+            "أُثبت سلوك الحذف. لم تُجرَّب الكتابات المتزامنة.",
+        )
     return []
 
 
@@ -1422,6 +1459,17 @@ def _check(wanted: Sequence[str]) -> list[Explained]:
     return [item for item in out if not _answered_by_the_database(item)]
 
 
+#: Said after a clean result, so that it is not read as more than it is.
+_NOT_PROVED = (
+    "Not proved: that a send leaves once, that the permit is looked at again after a wait, "
+    "that two database writes at once are safe, and who a message is for when the fixture "
+    "does not say. A person other than the author reviews these. "
+    "لم يثبت: أن الإرسال يخرج مرة واحدة، وأن الإذن يُنظر فيه ثانية بعد الانتظار، وأن "
+    "كتابتين متزامنتين في قاعدة البيانات آمنتان، ولمن الرسالة حين لا يقول المثال. "
+    "يراجع هذه شخص غير مؤلف الوحدة."
+)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Print problems and return 0 when there are none."""
     _utf8_stdio()
@@ -1440,6 +1488,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not found:
         if notice:
             return DID_NOT_RUN
+        print(_NOT_PROVED)
         print("No problems. لا مشكلات.")
         return 0
     for item in found:

@@ -28,8 +28,11 @@ from kazsocial.testing.support import interaction_kinds
 
 _TEXTS = ("Hello from the harbour.", "The evening ferry is late.")
 _CURSORS = ("harbour-cursor", "ferry-cursor")
-#: What the last check could not prove about each network's first poll.
+#: What the last check could not prove about each network's first poll, and
+#: about its signed webhook.
 _first_poll_notes: dict[str, str] = {}
+_webhook_notes: dict[str, str] = {}
+_repeat_notes: dict[str, str] = {}
 # The names the dispatcher passes for each role. The same count is not the same
 # call: person passes a person id where reply expects a post id, and external
 # passes an id where publish expects content.
@@ -244,6 +247,27 @@ class _Guard:
             self._sink.append(item)
 
 
+class _Watched:
+    """The adapter as it is, keeping what receive returned. Nothing is assigned on it."""
+
+    def __init__(self, inner: object, seen: list) -> None:
+        self._inner = inner
+        self._seen = seen
+
+    def __getattr__(self, name: str) -> object:
+        value = getattr(self._inner, name)
+        if name != "receive":
+            return value
+
+        async def receive(headers: object, body: bytes) -> object:
+            found = await value(headers, body)
+            if isinstance(found, (tuple, list)):
+                self._seen.extend(found)
+            return found
+
+        return receive
+
+
 class _Registry:
     def __init__(self, inner: object, guarded: dict[str, _Guard]) -> None:
         self._inner = inner
@@ -377,6 +401,11 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
     if calls.unobserved:
         out.append(unobserved_sentence(module.id, calls))
     return out
+
+
+def webhook_note(network_id: str) -> str:
+    """What the last check did not prove about this network's signed webhook, or empty."""
+    return _webhook_notes.get(network_id, "")
 
 
 def _add_first_poll(out: list[str], first: list[str]) -> None:
@@ -685,7 +714,9 @@ async def _drive(
 ) -> None:
     from kazsocial.kernel.context import Actor, ActorKind, Context
     from kazsocial.kernel.effects import EffectResult, Outcome
-    from kazsocial.kernel.errors import NotWired, PolicyRefused, RefusedBeforeEffect
+    from kazsocial.kernel.errors import (
+        CredentialsRefused, NotWired, PolicyRefused, RefusedBeforeEffect,
+    )
     from kazsocial.kernel.ids import TenantId, WorkspaceId, new_id
     from kazsocial.modules.conversations.ports import (
         AccountStatus, ConnectedAccount, ConnectedAccountId, ConversationId, Interaction,
@@ -730,21 +761,24 @@ async def _drive(
     for variant in (0, 1):
         conversations.variant = variant
         asked = len(calls)
+        conversations.refused = ""
         try:
             if mode == "stream":
-                await host.poll(ctx, account.id)
+                pass  # The host refuses to poll a stream: there is nothing to drive.
             elif mode == "webhook":
                 await host.webhook(
                     ctx, account.id, {"x-signature": f"v1={variant}"}, _TEXTS[variant].encode(),
                 )
             else:
                 await host.poll(ctx, account.id)
-        except NotWired:
-            pass
         except Exception as exc:
-            # A wired intake has to finish. At the strictest setting, keeping
-            # it may mean refusing to fetch. The actions are still driven.
-            if takes and not (strict and isinstance(exc, RefusedBeforeEffect)):
+            # A wired intake has to finish: NotWired from it fails too. At the
+            # strictest setting, keeping it may mean refusing to fetch. The
+            # actions are still driven.
+            if takes and not (
+                strict and isinstance(exc, RefusedBeforeEffect)
+                and not isinstance(exc, CredentialsRefused)
+            ):
                 en, ar = _call_report(module, adapter, calls[asked:], *_refusal(exc))
                 out.append(coded(
                     "intake_did_not_complete",
@@ -752,6 +786,9 @@ async def _drive(
                     f"or what it returned raised {raised_at(type(adapter), exc)[0]}. {en}",
                     detail=ar,
                 ))
+        else:
+            if takes and conversations.refused:
+                out.append(_refused_intake(module, entry, conversations.refused))
         interaction = Interaction(
             id=InteractionId(new_id()), account_id=account.id, network=NetworkId(network_id),
             kind="note", external_id=f"post-{variant}", visibility=Visibility.PUBLIC,
@@ -770,10 +807,6 @@ async def _drive(
         if len(set(fixtures.values())) != len(fixtures):
             out.append(coded("role_fixtures", f"{module.id}: the role fixtures are not distinct"))
         for action, method, role in actions:
-            permit = _permit_for_check(
-                tenant, action, network_id, str(account.id), str(interaction.id),
-                content_digest(content.text),
-            )
             wired = _method_is_wired(adapter, method, registries)
             covered = None
             refused = False
@@ -785,9 +818,13 @@ async def _drive(
                 continue
 
             async def deliver(
-                said: object, *, method: str = method, role: str = role, permit: object = permit,
+                said: object, *, action: str = action, method: str = method, role: str = role,
             ) -> object:
-                """One permitted call through the runtime's own dispatcher."""
+                """One call through the runtime's own dispatcher, with a permit of its own."""
+                permit = _permit_for_check(
+                    tenant, action, network_id, str(account.id), str(interaction.id),
+                    content_digest(content.text),
+                )
                 return await perform_network(
                     guard, method, role, ctx, permit, interaction, interaction.person_id,
                     said, conversations,
@@ -914,6 +951,15 @@ async def _drive(
                     ))
 
 
+def _refused_intake(module: ModuleInfo, entry: str, raised: str) -> str:
+    """The host returns normally after a refused sign-in: the check says it."""
+    return coded(
+        "intake_did_not_complete",
+        f"{module.id}: the intake did not complete: {entry} raised {raised} against the "
+        "check's stand-ins, which refuse no sign-in",
+    )
+
+
 class _Conversations:
     def __init__(self, account: object, registries: object) -> None:
         from kazsocial.kernel.ids import new_id
@@ -921,6 +967,8 @@ class _Conversations:
         self._account = account
         self._cursor_id = new_id()
         self.variant = 0
+        #: What a refused sign-in was, when the host reported one.
+        self.refused = ""
         self.registries = registries
         self.config = {"database": _Database()}
 
@@ -961,9 +1009,12 @@ class _Conversations:
     async def apply_events(self, ctx: object, account_id: object, events: object) -> None:
         del ctx, account_id, events
 
-    async def require_sign_in(self, ctx: object, account_id: object, seen: object = None) -> bool:
-        """Nothing is stored, so what the adapter raised is what is reported."""
-        del ctx, account_id, seen
+    async def require_sign_in(
+        self, ctx: object, account_id: object, connected_at: object, *, withdrawn: bool = False,
+    ) -> bool:
+        """Nothing is stored. The refusal is kept: the host returns normally after it."""
+        del ctx, account_id, connected_at
+        self.refused = "ConsentWithdrawn" if withdrawn else "CredentialsRefused"
         return False
 
     async def claim_intake_work(
@@ -1011,6 +1062,11 @@ class _Polled(_Conversations):
         return await super().advance_intake(ctx, cursor, interactions, **rest)
 
 
+def repeated_arrival_note(network_id: str) -> str:
+    """Said when both arrivals had one id, so the second could not be told from the first."""
+    return _repeat_notes.get(network_id, "")
+
+
 def first_poll_note(network_id: str) -> str:
     """What the last check did not prove about this network's polling, or empty."""
     return _first_poll_notes.get(network_id, "")
@@ -1028,7 +1084,6 @@ async def _first_poll(
     and one after a poll that found nothing.
     """
     from kazsocial.kernel.context import Actor, ActorKind, Context
-    from kazsocial.kernel.errors import NotWired
     from kazsocial.kernel.ids import TenantId, WorkspaceId, new_id
     from kazsocial.modules.conversations.ports import (
         AccountStatus, ConnectedAccount, ConnectedAccountId, NetworkId,
@@ -1036,6 +1091,7 @@ async def _first_poll(
     from kazsocial.modules.runtime.services.host import Host
 
     _first_poll_notes.pop(network_id, None)
+    _repeat_notes.pop(network_id, None)
     if (
         registry.intake(network_id) != "polling"  # type: ignore[attr-defined]
         or not _method_is_wired(adapter, "fetch_new", registries)
@@ -1059,6 +1115,9 @@ async def _first_poll(
     )
     try:
         await host.poll(ctx, account.id)
+        if store.refused:
+            out.append(_refused_intake(module, "fetch_new", store.refused))
+            return
         if not callable(arrives):
             _first_poll_notes[network_id] = (
                 f"It was not proved that {network_id} receives a message that arrives after "
@@ -1067,13 +1126,28 @@ async def _first_poll(
                 "لا يقدم for_check المفتاح message_arrives."
             )
             return
+        arrived: list[object] = []
         for after_an_empty_poll in (False, True):
             if after_an_empty_poll:
                 await host.poll(ctx, account.id)
+            # Only what this poll stores counts: a simulator may reuse an id.
+            store.stored.clear()
             sent = arrives(account.external_id)
             if inspect.isawaitable(sent):
                 sent = await sent
+            if sent in arrived:
+                _repeat_notes[network_id] = (
+                    f"It was not proved that {network_id} receives its second arrival: "
+                    f"message_arrives returned {sent} twice, so the first message read "
+                    "again would look like the second. "
+                    f"لم يثبت أن {network_id} يستقبل الرسالة الثانية: أعاد message_arrives "
+                    f"المعرف {sent} مرتين، فقراءة الأولى من جديد تبدو كالثانية."
+                )
+            arrived.append(sent)
             await host.poll(ctx, account.id)
+            if store.refused:
+                out.append(_refused_intake(module, "fetch_new", store.refused))
+                return
             if sent not in store.stored:
                 when = "after a poll that found nothing" if after_an_empty_poll \
                     else "after the first poll"
@@ -1083,8 +1157,6 @@ async def _first_poll(
                     "fetch_new had returned",
                 ))
                 return
-    except NotWired:
-        return
     except Exception as exc:
         out.append(coded(
             "intake_did_not_complete",
@@ -1160,8 +1232,10 @@ async def _signed_intake(
     """The module's signed webhook through the runtime's own front door.
 
     ``fixtures.SIGNED_WEBHOOK`` names the account and the item the body carries.
-    Two accounts share the address. With the fixture's secret on the named one,
-    that item has to reach storage. With the two secrets exchanged, nothing may.
+    Two accounts share the address, and one of them holds the fixture's secret.
+    The named item has to reach storage, and nothing may be stored under the
+    account whose secret did not sign. Which account an item names is the
+    core's to keep; an item that names none is said to be unproved.
     """
     from uuid import uuid4
 
@@ -1172,14 +1246,23 @@ async def _signed_intake(
     )
     from kazsocial.modules.runtime.services.host import Host
 
+    _webhook_notes.pop(network_id, None)
     fixture = _signed_fixture(type(adapter))
     config = getattr(adapter, "config", None)
     if (
-        fixture is None or not isinstance(config, dict)
+        fixture is None
         or registry.intake(network_id) != "webhook"  # type: ignore[attr-defined]
         or not _method_is_wired(adapter, "verify_webhook", registries)
     ):
         return  # a missing fixture is the signature check's own problem
+    if not isinstance(config, dict):
+        _webhook_notes[network_id] = (
+            f"It was not proved that {network_id} stores and answers its signed webhook: "
+            "the adapter's config is not a dict, so the check cannot give it each account's "
+            f"secret. لم يثبت أن {network_id} يخزّن الويب هوك الموقّع ويجيب عنه: إعداد "
+            "المحول ليس dict، فلا يستطيع الفحص إعطاءه سر كل حساب."
+        )
+        return
     said, expected = fixture.get("external_account_id"), fixture.get("external_id")
     if not (isinstance(said, str) and said and isinstance(expected, str) and expected):
         out.append(coded(
@@ -1206,19 +1289,23 @@ async def _signed_intake(
             del kind, key
             return tenant
 
-    async def deliver(named: str, second: str) -> tuple[bool, object]:
+    #: What receive returned, in either delivery.
+    parsed: list = []
+
+    async def deliver(named: str, second: str) -> tuple[set, tuple, object]:
         refs = (uuid4(), uuid4())
         accounts = (account(said, refs[0]), account(said + "-other", refs[1]))
         conversations = _Hooked(accounts, registries)
         saved = dict(config)
-        config["secrets"] = _Vault({refs[0]: named, refs[1]: second})
-        config["secret"] = "made-up-setting-no-account-has"
-        when = fixture.get("timestamp")
-        if isinstance(when, str) and when.isdigit():
-            config["now"] = int(when)
         try:
+            config["secrets"] = _Vault({refs[0]: named, refs[1]: second})
+            config["secret"] = "made-up-setting-no-account-has"
+            when = fixture.get("timestamp")
+            if isinstance(when, str) and when.isdigit():
+                config["now"] = int(when)
             host = Host(
-                registry, conversations, _Flows(), routes=_Routes(),
+                _Registry(registry, {network_id: _Watched(adapter, parsed)}),
+                conversations, _Flows(), routes=_Routes(),
                 webhook_url=str(fixture.get("url") or "") or None,
             )
             reply = await host.receive_webhook(
@@ -1227,10 +1314,10 @@ async def _signed_intake(
         finally:
             config.clear()
             config.update(saved)
-        return (accounts[0].id, expected) in conversations.stored, reply
+        return conversations.stored, (accounts[0].id, accounts[1].id), reply
 
-    stored, reply = await deliver(secret, other)
-    if not stored:
+    stored, (mine, theirs), reply = await deliver(secret, other)
+    if (mine, expected) not in stored:
         out.append(coded(
             "signed_event_not_stored",
             f"{module.id}: the signed webhook was answered {reply.status} and {expected} "
@@ -1238,13 +1325,44 @@ async def _signed_intake(
             "external_account_id, kind and visibility must be ones intake accepts",
         ))
         return
-    stored, _reply = await deliver(other, secret)
-    if stored:
+    if not 200 <= reply.status < 300:
+        out.append(coded(
+            "intake_did_not_complete",
+            f"{module.id}: the intake did not complete: the signed webhook was stored and then "
+            f"answered {reply.status}, so the platform would deliver it again",
+        ))
+    wrong = {item for account_id, item in stored if account_id == theirs}
+    stored, (mine, _theirs), _reply = await deliver(other, secret)
+    wrong |= {item for account_id, item in stored if account_id == mine}
+    if wrong:
         out.append(coded(
             "another_accounts_secret_was_accepted",
-            f"{module.id}: {expected} was stored for account {said} when only another "
-            "account's secret signed it",
+            f"{module.id}: {', '.join(sorted(wrong))} was stored for an account whose secret "
+            "did not sign it",
         ))
+    _note_unnamed(adapter, network_id, parsed)
+
+
+def _note_unnamed(adapter: object, network_id: str, parsed: list) -> None:
+    """Say that whose an unnamed item is was not proved. Only a taking-away goes wider."""
+    from kazsocial.modules.runtime.services.webhooks import _EVERY_ACCOUNT
+
+    effects = getattr(adapter, "EVENT_EFFECTS", {})
+    unnamed = sorted({
+        str(getattr(item, "external_id", "")) for item in parsed
+        if not getattr(item, "external_account_id", "")
+        and effects.get(getattr(item, "kind", None)) not in _EVERY_ACCOUNT
+    })
+    if not unnamed:
+        return
+    ids = ", ".join(unnamed)
+    _webhook_notes[network_id] = (
+        f"It was not proved whose {ids} is: receive of {network_id} gives it no "
+        "external_account_id. At an address where more than one account's secret signs "
+        "it, the core does not store it. "
+        f"لم يثبت لمن {ids}: لا يعطيه receive في {network_id} قيمة external_account_id. "
+        "وعلى عنوان يوقّع عليه سر أكثر من حساب لا تخزّنه النواة."
+    )
 
 
 async def _template_sends(

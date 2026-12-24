@@ -19,6 +19,7 @@ import textwrap
 import traceback
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import nullcontext
+from dataclasses import is_dataclass
 from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
@@ -1927,10 +1928,18 @@ def _signed_webhook_problems(
 
 
 def _annotated_return(cls: type, name: str) -> object:
-    """The port's declared return, walking past an override that declares none."""
+    """The port's declared return. An override cannot say something else.
+
+    The most basic port that annotates the method decides. A method no port
+    declares takes the first annotation the class hierarchy has.
+    """
     import typing
 
-    for base in cls.__mro__:
+    ports = [
+        base for base in reversed(cls.__mro__)
+        if issubclass(base, Port) and not issubclass(base, Adapter)
+    ]
+    for base in (*ports, *cls.__mro__):
         func = base.__dict__.get(name)
         if isinstance(func, (staticmethod, classmethod)):
             func = func.__func__
@@ -1956,6 +1965,9 @@ def _result_label(expected: object) -> str:
 
     if expected is type(None):
         return "None"
+    element = _element(expected)
+    if element is not None:
+        return f"tuple[{element.__name__}, ...]"
     name = getattr(expected, "__name__", None)
     if isinstance(name, str) and name:
         return name
@@ -1967,6 +1979,16 @@ def _result_label(expected: object) -> str:
     return "the port result"
 
 
+def _element(expected: object) -> type | None:
+    """The record type of ``tuple[Record, ...]``, or None for any other annotation."""
+    import typing
+
+    args = typing.get_args(expected)
+    if typing.get_origin(expected) is tuple and args[1:] == (Ellipsis,) and is_dataclass(args[0]):
+        return args[0]
+    return None
+
+
 def _result_matches(result: object, expected: object) -> bool:
     """Whether *result* is the port's declared return type."""
     import types
@@ -1974,17 +1996,24 @@ def _result_matches(result: object, expected: object) -> bool:
 
     if expected is type(None) or expected is None:
         return result is None
+    if expected is typing.Any:
+        return True
     if isinstance(expected, str):
         head = expected.split("[", 1)[0].split("|", 1)[0].strip()
-        return type(result).__name__ == head
+        return head in {"Any", "typing.Any"} or type(result).__name__ == head
     origin = typing.get_origin(expected)
     if origin is typing.Union or origin is types.UnionType:
         return any(_result_matches(result, item) for item in typing.get_args(expected))
-    if isinstance(origin, type):
-        return isinstance(result, origin)
-    if isinstance(expected, type):
-        return isinstance(result, expected)
-    return result is not None
+    kind = origin if isinstance(origin, type) else expected
+    if not isinstance(kind, type):
+        return result is not None
+    try:
+        if not isinstance(result, kind):
+            return False
+    except TypeError:  # an annotation isinstance cannot take is not judged
+        return True
+    element = _element(expected)
+    return element is None or all(isinstance(item, element) for item in result)
 
 
 def _expects_sent_message(expected: object) -> bool:

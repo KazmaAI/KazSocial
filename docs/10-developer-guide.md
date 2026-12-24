@@ -1363,8 +1363,10 @@ are required; `timestamp` or `no_timestamp`; and optionally `wrong_secret`,
 `no_body_binding` and `external_id`. A wired webhook network also needs
 `external_id` and `external_account_id`: the item and the account its body
 names. The check puts two accounts on one address and sends the fixture through
-`receive_webhook`: the item must be stored for the named account, and must not
-be when only the other account's secret signed it. The check gives the fixture's secret as
+`receive_webhook`: the item must be stored for the named account, and nothing
+may be stored under an account whose secret did not sign the delivery. For an
+item with no `external_account_id`, other than a deletion or a block, the check
+says that it did not prove whose it is. The check gives the fixture's secret as
 the runtime does and never in the settings: a network reads it with
 `webhook_secret(self.config)`, a staff channel gets it as the `secret`
 argument. `config["secret"]` holds a value no account has during the check.
@@ -1430,7 +1432,11 @@ refused or cleared under a `deleted` tombstone, and that a person tombstone
 of kind `deleted` leaves your content rows. A deletion can arrive before your
 first copy of the content, so your trigger on insert must refuse or clear it
 too: the check inserts a row for a new id, then the same row for another new id
-under a `deleted` tombstone.
+under a `deleted` tombstone. Under a tombstone only your trigger's `RAISE`, with
+a code outside class 23, counts as a refusal. A constraint that refuses a row the
+check writes proves nothing and is not your fault: that table is said to be
+unproved, as is one whose columns are too narrow for distinct ids, or about
+which the database gave no answer.
 
 The tombstone columns are `id`, `tenant_id`, `account_id`, `external_id`,
 `subject` (`content` or `person`), `kind` (`deleted`, `withheld`,
@@ -2051,7 +2057,21 @@ The check also runs your intake, and a wired one has to finish: it names the
 account and network it was asked about and a declared interaction kind, and
 it raises nothing. It then calls each bound action with permits that do not
 cover the call. No request may leave before the permit is checked, whatever
-the method returns afterwards.
+the method returns afterwards. A wired method that is not pure returns what its
+port says, whatever your own return annotation says; an annotation that cannot
+be tested, such as `Any`, is not judged, and a pure method is checked only for
+what this guide says of it. A wired poll or webhook intake that raises
+`NotWired`, `CredentialsRefused` or `ConsentWithdrawn` against the check's
+stand-ins is a failure. The signed webhook has to be stored and then answered
+with a success status. A stream is not driven. A module that never answers,
+such as a `message_arrives` that never returns, hangs the check: stop it
+yourself.
+
+**What the check does not prove.** It does not prove that one send leaves once,
+that your adapter looks at the permit again after a wait, that two database
+writes at once are safe (a copy and its deletion), or who a message is for when
+your signed fixture does not say. A clean check is not evidence of any of
+these. A person other than the author reviews them.
 
 **`for_check`.** An optional `@classmethod` on the adapter that returns a
 dict of the config keys only your module needs, such as
@@ -2080,7 +2100,9 @@ def message_arrives(external_account_id: str) -> str:
 
 The check polls with no cursor, keeps exactly the cursor you returned, calls
 `message_arrives` and polls again: that message must come. Then it polls once
-with nothing new, calls it again and polls: the second must come too. Without
+with nothing new, calls it again and polls: the second must come too. Only
+what that poll itself stored counts, so give each message its own id: when both
+have one id, the check says the second is not proved. Without
 `message_arrives` the check says that this was not proved, and does not refuse
 the module.
 
