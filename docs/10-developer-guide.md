@@ -65,7 +65,7 @@ does this).
 verifies a signature over the body, with a time, a message id and the public
 address where the platform signs them (HMAC-SHA256, SHA-1 or SHA-512, and
 Ed25519), and a shared token. It answers a challenge in the query, or in a
-JSON body. It cannot yet verify RSA signatures or a bearer token checked
+JSON body that a field or a request header marks. It cannot yet verify RSA signatures or a bearer token checked
 against a key set, a signature over re-ordered form fields, or answer a body
 challenge whose answer you must compute (a signed echo) or that differs by
 account. A platform that needs one of these needs a change to KazSocial, not
@@ -959,7 +959,11 @@ WEBHOOK_CHALLENGE = BodyChallenge(when={"type": "url_verification"}, echo="chall
 WEBHOOK_ANSWER = DeliveryAnswer("success")
 ```
 
-`when` names top-level fields of the JSON body and their exact text. The answer
+`when` names top-level fields of the JSON body and their exact text. Where a
+request header marks the challenge, name it in `when_header`, such as
+`BodyChallenge(when_header={"x-message-type": "verification"}, echo="challenge")`.
+Everything named must match, at least one is needed, and a header only marks the
+request, it proves nothing. The answer
 is the body's `echo` field, or fixed `words`; `answer_field="name"` sends it as
 `{"name": ...}`. The challenge is answered only after its proof: the signature
 your `verify_webhook` proves, or, for a platform that signs no challenge,
@@ -978,6 +982,16 @@ register them: `RuntimeNeeds(network_webhook_url=
 address from a header. Without the setting, or through `runtime.host.webhook`,
 which has no address, such a signature does not verify. Put the same full
 address in `SIGNED_WEBHOOK["url"]`, and only for such a scheme.
+
+In `fixtures.py` and in your own tests, where no request gives the address, sign
+and verify inside `addressed_as`, from `kazsocial.modules.security.ports`.
+Outside it `sign_request_headers` raises `ValueError` and `verify_webhook` is
+False. Your adapter never calls it.
+
+```text
+with addressed_as(url):
+    headers = sign_request_headers(scheme, secret, body, message_id="m1", timestamp=when)
+```
 
 **A template outside the reply window.** A platform that lets a reviewed
 template pass a closed window declares `approved_templates=True`. Record each

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from urllib.parse import urlsplit
 
@@ -50,8 +50,10 @@ class DeliveryAnswer:
 class BodyChallenge:
     """A platform that confirms an address by POSTing a JSON body.
 
-    ``when`` names top-level fields, and their exact text, that mark a body as
-    the challenge. The answer is the text of the body's ``echo`` field, or the
+    ``when`` names top-level fields of the body, and ``when_header`` request
+    headers, with their exact text, that mark a request as the challenge. All
+    of them must match, and at least one is needed. A header only marks: it is
+    not the proof. The answer is the text of the body's ``echo`` field, or the
     fixed ``words``; exactly one of the two. ``answer_field`` puts it in a JSON
     object under that name; without it the answer is plain text.
 
@@ -61,23 +63,34 @@ class BodyChallenge:
     account's challenge secret.
     """
 
-    when: Mapping[str, str]
+    when: Mapping[str, str] = field(default_factory=dict)
     echo: str = ""
     words: str = ""
     answer_field: str = ""
     token_field: str = ""
+    when_header: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        when = self.when
-        if not isinstance(when, Mapping) or not when or not all(
-            isinstance(key, str) and key and isinstance(value, str)
-            for key, value in when.items()
+        when, headers = self.when, self.when_header
+        good = all(
+            isinstance(marks, Mapping) and all(
+                isinstance(key, str) and key and isinstance(value, str)
+                for key, value in marks.items()
+            )
+            for marks in (when, headers)
+        )
+        # Header names reach the core in lower case. An empty value marks nothing.
+        lowered = {key.lower(): value for key, value in headers.items()} if good else {}
+        if (
+            not good or not (when or headers) or len(lowered) != len(headers)
+            or not all(lowered.values())
         ):
             _refuse(
-                "A body challenge names the fields that mark it.",
-                "تحدي المتن يسمي الحقول التي تميزه.",
+                "A body challenge names the fields or the headers that mark it.",
+                "تحدي المتن يسمي الحقول أو الترويسات التي تميزه.",
             )
         object.__setattr__(self, "when", MappingProxyType(dict(when)))
+        object.__setattr__(self, "when_header", MappingProxyType(lowered))
         named = (self.echo, self.words, self.answer_field, self.token_field)
         if not all(isinstance(item, str) for item in named) or bool(self.echo) == bool(self.words):
             _refuse(
@@ -85,8 +98,15 @@ class BodyChallenge:
                 "تحدي المتن يجيب إما بحقل من المتن أو بكلمات ثابتة.",
             )
 
-    def read(self, body: bytes) -> Mapping[str, object] | None:
-        """The body's fields when it is this challenge, else None."""
+    def read(
+        self, body: bytes, headers: Mapping[str, str],
+    ) -> Mapping[str, object] | None:
+        """The body's fields when it is this challenge, else None.
+
+        *headers* have their names in lower case.
+        """
+        if any(headers.get(k) != v for k, v in self.when_header.items()):
+            return None
         if len(body) > _MAX_CHALLENGE_BODY:
             return None
         try:

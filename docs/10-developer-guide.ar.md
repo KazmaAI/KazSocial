@@ -58,7 +58,7 @@ KazSocial إطار. تدير المنظمة وكيلا يقرأ ويرد على 
 **كيف تثبت المنصة خطاف الويب.** تحقق من هذا قبل أن تبدأ. يتحقق النواة من
 توقيع على المتن، مع الوقت ومعرّف الرسالة والعنوان العام حيث توقّعها المنصة
 (HMAC-SHA256 أو SHA-1 أو SHA-512، و Ed25519)، ومن رمز مشترك. ويجيب تحديا في
-الاستعلام أو في متن JSON. ولا يستطيع بعد التحقق من توقيعات RSA ولا من رمز
+الاستعلام أو في متن JSON يميزه حقل أو ترويسة في الطلب. ولا يستطيع بعد التحقق من توقيعات RSA ولا من رمز
 حامل يُفحص بمجموعة مفاتيح، ولا من توقيع على حقول نموذج مرتبة من جديد، ولا أن
 يجيب تحديا في المتن يجب أن تحسب جوابه (صدى موقّع) أو يختلف باختلاف الحساب.
 والمنصة التي تحتاج واحدا من هذه تحتاج تغييرا في KazSocial لا في وحدتك.
@@ -865,7 +865,11 @@ WEBHOOK_CHALLENGE = BodyChallenge(when={"type": "url_verification"}, echo="chall
 WEBHOOK_ANSWER = DeliveryAnswer("success")
 ```
 
-`when` تسمي حقولا في أعلى متن JSON ونصها الدقيق. والجواب هو حقل `echo` من المتن
+`when` تسمي حقولا في أعلى متن JSON ونصها الدقيق. وحين تميز التحدي ترويسة في
+الطلب، سمها في `when_header`، مثل
+`BodyChallenge(when_header={"x-message-type": "verification"}, echo="challenge")`.
+ويجب أن يطابق كل ما سميته، ولا بد من واحد على الأقل، والترويسة تميز الطلب فقط
+ولا تثبت شيئا. والجواب هو حقل `echo` من المتن
 أو كلمات ثابتة `words`؛ و `answer_field="name"` يرسله بشكل `{"name": ...}`. ولا
 يُجاب التحدي إلا بعد إثباته: التوقيع الذي يثبته `verify_webhook`، أو، للمنصة التي
 لا توقّع التحدي، `token_field="token"` ويقارن بـ `webhook_challenge_ref` للحساب.
@@ -881,6 +885,16 @@ WEBHOOK_ANSWER = DeliveryAnswer("success")
 ترويسة أبدا. ومن دون الإعداد، أو عبر `runtime.host.webhook` الذي لا عنوان له، لا
 يتحقق مثل هذا التوقيع. وضع العنوان الكامل نفسه في `SIGNED_WEBHOOK["url"]`،
 ولمثل هذا المخطط فقط.
+
+وفي `fixtures.py` وفي اختباراتك، حيث لا طلب يعطي العنوان، وقّع وتحقق داخل
+`addressed_as` من `kazsocial.modules.security.ports`. خارجه يرمي
+`sign_request_headers` خطأ `ValueError` ويعيد `verify_webhook` القيمة False. ولا
+يناديه محولك أبدا.
+
+```text
+with addressed_as(url):
+    headers = sign_request_headers(scheme, secret, body, message_id="m1", timestamp=when)
+```
 
 **قالب خارج مهلة الرد.** المنصة التي تسمح لقالب مراجَع بتجاوز مهلة مغلقة تعلن
 `approved_templates=True`. سجّل كل قالب اعتمدته المنصة بـ

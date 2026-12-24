@@ -142,7 +142,7 @@ async def _receive(host, key, method, query, headers, body) -> NetworkWebhookRep
         headers = _lowered(headers)
         if headers is None:
             return _REFUSED
-        fields = None if challenge is None else challenge.read(body)
+        fields = None if challenge is None else challenge.read(body, headers)
         if fields is not None:
             return await _body_challenge(
                 host, ctx, adapter, accounts, headers, body, challenge, fields)

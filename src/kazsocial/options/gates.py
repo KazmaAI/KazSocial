@@ -1612,31 +1612,67 @@ def _epoch_seconds(timestamp: str) -> int | None:
     return moment if moment < _MILLISECONDS_FROM else None
 
 
+class _Running(dict):
+    """A config without what only the check puts in it, that notes a read of those."""
+
+    def __init__(self, config: dict) -> None:
+        super().__init__(config)
+        self.read: set[str] = set()
+
+    def __missing__(self, key: str) -> object:
+        if key in _ONLY_IN_THE_CHECK:
+            self.read.add(key)
+        raise KeyError(key)
+
+
+def _raises(step: Callable[[], object]) -> Exception | None:
+    try:
+        step()
+    except Exception as exc:  # noqa: BLE001 - what it raised is the answer
+        return exc
+    return None
+
+
 def _run_time_problem(
     loop: asyncio.AbstractEventLoop, method: object, where: str, secret: str,
     headers: dict, body: bytes,
 ) -> list[str]:
     """The verifier and the parser once more, with the config a running adapter has."""
-    config = getattr(getattr(method, "__self__", None), "config", None)
+    inst = getattr(method, "__self__", None)
+    config = getattr(inst, "config", None)
     if not isinstance(config, dict):
         return []
     from kazsocial.modules.conversations.ports import verifying_with
 
-    saved = {key: config.pop(key) for key in _ONLY_IN_THE_CHECK if key in config}
-    try:
-        with verifying_with(secret):
-            _invoke(loop, method, {
-                "headers": headers, "body": body, "secret": secret, "query": {},
-            })
-            _parsed_ids(loop, method, headers, body)
-    except Exception as exc:  # noqa: BLE001 - any raise here is a raise in production
-        return [note(
-            "reads_a_setting_only_the_check_has",
-            f"{where}.verify_webhook: without the check's clock and secret in the "
-            f"config it raised {type(exc).__name__}",
-        )]
-    finally:
-        config.update(saved)
+    steps = (
+        lambda: _invoke(loop, method, {
+            "headers": headers, "body": body, "secret": secret, "query": {},
+        }),
+        lambda: _parsed_ids(loop, method, headers, body),
+    )
+    with verifying_with(secret):
+        for step in steps:
+            saved = {key: config.pop(key) for key in _ONLY_IN_THE_CHECK if key in config}
+            running = _Running(config)
+            inst.config = running
+            try:
+                raised = _raises(step)
+            finally:
+                inst.config = config
+                config.update(saved)
+            # A read is named even when the adapter caught it. A raise counts
+            # only when the same call passes with the check's keys back.
+            if running.read:
+                found = f"it read {', '.join(sorted(running.read))}"
+            elif raised is not None and _raises(step) is None:
+                found = f"it raised {type(raised).__name__}"
+            else:
+                continue
+            return [note(
+                "reads_a_setting_only_the_check_has",
+                f"{where}.verify_webhook: without the check's clock and secret in the "
+                f"config {found}",
+            )]
     return []
 
 

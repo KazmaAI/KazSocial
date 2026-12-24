@@ -13,6 +13,7 @@ import hashlib
 import hmac
 import json
 import sys
+from abc import abstractmethod
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -537,6 +538,7 @@ def test_the_check_names_a_webhook_need_of_the_wrong_type() -> None:
 
     class SamplePort(Port):
         @pure
+        @abstractmethod
         async def verify_webhook(self, headers, body):
             """A signature check."""
 
