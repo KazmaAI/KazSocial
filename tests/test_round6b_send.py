@@ -5,6 +5,7 @@ Each test states the failure the review names (send-0 to send-11).
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -426,5 +427,146 @@ def test_an_expired_permit_on_a_direct_send_is_could_not_tell(ready) -> None:  #
         with pytest.raises(CouldNotTell):
             await _reply(world, world.draft_id)
         assert world.sender.sent == []
+
+    run(scenario())
+
+
+# -- second review: a permit that runs out after the outer check ----------------------
+
+
+def test_a_permit_that_runs_out_during_the_last_reads_keeps_the_reply(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._asking_world(ready, "public-reply", "r6b-permit-late")
+        await _reply(world, world.draft_id)
+        issue, changed, send = (
+            world.governor._issue_permit, world.flows._changed_meanwhile, world.sender.reply,
+        )
+        issued: list = []
+
+        async def short(ctx, decision):
+            permit = await issue(ctx, decision)
+            if not issued:
+                permit = replace(
+                    permit, expires_at=datetime.now(timezone.utc) + timedelta(seconds=15),
+                )
+            issued.append(permit)
+            return permit
+
+        async def slow(*args):
+            found = await changed(*args)
+            if len(issued) == 1:
+                left = (issued[0].expires_at - datetime.now(timezone.utc)).total_seconds()
+                await asyncio.sleep(max(left, 0) + 0.5)
+            return found
+
+        async def checked(ctx, permit, account_id, target, content):
+            # What the network adapter asks before it calls the platform.
+            if datetime.now(timezone.utc) >= permit.expires_at:
+                raise PolicyRefused("The permit does not cover this.", policy_id="governor.permit")
+            return await send(ctx, permit, account_id, target, content)
+
+        world.governor._issue_permit = short
+        world.flows._changed_meanwhile = slow
+        world.sender.reply = checked
+        await private._approve_and_resume(world)
+        assert world.sender.sent == []
+        assert (await private._run_of(world)).status.value == "waiting_for_approval"
+        await private._due_now(world)
+        await world.flows._resume_completed(world.ctx)
+        assert world.sender.sent == ["First wording."]
+
+    run(scenario())
+
+
+# -- second review: a new request ends the hold of the one before ---------------------
+
+
+def test_a_hold_is_over_when_a_person_is_asked_in_place_of_nobody(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world, rules = await quiet._watched(ready, "r6b-held-watch", False)
+        rules.level = CrisisLevel.NONE
+        await quiet._no_person_policy(world)
+        await repair._route_automatic(world, "flows.answer")
+        rules.quiet = (quiet._quiet(),)
+        await world.flows._resume_completed(world.ctx)
+        rules.quiet = ()
+        rules.level = CrisisLevel.WATCH
+        await private._due_now(world)
+        await world.flows._resume_completed(world.ctx)
+        assert world.sender.sent == []
+        state = await world.flows._waiting(world.ctx, await private._run_of(world))
+        assert state.request_id != world.desk.requests[0]
+        await quiet._age_hold(world)  # the person takes two days
+        await repair._matrix_approve(world, state.request_id)
+        await world.flows._resume_completed(world.ctx)
+        assert world.sender.sent == ["A drafted reply."]
+
+    run(scenario())
+
+
+# -- second review: another draft takes over neither an unread row nor an open one ----
+
+
+def test_a_second_draft_does_not_inherit_the_age_of_an_unread_row(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, False, "r6b-aged")
+        private._limited(world)
+        with pytest.raises(NotYet):
+            await _reply(world, world.draft_id)
+        await ready.migrator.execute(
+            "update effect_journal set created_at = now() - interval '2 days' "
+            f"where tenant_id = '{world.tenant}'"
+        )
+        second = await _second_draft(world, "Second wording.")
+        assert (await _reply(world, second)).outcome is Outcome.DONE
+        assert world.sender.sent == ["Second wording."]
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("finished", [False, True], ids=["open", "finished"])
+def test_an_absent_answer_frees_the_draft_key_only_once_finished(ready, finished) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._sending_world(ready, False, f"r6b-absent-{finished}")
+        given: list = []
+        send = world.sender.reply
+
+        async def reply(ctx, permit, account_id, target, content):
+            given.append(content.text)
+            if len(given) == 1:
+                return EffectResult(Outcome.UNKNOWN, content.extras["effect_id"])
+            return await send(ctx, permit, account_id, target, content)
+
+        world.sender.reply = reply
+        assert (await _reply(world, world.draft_id)).outcome is Outcome.UNKNOWN
+        # The platform answers "absent" and the slot is released. With no finish
+        # time the first send may still be on its way, and may still land.
+        kept = "finished_at" if finished else "null"
+        await ready.migrator.execute(
+            f"update effect_journal set status = 'reconciled_absent', finished_at = {kept} "
+            f"where tenant_id = '{world.tenant}';\n"
+            "update flow_runs set status = 'failed', answer_id = null "
+            f"where tenant_id = '{world.tenant}';\n"
+            f"delete from flow_answers where tenant_id = '{world.tenant}'"
+        )
+        await _reply(world, await _second_draft(world, "Second wording."))
+        assert given == ["First wording.", *(["Second wording."] if finished else [])]
+
+    run(scenario())
+
+
+# -- second review: an approval that ran out is not sent, however soon it is tried ----
+
+
+def test_an_approval_that_ran_out_before_the_first_try_is_not_sent(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world = await private._asking_world(ready, "public-reply", "r6b-ran-out-first")
+        await _reply(world, world.draft_id)
+        await private._approve_and_resume(world, private._expire)
+        assert world.sender.sent == []
+        ended = await private._run_of(world)
+        assert ended.status.value == "refused"
+        (told,) = await private._told(world, ended.id)
+        assert "expired" in told, told
 
     run(scenario())
