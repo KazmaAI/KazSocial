@@ -229,7 +229,7 @@ CODES: dict[str, Code] = {
         'ارفض قبل أي طلب. الرفض يعني أن شيئا لم يُرسل.',
     ),
     'wired_method_raised': Code(
-        'رفعت طريقة موصولة خطأ: {detail}.',
+        'رفعت طريقة موصولة خطأ.',
         "Open the line named above. The check lends the adapter what the runtime lends: "
         "config['database'], answering from fixtures.ROWS; config['secrets']; config['http'], "
         "answering fixtures.HTTP_ANSWER; and the calls in runtime_needs.",
@@ -646,6 +646,29 @@ CODES: dict[str, Code] = {
         'Give SIGNED_WEBHOOK a timestamp, or no_timestamp with the https page.',
         'أعط SIGNED_WEBHOOK وقتا، أو no_timestamp بصفحة https.',
     ),
+    'timestamp_is_not_epoch_seconds': Code(
+        'وقت المثال ليس الساعة بالثواني منذ 1970.',
+        'Give SIGNED_WEBHOOK timestamp as whole epoch seconds, whatever unit the header uses.',
+        'اجعل timestamp في SIGNED_WEBHOOK ثواني صحيحة منذ 1970 مهما كانت وحدة الترويسة.',
+    ),
+    'reads_a_setting_only_the_check_has': Code(
+        'التحقق يقرأ إعداداً لا يوجد إلا في الفحص.',
+        'Read the clock as self.config.get("now", time.time()) and the secret with '
+        'webhook_secret(self.config).',
+        'اقرأ الساعة بـ self.config.get("now", time.time()) والسر بـ webhook_secret(self.config).',
+    ),
+    'accepted_a_webhook_for_another_address': Code(
+        'التوقيع قُبل على عنوان غير العنوان الموقّع.',
+        'Name url in SIGNED_WEBHOOK only when the scheme signs {url}.',
+        'سمّ url في SIGNED_WEBHOOK فقط حين يوقّع المخطط {url}.',
+    ),
+    'webhook_need_unknown': Code(
+        'الوحدة تعلن حاجة خطاف لا يعرفها النواة.',
+        'Declare WEBHOOK_CHALLENGE as a BodyChallenge and WEBHOOK_ANSWER as a DeliveryAnswer, '
+        'or leave them out.',
+        'أعلن WEBHOOK_CHALLENGE من نوع BodyChallenge و WEBHOOK_ANSWER من نوع DeliveryAnswer '
+        'أو لا تعلنهما.',
+    ),
     'webhook_arbitrary': Code(
         'جسم موقّع تالف رفع استثناء غير مقصود.',
         'After a valid signature, raise a typed refusal or return an empty read.',
@@ -899,10 +922,8 @@ def note(code: str, en: str, **fields: str) -> Diagnostic:
     spec = CODES[code]
     named = {key: str(value) for key, value in fields.items()}
     ar, do_en, do_ar = spec.ar, spec.do_en, spec.do_ar
-    if "detail" in named:
-        # Put where the sentence asks for it, or after it.
-        ar = (ar.replace("{detail}", named["detail"]) if "{detail}" in ar
-              else f"{ar} {named['detail']}")
+    if named.get("detail"):
+        ar = f"{ar} {named['detail']}"
     if "missing" in named:
         do_en = f"{do_en} {named['missing']}"
         do_ar = f"{do_ar} {named['missing_ar']}"

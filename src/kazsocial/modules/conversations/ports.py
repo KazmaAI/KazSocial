@@ -34,6 +34,7 @@ from types import MappingProxyType
 from typing import Any, ClassVar, Final, NewType
 from uuid import UUID
 
+from kazsocial.kernel.webhooks import BodyChallenge, DeliveryAnswer
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import ConfigError
 from kazsocial.kernel.registry import RegistryKind
@@ -1574,6 +1575,12 @@ class NetworkPort(Port):
     EVENT_EFFECTS: ClassVar[Mapping[str, EventEffect]] = MappingProxyType({})
     #: Interaction kinds whose newer message shows the person no longer blocks.
     UNBLOCKING_KINDS: ClassVar[frozenset[str]] = frozenset()
+    #: The challenge this platform POSTs in a body, answered by the core. None:
+    #: every POST with a body is a delivery.
+    WEBHOOK_CHALLENGE: ClassVar[BodyChallenge | None] = None
+    #: The words this platform expects when a delivery was taken. None: an
+    #: empty answer.
+    WEBHOOK_ANSWER: ClassVar[DeliveryAnswer | None] = None
 
     @pure
     @abstractmethod

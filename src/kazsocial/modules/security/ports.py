@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import re
 from abc import abstractmethod
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -273,6 +275,14 @@ class SignatureAlgorithm(StrEnum):
     ED25519 = "ed25519"
 
 
+class SignatureDigest(StrEnum):
+    """The hash inside an HMAC signature."""
+
+    SHA256 = "sha256"
+    SHA1 = "sha1"
+    SHA512 = "sha512"
+
+
 class SignatureEncoding(StrEnum):
     """How a signature or a secret is written as text."""
 
@@ -295,8 +305,10 @@ class SignatureScheme:
 
     Platforms differ in header names, in what is signed, in the encoding of
     the signature and in whether they send a timestamp. ``signed`` is a
-    template over ``{timestamp}``, ``{message_id}`` and ``{body}``: the first
-    two are their header text and the body is the raw bytes. The signature
+    template over ``{timestamp}``, ``{message_id}``, ``{url}`` and ``{body}``:
+    the first two are their header text and the body is the raw bytes.
+    ``{url}`` is the public address the request came to, as the core knows it
+    (:func:`addressed_as`); without one, nothing verifies. The signature
     header holds one or more candidates (a rotation) separated by
     ``signature_separator``, each encoded as ``signature_encoding`` and after
     ``signature_prefix`` when one is declared. ``secret_encoding`` decodes the
@@ -330,6 +342,8 @@ class SignatureScheme:
     secret_prefix: str = "whsec_"
     timestamp_unit: TimestampUnit = TimestampUnit.SECONDS
     shared_token: bool = False
+    #: The hash of an HMAC signature; Ed25519 has its own and takes no other.
+    digest: SignatureDigest = SignatureDigest.SHA256
 
     def __post_init__(self) -> None:
         """Refuse a declaration that proves nothing, in English and Arabic."""
@@ -349,6 +363,25 @@ class SignatureScheme:
             )
         if not isinstance(self.signed, str):
             refuse("The signed template must be text.", "يجب أن يكون قالب التوقيع نصاً.")
+        for given, known in (
+            (self.algorithm, SignatureAlgorithm),
+            (self.signature_encoding, SignatureEncoding),
+            (self.secret_encoding, SignatureEncoding),
+            (self.timestamp_unit, TimestampUnit),
+            (self.digest, SignatureDigest),
+        ):
+            if not isinstance(given, known):
+                refuse(
+                    f"The scheme names an unknown {known.__name__}.",
+                    f"المخطط يسمي {known.__name__} مجهولاً.",
+                )
+        if self.digest is not SignatureDigest.SHA256 and (
+            self.shared_token or self.algorithm is not SignatureAlgorithm.HMAC_SHA256
+        ):
+            refuse(
+                "Only an HMAC signature names another digest.",
+                "توقيع HMAC وحده يسمي خلاصة أخرى.",
+            )
         if self.shared_token:
             if (
                 self.timestamp_header is not None
@@ -377,7 +410,7 @@ class SignatureScheme:
             fields.append(self.signed[start + 1:end])
             position = end + 1
         for name in fields:
-            if name not in ("body", "timestamp", "message_id"):
+            if name not in ("body", "timestamp", "message_id", "url"):
                 refuse(
                     f"The signed template names an unknown field '{name}'.",
                     f"قالب التوقيع يسمّي حقلاً مجهولاً '{name}'.",
@@ -459,9 +492,29 @@ def _encode_text(raw: bytes, encoding: SignatureEncoding) -> str:
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
 
-def _signed_message(scheme: SignatureScheme, body: bytes, timestamp: str, message_id: str) -> bytes:
+_ADDRESS: ContextVar[str] = ContextVar("kazsocial_webhook_address", default="")
+
+
+@contextmanager
+def addressed_as(url: str) -> Iterator[None]:
+    """For the webhook entry: the public address the request came to.
+
+    A scheme that signs ``{url}`` reads it here and nowhere else. It comes from
+    configuration, never from a header: an outsider writes those.
+    """
+    token = _ADDRESS.set(url)
+    try:
+        yield
+    finally:
+        _ADDRESS.reset(token)
+
+
+def _signed_message(
+    scheme: SignatureScheme, body: bytes, timestamp: str, message_id: str, url: str = "",
+) -> bytes:
     """The bytes a platform signs, from its template."""
     values = {
+        "url": url.encode("utf-8"),
         "body": body,
         "timestamp": timestamp.encode("utf-8"),
         "message_id": message_id.encode("utf-8"),
@@ -578,8 +631,11 @@ def verify_signed_request(
         present, message_id = _header_once(headers, scheme.message_id_header)
         if not present or not message_id:
             return False
+    url = _ADDRESS.get()
+    if "{url}" in scheme.signed and not url:
+        return False
     try:
-        message = _signed_message(scheme, body, timestamp, message_id)
+        message = _signed_message(scheme, body, timestamp, message_id, url)
     except (KeyError, ValueError):
         return False
     key = secret
@@ -597,7 +653,9 @@ def verify_signed_request(
         return _any_candidate(
             presented, scheme, lambda raw: verify_ed25519(key_bytes, raw, message),
         )
-    expected = hmac.new(key_bytes, message, hashlib.sha256).digest()
+    from kazsocial.modules.security.adapters.signing import mac
+
+    expected = mac(scheme.digest, key_bytes, message)
     return _any_candidate(
         presented, scheme, lambda raw: hmac.compare_digest(raw, expected),
     )
@@ -613,11 +671,9 @@ def sign_request_headers(
 ) -> dict[str, str]:
     """The headers that sign *body*: the id, the timestamp and the signature.
 
-    HMAC-SHA256 and a shared token only. Ed25519 signing needs a private key,
+    HMAC and a shared token only. Ed25519 signing needs a private key,
     which this helper does not take; the Ed25519 adapter raises ``NotWired``.
     """
-    import hashlib
-    import hmac
     from datetime import timezone
 
     if not isinstance(secret, str) or not secret.strip():
@@ -625,7 +681,9 @@ def sign_request_headers(
     if scheme.shared_token:
         return {scheme.signature_header: secret}
     if scheme.algorithm is not SignatureAlgorithm.HMAC_SHA256:
-        raise ValueError("only HMAC-SHA256 or a shared token can be signed here")
+        raise ValueError("only HMAC or a shared token can be signed here")
+    if "{url}" in scheme.signed and not _ADDRESS.get():
+        raise ValueError("a signature over the address needs the address")
     key = secret
     if scheme.secret_prefix and key.startswith(scheme.secret_prefix):
         key = key[len(scheme.secret_prefix):]
@@ -633,9 +691,11 @@ def sign_request_headers(
     moment = timestamp if timestamp.tzinfo else timestamp.replace(tzinfo=timezone.utc)
     seconds = int(moment.astimezone(timezone.utc).timestamp())
     stamp = str(seconds * 1000 if scheme.timestamp_unit is TimestampUnit.MILLISECONDS else seconds)
-    message = _signed_message(scheme, bytes(body), stamp, message_id)
-    signature = _encode_text(hmac.new(key_bytes, message, hashlib.sha256).digest(),
-                             scheme.signature_encoding)
+    message = _signed_message(scheme, bytes(body), stamp, message_id, _ADDRESS.get())
+    from kazsocial.modules.security.adapters.signing import mac
+
+    signature = _encode_text(
+        mac(scheme.digest, key_bytes, message), scheme.signature_encoding)
     headers = {scheme.signature_header: scheme.signature_prefix + signature}
     if scheme.timestamp_header is not None:
         headers[scheme.timestamp_header] = stamp

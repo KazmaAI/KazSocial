@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import hmac
 import itertools
 import logging
 import secrets
@@ -22,8 +23,10 @@ from uuid import UUID
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import ConfigError, PolicyRefused, RefusedBeforeEffect
 from kazsocial.kernel.ids import new_id
+from kazsocial.kernel.webhooks import BodyChallenge, DeliveryAnswer, address_of
 from kazsocial.modules.conversations.ports import answering_with, verifying_with
 from kazsocial.modules.runtime.ports import NetworkWebhookReply
+from kazsocial.modules.security.ports import addressed_as
 from kazsocial.modules.storage.ports import CouldNotTell, RouteKind, could_not_tell
 
 logger = logging.getLogger(__name__)
@@ -126,12 +129,70 @@ async def _receive(host, key, method, query, headers, body) -> NetworkWebhookRep
     if host._guard(network) != "webhook":
         return _REFUSED
     adapter = host._registry.network(network)
-    if str(method).upper() in ("GET", "HEAD") or not body:
-        return await _challenge(host, ctx, adapter, accounts, query)
-    headers = _lowered(headers)
-    if headers is None:
+    challenge = getattr(adapter, "WEBHOOK_CHALLENGE", None)
+    answer = getattr(adapter, "WEBHOOK_ANSWER", None)
+    if not isinstance(challenge, BodyChallenge | None) or not isinstance(
+        answer, DeliveryAnswer | None,
+    ):
+        logger.warning("A network declares a webhook need the core does not know.")
         return _REFUSED
-    return await _deliver(host, ctx, adapter, accounts, headers, body)
+    with addressed_as(address_of(host._webhook_url, key)):
+        if str(method).upper() in ("GET", "HEAD") or not body:
+            return await _challenge(host, ctx, adapter, accounts, query)
+        headers = _lowered(headers)
+        if headers is None:
+            return _REFUSED
+        fields = None if challenge is None else challenge.read(body, headers)
+        if fields is not None:
+            return await _body_challenge(
+                host, ctx, adapter, accounts, headers, body, challenge, fields)
+        reply = await _deliver(host, ctx, adapter, accounts, headers, body)
+    if answer is None or reply.status != 200:
+        return reply
+    return replace(
+        reply, body=answer.words.encode(), headers={"content-type": answer.content_type})
+
+
+async def _body_challenge(
+    host, ctx, adapter, accounts, headers, body, challenge, fields,
+) -> NetworkWebhookReply:
+    """Answered only for an open account, after the platform's proof was verified.
+
+    The proof is the body's signature, or the account's own token in the body.
+    """
+    unread = False
+    for account in accounts:
+        if not await host._operational(ctx, account):
+            continue
+        try:
+            if challenge.token_field:
+                proved = await _token_proves(
+                    host, ctx, adapter, account, fields.get(challenge.token_field))
+            else:
+                proved = await host._verified(ctx, account, adapter, headers, body)
+        except CouldNotTell:
+            unread = True
+            continue
+        if not proved:
+            continue
+        said = challenge.answer(fields)
+        if said is None:
+            return _REFUSED
+        return NetworkWebhookReply(
+            status=200, body=said[0], headers={"content-type": said[1]})
+    if unread:
+        raise CouldNotTell("the challenge's secret")
+    return _REFUSED
+
+
+async def _token_proves(host, ctx, adapter, account, sent) -> bool:
+    if account.webhook_challenge_ref is None or not isinstance(sent, str) or not sent:
+        return False
+    found = False
+    for token in await host._webhook_secrets(ctx, account.webhook_challenge_ref, adapter):
+        found |= hmac.compare_digest(
+            sent.encode("utf-8", "surrogatepass"), token.encode("utf-8"))
+    return found
 
 
 async def _challenge(host, ctx, adapter, accounts, query) -> NetworkWebhookReply:

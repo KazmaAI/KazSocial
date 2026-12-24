@@ -61,6 +61,16 @@ and ask that organisation for a tenant setting saying it read its server's
 rules, which a floor refuses without ([examples/mastodon](../examples/mastodon)
 does this).
 
+**How the platform proves a webhook.** Check this before you start. The core
+verifies a signature over the body, with a time, a message id and the public
+address where the platform signs them (HMAC-SHA256, SHA-1 or SHA-512, and
+Ed25519), and a shared token. It answers a challenge in the query, or in a
+JSON body that a field or a request header marks. It cannot yet verify RSA signatures or a bearer token checked
+against a key set, a signature over re-ordered form fields, or answer a body
+challenge whose answer you must compute (a signed echo) or that differs by
+account. A platform that needs one of these needs a change to KazSocial, not
+to your module.
+
 Your module records its own floors the same way, in `kinds.py`, with the
 page and the date in the notes. A staff channel declares no floors (section 5).
 A staff channel declares no network id, no interaction kind and no floor.
@@ -951,6 +961,7 @@ async def connect_and_receive(
 closed address, a bad signature, or a challenge nobody answers; they look the
 same. 503: the platform should deliver again. A GET or an empty body is a
 challenge: it goes to `accept_challenge`, and what you return is the body.
+So is a POST your `WEBHOOK_CHALLENGE` recognises (below).
 Anything else is a delivery: `verify_webhook` runs with the secret of each
 account of the address, and `receive` once. Each item goes to the account its
 `external_account_id` names, when that account's secret signed the body. A
@@ -972,6 +983,49 @@ read it with `challenge_secret(self.config)` (from
 return None when it is empty or does not match. It is never a setting or a
 `module_config` value. A platform whose challenge is answered by signing the
 query reads `webhook_secret(self.config)` there, as `verify_webhook` does.
+
+**A challenge in the body, and words in the answer.** Declare what the
+platform needs as data on your adapter class; the core runs it. Both classes
+are in `kazsocial.kernel.webhooks`.
+
+```text
+WEBHOOK_CHALLENGE = BodyChallenge(when={"type": "url_verification"}, echo="challenge")
+WEBHOOK_ANSWER = DeliveryAnswer("success")
+```
+
+`when` names top-level fields of the JSON body and their exact text. Where a
+request header marks the challenge, name it in `when_header`, such as
+`BodyChallenge(when_header={"x-message-type": "verification"}, echo="challenge")`.
+Everything named must match, at least one is needed, and a header only marks the
+request, it proves nothing. The answer
+is the body's `echo` field, or fixed `words`; `answer_field="name"` sends it as
+`{"name": ...}`. The challenge is answered only after its proof: the signature
+your `verify_webhook` proves, or, for a platform that signs no challenge,
+`token_field="token"`, compared with the account's `webhook_challenge_ref`.
+`DeliveryAnswer(words, content_type=...)` is the body of a 200 for a delivery
+that was taken (plain text, JSON or XML). A staff channel declares the same
+`WEBHOOK_ANSWER`; its challenges go to `handshake`. A declaration of another
+type refuses every webhook, and the module check says so.
+
+**A signature over the address.** Where the platform signs the address it
+posts to, put `{url}` in the scheme's `signed` template, such as
+`"{url}{body}"`. Give `build_runtime` the public addresses exactly as you
+register them: `RuntimeNeeds(network_webhook_url=
+"https://bot.example.org/webhooks/network/{key}", channel_webhook_url=
+"https://bot.example.org/webhooks/channels/{key}")`. The core never reads an
+address from a header. Without the setting, or through `runtime.host.webhook`,
+which has no address, such a signature does not verify. Put the same full
+address in `SIGNED_WEBHOOK["url"]`, and only for such a scheme.
+
+In `fixtures.py` and in your own tests, where no request gives the address, sign
+and verify inside `addressed_as`, from `kazsocial.modules.security.ports`.
+Outside it `sign_request_headers` raises `ValueError` and `verify_webhook` is
+False. Your adapter never calls it.
+
+```text
+with addressed_as(url):
+    headers = sign_request_headers(scheme, secret, body, message_id="m1", timestamp=when)
+```
 
 **A template outside the reply window.** A platform that lets a reviewed
 template pass a closed window declares `approved_templates=True`. Record each
@@ -1168,8 +1222,12 @@ be when only the other account's secret signed it. The check gives the fixture's
 the runtime does and never in the settings: a network reads it with
 `webhook_secret(self.config)`, a staff channel gets it as the `secret`
 argument. `config["secret"]` holds a value no account has during the check.
-When there is a timestamp the check puts the clock in `config["now"]`: read it
-from the config, not from a module global.
+`timestamp` is the clock in whole epoch seconds, whatever unit the header
+uses. When there is one the check puts it in `config["now"]`, a key no running
+adapter has: read `self.config.get("now", time.time())`, never a module global.
+The check runs your verifier and parser once more without it and without
+`config["secret"]`. No running adapter has a `base_url` or `timeout_s` either
+unless `module_config` gives it: read those with `.get` too.
 Built-in wired verifiers are proved the same way. Telegram's fixture is
 `kazsocial.modules.channels.telegram.fixtures`. The check asks for
 `SIGNED_WEBHOOK` only when `INTAKE` is `webhook`. A polling or stream
@@ -2798,7 +2856,7 @@ reference, it is still not echoed anywhere, and an empty or unproved value is
 **Signatures.** Nobody writes cryptography in a module. In `verify_webhook`,
 declare the platform's `SignatureScheme` and return
 `verify_signed_request(scheme, secret, headers, body, now=…, tolerance_s=…)`
-from `kazsocial.modules.security.ports`; it covers HMAC-SHA256 and Ed25519 and
+from `kazsocial.modules.security.ports`; it covers HMAC (SHA-256, or SHA-1 or SHA-512 with `digest=SignatureDigest...`) and Ed25519 and
 answers `False` for every failure. `verify_signed_request` compares in
 constant time; do not compare a signature yourself. `RequestSignerPort`
 (`security.signing.ed25519`, `security.signing.hmac_sha256`) is for code that
@@ -2892,8 +2950,9 @@ if __name__ == "guide_example":
 **A scheme that proves nothing is refused.** `SignatureScheme` checks itself
 where it is written, with a `ConfigError` in English and Arabic: the template
 must include `{body}`; a declared timestamp or message id header must appear
-in the template; every template field must have its header declared; a field
-other than `body`, `timestamp` and `message_id` is unknown; a brace must
+in the template; a timestamp or message id field must have its header declared; a field
+other than `body`, `timestamp`, `message_id` and `url` is unknown, as is an
+algorithm, encoding or time unit the core does not have; a brace must
 close; the signature header and the separator must not be empty; and a shared
 token signs nothing, so it declares no timestamp header, no message id header
 and an empty template. A platform that needs one of these is named with its
@@ -2927,8 +2986,9 @@ verify, and `handshake` answers it directly.
 **The endpoint of a send.** A stub sends nothing and names no host. There is
 no standard `endpoint` key, and the sample simulator answers no URL. When you
 wire a send, read the URL from the adapter's config under a key you choose.
-`build_runtime` passes only `database`, `http`, `secrets` and `allow_private`,
-so put your key in an adapter registry you build and pass as `registry`.
+`build_runtime` passes `database`, `http`, `secrets`, `allow_private` and
+`settings`; give your key as
+`module_config={"desk.channel": {"base_url": ...}}`, with your channel's id.
 Tests pass a loopback URL.
 
 **A refused card.** A wired method may still raise `NotWired` when it

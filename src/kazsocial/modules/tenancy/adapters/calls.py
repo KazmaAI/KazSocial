@@ -18,6 +18,14 @@ _REFUSALS = {
         "What was named does not exist, or cannot be used. المطلوب غير موجود أو لا يمكن استخدامه.",
     ),
     "KZ003": ("tenancy.already_there", "That is already there. هذا موجود بالفعل."),
+    # 0012_lookalike_refusal: not the same as a taken name, which another name cures.
+    "KZ004": (
+        "tenancy.lookalike_address",
+        "Another person has an address that reads like this one and is spelled differently. "
+        "Use that person's address exactly as they spell it, or a different one. "
+        "لشخص آخر عنوان يقرأ كهذا ويُكتب بشكل مختلف. "
+        "استعمل عنوان ذلك الشخص كما يكتبه تماما، أو عنوانا آخر.",
+    ),
 }
 
 

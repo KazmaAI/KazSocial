@@ -70,7 +70,7 @@ class Host:
 
     def __init__(
         self, registry, conversations, flows, effects=None, clock=None, wake=None,
-        item_deadline_s: float | None = None, routes=None,
+        item_deadline_s: float | None = None, routes=None, webhook_url: str | None = None,
     ) -> None:
         self._registry = registry
         self._conversations = conversations
@@ -80,6 +80,9 @@ class Host:
         self._wake = wake
         #: The tenant routes, which a network's webhook address needs.
         self._routes = routes
+        #: The public address of a network webhook, with ``{key}``, for a
+        #: platform that signs it. ``webhook``, which gets no key, has none.
+        self._webhook_url = webhook_url
         self.item_deadline_s = (
             ITEM_DEADLINE_S if item_deadline_s is None or not item_deadline_s > 0
             else min(float(item_deadline_s), ITEM_DEADLINE_MAX_S)
