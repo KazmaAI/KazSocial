@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 5 | 30 |
 | plugins | 11 | 4 | 7 |
-| conversations | 72 | 8 | 64 |
+| conversations | 73 | 8 | 65 |
 | evals | 41 | 0 | 41 |
 | flows | 22 | 7 | 15 |
 | governor | 162 | 16 | 146 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2710** | **143** | **2567** |
+| **all** | **2711** | **143** | **2568** |
 
 ## core
 
@@ -1999,6 +1999,7 @@ calling it raises `NotWired`.
 | `conversations.store.in_memory` | Conversations in the process | المحادثات داخل العملية | stub | `py:kazsocial.modules.conversations.adapters.in_memory:InMemoryConversationStore` |
 | `conversations.store.postgres` | Conversations in Postgres | المحادثات في Postgres | wired | `py:kazsocial.modules.conversations.adapters.postgres:PostgresConversationStore` |
 | `conversations.store_contract` | The shared store of every network's conversations | المخزن المشترك لمحادثات كل المنصات | wired | `py:kazsocial.modules.conversations.ports:ConversationStorePort` |
+| `conversations.table.account_holders` | Table: who holds each platform account | جدول: من يملك كل حساب منصة | stub | `table:conv_account_holders` |
 | `conversations.table.accounts` | Table: connected accounts | جدول: الحسابات المرتبطة | stub | `table:conv_accounts` |
 | `conversations.table.delivery_reports` | Table: failed delivery reports | جدول: بلاغات تعذّر التسليم | stub | `table:conv_delivery_reports` |
 | `conversations.table.draft_versions` | Table: draft versions | جدول: نسخ المسودات | stub | `table:conv_draft_versions` |

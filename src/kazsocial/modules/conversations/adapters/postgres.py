@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
+from kazsocial.kernel.errors import PolicyRefused
 from kazsocial.kernel.ids import MemberId, WorkspaceId
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.modules.conversations.ports import (
@@ -51,7 +52,7 @@ from kazsocial.modules.conversations.ports import (
     SealedReplyToken,
 )
 from kazsocial.kernel.base import Adapter
-from kazsocial.modules.conversations.adapters import store_accounts, store_sql, store_templates
+from kazsocial.modules.conversations.adapters import store_accounts, store_holders, store_sql, store_templates
 from kazsocial.modules.effects.ports import EffectRecord
 
 
@@ -61,7 +62,30 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     option_id = "conversations.store.postgres"
 
     async def save_account(self, ctx: Context, account: ConnectedAccount) -> ConnectedAccountId:
-        return await store_sql.save_account(self, ctx, account)
+        try:
+            return await store_sql.save_account(self, ctx, account)
+        except Exception as exc:
+            # The database's trigger keeps one platform account to one organisation.
+            constraint = getattr(getattr(exc, "diag", None), "constraint_name", None)
+            if constraint != "conv_account_one_holder":
+                raise
+            raise PolicyRefused(
+                "This platform account is already connected on this installation. "
+                "هذا الحساب على المنصة متصل بالفعل في هذا التثبيت.",
+                policy_id="conversations.account.held",
+            ) from None
+
+    async def holds_account(self, ctx: Context, network: str, external_id: str) -> bool:
+        return await store_holders.holds_account(self, ctx, network, external_id)
+
+    async def contested_accounts(self) -> int:
+        return await store_holders.contested_accounts(self)
+
+    async def record_stop(
+        self, ctx: Context, account_id: ConnectedAccountId,
+        reports: tuple[ReceivedInteraction, ...],
+    ) -> None:
+        await store_holders.record_stop(self, ctx, account_id, reports)
 
     async def get_account(self, ctx: Context, account_id: ConnectedAccountId) -> ConnectedAccount:
         return await store_sql.get_account(self, ctx, account_id)

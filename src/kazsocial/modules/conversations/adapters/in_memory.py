@@ -191,6 +191,17 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     ) -> None:
         self._not_wired()
 
+    async def holds_account(self, ctx: Context, network: str, external_id: str) -> bool:
+        self._not_wired()
+
+    async def contested_accounts(self) -> int:
+        self._not_wired()
+
+    async def record_stop(
+        self, ctx: Context, account_id: ConnectedAccountId, reports: tuple,
+    ) -> None:
+        self._not_wired()
+
     async def opt_out_words(self, ctx: Context) -> tuple[str, ...]:
         self._not_wired()
 

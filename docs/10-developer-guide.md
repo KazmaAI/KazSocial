@@ -1016,23 +1016,49 @@ that was taken (plain text, JSON or XML). A staff channel declares the same
 `WEBHOOK_ANSWER`; its challenges go to `handshake`. A declaration of another
 type refuses every webhook, and the module check says so.
 
+**One account, one organisation.** On one installation a platform account (the
+network and the platform's account id) is held by one organisation at a time,
+and the database keeps it. Saving a connected account that another organisation
+holds is refused (`PolicyRefused`, `conversations.account.held`), and the
+message does not say who holds it. An account that needs signing in, or whose
+organisation is suspended, is still held. Disconnecting releases it. Where an
+upgrade finds two organisations holding one account, neither holds it: both keep
+their rows, the start says how many there are, and reports that name it go to
+neither until one disconnects. Your `finish_connect` lets the refusal through.
+
+**Always name the account.** Fill `external_account_id` wherever the platform
+says which account a report is for. A platform that never says needs one
+address for each account, each at its own URL.
+
+**A report that names an account** goes to the organisation that holds it, and
+only when that account's own secret verified the body. A disconnected account is
+held by nobody: it takes no message in, and still honours what is withdrawn
+from what it kept, when nobody at the address holds the name.
+
 **A report that names no account.** Some platforms sign every account of an
 application with one secret and send a report that names none, such as a request
-to delete a person's data. Leave `external_account_id` empty. What the core does,
-when several accounts of the address verified the body, depends on the kind's
-declared effect:
+to delete a person's data. Leave `external_account_id` empty. What the core does
+follows the kind's declared effect:
 
 | Effect | What happens |
 | --- | --- |
 | `DELETES_PERSON`, `DELETES` | Goes to every account whose secret verified: a deletion only takes away, and an account that holds nothing is unchanged. |
 | `BLOCKS` | Goes to every one of them, with no handle or name: it only stops sending. A newer unblock or an `UNBLOCKING_KINDS` message lifts it on that account. |
-| `UNBLOCKS` | Dropped: a guess would allow a send. |
-| `DELIVERY_FAILED` | Dropped: it changes one particular send. |
-| `NOTHING`, and every message and edit | Dropped. Nothing is guessed. A request to stop in it is honoured by every one of them, with no handle or name, and its words are not stored. |
+| Every other effect, and every message and edit | Stored only when the URL serves one key, that address has exactly one account, and that account's secret verified. Otherwise it is dropped, also where only one account verified. |
 
-If one account's secret cannot be read, the others get the report and the answer
-is 503, so it comes again. Where several organisations share one address, each
-does this for its own accounts.
+A request to stop in a dropped message is still recorded by every account that
+verified, on a path of its own: the common opt-out words only, never an
+organisation's own words, and nothing but the sender's platform id and the
+request (no name, handle, edit id or row about a message). A public message
+counts only when it is addressed to the account, as everywhere. If a secret
+cannot be read, a deletion, a block and a request to stop answer 503, so they
+come again.
+
+**A suspended organisation.** What people withdraw (a request to stop, a
+deletion, a block) is still applied to a suspended organisation whose secret
+verified, at a shared URL or its own. No message is taken in and nothing is
+sent. A delivery that only suspended organisations could take, with nothing
+withdrawn in it, is answered 401. A challenge is never answered for it.
 
 **One address, many organisations.** A platform application has one callback
 URL, and one delivery may carry entries of accounts of several organisations.
@@ -1047,36 +1073,25 @@ reply = await runtime.host.receive_shared_webhook(keys, method, query, headers, 
 `keys` are the keys of every address served at that URL. Each organisation proves
 the signature with its own secret and takes only its own items; nothing in the
 answer or in the log tells one about another. Every address is verified before
-anything is stored, each organisation's address in its own time: one that does
-not answer within 10 seconds counts as unreadable, and each organisation's
-storing has 20 seconds of its own. What was cut off makes the answer 503.
+anything is stored. An address that cannot be looked at holds back, with 503,
+only a report naming an account no other address there holds, and what goes to
+every account.
 
-A report that names no account, other than a deletion or a
-block, is stored only when exactly one account of all the organisations verified
-the body; with more, nobody gets it and it is counted as dropped. When a secret
-of any of them cannot be read, such a report waits and the answer is 503. The
-same holds for a message naming a platform account that two organisations hold
-connected: the secret cannot say whose it is, so neither stores it (an opt-out
-in it is still honoured by both). Disconnect it in the organisation that no
-longer has it.
+**Time.** Each account has its own 10 seconds to verify and its own 20 seconds
+to store, side by side, four at a time, so one that waits takes nobody else's
+time. `receive` and `answer_delivery` have 10 seconds each. What was cut off
+makes the answer 503, and what was stored is still counted. A proved challenge
+is answered at once.
 
-Every key you list counts as an organisation that could own a report that names
-no account. While any of them is not open (its organisation is suspended, its
-address is closed or unknown), such a report, other than a deletion or a block,
-is given to nobody, counted as dropped, and the log says so. It is not sent
-again. A request to stop in it is still honoured by every account that verified.
-Take out the key of an address you closed. Named reports are not affected.
-
-The one answer is 503 when any of
-them could not take it now (the platform sends it again, and a repeat changes
-nothing for those that took it), 401 only when all refuse, and otherwise 200. A
-challenge is answered once. `reply.dropped` counts the items none of them took.
-Each key is returned once, by `open_webhook`: write it where you keep your
+The one answer is 503 when any of them could not take it now (the platform sends
+it again, and a repeat changes nothing for those that took it), 401 only when
+all refuse, and otherwise 200. `reply.dropped` counts the items none of them
+took. Each key is returned once, by `open_webhook`: write it where you keep your
 server's secrets, with the organisation it belongs to, and add or remove it when
 an organisation joins or leaves. A key that is lost is replaced by a new
 `open_webhook` for that organisation. An organisation whose secret cannot be
-read keeps the whole delivery coming back, so take out the key of one that left.
-This does not serve a platform that signs the address it posts to.
+read keeps what it alone may own coming back, so take out the key of one that
+left. This does not serve a platform that signs the address it posts to.
 
 **An answer made for this request.** When the platform wants words computed from
 the request, such as a confirmation code, define this on your adapter:

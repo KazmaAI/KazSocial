@@ -44,6 +44,15 @@ class PostgresTenantRoutes(Adapter, TenantRoutesPort):
 
         return await self._db().dispatcher_transaction(work)
 
+    async def resolve_suspended(self, kind: RouteKind, key: str) -> TenantId | None:
+        async def work(session):
+            found = await session.fetch_value(
+                "select kazsocial_route_suspended(%s, %s)", (str(kind), key),
+            )
+            return None if found is None else TenantId(found)
+
+        return await self._db().dispatcher_transaction(work)
+
     async def add(self, ctx: Context, kind: RouteKind, key: str) -> TenantRoute:
         async def work(session):
             await session.execute(

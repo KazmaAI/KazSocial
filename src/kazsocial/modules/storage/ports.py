@@ -419,6 +419,14 @@ class TenantRoutesPort(Port):
     async def resolve(self, kind: RouteKind, key: str) -> TenantId | None:
         """The organisation *key* routes to, or ``None``: unknown keys are refused, never guessed."""
 
+    @tenantless
+    @abstractmethod
+    async def resolve_suspended(self, kind: RouteKind, key: str) -> TenantId | None:
+        """The suspended organisation *key* routes to, or ``None``.
+
+        Only for what people withdraw, which a suspended organisation still honours.
+        """
+
     @abstractmethod
     async def add(self, ctx: Context, kind: RouteKind, key: str) -> TenantRoute:
         """Route *key* to ``ctx``'s tenant; refused when it already routes to another."""
