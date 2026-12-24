@@ -53,7 +53,7 @@ read in the code and each holds. No new proof or mechanism was added.
 
 | # | Holds now |
 |---|---|
-| 1 | A column a `CHECK` or an enum limits keeps its value when every unique key that holds it differs anyway. |
+| 1 | Replaced by the third review's rule, below. |
 | 2 | After a protected insert, every row with that tenant, account and external id is read, and the row's own id. |
 | 3 | A refused sign-in is reported at the strictest setting too. |
 | 4 | `receive` is watched through a wrapper. Nothing is assigned on the adapter, and `config` is always restored. |
@@ -69,6 +69,30 @@ read in the code and each holds. No new proof or mechanism was added.
 | medium | A caller that passes no `unproved` list gets the sentence as a problem. |
 | low | `No problems.` is the last line again; what is not proved is printed before it. |
 
+## The third review
+
+Six findings, each read in the code; each holds.
+
+**The one rule (1, 2, 3).** A row the proof itself inserts may be refused by
+something that is not a trigger's own `RAISE`, or by any class 23 code. That
+table is then unproved, with the error: no fault of the module, no proof of
+protection. `_psql` asks for `VERBOSITY=verbose`, so the SQLSTATE and the server
+function `exec_stmt_raise` come untranslated. A runner that reports no SQLSTATE
+is taken at its word. One case is left out of the rule: the second copy of a
+stored external id, refused by the module's own key on `external_id`. It is
+neither counted nor unproved; the insert under a new id proves the trigger.
+
+The analysis of closed values and unique keys is gone. Counting past the largest
+number or date stays: without it a correct module with a bounded column would
+often be unproved. A module whose closed column is in a unique key, which the
+second repair proved, is now unproved.
+
+| # | Holds now |
+|---|---|
+| 4 | No answer while tables are read or prepared is said as unproved, not as a fault of the migration. |
+| 5 | A signed intake that cannot be exercised (`config` not a `dict`) is said. |
+| 6 | The string `"Any"` is not judged. |
+
 ## Still open
 
 - Findings 2, 4 and 7 of `codex19a`, above.
@@ -80,9 +104,10 @@ read in the code and each holds. No new proof or mechanism was added.
   the check.
 - A pure method with no check of its own, such as `answer_delivery`, can return
   the wrong type and pass.
-- Where a unique key holds the external id and only closed values beside it, the
-  second copy of the same external id is refused by that key. The insert under a
-  new id is what proves the trigger there.
+- A trigger that refuses under a tombstone with a class 23 code, or not through
+  PL/pgSQL `RAISE`, leaves its table unproved.
+- A closed or bounded column in a unique key, with no value left for the check,
+  leaves its table unproved; `fixtures.ROWS` names words only.
 - A simulator that repeats an arrival id can still hide a lost message; the
   check says so. `tests/test_round8_inlet.py` `_ARRIVES` repeats `m1` and was
   left as it is.

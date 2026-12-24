@@ -2000,7 +2000,7 @@ def _result_matches(result: object, expected: object) -> bool:
         return True
     if isinstance(expected, str):
         head = expected.split("[", 1)[0].split("|", 1)[0].strip()
-        return type(result).__name__ == head
+        return head in {"Any", "typing.Any"} or type(result).__name__ == head
     origin = typing.get_origin(expected)
     if origin is typing.Union or origin is types.UnionType:
         return any(_result_matches(result, item) for item in typing.get_args(expected))

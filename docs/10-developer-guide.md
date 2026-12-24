@@ -1432,8 +1432,11 @@ refused or cleared under a `deleted` tombstone, and that a person tombstone
 of kind `deleted` leaves your content rows. A deletion can arrive before your
 first copy of the content, so your trigger on insert must refuse or clear it
 too: the check inserts a row for a new id, then the same row for another new id
-under a `deleted` tombstone. A table whose columns are too narrow for distinct
-ids, or about which the database gave no answer, is said to be unproved.
+under a `deleted` tombstone. Under a tombstone only your trigger's `RAISE`, with
+a code outside class 23, counts as a refusal. A constraint that refuses a row the
+check writes proves nothing and is not your fault: that table is said to be
+unproved, as is one whose columns are too narrow for distinct ids, or about
+which the database gave no answer.
 
 The tombstone columns are `id`, `tenant_id`, `account_id`, `external_id`,
 `subject` (`content` or `person`), `kind` (`deleted`, `withheld`,

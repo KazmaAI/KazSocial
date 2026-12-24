@@ -294,13 +294,15 @@ def _psql(database: str, sql: str) -> str:
     """Run *sql* inside the local container. psql is not a Python import.
 
     A missing socket means Postgres is still starting. That is retried.
-    A SQL error is not. Any other failure raises :class:`_NoAnswer`.
+    A SQL error is not: it is raised with its SQLSTATE and where the server
+    raised it, which the deletion proof reads. Any other failure raises
+    :class:`_NoAnswer`.
     """
     last = "psql failed"
     for _ in range(8):
         proc = subprocess.run(
             ["docker", "exec", "-i", _state["container"], "psql", "-v", "ON_ERROR_STOP=1",
-             "-U", "postgres", "-d", database, "-q", "-t", "-A"],
+             "-v", "VERBOSITY=verbose", "-U", "postgres", "-d", database, "-q", "-t", "-A"],
             input=sql.encode("utf-8"), capture_output=True, check=False,
         )
         err = proc.stderr.decode("utf-8", "replace")
@@ -311,7 +313,13 @@ def _psql(database: str, sql: str) -> str:
         if "No such file or directory" not in last and "starting up" not in last:
             break
         time.sleep(0.5)
-    raise (RuntimeError if "ERROR:" in last else _NoAnswer)(last[-500:])
+    if "ERROR:" not in last:
+        raise _NoAnswer(last[-500:])
+    # The first line holds the SQLSTATE, the end where the server raised it.
+    said = last[last.index("ERROR:"):]
+    if len(said) > 800:
+        said = said.split("\n", 1)[0][:300] + "\n" + said[-500:]
+    raise RuntimeError(said)
 
 
 def _wait() -> None:
@@ -1150,17 +1158,17 @@ def _prove(
     skipped = False
     for module in networks:
         _doing(f"Proving deletion for {module.id}.", f"يجري إثبات الحذف لـ {module.id}.")
-        owned = tuple(_organisation_tables(module))
-        shared = sorted(set(_actual(module)) - set(owned))
-        if shared:
-            names = ", ".join(shared)
-            _done(
-                f"Shared tables of {module.id}, read-only at run time, not proved for "
-                f"deletion: {names}. Put nothing a network sent in them.",
-                f"جداول {module.id} المشتركة للقراءة فقط وقت التشغيل ولم يثبت حذفها: "
-                f"{names}. لا تضع فيها ما أرسلته شبكة.",
-            )
         try:
+            owned = tuple(_organisation_tables(module))
+            shared = sorted(set(_actual(module)) - set(owned))
+            if shared:
+                names = ", ".join(shared)
+                _done(
+                    f"Shared tables of {module.id}, read-only at run time, not proved for "
+                    f"deletion: {names}. Put nothing a network sent in them.",
+                    f"جداول {module.id} المشتركة للقراءة فقط وقت التشغيل ولم يثبت حذفها: "
+                    f"{names}. لا تضع فيها ما أرسلته شبكة.",
+                )
             if not content_tables(run, module, owned):
                 _state["no_copy"].add(module.id)
                 _done(
@@ -1175,7 +1183,17 @@ def _prove(
                 run, module, _TENANT, _account_for(module.id), tables=owned,
                 rows=fixtures or {}, unproved=unproved,
             )
-        except (RuntimeError, Unanswered) as exc:
+        except (Unanswered, _NoAnswer):
+            print(
+                f"It was not proved that {module.id} clears its copies: the database gave no "
+                "answer while its tables were read or prepared. "
+                f"لم يثبت أن {module.id} يمسح نسخه: لم تُجب قاعدة البيانات أثناء قراءة "
+                "جداوله أو تحضيرها.",
+                flush=True,
+            )
+            skipped = True
+            continue
+        except RuntimeError as exc:
             return [_item(
                 f"{module.id}: the deletion proof could not run: {exc}",
                 f"{module.id}: تعذّر تشغيل إثبات الحذف: {exc}",

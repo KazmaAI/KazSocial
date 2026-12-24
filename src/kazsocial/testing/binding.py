@@ -1250,11 +1250,19 @@ async def _signed_intake(
     fixture = _signed_fixture(type(adapter))
     config = getattr(adapter, "config", None)
     if (
-        fixture is None or not isinstance(config, dict)
+        fixture is None
         or registry.intake(network_id) != "webhook"  # type: ignore[attr-defined]
         or not _method_is_wired(adapter, "verify_webhook", registries)
     ):
         return  # a missing fixture is the signature check's own problem
+    if not isinstance(config, dict):
+        _webhook_notes[network_id] = (
+            f"It was not proved that {network_id} stores and answers its signed webhook: "
+            "the adapter's config is not a dict, so the check cannot give it each account's "
+            f"secret. لم يثبت أن {network_id} يخزّن الويب هوك الموقّع ويجيب عنه: إعداد "
+            "المحول ليس dict، فلا يستطيع الفحص إعطاءه سر كل حساب."
+        )
+        return
     said, expected = fixture.get("external_account_id"), fixture.get("external_id")
     if not (isinstance(said, str) and said and isinstance(expected, str) and expected):
         out.append(coded(

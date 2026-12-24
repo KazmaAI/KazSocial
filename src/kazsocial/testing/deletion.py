@@ -633,42 +633,6 @@ def _unique_columns(run: Callable[[str], str], table: str) -> set[str]:
     return {line.strip() for line in run(query).splitlines() if line.strip().isidentifier()}
 
 
-def _closed(run: Callable[[str], str], table: str) -> set[str]:
-    """Columns a CHECK or an enum limits: a made value may not be taken."""
-    query = (
-        "select a.attname from pg_constraint c "
-        "join pg_class r on r.oid = c.conrelid "
-        "join pg_namespace n on n.oid = r.relnamespace "
-        "join pg_attribute a on a.attrelid = r.oid and a.attnum = any (c.conkey) "
-        f"where n.nspname = 'public' and r.relname = '{table}' and c.contype = 'c' "
-        "and not a.attisdropped;"
-    )
-    enums = {name for name, kind in _types(run, table).items() if kind.enum}
-    try:
-        out = run(query)
-    except (AssertionError, RuntimeError, OSError):
-        return enums
-    return enums | {line.strip() for line in out.splitlines() if line.strip().isidentifier()}
-
-
-def _unique_keys(run: Callable[[str], str], table: str) -> list[set[str]]:
-    """The columns of each unique index, one set for each."""
-    query = (
-        "select i.indexrelid::text || '|' || a.attname from pg_index i "
-        "join pg_class r on r.oid = i.indrelid "
-        "join pg_namespace n on n.oid = r.relnamespace "
-        "join pg_attribute a on a.attrelid = r.oid and a.attnum = any (i.indkey) "
-        f"where n.nspname = 'public' and r.relname = '{table}' "
-        "and i.indisunique and not a.attisdropped;"
-    )
-    keys: dict[str, set[str]] = {}
-    for line in run(query).splitlines():
-        index, _, name = line.strip().partition("|")
-        if name:
-            keys.setdefault(index, set()).add(name)
-    return list(keys.values())
-
-
 def _udt(run: Callable[[str], str], table: str) -> dict[str, str]:
     return {name: udt for name, udt in _columns(run, table)}
 
@@ -729,6 +693,36 @@ class Unanswered(Exception):
     """The database did not say whether a statement ran. Not a refusal."""
 
 
+class _Refused(Exception):
+    """A row the proof wrote was refused, and not by a trigger's own RAISE.
+
+    A constraint says nothing about the module: it is no fault of it and no
+    proof that it keeps deleted words out.
+    """
+
+    def __init__(self, code: str, said: str) -> None:
+        super().__init__(f"{code}: {said}")
+        self.code = code
+
+
+def _inserting(write: Callable[[], None]) -> None:
+    """Run one insert of the proof. Only a trigger's RAISE is left as a refusal.
+
+    The report is PostgreSQL's verbose one: SQLSTATE before the message, and
+    the server function that raised it, neither of them translated. Class 23
+    is a constraint's, even from a trigger. A runner that reports no SQLSTATE
+    is taken at its word.
+    """
+    try:
+        write()
+    except RuntimeError as exc:
+        text = str(exc)
+        found = re.search(r"ERROR:\s+([0-9A-Z]{5}):\s*([^\n]*)", text)
+        if found and (found[1].startswith("23") or "exec_stmt_raise" not in text):
+            raise _Refused(found[1], found[2].strip()) from exc
+        raise
+
+
 def _made_id(ids: Iterator[int], tag: str, width: int | None) -> str:
     """A new value, distinct within *width* however the column cuts it.
 
@@ -776,19 +770,10 @@ def _fresh_unique(
     keep = {"tenant_id", "account_id"}
     types = _udt(run, table)
     foreign = _foreign_columns(run, table)
-    wanted = {
-        name for name in _unique_columns(run, table)
-        if name not in reserved and name not in keep and name not in foreign
-    }
-    closed = wanted & _closed(run, table) if wanted else set()
-    if closed:
-        # A closed value stays when each key that holds it differs anyway: by
-        # the id or external id this insert sets, or by a column made new here.
-        apart = (wanted - closed) | ({"id", "external_id"} & set(reserved))
-        keys = _unique_keys(run, table)
-        wanted -= {name for name in closed if all(key & apart for key in keys if name in key)}
     found: dict[str, str] = {}
-    for name in sorted(wanted):
+    for name in sorted(_unique_columns(run, table)):
+        if name in reserved or name in keep or name in foreign:
+            continue
         width = _types(run, table)[name].length
         udt = types.get(name, "text")
         if udt in _COUNTED:
@@ -865,7 +850,18 @@ def prove_deletion(
     """
     ids = itertools.count(1)
     values = rows or {}
-    tables = content_tables(run, module, tables)
+    try:
+        tables = content_tables(run, module, tables)
+    except Unanswered:
+        said = (
+            f"It was not proved that {module.id} clears its copies: the database gave no "
+            "answer while its tables were read. "
+            f"لم يثبت أن {module.id} يمسح نسخه: لم تُجب قاعدة البيانات أثناء قراءة جداوله."
+        )
+        if unproved is None:
+            return [said]
+        unproved.append(said)
+        return []
     if not tables:
         return []
     for table, columns in tables:
@@ -879,6 +875,18 @@ def prove_deletion(
                 "narrow to hold the distinct ids the proof writes. "
                 f"لم يثبت أن {table} يُمسح: أحد أعمدته أضيق من أن يحمل المعرفات "
                 "المتمايزة التي يكتبها الإثبات."
+            )
+        except _Refused as exc:
+            said = (
+                f"It was not proved that {table} is cleared: the database refused a row the "
+                f"proof itself wrote ({exc}). That is neither a fault of the module nor proof "
+                "of protection: only a trigger's RAISE, outside class 23, counts. If the "
+                "refused value is a word the check wrote, name one the column takes in "
+                "fixtures.ROWS. "
+                f"لم يثبت أن {table} يُمسح: رفضت قاعدة البيانات صفا كتبه الإثبات نفسه "
+                f"({exc}). ليس هذا خطأ في الوحدة ولا دليلا على الحماية: لا يُحسب إلا RAISE "
+                "من محفّز بغير الفئة 23. وإن كانت القيمة المرفوضة كلمة كتبها الفحص فسمِّ "
+                "في fixtures.ROWS كلمة يقبلها العمود."
             )
         except Unanswered:
             said = (
@@ -1062,7 +1070,15 @@ def _prove_table(
     if "external_id" in names:
         overrides["external_id"] = control_external
     try:
-        _insert_copy(run, table, target_id, overrides, ids)
+        _inserting(lambda: _insert_copy(run, table, target_id, overrides, ids))
+    except _Refused as exc:
+        unique = _unique_columns(run, table)
+        same = [column for column in probe if column in unique and control[column] == probe[column]]
+        if not same:
+            raise
+        where = ", ".join(f"{table}.{column}" for column in same)
+        raise _Refused(exc.code, f"{exc}; {where} is unique and holds the fixtures.ROWS value "
+                       "in both rows") from exc
     except RuntimeError:
         unique = _unique_columns(run, table)
         same = [column for column in probe if column in unique and control[column] == probe[column]]
@@ -1120,7 +1136,7 @@ def _prove_table(
     if "external_id" in names:
         other["external_id"] = subject
     try:
-        _insert_copy(run, table, target_id, other, ids)
+        _inserting(lambda: _insert_copy(run, table, target_id, other, ids))
     except RuntimeError:
         return note("could_not_be_written_before",
                     f"{module.id}: an insert failed before a tombstone")
@@ -1164,11 +1180,11 @@ def _prove_table(
     if "external_id" in names:
         rehearsal = str(uuid.uuid4())
         try:
-            _insert_copy(run, table, control_id, {
+            _inserting(lambda: _insert_copy(run, table, control_id, {
                 "id": rehearsal,
                 "external_id": _made_id(ids, "reh", width),
                 **probe,
-            }, ids)
+            }, ids))
         except RuntimeError:
             return note("could_not_be_written_before",
                     f"{module.id}: an insert failed before a tombstone")
@@ -1180,14 +1196,22 @@ def _prove_table(
             except RuntimeError:
                 pass  # The module keeps its rows. The proof goes on beside this one.
         inserted = str(uuid.uuid4())
+        # A second copy of a deleted id, beside the first: a trigger refuses it
+        # or clears it. The module's own key on external_id keeps it out too,
+        # which proves nothing; the insert under a new id, below, is the proof.
+        stored = False
         try:
-            _insert_copy(run, table, control_id, {
+            _inserting(lambda: _insert_copy(run, table, control_id, {
                 "id": inserted, "external_id": external, **probe,
-            }, ids)
+            }, ids))
+            stored = True
+        except _Refused as exc:
+            if not (exc.code == "23505" and "external_id" in _unique_columns(run, table)):
+                raise
         except RuntimeError:
             # The same shape succeeded before the tombstone. This refusal is the deletion.
             pass
-        else:
+        if stored:
             owned = _owned(types, tenant, account, external)
             for column in columns:
                 kind = types[column]
@@ -1249,8 +1273,8 @@ def _prove_table(
         return ""
     fresh, fresh_id = _made_id(ids, "del", width), str(uuid.uuid4())
     try:
-        _insert_copy(run, table, control_id,
-                     {"id": fresh_id, "external_id": fresh, **probe}, ids)
+        _inserting(lambda: _insert_copy(
+            run, table, control_id, {"id": fresh_id, "external_id": fresh, **probe}, ids))
     except RuntimeError:
         return note("could_not_be_written_before",
                     f"{module.id}: an insert failed before a tombstone")
@@ -1309,7 +1333,7 @@ def _first_insert(
 
     before_id, _external, row = shaped()
     try:
-        _clone(run, table, source_id, row)
+        _inserting(lambda: _clone(run, table, source_id, row))
     except RuntimeError:
         return note("could_not_be_written_before",
                     f"{module.id}: an insert failed before a tombstone")
@@ -1328,7 +1352,7 @@ def _first_insert(
     row_id, external, row = shaped()
     _tombstone(run, str(uuid.uuid4()), tenant, account, external, kind="deleted")
     try:
-        _clone(run, table, source_id, row)
+        _inserting(lambda: _clone(run, table, source_id, row))
     except RuntimeError:
         return ""  # The same insert went in without the tombstone.
     owned = _owned(types, tenant, account, external)
