@@ -50,7 +50,7 @@ copy and a deletion pass each other.
   make the call in their 0001 (nothing is installed anywhere). The check accepts
   the call where it asks for a trigger in the text.
 - The copies take no lock of their own: `kazsocial_copy_hold` takes the
-  message's id and then its author's, the keys and order of 0045. A person's
+  message's id and then its author's, the keys and order of 0049. A person's
   deletion already holds the author's. An earlier message of an erased author
   gets no copy, also after they came back.
 - The Mastodon example returns `EffectResult`.
