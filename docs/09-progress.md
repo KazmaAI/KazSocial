@@ -1226,6 +1226,15 @@ Found by the seventh outside builder (an Instagram module from the guide alone,
   (`docs/progress-round7-send.md`).
 - **Medium. On an account that has a post with no id, a public "stop" meant for
   somebody else's post** also opts its writer out.
+- **Medium. Reviewers on a chat connection that was switched off** get no card
+  for a request opened meanwhile until the reviewers change. It is logged.
+- **Medium. The shared webhook address** does not serve a platform that signs
+  the address it posts to, and one organisation whose secret cannot be read
+  makes the platform send the whole delivery again until its key is removed.
+- **Medium. When the platform says a message is gone and clearing its words
+  fails,** the failure is logged and not tried again.
+- **Low. A link code shown in a group while the channel is switched off** is not
+  spent. It ends within 15 minutes.
 - **Low. The guide** points into `examples/`, documents no way to unit test a
   wired send without a permit, and has no full example from start to reply for
   a webhook network.

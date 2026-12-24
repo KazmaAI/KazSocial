@@ -1638,6 +1638,21 @@ class NetworkPort(Port):
     async def receive(self, headers: Mapping[str, str], body: bytes) -> tuple[ReceivedInteraction, ...]:
         """Turn a verified webhook into interactions. Parsing does not call the network."""
 
+    @pure
+    @tenantless
+    async def answer_delivery(
+        self, headers: Mapping[str, str], body: bytes,
+    ) -> DeliveryAnswer | None:
+        """An answer made for this delivery, such as a confirmation code.
+
+        Called only after the signature was verified and something of the
+        delivery was stored. It stores and sends nothing, and it names no person
+        and holds no secret: an answer that carries a sender's id, name or words
+        is not given out. None keeps :attr:`WEBHOOK_ANSWER`.
+        """
+        del headers, body
+        return None
+
     @abstractmethod
     async def fetch_new(
         self, ctx: Context, account_id: ConnectedAccountId, cursor: str | None,

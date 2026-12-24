@@ -26,3 +26,5 @@ class NetworkWebhookReply:
     headers: Mapping[str, str] = field(default_factory=dict)
     taken: int = 0
     dropped: int = 0
+    #: True when this answers a platform's challenge rather than a delivery.
+    challenge: bool = False
