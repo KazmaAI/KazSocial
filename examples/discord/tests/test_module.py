@@ -264,6 +264,7 @@ def test_parse_webhook_reads_a_press_and_the_link_command() -> None:
     link = {
         "id": "made-up-interaction-1", "type": 2, "channel_id": "made-up-chat",
         "user": {"id": "made-up-user-1"},
+        "channel": {"id": "made-up-chat", "type": 1},
         "data": {"name": "link", "options": [{"name": "code", "value": "ab12cd34"}]},
     }
     (command,) = asyncio.run(adapter.parse_webhook({}, json.dumps(link).encode()))

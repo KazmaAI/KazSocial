@@ -2878,7 +2878,8 @@ the key once, in `settings["webhook_key"]`; only its digest is stored. An
 unknown key, a bad signature and a stale timestamp get the same 401, and
 nothing is stored. A press or a message the organisation's rules refuse does
 not raise: the delivery is answered 200, the other messages in it are handled,
-and the presser is told through `acknowledge`. A database fault raises: answer it with HTTP 503, so the
+and a presser is told through `acknowledge`. A text decision (`approve <id>`)
+gets no answer, counted or refused. A database fault raises: answer it with HTTP 503, so the
 chat app sends again. The HTTP address `hooks/channels/{webhook_key}` is
 declared and has no server yet: your own HTTP server calls `receive_webhook`.
 

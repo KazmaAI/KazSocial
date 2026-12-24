@@ -1,4 +1,4 @@
--- 0038_version_text: the words of one draft version, for the module that showed them.
+-- 0039_version_text: the words of one draft version, for the module that showed them.
 --
 -- Null when the version is gone or its words were erased.
 

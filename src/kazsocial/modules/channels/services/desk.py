@@ -194,6 +194,11 @@ _ALREADY = (
     "Your decision was not counted: you already decided this request. "
     "لم يُحتسب قرارك: سبق أن بتتّ في هذا الطلب."
 )
+#: What a presser is told about their own card that already holds a decision.
+_RECORDED = {
+    "accepted": "Your approval is already recorded. موافقتك مسجّلة من قبل.",
+    "rejected": "Your rejection is already recorded. رفضك مسجّل من قبل.",
+}
 #: The longest one answer to a press may take. Chat apps wait a few seconds.
 _ACK_DEADLINE_S = 2.5
 #: Marks a sent card whose message row could not be written, to write it later.
@@ -330,10 +335,11 @@ class ApprovalDesk:
         connection = self._connection()
         channel = self._adapter(connection)
         for message in await channel.parse_webhook(headers, body):
+            # A command may carry no text, so neither question needs any.
             asks = (
-                message.kind is MessageKind.BUTTON_PRESS or (message.text and (
-                    decision_command(message.text) is not None or is_link_request(message)
-                ))
+                message.kind is MessageKind.BUTTON_PRESS
+                or decision_command(message.text) is not None
+                or is_link_request(message)
             )
             if asks and not await tenant_active(self._database, ctx):
                 # A suspended organisation accepts no press, decision or link.
@@ -867,8 +873,12 @@ class ApprovalDesk:
                 and str(card["member_id"]) == str(link["member_id"])
                 and str(card["link_id"]) == str(link["id"])
             )
-            if not same or card["status"] != "pending":
+            if not same:
                 return _NOT_OPEN, None
+            # A second press, or a delivery sent again: the first one stands.
+            if card["status"] != "pending":
+                closed = {**_RECORDED, "expired": _EXPIRED}
+                return closed.get(card["status"], _NOT_OPEN), None
             expires = card["expires_at"]
             if expires is not None and expires <= datetime.now(timezone.utc):
                 await session.execute(

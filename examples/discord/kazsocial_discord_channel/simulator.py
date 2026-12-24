@@ -33,6 +33,7 @@ class DiscordChannelSimulator:
             "token": "made-up-interaction-token",
             "type": 3,
             "channel_id": self.cards[card_index]["channel_id"],
+            "channel": {"id": self.cards[card_index]["channel_id"], "type": 1},
             "user": {"id": user_id},
             "data": {"component_type": 2, "custom_id": custom_id},
         }

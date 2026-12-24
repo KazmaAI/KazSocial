@@ -118,8 +118,11 @@ class DiscordChannel(Adapter, ChannelPort):
             answer = {}
         if not isinstance(answer, dict):
             answer = {}
+        # Without its id the card cannot be named again: not known, never done.
+        if not isinstance(answer.get("id"), str) or not answer["id"]:
+            raise RuntimeError("Discord did not name the message it was asked to post.")
         return SentMessage(
-            external_id=str(answer.get("id", "")),
+            external_id=answer["id"],
             chat_id=str(answer.get("channel_id") or chat_id),
         )
 
@@ -375,14 +378,16 @@ def _incoming(data: object, now) -> IncomingMessage | None:
     details = data.get("data")
     if not (interaction and channel and person and isinstance(details, dict)):
         return None
-    # An interaction from a server carries ``guild_id``; a group message has a
-    # channel of type 3. Only a direct message is one person's own.
+    # Only the bot's own direct message is one person's own. It is a channel of
+    # type 1 outside any server, with interaction context 1 when Discord says
+    # one. Anything not known to be that is not direct.
     room = data.get("channel")
-    shared = (
-        bool(data.get("guild_id")) or member is not None
-        or (isinstance(room, dict) and room.get("type") != 1)
+    direct = (
+        not data.get("guild_id") and member is None
+        and isinstance(room, dict) and room.get("type") == 1
+        and data.get("context", 1) == 1
     )
-    chat_type = ChatType.GROUP if shared else ChatType.DIRECT
+    chat_type = ChatType.DIRECT if direct else ChatType.GROUP
     if data["type"] == 3:
         custom_id = _text(details, "custom_id")
         if not custom_id:

@@ -21,7 +21,8 @@ reproduced: `tests/test_round6b_desk.py` failed on the unrepaired code.
 - **intake-2.** Telegram: a failure before the request leaves, and an answered
   401, 404 or 429, are retryable refusals. An answered 400 or 403 raises the new
   `RefusedByApp`, and the card is settled. A timeout, a 5xx and an unreadable
-  answer stay unknown. The Discord and Slack examples follow the same rule.
+  answer stay unknown. The Discord and Slack examples follow the same rule, except
+  that Discord's 404 (no such chat) is settled.
 - **intake-3.** A card that left but whose row could not be written stays done,
   with its message id in the journal. Three tries are made, then
   `ApprovalDesk.clear_cards` writes the row from the journal, so the words can
@@ -36,8 +37,31 @@ reproduced: `tests/test_round6b_desk.py` failed on the unrepaired code.
   is told that the card expired.
 - The desk also handles a command that carries no `text`.
 - Outside this area, two small migrations let the desk finish a card's record
-  without reading other modules' tables: `effects/0011_effects_noted.sql` and
-  `conversations/0038_version_text.sql`.
+  without reading other modules' tables: `effects/0012_effects_noted.sql` and
+  `conversations/0039_version_text.sql`.
+
+## Found by the review of these repairs, and repaired
+
+- A command with no text (`command="link"`) skipped the suspension check, so a
+  suspended organisation could link a member. Every link now asks.
+- A second press on the presser's own card said it was not counted. It now
+  says the approval or rejection is already recorded; an expired card says so.
+- The Slack example recorded `200 {"ok": false}`, a 401 and a missing address
+  as unknown. Errors of rate or token, 401, 404 and a missing address are now
+  retried; other errors settle the card; Slack's own faults (`internal_error`,
+  `fatal_error`, `service_unavailable`, `request_timeout`), a 5xx and an
+  unreadable body stay unknown.
+- The Discord example called an interaction with no `channel` object direct.
+  Only a channel of type 1, outside a server, in the bot's DM context when one
+  is sent, is direct.
+- A Discord success with no message id is unknown, not sent with an empty id.
+- The owed records are found through a partial index.
+- The migrations are numbered 0012 (effects) and 0039 (conversations), past
+  `r6b-send`'s 0011 and `r6b-inlet`'s 0038. They are on no other branch and
+  were applied to no database, so they were renamed rather than added to.
+- A refused text decision is not answered. Both guides now say so.
+- `tests/test_guide_answers_slack_c.py` called `_terms_sentences` without the
+  profile id it now takes. The call gives one; its assertions are unchanged.
 
 ## Choices
 
@@ -52,8 +76,12 @@ reproduced: `tests/test_round6b_desk.py` failed on the unrepaired code.
 
 - A link made before this repair that holds a group's chat id still gets cards.
   It must be unlinked and linked again. Telegram group ids are negative.
-- A text decision (`approve <id>`) that is refused is not answered: the desk has
-  no other send to tell the sender with.
+- A text decision (`approve <id>`) gets no answer, so a refused one looks to its
+  sender like a counted one. A reply would be a new outward send through the
+  journal.
+- `tests/test_doc_paths.py::test_doc_paths_and_module_paths_exist` fails on the
+  base: both guides name `tests/test_simulator.py` and `tests/test_module.py`
+  of the starters. Every round 6b branch carries the same lines. Not changed.
 - An app that must be answered in the body of the HTTP reply is not supported.
   Discord may expect status 202 when a press is answered by callback; the
   webhook answers 200. Not verified against Discord.
