@@ -27,7 +27,7 @@ import json
 import itertools
 import re
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
@@ -570,7 +570,15 @@ def _sql(value: str) -> str:
 def _read(
     run: Callable[[str], str], table: str, column: str, row_id: str, kind: _Type,
 ) -> str | None:
-    """The value as text, or None when the row is gone. NULL is ``''``.
+    """The value as text, or None when the row is gone. NULL is ``''``."""
+    found = _values(run, table, column, f"id = {_sql(row_id)}", kind)
+    return found[0] if found else None
+
+
+def _values(
+    run: Callable[[str], str], table: str, column: str, where: str, kind: _Type,
+) -> list[str]:
+    """The value of each row *where* selects, as text. NULL is ``''``.
 
     One line per row: a backslash and a line break are escaped, so words on two
     lines are not taken for a row that is not there.
@@ -580,13 +588,27 @@ def _read(
         f"replace(replace(replace(coalesce({shown}, ''), chr(92), chr(92) || chr(92)), "
         "chr(13), chr(92) || 'r'), chr(10), chr(92) || 'n')"
     )
-    query = f"select '|' || {encoded} || '|' from {table} where id = {_sql(row_id)};"
-    for line in run(query).split("\n"):
+    found = []
+    for line in run(f"select '|' || {encoded} || '|' from {table} where {where};").split("\n"):
         line = line.strip()
         if line.startswith("|") and line.endswith("|") and len(line) >= 2:
-            return re.sub(
-                r"\\(.)", lambda m: {"r": "\r", "n": "\n"}.get(m[1], m[1]), line[1:-1])
-    return None
+            found.append(re.sub(
+                r"\\(.)", lambda m: {"r": "\r", "n": "\n"}.get(m[1], m[1]), line[1:-1]))
+    return found
+
+
+def _copies(
+    run: Callable[[str], str], table: str, column: str, kind: _Type, row_id: str,
+    owned: Mapping[str, str],
+) -> list[str]:
+    """What a new row left behind: under its id, or under any id with its external id.
+
+    *owned* is that tenant, account and external id. A trigger can store the
+    row under an id of its own.
+    """
+    same = " and ".join(
+        f"{name} = {_sql(value)}" for name, value in owned.items())
+    return _values(run, table, column, f"id = {_sql(row_id)} or ({same})", kind)
 
 
 def _one_id(run: Callable[[str], str], table: str, tenant: str) -> str:
@@ -609,6 +631,42 @@ def _unique_columns(run: Callable[[str], str], table: str) -> set[str]:
         "and i.indisunique and not a.attisdropped;"
     )
     return {line.strip() for line in run(query).splitlines() if line.strip().isidentifier()}
+
+
+def _closed(run: Callable[[str], str], table: str) -> set[str]:
+    """Columns a CHECK or an enum limits: a made value may not be taken."""
+    query = (
+        "select a.attname from pg_constraint c "
+        "join pg_class r on r.oid = c.conrelid "
+        "join pg_namespace n on n.oid = r.relnamespace "
+        "join pg_attribute a on a.attrelid = r.oid and a.attnum = any (c.conkey) "
+        f"where n.nspname = 'public' and r.relname = '{table}' and c.contype = 'c' "
+        "and not a.attisdropped;"
+    )
+    enums = {name for name, kind in _types(run, table).items() if kind.enum}
+    try:
+        out = run(query)
+    except (AssertionError, RuntimeError, OSError):
+        return enums
+    return enums | {line.strip() for line in out.splitlines() if line.strip().isidentifier()}
+
+
+def _unique_keys(run: Callable[[str], str], table: str) -> list[set[str]]:
+    """The columns of each unique index, one set for each."""
+    query = (
+        "select i.indexrelid::text || '|' || a.attname from pg_index i "
+        "join pg_class r on r.oid = i.indrelid "
+        "join pg_namespace n on n.oid = r.relnamespace "
+        "join pg_attribute a on a.attrelid = r.oid and a.attnum = any (i.indkey) "
+        f"where n.nspname = 'public' and r.relname = '{table}' "
+        "and i.indisunique and not a.attisdropped;"
+    )
+    keys: dict[str, set[str]] = {}
+    for line in run(query).splitlines():
+        index, _, name = line.strip().partition("|")
+        if name:
+            keys.setdefault(index, set()).add(name)
+    return list(keys.values())
 
 
 def _udt(run: Callable[[str], str], table: str) -> dict[str, str]:
@@ -667,16 +725,16 @@ class _Narrow(Exception):
     """A column too narrow to hold one more distinct value."""
 
 
-#: Numbers the values of one proof.
-_ids = itertools.count(1)
+class Unanswered(Exception):
+    """The database did not say whether a statement ran. Not a refusal."""
 
 
-def _made_id(tag: str, width: int | None) -> str:
+def _made_id(ids: Iterator[int], tag: str, width: int | None) -> str:
     """A new value, distinct within *width* however the column cuts it.
 
     A number of this proof comes first, ended by ``-``, so two never meet.
     """
-    number, digits = next(_ids), ""
+    number, digits = next(ids), ""
     while number:
         number, digit = divmod(number, 36)
         digits = "0123456789abcdefghijklmnopqrstuvwxyz"[digit] + digits
@@ -685,8 +743,29 @@ def _made_id(tag: str, width: int | None) -> str:
     return f"{digits}-{tag}-{uuid.uuid4().hex}"[:width]
 
 
+#: Where a counted value starts when the column holds none yet.
+_COUNTED = {
+    "int2": "coalesce(max({0}), 0) + {1}",
+    "int4": "coalesce(max({0}), 0) + {1}",
+    "int8": "coalesce(max({0}), 0) + {1}",
+    "date": "coalesce(max({0}), date '2000-01-01') + {1}",
+    "timestamp": "coalesce(max({0}), timestamp '2000-01-01') + {1} * interval '1 second'",
+    "timestamptz": "coalesce(max({0}), timestamptz '2000-01-01') + {1} * interval '1 second'",
+}
+
+
+def _past(run: Callable[[str], str], table: str, column: str, udt: str, number: int) -> str:
+    """A number, date or time past every one the column holds."""
+    value = f"({_COUNTED[udt].format(column, number)})::{udt}"
+    try:
+        out = run(f"select '|' || {value}::text || '|' from {table};")
+    except RuntimeError as exc:
+        raise _Narrow from exc  # past the end of the type
+    return out.strip().strip("|")
+
+
 def _fresh_unique(
-    run: Callable[[str], str], table: str, reserved: Mapping[str, str],
+    run: Callable[[str], str], table: str, reserved: Mapping[str, str], ids: Iterator[int],
 ) -> dict[str, str]:
     """A new value for each unique column this insert does not already set.
 
@@ -697,24 +776,36 @@ def _fresh_unique(
     keep = {"tenant_id", "account_id"}
     types = _udt(run, table)
     foreign = _foreign_columns(run, table)
+    wanted = {
+        name for name in _unique_columns(run, table)
+        if name not in reserved and name not in keep and name not in foreign
+    }
+    closed = wanted & _closed(run, table) if wanted else set()
+    if closed:
+        # A closed value stays when each key that holds it differs anyway: by
+        # the id or external id this insert sets, or by a column made new here.
+        apart = (wanted - closed) | ({"id", "external_id"} & set(reserved))
+        keys = _unique_keys(run, table)
+        wanted -= {name for name in closed if all(key & apart for key in keys if name in key)}
     found: dict[str, str] = {}
-    for name in sorted(_unique_columns(run, table)):
-        if name in reserved or name in keep or name in foreign:
-            continue
+    for name in sorted(wanted):
         width = _types(run, table)[name].length
         udt = types.get(name, "text")
-        if udt in _NOT_WORDS:
+        if udt in _COUNTED:
+            found[name] = _past(run, table, name, udt, next(ids))
+        elif udt in _NOT_WORDS:
             found[name] = _typed_token(udt)[:width]
         else:
-            found[name] = _made_id("u", width)
+            found[name] = _made_id(ids, "u", width)
     return found
 
 
 def _insert_copy(
     run: Callable[[str], str], table: str, source_id: str, overrides: dict[str, str],
+    ids: Iterator[int],
 ) -> None:
     """Insert a copy. Unique columns get a new value unless the caller set one."""
-    full = {**_fresh_unique(run, table, overrides), **overrides}
+    full = {**_fresh_unique(run, table, overrides, ids), **overrides}
     _clone(run, table, source_id, full)
 
 
@@ -768,10 +859,11 @@ def prove_deletion(
 
     *rows* are the values the module declares in ``fixtures.ROWS``. They supply
     the probe of a column they name. They never exempt a column from the proof.
-    A table whose columns are too narrow to prove is named in *unproved*.
+    A table that could not be proved, for a column too narrow or a statement the
+    database gave no answer to (:class:`Unanswered`), is named in *unproved*.
+    Without that list it is returned as a problem.
     """
-    global _ids
-    _ids = itertools.count(1)
+    ids = itertools.count(1)
     values = rows or {}
     tables = content_tables(run, module, tables)
     if not tables:
@@ -780,18 +872,27 @@ def prove_deletion(
         for column in _unplain(columns):
             return [plain_problem(table, column)]
         try:
-            item = _prove_table(run, module, table, columns, tenant, account, values)
+            item = _prove_table(run, module, table, columns, tenant, account, values, ids)
         except _Narrow:
-            if unproved is not None:
-                unproved.append(
-                    f"It was not proved that {table} is cleared: a column of it is too "
-                    "narrow to hold the distinct ids the proof writes. "
-                    f"لم يثبت أن {table} يُمسح: أحد أعمدته أضيق من أن يحمل المعرفات "
-                    "المتمايزة التي يكتبها الإثبات."
-                )
+            said = (
+                f"It was not proved that {table} is cleared: a column of it is too "
+                "narrow to hold the distinct ids the proof writes. "
+                f"لم يثبت أن {table} يُمسح: أحد أعمدته أضيق من أن يحمل المعرفات "
+                "المتمايزة التي يكتبها الإثبات."
+            )
+        except Unanswered:
+            said = (
+                f"It was not proved that {table} is cleared: the database gave no answer "
+                f"to a statement of the proof. لم يثبت أن {table} يُمسح: لم تُجب قاعدة "
+                "البيانات عن إحدى جمل الإثبات."
+            )
+        else:
+            if item:
+                return [item]
             continue
-        if item:
-            return [item]
+        if unproved is None:
+            return [said]
+        unproved.append(said)
     return []
 
 
@@ -914,7 +1015,7 @@ def _prove_table(
     columns: tuple[str, ...],
     tenant: str,
     account: str,
-    rows: Mapping[str, Mapping[str, object]],
+    rows: Mapping[str, Mapping[str, object]], ids: Iterator[int],
 ) -> str:
     names = {name for name, _udt in _columns(run, table)}
     types = _types(run, table)
@@ -923,8 +1024,8 @@ def _prove_table(
         return note("found_no_row", f"{module.id}: the deletion proof found no row")
     # A made-up id is cut to the length the column declares.
     width = types["external_id"].length if "external_id" in names else None
-    external = _made_id("obj", width)
-    control_external = _made_id("ctl", width)
+    external = _made_id(ids, "obj", width)
+    control_external = _made_id(ids, "ctl", width)
     control_id = str(uuid.uuid4())
     words = _words(columns, types, rows.get(table, {}))
     if isinstance(words, str):
@@ -961,7 +1062,7 @@ def _prove_table(
     if "external_id" in names:
         overrides["external_id"] = control_external
     try:
-        _insert_copy(run, table, target_id, overrides)
+        _insert_copy(run, table, target_id, overrides, ids)
     except RuntimeError:
         unique = _unique_columns(run, table)
         same = [column for column in probe if column in unique and control[column] == probe[column]]
@@ -1019,7 +1120,7 @@ def _prove_table(
     if "external_id" in names:
         other["external_id"] = subject
     try:
-        _insert_copy(run, table, target_id, other)
+        _insert_copy(run, table, target_id, other, ids)
     except RuntimeError:
         return note("could_not_be_written_before",
                     f"{module.id}: an insert failed before a tombstone")
@@ -1065,9 +1166,9 @@ def _prove_table(
         try:
             _insert_copy(run, table, control_id, {
                 "id": rehearsal,
-                "external_id": _made_id("reh", width),
+                "external_id": _made_id(ids, "reh", width),
                 **probe,
-            })
+            }, ids)
         except RuntimeError:
             return note("could_not_be_written_before",
                     f"{module.id}: an insert failed before a tombstone")
@@ -1082,14 +1183,16 @@ def _prove_table(
         try:
             _insert_copy(run, table, control_id, {
                 "id": inserted, "external_id": external, **probe,
-            })
+            }, ids)
         except RuntimeError:
             # The same shape succeeded before the tombstone. This refusal is the deletion.
             pass
         else:
+            owned = _owned(types, tenant, account, external)
             for column in columns:
-                value = read(column, inserted)
-                if value is not None and value not in _cleared(types[column]):
+                kind = types[column]
+                left = _copies(run, table, column, kind, inserted, owned)
+                if any(value not in _cleared(kind) for value in left):
                     return note(
                         "accepted_text",
                         f"{module.id}: a tombstone accepted an insert with text in {table}.{column}",
@@ -1144,9 +1247,10 @@ def _prove_table(
     # A new 'deleted' tombstone, on a new row that holds words.
     if "external_id" not in names:
         return ""
-    fresh, fresh_id = _made_id("del", width), str(uuid.uuid4())
+    fresh, fresh_id = _made_id(ids, "del", width), str(uuid.uuid4())
     try:
-        _insert_copy(run, table, control_id, {"id": fresh_id, "external_id": fresh, **probe})
+        _insert_copy(run, table, control_id,
+                     {"id": fresh_id, "external_id": fresh, **probe}, ids)
     except RuntimeError:
         return note("could_not_be_written_before",
                     f"{module.id}: an insert failed before a tombstone")
@@ -1173,13 +1277,22 @@ def _prove_table(
                 f"{module.id}: an active tombstone accepted text in {table}.{column}",
             )
     return _first_insert(run, module, table, columns, tenant, account, control_id,
-                         probe, other_word, types, width)
+                         probe, other_word, types, width, ids)
+
+
+def _owned(
+    types: Mapping[str, _Type], tenant: str, account: str, external: str,
+) -> dict[str, str]:
+    """The columns that say whose a row is and what it copies, as far as the table has them."""
+    said = {"tenant_id": tenant, "account_id": account, "external_id": external}
+    return {name: value for name, value in said.items() if name in types}
 
 
 def _first_insert(
     run: Callable[[str], str], module: ModuleInfo, table: str, columns: tuple[str, ...],
     tenant: str, account: str, source_id: str, probe: Mapping[str, str],
     other_word: Mapping[str, str], types: Mapping[str, _Type], width: int | None,
+    ids: Iterator[int],
 ) -> str:
     """An id deleted before its first copy: the insert is refused or stores no words.
 
@@ -1190,9 +1303,9 @@ def _first_insert(
     unique = _unique_columns(run, table)
 
     def shaped() -> tuple[str, str, dict[str, str]]:
-        row_id, external = str(uuid.uuid4()), _made_id("new", width)
+        row_id, external = str(uuid.uuid4()), _made_id(ids, "new", width)
         row = {"id": row_id, "external_id": external, **probe}
-        return row_id, external, {**_fresh_unique(run, table, row), **row}
+        return row_id, external, {**_fresh_unique(run, table, row, ids), **row}
 
     before_id, _external, row = shaped()
     try:
@@ -1218,10 +1331,11 @@ def _first_insert(
         _clone(run, table, source_id, row)
     except RuntimeError:
         return ""  # The same insert went in without the tombstone.
+    owned = _owned(types, tenant, account, external)
     for column in columns:
-        # No row is a refusal too: a before-insert trigger that returns null.
-        value = _read(run, table, column, row_id, types[column])
-        if value is not None and value not in _cleared(types[column]):
+        # No row at all is a refusal too: a before-insert trigger that returns null.
+        left = _copies(run, table, column, types[column], row_id, owned)
+        if any(value not in _cleared(types[column]) for value in left):
             return note(
                 "accepted_text",
                 f"{module.id}: a 'deleted' tombstone accepted an insert with text in "

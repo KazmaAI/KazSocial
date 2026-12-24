@@ -132,7 +132,7 @@ def _contract(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[Expla
 def _unproved_polls(module: ModuleInfo) -> list[str]:
     """What the contract stage could not prove about this module's polling."""
     from kazsocial.kernel.registry import RegistryKind, declarations
-    from kazsocial.testing.binding import first_poll_note, webhook_note
+    from kazsocial.testing.binding import first_poll_note, repeated_arrival_note, webhook_note
 
     if not getattr(module, "path", None):
         return []
@@ -140,7 +140,10 @@ def _unproved_polls(module: ModuleInfo) -> list[str]:
     notes = (
         sentence
         for kind, value in found if kind is RegistryKind.NETWORKS
-        for sentence in (first_poll_note(str(value.id)), webhook_note(str(value.id)))
+        for sentence in (
+            first_poll_note(str(value.id)), repeated_arrival_note(str(value.id)),
+            webhook_note(str(value.id)),
+        )
     )
     return [item for item in notes if item]
 
@@ -283,11 +286,15 @@ def _start(name: str) -> None:
         raise RuntimeError(f"the database port is not on 127.0.0.1: {binding!r}")
 
 
+class _NoAnswer(RuntimeError):
+    """psql failed without PostgreSQL saying the statement was wrong."""
+
+
 def _psql(database: str, sql: str) -> str:
     """Run *sql* inside the local container. psql is not a Python import.
 
     A missing socket means Postgres is still starting. That is retried.
-    A SQL error is not.
+    A SQL error is not. Any other failure raises :class:`_NoAnswer`.
     """
     last = "psql failed"
     for _ in range(8):
@@ -304,7 +311,7 @@ def _psql(database: str, sql: str) -> str:
         if "No such file or directory" not in last and "starting up" not in last:
             break
         time.sleep(0.5)
-    raise RuntimeError(last[-500:])
+    raise (RuntimeError if "ERROR:" in last else _NoAnswer)(last[-500:])
 
 
 def _wait() -> None:
@@ -1126,14 +1133,17 @@ def _prove(
     modules: Sequence[ModuleInfo], fixtures: dict[str, dict[str, object]] | None = None,
 ) -> list[Explained]:
     """Kind-only deletion clears the copy. A lift writes nothing back."""
-    from kazsocial.testing.deletion import content_tables, prove_deletion
+    from kazsocial.testing.deletion import Unanswered, content_tables, prove_deletion
 
     networks = [module for module in modules if _kind(module) == "network"]
     if not networks:
         return []
 
     def run(sql: str) -> str:
-        return _psql(_DATABASE, sql)
+        try:
+            return _psql(_DATABASE, sql)
+        except _NoAnswer as exc:
+            raise Unanswered(str(exc)) from exc
 
     found: list[Explained] = []
     proved = False
@@ -1165,7 +1175,7 @@ def _prove(
                 run, module, _TENANT, _account_for(module.id), tables=owned,
                 rows=fixtures or {}, unproved=unproved,
             )
-        except RuntimeError as exc:
+        except (RuntimeError, Unanswered) as exc:
             return [_item(
                 f"{module.id}: the deletion proof could not run: {exc}",
                 f"{module.id}: تعذّر تشغيل إثبات الحذف: {exc}",
@@ -1460,8 +1470,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not found:
         if notice:
             return DID_NOT_RUN
-        print("No problems. لا مشكلات.")
         print(_NOT_PROVED)
+        print("No problems. لا مشكلات.")
         return 0
     for item in found:
         _print(item)

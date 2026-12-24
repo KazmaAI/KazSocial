@@ -1432,7 +1432,8 @@ refused or cleared under a `deleted` tombstone, and that a person tombstone
 of kind `deleted` leaves your content rows. A deletion can arrive before your
 first copy of the content, so your trigger on insert must refuse or clear it
 too: the check inserts a row for a new id, then the same row for another new id
-under a `deleted` tombstone.
+under a `deleted` tombstone. A table whose columns are too narrow for distinct
+ids, or about which the database gave no answer, is said to be unproved.
 
 The tombstone columns are `id`, `tenant_id`, `account_id`, `external_id`,
 `subject` (`content` or `person`), `kind` (`deleted`, `withheld`,
@@ -2053,10 +2054,15 @@ The check also runs your intake, and a wired one has to finish: it names the
 account and network it was asked about and a declared interaction kind, and
 it raises nothing. It then calls each bound action with permits that do not
 cover the call. No request may leave before the permit is checked, whatever
-the method returns afterwards. A wired method returns what its port says,
-whatever your own return annotation says. A wired poll or webhook intake that
-raises `NotWired`, `CredentialsRefused` or `ConsentWithdrawn` against the
-check's stand-ins is a failure. A stream is not driven.
+the method returns afterwards. A wired method that is not pure returns what its
+port says, whatever your own return annotation says; an annotation that cannot
+be tested, such as `Any`, is not judged, and a pure method is checked only for
+what this guide says of it. A wired poll or webhook intake that raises
+`NotWired`, `CredentialsRefused` or `ConsentWithdrawn` against the check's
+stand-ins is a failure. The signed webhook has to be stored and then answered
+with a success status. A stream is not driven. A module that never answers,
+such as a `message_arrives` that never returns, hangs the check: stop it
+yourself.
 
 **What the check does not prove.** It does not prove that one send leaves once,
 that your adapter looks at the permit again after a wait, that two database
@@ -2092,7 +2098,8 @@ def message_arrives(external_account_id: str) -> str:
 The check polls with no cursor, keeps exactly the cursor you returned, calls
 `message_arrives` and polls again: that message must come. Then it polls once
 with nothing new, calls it again and polls: the second must come too. Only
-what that poll itself stored counts, so give each message its own id. Without
+what that poll itself stored counts, so give each message its own id: when both
+have one id, the check says the second is not proved. Without
 `message_arrives` the check says that this was not proved, and does not refuse
 the module.
 

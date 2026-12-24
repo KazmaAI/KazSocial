@@ -46,8 +46,43 @@ LINE names the account on its signed event. Bluesky's poll runs against the
 stand-ins and raises none of the three. Mastodon, the place starter, Slack,
 Discord and the desk starter have nothing newly reached that refuses them.
 
+## The second attack
+
+A second review of the repair (thirteen findings, two medium, one low). Each was
+read in the code and each holds. No new proof or mechanism was added.
+
+| # | Holds now |
+|---|---|
+| 1 | A column a `CHECK` or an enum limits keeps its value when every unique key that holds it differs anyway. |
+| 2 | After a protected insert, every row with that tenant, account and external id is read, and the row's own id. |
+| 3 | A refused sign-in is reported at the strictest setting too. |
+| 4 | `receive` is watched through a wrapper. Nothing is assigned on the adapter, and `config` is always restored. |
+| 5 | `Any` and an annotation `isinstance` cannot take are not judged. |
+| 6 | Each proof counts its own values. |
+| 7 | psql failing without `ERROR:` leaves the table unproved. It is never taken as a refusal. |
+| 8 | A unique integer, date or time is counted past the largest one there. |
+| 9 | Each send that should pass has its own permit, templates included. |
+| 10 | Not bounded. The guides say a module that never answers hangs the check. |
+| 11 | A signed delivery that is stored and then answered other than 2xx is `intake_did_not_complete`. |
+| 12 | The guides claim the return type of methods that are not pure, only. |
+| 13 | Two arrivals with one id are said to be unproved (`repeated_arrival_note`). |
+| medium | A caller that passes no `unproved` list gets the sentence as a problem. |
+| low | `No problems.` is the last line again; what is not proved is printed before it. |
+
 ## Still open
 
-- Findings 2, 4 and 7, above.
-- A simulator that repeats an arrival id can still hide a lost message.
-  `tests/test_round8_inlet.py` `_ARRIVES` repeats `m1`; it was left as it is.
+- Findings 2, 4 and 7 of `codex19a`, above.
+- One proof numbers the values of all its tables, so after about six ordinary
+  tables a later `varchar(1)` column is said to be unproved.
+- A permit still lives 20 seconds of real time: a machine stopped for longer
+  between the permit and the send fails a correct module.
+- A module that never answers, or a Docker or psql process that stalls, hangs
+  the check.
+- A pure method with no check of its own, such as `answer_delivery`, can return
+  the wrong type and pass.
+- Where a unique key holds the external id and only closed values beside it, the
+  second copy of the same external id is refused by that key. The insert under a
+  new id is what proves the trigger there.
+- A simulator that repeats an arrival id can still hide a lost message; the
+  check says so. `tests/test_round8_inlet.py` `_ARRIVES` repeats `m1` and was
+  left as it is.

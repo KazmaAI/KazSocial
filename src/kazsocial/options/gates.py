@@ -1996,19 +1996,24 @@ def _result_matches(result: object, expected: object) -> bool:
 
     if expected is type(None) or expected is None:
         return result is None
+    if expected is typing.Any:
+        return True
     if isinstance(expected, str):
         head = expected.split("[", 1)[0].split("|", 1)[0].strip()
         return type(result).__name__ == head
     origin = typing.get_origin(expected)
     if origin is typing.Union or origin is types.UnionType:
         return any(_result_matches(result, item) for item in typing.get_args(expected))
-    if isinstance(origin, type):
-        element = _element(expected)
-        return isinstance(result, origin) and (
-            element is None or all(isinstance(item, element) for item in result))
-    if isinstance(expected, type):
-        return isinstance(result, expected)
-    return result is not None
+    kind = origin if isinstance(origin, type) else expected
+    if not isinstance(kind, type):
+        return result is not None
+    try:
+        if not isinstance(result, kind):
+            return False
+    except TypeError:  # an annotation isinstance cannot take is not judged
+        return True
+    element = _element(expected)
+    return element is None or all(isinstance(item, element) for item in result)
 
 
 def _expects_sent_message(expected: object) -> bool:
