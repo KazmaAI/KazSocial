@@ -35,3 +35,9 @@ Base: 2e30a29. Tests: `tests/test_gaps_receive.py`.
 - At most 20 accounts of one organisation are claimed at once; the rest follow
   on the next look.
 - A new account is first polled within the worker's idle check.
+
+## A test that changed
+
+`test_gap_events.py::test_what_is_not_an_opt_out_records_none`: its public case
+was a mention saying "stop", which P3 now takes as an opt-out. The case is now a
+public reply that is not addressed to the account.

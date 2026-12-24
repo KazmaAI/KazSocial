@@ -238,8 +238,8 @@ def test_an_opt_out_word_in_a_private_message_is_recorded(ready, text) -> None: 
 @pytest.mark.parametrize("item", [
     _private("dm2", "please do not stop"),
     _private("dm3", "stopwatch"),
-    inbound._message("m4", text="stop"),
-], ids=["inside-a-sentence", "longer-word", "public"])
+    inbound._message("m4", text="stop", kind="conversations.public_reply"),
+], ids=["inside-a-sentence", "longer-word", "public-not-to-us"])
 def test_what_is_not_an_opt_out_records_none(ready, item) -> None:  # noqa: F811
     async def body() -> None:
         world = await _world(ready)
