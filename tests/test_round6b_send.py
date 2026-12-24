@@ -6,6 +6,7 @@ Each test states the failure the review names (send-0 to send-11).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -513,6 +514,13 @@ def test_a_second_draft_does_not_inherit_the_age_of_an_unread_row(ready) -> None
         private._limited(world)
         with pytest.raises(NotYet):
             await _reply(world, world.draft_id)
+        # Its next try is refused before the journal: the first reply is given up.
+        rules = quiet._World(world)
+        rules.blackouts = (quiet._blackout(),)
+        with contextlib.suppress(PolicyRefused):
+            await _reply(world, world.draft_id)
+        rules.blackouts = ()
+        assert (await private._run_of(world)).status.value == "refused"
         await ready.migrator.execute(
             "update effect_journal set created_at = now() - interval '2 days' "
             f"where tenant_id = '{world.tenant}'"

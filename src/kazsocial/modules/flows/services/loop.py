@@ -947,19 +947,29 @@ class FlowService:
         The plain key is one send of this version of the reply. While it may
         have left, it stays the key for every draft, so nothing is sent twice.
         Once it proves that nothing left and it is another draft's, this draft
-        gets a key of its own: it never takes over that row's age or attempts.
-        The row's draft is the publication's, or its text where no publication
-        was written.
+        gets a key of its own. A row that only stopped on a read is still being
+        tried, by whatever draft comes next (an automatic retry writes a new
+        one), and keeps its age; once a run of this interaction has ended since,
+        that reply is given up and the row is like any other. The row's draft is
+        the publication's, or its text where no publication was written.
         """
         plain = _effect_key(action, interaction_id, version, revision)
         database = flow_sql._db(self._store)
 
         async def work(session):
             return await session.fetch_one(
-                "select kazsocial_effect_never_left(%s, %s) as free, e.request_digest, "
+                "with n as (select * from kazsocial_effect_never_left(%s, %s)) "
+                "select n.free and (not n.unread or exists ("
+                "select 1 from flow_runs run where run.tenant_id = %s "
+                "and run.interaction_id = %s and run.action_id <> 'flows.draft' "
+                "and run.status in ('refused', 'failed') and run.updated_at >= n.first_at"
+                ")) as free, e.request_digest, "
                 "kazsocial_publication_draft(%s, e.id) as draft_id "
-                "from kazsocial_effect_delivery(%s, %s) e",
-                (ctx.tenant_id, plain, ctx.tenant_id, ctx.tenant_id, plain),
+                "from n, kazsocial_effect_delivery(%s, %s) e",
+                (
+                    ctx.tenant_id, plain, ctx.tenant_id, interaction_id,
+                    ctx.tenant_id, ctx.tenant_id, plain,
+                ),
             )
 
         row = await database.transaction(ctx, work)

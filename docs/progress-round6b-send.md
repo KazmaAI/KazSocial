@@ -11,8 +11,10 @@ send-10 were refuted and are not touched; isolation-1 is send-5). Tests:
   nothing left (refused, failed, abandoned, or reconciled absent with a finish
   time: `kazsocial_effect_never_left`, effects 0011) and is another draft's,
   the draft's key is `action:interaction:draft:version[:eN]`. A row that only
-  stopped on a read is such proof too, so another draft never takes over its
-  age or attempts. A row that may have left keeps the plain key for every
+  stopped on a read is still being tried, by the same draft or the next (an
+  automatic retry writes a new one), so it keeps the plain key and its age;
+  once a run of the interaction has ended since, another draft gets its own
+  key and takes over neither. A row that may have left keeps the plain key for every
   draft, and so does an absent answer with no finish time: that attempt may
   still land. The answer slot still allows one answer. The row's draft is its publication's;
   with no publication, the draft whose text it carries. Every lasting refusal
@@ -50,7 +52,8 @@ send-10 were refuted and are not touched; isolation-1 is send-5). Tests:
   process died) keeps the plain key for good: another draft of that version
   reads its refusal. The stricter choice.
 - An unread row with no publication and the same words as a new draft is read
-  as that draft's own, with its age.
+  as that draft's own, with its age. So does a new draft that comes while no
+  run of the interaction has ended: the earlier reply still counts as tried.
 - A subject policy that says "careful" answers ASK before the approval step
   also after a person approved, so such an approved reply is never sent and
   its run fails after ten tries. Not in these findings; not changed.
