@@ -37,6 +37,10 @@ when they return.
   expected the name back. `progress-gaps-receive.md` says the row and the
   network id only; the document is right.
 - `test_conversations.py`: 19 table options, not 18.
+- `test_runtime_repair.py::test_a_deleted_person_does_not_regain_handle_history`:
+  the name it expects after the lift came from an observation dated before the
+  deletion. It is now dated after it, by the database's clock.
+- `test_flow_dispatch.py`: the made-up store gained `stop_pending`.
 - `test_could_not_tell.py`: the opt-out words are now read by
   `_record_opt_outs` on the public path.
 
