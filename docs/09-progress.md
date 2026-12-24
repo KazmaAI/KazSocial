@@ -67,6 +67,11 @@ What is merged, each with its own record:
 | `docs/progress-round8-send.md` | Permits that never outlive an approval, edits during a send, blank ids, and floor words that are not kept |
 | `docs/progress-round8-inlet.md` | A shared webhook address never guesses whose a message is, and the check proves the first copy and the first poll |
 | `docs/progress-round8-consent.md` | A platform rule can demand a person, withdrawn consent erases, and a platform's storage limit |
+| `docs/progress-round9-inlet.md` | One webhook address for one organisation, one holder of an account, and housekeeping that hangs |
+| `docs/progress-round9-erase.md` | A withdrawn connection is closed for good, and one platform message gets one answer |
+| `docs/progress-round9-guard.md` | The core stops a module's second send, late send and send after a lost answer |
+| `docs/progress-round9-check.md` | The module check: what it proves, and what it says it does not |
+| `docs/progress-round9-examples.md` | Secrets in logs, wrong times in the LINE example, and an account in standby |
 
 The vault, the connection store and staff webhooks (`ChannelService.receive_webhook`)
 came from `modules-step-5`. A webhook body is verified before anything in it is
@@ -100,8 +105,18 @@ problems, 8 of them serious, and an outside developer built a YouTube comments
 module from the guide alone: it works, and it showed three more serious gaps.
 All 11 are repaired in the `progress-round8` records, with one more found when
 they were put together: a platform rule that asks for a person kept its own words
-about a private message. The medium and low ones are under "Known debts". Next:
-the ninth proof round, with a platform not used before and a new outside review.
+about a private message. The medium and low ones are under "Known debts".
+
+The ninth proof round did not count. An outside review in two halves found 28
+problems, 21 of them serious. Two repairs, of shared webhook addresses and of
+erasing after withdrawn consent, failed a second review, so the owner chose
+simpler designs (decisions 13 and 14). The core now stops the serious mistakes
+of a module while it runs (decision 15). The repairs are in the
+`progress-round9` records and joined on the branch `round9`. **None of it has
+been tested yet**: no local runs until the owner says so, and the monthly
+GitHub minutes return on 1 January 2027. `main` stays as it was until a full run
+is clean. Next after that: the tenth proof round, with a platform not used
+before and a new outside review.
 
 One exception to "the stop-all switch is checked first": replacing a staff card
 whose words are gone (`REMOVAL_ONLY_ACTIONS`). A switch stops sending, and this
@@ -1206,6 +1221,26 @@ nothing is built. Leave them so until the owner asks.
 ## Known debts
 
 These are left for the steps named; none of them blocks step 5.
+
+Found by the ninth outside review (25 Dec 2026), rated medium, and left for
+later work by the owner's rule. What each repair leaves open is in its own
+`progress-round9` record, under "Still open".
+
+- **Medium. The guide's clean-up of a new module removes too much:** the channel
+  simulator the check asks for, and the registration of private kinds that sits
+  in the notes migration of the network starter.
+- **Medium. `new_module.py` looks for taken names in the Python that runs it,**
+  not in the one it recommends installing into.
+- **Medium. The check's stand-ins for the database and the account store differ
+  from the ports:** `read_only=`, `max_lag_s=` and `params=` are refused, and
+  `save_account` returns the account instead of its id.
+- **Medium. The Slack and Discord examples declare working calls as stubs.**
+- **Medium. The deletion proof takes a unique index of several columns apart,**
+  so it can refuse a correct module.
+- **Medium. The Bluesky simulator compares message numbers as words,** so "10"
+  after "9" is not read. Only the simulator does this.
+- **Medium. The Mastodon example** lacks `ACTION_METHODS` and returns its own
+  page instead of `FetchResult`.
 
 Found by the eighth outside review (25 Dec 2026), rated medium or low, and left
 for later work by the owner's rule:

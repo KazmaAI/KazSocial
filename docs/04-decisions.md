@@ -17,6 +17,9 @@ Each decision has a proposal and a status. The status changes to
 | 10 | Modules | A small kernel and one package per capability; X becomes the first network module ([docs/08-modules.md](08-modules.md)) | **Decided**, 11 Dec 2026 |
 | 11 | Official XDK only | XDK for every X call, writes included; the hand-written fallback `x.api.client.v2` is removed | **Decided**, 11 Dec 2026 |
 | 12 | X's developer terms as floors | X's rules on replies, DMs, consent, deletion, AI training and government use become limits no setting can loosen | **Decided**, 11 Dec 2026 |
+| 13 | Webhook addresses | One address serves one organisation and one platform; one organisation holds a platform account at a time | **Decided**, 25 Dec 2026 |
+| 14 | Withdrawn consent | The connection is closed for good and erased; connecting again makes a new record | **Decided**, 25 Dec 2026 |
+| 15 | Module mistakes | The core stops them while it runs; what the module check misses counts only when the core does not stop it | **Decided**, 25 Dec 2026 |
 
 ## 1. Name (decided 24 Dec 2026)
 
@@ -127,3 +130,33 @@ X content, and the Enterprise tier for government use. The rules, what each
 means for the code, and the questions to ask X in writing are in
 [docs/08-modules.md](08-modules.md), "X's rules as floors" and "Open
 questions". This also covers the reading that decision 6 asks for.
+
+## 13. Webhook addresses (decided 25 Dec 2026)
+
+One webhook address serves one organisation and one platform, with as many of
+that organisation's accounts as it likes. Where a platform does not say which
+account a message is for, each account has an address of its own. One
+organisation of an installation holds a platform account at a time. Sharing an
+address between organisations needed the core to guess whose a message was, and
+two repairs of the guessing failed.
+
+## 14. Withdrawn consent (decided 25 Dec 2026)
+
+A connection whose consent was withdrawn is closed for good and erased.
+Connecting the account again makes a new record without the old history.
+Requests to stop and the note of what was already answered carry over. Renewing
+an expired sign-in keeps the record and loses nothing.
+
+## 15. Module mistakes and the finish line (decided 25 Dec 2026)
+
+A check that runs once cannot prove how a module behaves later. So the core
+itself stops the serious mistakes while a module runs: sending twice, sending
+after its permission ended, going on after a send with no answer. From the tenth
+proof round, a mistake the module check misses restarts the count only when the
+core does not stop it either, or when the guide wrongly says the check finds
+it. A person other than the author reviews each module. Before modules from
+strangers are accepted, each module needs its own locked process, which does
+not exist yet.
+
+Nothing is installed anywhere, so until the first installation a change to the
+database need not repair rows written by an older version.
