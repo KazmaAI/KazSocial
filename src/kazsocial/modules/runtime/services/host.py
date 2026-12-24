@@ -179,6 +179,37 @@ class Host:
         """
         return await webhooks.receive(self, key, method, query, headers, body)
 
+    async def receive_shared_webhook(
+        self, keys, method: str, query, headers, body: bytes,
+    ) -> NetworkWebhookReply:
+        """One public address that serves several organisations.
+
+        *keys* are the keys of every address the operator serves at that URL.
+        Each gets the same request: its organisation proves the signature with
+        its own secret and takes only its own items. The one answer says to send
+        again when any could not take it now, and refuses only when all refuse.
+        A challenge is answered once. It does not serve a platform that signs
+        the address it posts to.
+        """
+        return await webhooks.receive_shared(self, keys, method, query, headers, body)
+
+    async def erase_person(self, ctx, account_id, external_user_id: str) -> None:
+        """Erase what this account holds of a person, by the platform's user id.
+
+        The same as a report that the person's account was deleted on the
+        platform, for an operator who was asked to do it by hand.
+        """
+        if not isinstance(external_user_id, str) or not external_user_id.strip():
+            raise PolicyRefused(
+                "Name the person to erase. سمِّ الشخص المطلوب محوه.",
+                policy_id="runtime.intake",
+            )
+        account = await self._conversations.get_account(ctx, account_id)
+        await self._conversations.apply_events(ctx, account.id, (PlatformEvent(
+            effect=EventEffect.DELETES_PERSON, external_id="", occurred_at=self._clock(),
+            external_user_id=external_user_id,
+        ),))
+
     async def _take(
         self, ctx, account, adapter, received, operational: bool, *, polled=None,
     ) -> int:

@@ -95,6 +95,19 @@ class NotPermitted(KazSocialError):
         self.permission = permission
 
 
+class ContentGone(RefusedBeforeEffect):
+    """The platform says the message being answered no longer exists.
+
+    A send raises it only for that definite answer: never for a timeout or an
+    unclear reply, and never for a person who merely blocked the account.
+    Nothing was sent, and the message's stored words are cleared as a reported
+    deletion clears them.
+    """
+
+    def __init__(self, safe_message: str) -> None:
+        super().__init__(safe_message, reason="content_gone")
+
+
 class PolicyRefused(KazSocialError):
     """A policy of the organisation refused the action."""
 

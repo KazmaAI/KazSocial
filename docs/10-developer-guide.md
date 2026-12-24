@@ -69,7 +69,8 @@ JSON body that a field or a request header marks. It cannot yet verify RSA signa
 against a key set, a signature over re-ordered form fields, or answer a body
 challenge whose answer you must compute (a signed echo) or that differs by
 account. A platform that needs one of these needs a change to KazSocial, not
-to your module.
+to your module. A signature carried inside the body can be verified (see "A
+signature inside the body").
 
 Your module records its own floors the same way, in `kinds.py`, with the
 page and the date in the notes. A staff channel declares no floors (section 5).
@@ -970,8 +971,10 @@ account of the address, and `receive` once. Each item goes to the account its
 platform that puts several accounts in one body needs nothing more from you.
 When the body does not name the account at all, leave `external_account_id`
 empty: the item goes to the one account whose secret verified the delivery.
-When more than one account's secret verified it (they share a secret), the
-item is dropped and counted, never guessed. Give each account its own secret. An
+When more than one account's secret verified it (they share a secret), a
+message is dropped and counted, never guessed. Give each account its own secret
+where the platform allows it; where one application signs for all, see "A report
+that names no account". An
 item naming any other account, or one that is switched off, is dropped and
 counted in `reply.dropped`; it never costs the others. Header names reach your
 adapter in lower case through this call. An organisation that is suspended is
@@ -1008,6 +1011,100 @@ your `verify_webhook` proves, or, for a platform that signs no challenge,
 that was taken (plain text, JSON or XML). A staff channel declares the same
 `WEBHOOK_ANSWER`; its challenges go to `handshake`. A declaration of another
 type refuses every webhook, and the module check says so.
+
+**A report that names no account.** Some platforms sign every account of an
+application with one secret and send a report that names none, such as a request
+to delete a person's data. Leave `external_account_id` empty. What the core does,
+when several accounts of the address verified the body, depends on the kind's
+declared effect:
+
+| Effect | What happens |
+| --- | --- |
+| `DELETES_PERSON`, `DELETES` | Goes to every account whose secret verified: a deletion only takes away, and an account that holds nothing is unchanged. |
+| `BLOCKS` | Goes to every one of them, with no handle or name: it only stops sending. A newer unblock or an `UNBLOCKING_KINDS` message lifts it on that account. |
+| `UNBLOCKS` | Dropped: a guess would allow a send. |
+| `DELIVERY_FAILED` | Dropped: it changes one particular send. |
+| `NOTHING`, and every message and edit | Dropped. Nothing is guessed. |
+
+If one account's secret cannot be read, the others get the report and the answer
+is 503, so it comes again. Where several organisations share one address, each
+does this for its own accounts.
+
+**One address, many organisations.** A platform application has one callback
+URL, and one delivery may carry entries of accounts of several organisations.
+Each organisation opens its own address (`open_webhook`, then `join_webhook`),
+stores the application's secret in its own vault, and the operator keeps the
+keys. Then the one route of that URL calls:
+
+```text
+reply = await runtime.host.receive_shared_webhook(keys, method, query, headers, body)
+```
+
+`keys` are the keys of every address served at that URL. Each organisation proves
+the signature with its own secret and takes only its own items; nothing in the
+answer or in the log tells one about another. The one answer is 503 when any of
+them could not take it now (the platform sends it again, and a repeat changes
+nothing for those that took it), 401 only when all refuse, and otherwise 200. A
+challenge is answered once. `reply.dropped` counts the items none of them took.
+Each key is returned once, by `open_webhook`: write it where you keep your
+server's secrets, with the organisation it belongs to, and add or remove it when
+an organisation joins or leaves. A key that is lost is replaced by a new
+`open_webhook` for that organisation. An organisation whose secret cannot be
+read keeps the whole delivery coming back, so take out the key of one that left.
+This does not serve a platform that signs the address it posts to.
+
+**An answer made for this request.** When the platform wants words computed from
+the request, such as a confirmation code, define this on your adapter:
+
+```text
+async def answer_delivery(self, headers, body) -> DeliveryAnswer | None:
+    code = hashlib.sha256(body).hexdigest()[:16]
+    return DeliveryAnswer(json.dumps({"confirmation_code": code}), "application/json")
+```
+
+The core calls it only after the signature was verified and something of the
+delivery was stored. Return None to keep `WEBHOOK_ANSWER`. It reads no account
+secret and writes nothing. Words that carry a sender's id, name or message are
+not sent, and nor are more than 4,096 characters. If it raises, the answer is 503.
+
+**A signature inside the body.** Where the platform posts a form field that holds
+a signature and a payload, do it in `verify_webhook`: split the field, and hand
+`verify_signed_request` the signature as a header of your `SignatureScheme` and
+the signed bytes as the body (`signed="{body}"`, no timestamp or message id
+header). Decode the payload only in `receive`.
+
+**Erasing a person by hand.** A platform that asks for a page of instructions
+instead of a report leaves the work to the operator, who has the person's id on
+the platform: `await runtime.host.erase_person(ctx, account_id, external_user_id)`
+does what a `DELETES_PERSON` report does. Call it for each account that may hold
+them.
+
+**Content that is gone and was never reported.** When a send is refused because
+the message being answered no longer exists, raise
+`kazsocial.kernel.errors.ContentGone(message)` from the send. Raise it only when
+the platform says exactly that: never for a timeout or an unclear answer, never
+for a person who blocked the account, and never for a permission error. The run
+ends refused, staff are told, and the message's stored words and drafts are
+cleared as by a reported deletion. Your message is not kept.
+
+**Who calls `deletions`.** The core never does. A platform that reports no
+deletion by webhook needs your own schedule (an operator's job, not the
+adapter's): for each account, call `adapter.deletions(ctx, account.id, since)`,
+then for each `DeletionKind.CONTENT` call
+`runtime.store.mark_content_deleted(ctx, account.id, external_id, deleted_at)`
+and for each `DeletionKind.PERSON` call `runtime.host.erase_person(ctx,
+account.id, external_id)`. Keep `since` yourself, and catch
+`CredentialsRefused` as above.
+
+**A reply refused before anybody was asked.** A floor, a closed reply window, a
+governor rule or a missing approval desk can end a matched flow before anyone is
+asked. It leaves a refused run and one `flows.run_refused` event with the reason.
+For a private message the event carries the floor's declared title, not the words
+of its verdict. No event is made for what is expected: the person opted out, is
+restricted or blocked the account; the message is unreadable, deleted, edited or
+already waiting for approval; no flow matches; the stop switch or a switched-off
+feature; and a person the circuit does not serve (blocklist, daily limit, outside
+it).
 
 **A signature over the address.** Where the platform signs the address it
 posts to, put `{url}` in the scheme's `signed` template, such as

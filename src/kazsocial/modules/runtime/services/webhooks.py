@@ -24,7 +24,7 @@ from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import ConfigError, PolicyRefused, RefusedBeforeEffect
 from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.webhooks import BodyChallenge, DeliveryAnswer, address_of
-from kazsocial.modules.conversations.ports import answering_with, verifying_with
+from kazsocial.modules.conversations.ports import EventEffect, answering_with, verifying_with
 from kazsocial.modules.runtime.ports import NetworkWebhookReply
 from kazsocial.modules.security.ports import addressed_as
 from kazsocial.modules.storage.ports import CouldNotTell, RouteKind, could_not_tell
@@ -35,6 +35,15 @@ logger = logging.getLogger(__name__)
 #: challenge that is not one.
 _REFUSED = NetworkWebhookReply(status=401, body=b"refused")
 _AGAIN = NetworkWebhookReply(status=503, body=b"try again")
+
+#: What a report that names no account does on every account whose own secret
+#: signed it: a deletion only takes away, and a block only stops sending. A
+#: message, an unblock and a failed send are never guessed.
+_EVERY_ACCOUNT = frozenset(
+    {EventEffect.DELETES, EventEffect.DELETES_PERSON, EventEffect.BLOCKS})
+
+#: The longest answer a network may make for one delivery.
+_MAX_ANSWER = 4_096
 
 
 def _digest(key: str) -> bytes:
@@ -93,13 +102,39 @@ async def close_address(host, ctx, account_id) -> bool:
     return await _move(host, ctx, account_id, None)
 
 
+async def receive_shared(
+    host, keys, method: str, query: Mapping[str, str],
+    headers: Mapping[str, str], body: bytes,
+) -> NetworkWebhookReply:
+    """One request for every address served at one URL, and one combined answer."""
+    replies = []
+    for key in dict.fromkeys(keys):
+        reply = await receive(host, key, method, query, headers, body, shared=True)
+        if reply.challenge and reply.status == 200:
+            return reply
+        replies.append(reply)
+    taken = sum(reply.taken for reply in replies)
+    # Every organisation read the same items: what none of them took was dropped.
+    dropped = max(0, max((r.taken + r.dropped for r in replies), default=0) - taken)
+    ok = [reply for reply in replies if reply.status == 200]
+    if any(reply.status == 503 for reply in replies):
+        return replace(_AGAIN, taken=taken, dropped=dropped)
+    if not ok:
+        return _REFUSED
+    if dropped:
+        logger.warning("%d webhook items were dropped.", dropped)
+    # The one that took something may have made an answer for this request.
+    best = next((reply for reply in ok if reply.taken), ok[0])
+    return replace(best, taken=taken, dropped=dropped)
+
+
 async def receive(
     host, key: str, method: str, query: Mapping[str, str],
-    headers: Mapping[str, str], body: bytes,
+    headers: Mapping[str, str], body: bytes, *, shared: bool = False,
 ) -> NetworkWebhookReply:
     """Never raises for a delivery: what could not be done is answered 503."""
     try:
-        return await _receive(host, key, method, query, headers, body)
+        return await _receive(host, key, method, query, headers, body, shared)
     except Exception as exc:
         logger.warning("A network webhook was not handled: %s", type(exc).__name__)
         return _AGAIN
@@ -111,7 +146,7 @@ def _lowered(headers: Mapping[str, str]) -> dict[str, str] | None:
     return found if len(found) == len(headers) else None
 
 
-async def _receive(host, key, method, query, headers, body) -> NetworkWebhookReply:
+async def _receive(host, key, method, query, headers, body, shared) -> NetworkWebhookReply:
     if not isinstance(key, str) or not key:
         return _REFUSED
     digest = _digest(key)
@@ -146,8 +181,9 @@ async def _receive(host, key, method, query, headers, body) -> NetworkWebhookRep
         if fields is not None:
             return await _body_challenge(
                 host, ctx, adapter, accounts, headers, body, challenge, fields)
-        reply = await _deliver(host, ctx, adapter, accounts, headers, body)
-    if answer is None or reply.status != 200:
+        reply = await _deliver(host, ctx, adapter, accounts, headers, body, shared)
+    # Headers on a delivery's reply are an answer the network made for it.
+    if answer is None or reply.status != 200 or reply.headers:
         return reply
     return replace(
         reply, body=answer.words.encode(), headers={"content-type": answer.content_type})
@@ -179,7 +215,7 @@ async def _body_challenge(
         if said is None:
             return _REFUSED
         return NetworkWebhookReply(
-            status=200, body=said[0], headers={"content-type": said[1]})
+            status=200, body=said[0], headers={"content-type": said[1]}, challenge=True)
     if unread:
         raise CouldNotTell("the challenge's secret")
     return _REFUSED
@@ -216,13 +252,25 @@ async def _challenge(host, ctx, adapter, accounts, query) -> NetworkWebhookReply
                 return NetworkWebhookReply(
                     status=200, body=str(echo).encode(),
                     headers={"content-type": "text/plain; charset=utf-8"},
+                    challenge=True,
                 )
     if unread:
         raise CouldNotTell("the challenge's secret")
     return _REFUSED
 
 
-async def _deliver(host, ctx, adapter, accounts, headers, body) -> NetworkWebhookReply:
+def _names_someone(words: str, items) -> bool:
+    """True when *words* carry a sender's id, name or message."""
+    return any(
+        len(value) >= 4 and value in words
+        for item in items
+        for value in (item.external_user_id, item.handle, item.display_name, item.text)
+    )
+
+
+async def _deliver(
+    host, ctx, adapter, accounts, headers, body, shared: bool,
+) -> NetworkWebhookReply:
     signed: dict[str, object] = {}
     unread: set[str] = set()
     for account in accounts:
@@ -239,17 +287,29 @@ async def _deliver(host, ctx, adapter, accounts, headers, body) -> NetworkWebhoo
     taken = dropped = 0
     groups: dict[str, list] = {}
     refused: dict[str, list] = {}
-    for item in await adapter.receive(headers, body):
-        if not item.external_account_id:
-            # The platform named no account. It is the one whose secret
-            # verified the delivery, and with more than one it is never guessed.
-            if unread:
-                again = True
-                continue
-            if len(signed) != 1:
-                dropped += 1
-                continue
-            item = replace(item, external_account_id=next(iter(signed)))
+    received = await adapter.receive(headers, body)
+    reports = []
+    for item in received:
+        if item.external_account_id:
+            reports.append(item)
+            continue
+        # The platform named no account. What only takes away reaches every
+        # account that signed. Anything else is the one that signed, and with
+        # more than one it is never guessed.
+        effect = host._effect(adapter, item)
+        if effect in _EVERY_ACCOUNT:
+            again = again or bool(unread)
+            if effect is EventEffect.BLOCKS:
+                # No name is copied to an account the person may never have met.
+                item = replace(item, handle="", display_name="")
+            reports.extend(replace(item, external_account_id=name) for name in signed)
+        elif unread:
+            again = True
+        elif len(signed) != 1:
+            dropped += 1
+        else:
+            reports.append(replace(item, external_account_id=next(iter(signed))))
+    for item in reports:
         account = signed.get(item.external_account_id)
         if account is None:
             # An account whose secret could not be read is asked for again. Any
@@ -286,9 +346,23 @@ async def _deliver(host, ctx, adapter, accounts, headers, body) -> NetworkWebhoo
         except Exception as exc:  # asked again, so that no opt-out is lost
             logger.warning("A refused item's withdrawal was not kept: %s", type(exc).__name__)
             again = True
-    if dropped:
+    if dropped and not shared:
         logger.warning("%d webhook items were dropped.", dropped)
-    return NetworkWebhookReply(
+    reply = NetworkWebhookReply(
         status=503 if again else 200, body=b"try again" if again else b"",
         taken=taken, dropped=dropped,
     )
+    make = getattr(adapter, "answer_delivery", None)
+    if again or not taken or make is None:
+        return reply
+    made = await make(headers, body)
+    if made is None:
+        return reply
+    if (
+        not isinstance(made, DeliveryAnswer) or len(made.words) > _MAX_ANSWER
+        or _names_someone(made.words, received)
+    ):
+        logger.warning("A network's answer to a delivery was not given out.")
+        return reply
+    return replace(
+        reply, body=made.words.encode(), headers={"content-type": made.content_type})
