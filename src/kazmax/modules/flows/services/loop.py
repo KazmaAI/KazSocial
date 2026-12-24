@@ -1358,9 +1358,10 @@ class FlowService:
                 running[asyncio.create_task(
                     self._complete(ctx, database, event_id))] = account
 
+        look_again = True
         try:
             while True:
-                if not stopped:
+                if look_again and not stopped:
                     try:
                         await asyncio.wait_for(look(), self.item_deadline_s)
                     except Exception as exc:  # what is under way is not cut off
@@ -1370,6 +1371,10 @@ class FlowService:
                     break
                 finished, _ = await asyncio.wait(
                     running, timeout=_LOOK_AGAIN_S, return_when=asyncio.FIRST_COMPLETED,
+                )
+                # The end of the card clean-up frees no place, so it is no reason to look.
+                look_again = not finished or any(
+                    running[task] != _CLEANUP for task in finished
                 )
                 for task in finished:
                     account = running.pop(task)

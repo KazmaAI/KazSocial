@@ -252,7 +252,13 @@ class _CardSession:
             return {
                 "link_id": "link-1", "member_id": "member-1", "status": self.db.status,
                 "expires_at": None, "channel": "slack.channel",
+                "approval_request_id": "request-1",
             }
+        return None
+
+    async def fetch_value(self, sql: str, args: object) -> object:
+        """Nothing bars this member from deciding."""
+        del sql, args
         return None
 
     async def execute(self, sql: str, args: object) -> None:
