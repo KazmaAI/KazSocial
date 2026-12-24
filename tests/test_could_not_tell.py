@@ -570,6 +570,7 @@ decide.check_feature<decide.recheck|kazsocial_option_enabled
 decide.check_feature<decide.recheck|kazsocial_profile_read_lock
 decide.check_feature<decide.recheck|profile_modules
 flow_sql.get_flow<loop._changed_meanwhile|flows
+flow_sql.held_since<loop._execute_route|flow_holds
 decide.check_approval<decide.recheck|kazsocial_action_visibility
 decide.check_approval<decide.recheck|kazsocial_tenant_setting_text
 loop._revoked<loop.act|kazsocial_dispatch_revoked
@@ -711,6 +712,7 @@ desk._open_in<desk._insert_card|kazsocial_option_enabled
 desk._open_in<desk._insert_card|kazsocial_profile_read_lock
 desk._open_in<desk._insert_card|profile_modules
 flow_sql.get_flow<loop.run|flows
+flow_sql.held_since<loop._execute_route|flow_holds
 flow_sql.get_run<loop._wait|flow_runs
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
 flow_sql.list_flows<loop.match|flows
@@ -812,6 +814,7 @@ decide.check_feature<decide.recheck|kazsocial_option_enabled
 decide.check_feature<decide.recheck|kazsocial_profile_read_lock
 decide.check_feature<decide.recheck|profile_modules
 flow_sql.get_flow<loop._changed_meanwhile|flows
+flow_sql.held_since<loop._execute_route|flow_holds
 decide._request_permits<decide.recheck|kazsocial_request_permits
 loop._revoked<loop.act|kazsocial_dispatch_revoked
 ports.tenant_active<loop._active|kazsocial_tenant_active

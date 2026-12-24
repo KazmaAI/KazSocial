@@ -303,6 +303,7 @@ def _quiet_hours(row: dict) -> QuietHours:
         start=row["starts_at_local"], end=row["ends_at_local"],
         time_zone=str(row["timezone"]), action=QuietAction(str(row["action"])),
         account_id=row["account_id"], archived=bool(row["archived"]),
+        workspace_id=row["workspace_id"],
     )
 
 
@@ -311,8 +312,8 @@ async def quiet_hours(adapter, ctx) -> tuple[QuietHours, ...]:
 
     async def work(session):
         rows = await session.fetch_all(
-            "select id, account_id, timezone, weekdays, starts_at_local, ends_at_local, "
-            "action, archived from quiet_hours order by created_at, id",
+            "select id, account_id, workspace_id, timezone, weekdays, starts_at_local, "
+            "ends_at_local, action, archived from quiet_hours order by created_at, id",
         )
         return tuple(_quiet_hours(row) for row in rows)
 
@@ -325,6 +326,7 @@ def _blackout(row: dict) -> BlackoutPeriod:
         start=row["starts_at"], end=row["ends_at"], note=_note(row),
         account_ids=tuple(row["account_ids"] or ()),
         allow_essential=bool(row["allow_essential"]), archived=bool(row["archived"]),
+        workspace_id=row["workspace_id"],
     )
 
 
@@ -334,7 +336,7 @@ async def blackout_periods(adapter, ctx, since: datetime | None) -> tuple[Blacko
     async def work(session):
         rows = await session.fetch_all(
             "select id, reason, starts_at, ends_at, note_en, note_ar, account_ids, "
-            "allow_essential, archived from blackout_periods "
+            "allow_essential, archived, workspace_id from blackout_periods "
             "where %s::timestamptz is null or ends_at > %s "
             "order by starts_at, id",
             (since, since),

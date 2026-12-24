@@ -610,6 +610,7 @@ class QuietHours:
     action: QuietAction = QuietAction.HOLD
     account_id: ConnectedAccountId | None = None
     archived: bool = False
+    workspace_id: WorkspaceId | None = None  # None: every workspace of the organisation
 
 
 @dataclass(frozen=True, slots=True)
@@ -627,6 +628,7 @@ class BlackoutPeriod:
     account_ids: tuple[ConnectedAccountId, ...] = ()  # empty: every account of the workspace
     allow_essential: bool = True  # public-safety information may still go out
     archived: bool = False
+    workspace_id: WorkspaceId | None = None  # None: every workspace of the organisation
 
 
 @dataclass(frozen=True, slots=True)

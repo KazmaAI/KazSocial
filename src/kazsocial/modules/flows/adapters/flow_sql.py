@@ -311,16 +311,31 @@ async def waiting_runs_without_cards(
     return await _db(adapter).transaction(ctx, work)
 
 
-async def held_since(adapter, ctx, interaction_id, until) -> datetime:
-    """Keep when this reply was first held. See :meth:`FlowStorePort.held_since`."""
+#: A hold is over once a reply run of its interaction has ended since it began:
+#: what is sent after that is another reply.
+_HOLD_OVER = (
+    "exists (select 1 from flow_runs run where run.tenant_id = held.tenant_id "
+    "and run.interaction_id = held.interaction_id and run.action_id <> 'flows.draft' "
+    "and run.status in ('done', 'refused', 'failed', 'unknown') "
+    "and run.updated_at >= held.held_since)"
+)
+
+
+async def held_since(adapter, ctx, interaction_id, until=None) -> datetime | None:
+    """When this reply was first held. See :meth:`FlowStorePort.held_since`."""
 
     async def work(session):
+        if until is None:
+            return await session.fetch_value(
+                "select held.held_since from flow_holds held where held.tenant_id = %s "
+                "and held.interaction_id = %s and not " + _HOLD_OVER,
+                (ctx.tenant_id, interaction_id),
+            )
         return await session.fetch_value(
             "insert into flow_holds as held (tenant_id, interaction_id, held_until) "
             "values (%s, %s, %s) on conflict (tenant_id, interaction_id) do update set "
-            "held_since = case when now() > held.held_until + interval '1 hour' "
-            "then now() else held.held_since end, held_until = excluded.held_until "
-            "returning held_since",
+            "held_since = case when " + _HOLD_OVER + " then now() else held.held_since end, "
+            "held_until = excluded.held_until returning held_since",
             (ctx.tenant_id, interaction_id, until),
         )
 
