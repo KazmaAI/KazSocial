@@ -254,13 +254,18 @@ def _sample(tmp_path: Path):
     ), "sample_network", tmp_path, builtin=False)
 
 
-def _proof(tmp_path: Path, sql: str) -> tuple[list, list]:
+def _verbose(statement: str) -> str:
+    """As the check's own psql reports an error: with its SQLSTATE and where it was raised."""
+    return _database("\\set VERBOSITY verbose\n" + statement)
+
+
+def _proof(tmp_path: Path, sql: str, run=_database) -> tuple[list, list]:
     from kazsocial.testing.deletion import prove_deletion
 
     _fresh(_SEED, sql)
     unproved: list[str] = []
     found = prove_deletion(
-        _database, _sample(tmp_path), _TENANT, _ACCOUNT, tables=("kx_copy",), unproved=unproved)
+        run, _sample(tmp_path), _TENANT, _ACCOUNT, tables=("kx_copy",), unproved=unproved)
     return found, unproved
 
 
@@ -334,17 +339,170 @@ def _keyed(column: str, key: str) -> str:
     return _table().replace(text, f"    body text not null default '',\n    {column},\n    {key}\n")
 
 
-def test_a_closed_value_in_a_unique_key_is_kept(tmp_path: Path) -> None:
-    sql = _keyed("slot varchar(1) not null default 'u' check (slot = 'u')",
-                 "unique (tenant_id, account_id, external_id, slot)")
-    assert _proof(tmp_path, sql) == ([], [])
+def _unproved_for(result: tuple[list, list], code: str) -> None:
+    found, unproved = result
+    assert found == [] and len(unproved) == 1, result
+    assert "not proved" in unproved[0] and "لم يثبت" in unproved[0], unproved
+    assert code in unproved[0] and "fixtures.ROWS" in unproved[0], unproved
+
+
+@pytest.mark.parametrize("column, key", [
+    # A closed value the check cannot make another of.
+    ("slot varchar(1) not null default 'u' check (slot = 'u')",
+     "unique (tenant_id, account_id, external_id, slot)"),
+    # A number with no room past the row already there.
+    ("seq integer not null default 1000000000 check (seq between 0 and 1000000000)",
+     "unique (tenant_id, seq)"),
+], ids=["closed", "bounded"])
+def test_a_row_of_the_proofs_own_that_a_constraint_refuses_is_not_blamed(
+    tmp_path: Path, column: str, key: str,
+) -> None:
+    _unproved_for(_proof(tmp_path, _keyed(column, key), _verbose), "23514")
+
+
+@pytest.mark.parametrize("insert, code", [
+    # The guard breaks a constraint of the table: nothing says it guards.
+    ("NEW.body = NULL;", "23502"),
+    # A trigger that refuses with a constraint's own code cannot be told apart.
+    ("raise exception using errcode = 'check_violation';", "23514"),
+])
+def test_a_constraint_under_a_tombstone_is_not_proof(
+    tmp_path: Path, insert: str, code: str,
+) -> None:
+    _unproved_for(_proof(tmp_path, _guard(insert), _verbose), code)
+
+
+@pytest.mark.parametrize("insert", [
+    "raise exception 'no';",
+    "raise exception using errcode = 'insufficient_privilege';",
+], ids=["plain", "own-code"])
+def test_a_triggers_raise_is_protection(tmp_path: Path, insert: str) -> None:
+    assert _proof(tmp_path, _guard(insert), _verbose) == ([], [])
+
+
+def test_a_duplicate_of_a_stored_copy_may_be_refused_by_its_own_key(tmp_path: Path) -> None:
+    sql = _guard("raise exception 'no';").replace(
+        "    body text not null default ''\n",
+        "    body text not null default '',\n    unique (account_id, external_id)\n")
+    assert _proof(tmp_path, sql, _verbose) == ([], [])
+
+
+@pytest.mark.parametrize("column, key", [
+    ("seq integer not null default 1 check (seq > 0)", "unique (tenant_id, seq) include (id)"),
+    ("revision integer not null default 1 check (revision > 0)",
+     "unique (tenant_id, external_id, revision)"),
+], ids=["include", "revision"])
+def test_a_number_in_a_key_is_made_new(tmp_path: Path, column: str, key: str) -> None:
+    assert _proof(tmp_path, _keyed(column, key), _verbose) == ([], [])
+
+
+@pytest.mark.parametrize("folder, network", [
+    ("templates/network/kazsocial_place_network", "place.network"),
+    ("examples/mastodon/kazsocial_mastodon_network", "mastodon.network"),
+])
+def test_the_starter_and_mastodon_stay_proved_under_the_rule(folder: str, network: str) -> None:
+    from kazsocial.kernel.i18n import Bilingual
+    from kazsocial.kernel.loader import ModuleInfo
+    from kazsocial.kernel.manifest import ModuleManifest
+    from kazsocial.testing.deletion import content_tables, prove_deletion
+
+    root = Path(__file__).resolve().parents[1] / folder
+    _fresh(_SEED, *(
+        path.read_text(encoding="utf-8") for path in sorted((root / "migrations").glob("*.sql"))))
+    module = ModuleInfo(ModuleManifest(
+        id=network, version="0.0.0", title=Bilingual("Sample", "عينة"),
+        layer=6, kernel="0.1.0",
+    ), root.name, root, builtin=False)
+    tables = content_tables(_verbose, module)
+    assert tables, "no content table was read"
+    for table, _columns in tables:
+        _database(
+            f"insert into {table} (id, tenant_id, account_id, external_id) values "
+            f"('00000000-0000-7000-8000-0000000000d1', '{_TENANT}', '{_ACCOUNT}', 'seed');")
+    unproved: list[str] = []
+    assert prove_deletion(_verbose, module, _TENANT, _ACCOUNT, unproved=unproved) == []
+    assert unproved == []
+
+
+def test_the_checks_psql_keeps_the_sqlstate_and_where_it_was_raised(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from kazsocial.testing import check
+
+    ran: list = []
+    stderr = (
+        "psql:<stdin>:1: ERROR:  P0001: no\nDETAIL:  " + "y" * 3000
+        + "\nLOCATION:  exec_stmt_raise, pl_exec.c:1\n"
+    )
+
+    def run(command: list, **kwargs: object) -> object:
+        ran.extend(command)
+        return SimpleNamespace(returncode=3, stdout=b"", stderr=stderr.encode())
+
+    monkeypatch.setitem(check._state, "container", "made-up")
+    monkeypatch.setattr(check.subprocess, "run", run)
+    with pytest.raises(RuntimeError) as caught:
+        check._psql("made_up", "select 1;")
+    said = str(caught.value)
+    assert "ERROR:  P0001: no" in said and "exec_stmt_raise" in said, said
+    assert "VERBOSITY=verbose" in ran
+
+
+def test_no_answer_while_the_tables_are_read_is_not_the_migrations_fault(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture,
+) -> None:
+    from kazsocial.testing import check
+
+    def silent(database: str, sql: str) -> str:
+        raise check._NoAnswer("server closed the connection unexpectedly")
+
+    monkeypatch.setattr(check, "_kind", lambda module: "network")
+    monkeypatch.setattr(check, "_organisation_tables", lambda module: ["kx_copy"])
+    monkeypatch.setattr(check, "_actual", lambda module: [])
+    monkeypatch.setattr(check, "_psql", silent)
+    monkeypatch.setitem(check._state, "proved", set())
+    assert check._prove([_sample(tmp_path)]) == []
+    said = capsys.readouterr().out
+    assert "not proved" in said and "لم يثبت" in said, said
+    assert not check._state["proved"]
+
+
+def test_a_signed_intake_that_cannot_be_exercised_is_said(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+    from types import MappingProxyType
+
+    monkeypatch.setattr(binding, "_signed_fixture", lambda cls: {"secret": "made up"})
+    monkeypatch.setattr(binding, "_method_is_wired", lambda *args: True)
+    adapter = SimpleNamespace(config=MappingProxyType({}))
+    registry = SimpleNamespace(intake=lambda network_id: "webhook")
+    out: list[str] = []
+    asyncio.run(binding._signed_intake(None, None, registry, adapter, "sample.network", out))
+    assert out == []
+    assert "not proved" in _note() and "لم يثبت" in _note(), _note()
+
+
+def test_an_any_that_stays_a_string_is_not_judged() -> None:
+    from kazsocial.kernel.base import Adapter, Port
+    from kazsocial.options.gates import _wired_result_problems
+
+    class Odd(Port):
+        async def odd(self, ctx: Nowhere) -> Any:  # noqa: F821 - resolved nowhere
+            ...
+
+    class Thing(Adapter, Odd):
+        async def odd(self, ctx) -> str:
+            return "made up"
+
+    assert _wired_result_problems("thing", "odd", Thing, "made up") == []
 
 
 def test_a_copy_kept_under_another_row_id_is_found(tmp_path: Path) -> None:
     sql = _guard("NEW.id = gen_random_uuid();").replace(
         "    body text not null default ''\n",
         "    body text not null default '',\n    unique (account_id, external_id)\n")
-    found, _unproved = _proof(tmp_path, sql)
+    found, _unproved = _proof(tmp_path, sql, _verbose)
     assert [item.code for item in found] == ["accepted_text"], found
 
 
