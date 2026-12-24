@@ -677,6 +677,8 @@ store_sql.take_reply_token<loop.act|conv_reply_tokens
 store_sql.versions<loop._record|conv_draft_versions
 """.split())
 _PRIVATE_ASIDE = frozenset("""
+composition._stored<composition.clear_cards|channel_connections
+composition._stored<composition.next_card_cleanup_at|channel_connections
 flow_sql.restore_slot<loop._deliver|flow_answers
 store_sql._unsettled<store_sql.settle_publications|conv_publications
 loop._record_due_executions<loop.look|kazmax_record_due_executions
@@ -798,6 +800,10 @@ store_sql.versions<loop._record|conv_draft_versions
 store_sql.versions<loop._resend_cards|conv_draft_versions
 """.split())
 _ASK_ASIDE = frozenset("""
+composition._stored<composition.clear_cards|channel_connections
+composition._stored<composition.next_card_cleanup_at|channel_connections
+desk.claim<desk.clear_cards|channel_card_cleanups
+desk.next_card_cleanup_at<loop._next_resume_at|channel_card_cleanups
 store_sql._unsettled<store_sql.settle_publications|conv_publications
 """.split())
 _APPROVED_GATE = frozenset("""
@@ -887,6 +893,11 @@ store_sql.versions<loop._record|conv_draft_versions
 """.split())
 # The due accounts are read for new messages, beside an approved send and not for it.
 _APPROVED_ASIDE = frozenset("""
+store_sql.advance_intake<host._keep|conv_private_kinds
+composition._stored<composition.clear_cards|channel_connections
+composition._stored<composition.next_card_cleanup_at|channel_connections
+desk.claim<desk.clear_cards|channel_card_cleanups
+desk.next_card_cleanup_at<loop._next_resume_at|channel_card_cleanups
 store_sql.due_intake_accounts<host.due_accounts|conv_intake_work
 flow_sql.restore_slot<loop._deliver|flow_answers
 store_sql._unsettled<store_sql.settle_publications|conv_publications
