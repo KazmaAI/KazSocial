@@ -10,14 +10,16 @@ create table flow_holds (
     interaction_id uuid not null,
     held_since timestamptz not null default now(),
     held_until timestamptz not null,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
     unique (tenant_id, interaction_id),
     unique (tenant_id, id),
     foreign key (tenant_id, interaction_id)
         references conv_interactions (tenant_id, id) on delete cascade
 );
 create index flow_holds_interaction_idx on flow_holds (tenant_id, interaction_id);
+create trigger flow_holds_touch before update on flow_holds
+    for each row execute function kazmax_touch_updated_at();
 alter table flow_holds enable row level security;
 alter table flow_holds force row level security;
-create policy flow_holds_tenant on flow_holds
-    using (tenant_id = current_setting('kazmax.tenant_id')::uuid)
-    with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+create policy flow_holds_tenant on flow_holds using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);

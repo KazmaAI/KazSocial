@@ -37,6 +37,21 @@ to Apache-2.0 because the copyright holder is the same.
 The Kazma pieces copy across directly, and Python has the strongest tooling
 for models. The admin UI can be a separate web app.
 
+**How the admin UI looks (decided by the owner, 24 Dec 2026).** It uses
+Kazma's house theme, with its own copy of the values: nothing is imported from
+Kazma. What the UI is built with is still open.
+
+- Faces: IBM Plex Sans Arabic for all text, in both languages, and IBM Plex
+  Mono for code. Both ship with the UI under the Open Font License. No font
+  comes from an outside server.
+- Dark: page `#080d18`, card `#101a2e`, inset `#060a14`, line `#1e2d4a`, text
+  `#eef3fb`, accent `#3b82f6`.
+- Light: page `#f4f7fd`, card `#ffffff`, inset `#ecf1f9`, line `#dde5f0`, text
+  `#0c1526`, accent `#2563eb`.
+- Shape: cards have a 14px radius and a soft shadow, buttons and menu items 6px.
+- A person's message runs in the direction of its own language, inside a page
+  of either language.
+
 ## 4. Storage: one Postgres with pgvector
 
 One store for data, search and vectors, with the tenant in every row. It

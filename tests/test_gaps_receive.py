@@ -258,7 +258,7 @@ async def _schedule(ready, account) -> tuple[float, int]:  # noqa: F811
     """Seconds until the next poll by the database's clock, and the failures."""
     found = await ready.migrator.fetch_text(
         "select extract(epoch from next_poll_at - clock_timestamp())::int || ' ' || failures "
-        f"from conv_poll_schedule where account_id = '{account.id}' and claim_token is null")
+        f"from conv_poll_schedule where account_id = '{account.id}' and claim_id is null")
     if not found:
         return -1.0, -1
     seconds, failures = found.split()

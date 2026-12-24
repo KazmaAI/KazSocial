@@ -12,7 +12,7 @@ order". This file says how far along that plan the code is.
 
 *Last updated 24 Dec 2026, on branch `combine`, where the parallel builders'
 work is merged. 3,521 tests in 28 independent parts. The catalogue is
-2,704 options. Finish line: two clean proof rounds in a row, each
+2,709 options. Finish line: two clean proof rounds in a row, each
 an outside builder with the guide alone and an outside review. The count is
 zero.*
 
@@ -42,6 +42,8 @@ What is merged, each with its own record:
 | `docs/progress-round5-send.md` | Action stop switches, template revisions, and settings asked again at the handoff |
 | `docs/progress-round5-intake.md` | Stale saves, edits, opt-out words, webhook addresses and mismatched threads |
 | `docs/progress-round5-check.md` | The check drives a signed webhook through intake; a runtime role with indirect rights is refused |
+| `docs/progress-gaps-receive.md` | Polled networks are read on a schedule, a deleted person is erased, and a public request to stop counts |
+| `docs/progress-gaps-staff.md` | Staff cards lose removed words, quiet hours hold a reply, plain refusals, and a module says whether the terms were read |
 
 The vault, the connection store and staff webhooks (`ChannelService.receive_webhook`)
 came from `modules-step-5`. A webhook body is verified before anything in it is
@@ -53,12 +55,18 @@ core gaps it showed are closed: see the two `progress-gap` records.
 
 The fifth outside review found 20 problems, and the fixes of all 20 are
 merged (the three `progress-round5` records). Outside developers built Telegram
-and Reddit modules from the guide alone. Being built now: polling on a schedule,
-a deleted person, opt-out in public, staff cards that lose deleted and edited
-words, quiet hours that hold a reply instead of ending it, and a module whose
-author did not read the platform's terms. Then the project is renamed to
-KazSocial (decision 1), and the sixth proof round runs. No round has been clean
-yet.
+and Reddit modules from the guide alone, and the gaps they showed are closed
+(the two `progress-gaps` records). Next: the project is renamed to KazSocial
+(decision 1), and the sixth proof round runs. No round has been clean yet.
+
+One exception to "the stop-all switch is checked first": replacing a staff card
+whose words are gone (`REMOVAL_ONLY_ACTIONS`). A switch stops sending, and this
+only takes words away.
+
+Polls use at most a third of the database's connections and hold none while
+they wait for a platform. At most 64 run at once in one worker, so 64 accounts
+that hang together delay the other polls by up to the poll deadline. An
+organisation claims at most 20 at a time.
 
 Step 15 part B is under way. The supported composition is in:
 `kazmax.composition.build_runtime` builds the whole runtime (stores,
@@ -1378,10 +1386,13 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **24 Dec 2026**, the gaps the outside modules showed: the receiving and staff
+  sets merged, with a limit on how many polls use the database at once. The
+  owner chose Kazma's house theme for the admin UI.
 - **24 Dec 2026**, round 5 repairs merged: the send, intake and check sets.
   Known limits added: a restriction or `never_reply` set by mistake cannot be
   lifted by anyone; an approval policy edited after its request was opened is
-  not read again; quiet hours that hold end the reply (being repaired).
+  not read again; quiet hours that hold ended the reply (repaired since).
 - **23 Dec 2026**, the gaps of the outside WhatsApp module: `gap-events` and
   `gap-webhook` merged on `combine`; the second's conversations migrations are
   renumbered `0025` to `0028`.

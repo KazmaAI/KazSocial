@@ -2004,7 +2004,7 @@ async def claim_due_polls(store, ctx, networks, lease_s: float) -> tuple[tuple, 
         for row in due:
             token = new_id()
             await session.execute(
-                "update conv_poll_schedule set claim_token = %s, "
+                "update conv_poll_schedule set claim_id = %s, "
                 "claim_expires_at = clock_timestamp() + %s * interval '1 second' "
                 "where tenant_id = %s and id = %s",
                 (token, float(lease_s), ctx.tenant_id, row["id"]),
@@ -2027,10 +2027,10 @@ async def finish_poll(store, ctx, account_id, token, delay_s: float, failed: boo
 
     async def work(session):
         await session.execute(
-            "update conv_poll_schedule set claim_token = null, claim_expires_at = null, "
+            "update conv_poll_schedule set claim_id = null, claim_expires_at = null, "
             "next_poll_at = clock_timestamp() + %s * interval '1 second', "
             "failures = case when %s then least(failures + 1, 1000) else 0 end "
-            "where tenant_id = %s and account_id = %s and claim_token = %s",
+            "where tenant_id = %s and account_id = %s and claim_id = %s",
             (float(delay_s), failed, ctx.tenant_id, account_id, token),
         )
 

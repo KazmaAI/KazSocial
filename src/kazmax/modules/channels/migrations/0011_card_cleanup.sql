@@ -16,19 +16,20 @@ create table channel_card_cleanups (
     next_attempt_at timestamptz not null default now(),
     finished_at timestamptz,
     outcome text check (outcome in ('replaced', 'deleted', 'unreachable', 'gave_up')),
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
     unique (tenant_id, message_id),
     unique (tenant_id, id),
     foreign key (tenant_id, connection_id)
         references channel_connections (tenant_id, id) on delete cascade
 );
-create index channel_card_cleanups_due_idx
-    on channel_card_cleanups (tenant_id, connection_id, next_attempt_at)
+create index channel_card_cleanups_due_idx on channel_card_cleanups (tenant_id, connection_id, next_attempt_at)
     where finished_at is null;
+create trigger channel_card_cleanups_touch before update on channel_card_cleanups
+    for each row execute function kazmax_touch_updated_at();
 alter table channel_card_cleanups enable row level security;
 alter table channel_card_cleanups force row level security;
-create policy channel_card_cleanups_tenant on channel_card_cleanups
-    using (tenant_id = current_setting('kazmax.tenant_id')::uuid)
-    with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
+create policy channel_card_cleanups_tenant on channel_card_cleanups using (tenant_id = current_setting('kazmax.tenant_id')::uuid) with check (tenant_id = current_setting('kazmax.tenant_id')::uuid);
 
 -- A card stored after its words were already gone is stored without them.
 create function kazmax_blank_gone_card()

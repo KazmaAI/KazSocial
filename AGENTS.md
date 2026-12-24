@@ -30,6 +30,23 @@ whether the work is finished or not:
   move, in order", if your work belongs to one of its steps.
 - Commit the docs with the work. Never leave the record behind the code.
 
+## Work folders
+
+- Never create folders in random places on the owner's drives.
+- A folder you need for your work (a worktree, a demo, a test, screenshots,
+  temporary files) goes in one folder beside the repository, named
+  `<repository name>-Works`, in a subfolder with a clear name.
+- Remove a subfolder yourself when you are done with it. You need not ask.
+- Before you remove one, make sure nothing exists only there. Work that is not
+  committed and pushed is not safe yet: keep the folder and say so.
+- Remove a Git worktree with `git worktree remove`, and move one with
+  `git worktree move`. Never delete its folder.
+- Never remove or move a folder you did not create. Ask first.
+- If you made folders in other places, list them with what is in each. Move them
+  into `<repository name>-Works` only if you made them and nothing uses them.
+- When you finish, say which folders you removed and which are still there, and
+  why.
+
 ## Every option is declared
 
 - A module declares each capability in its `options.py`, with a stable id,
