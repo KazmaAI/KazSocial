@@ -1821,6 +1821,7 @@ async def advance_intake(
     adapter, ctx, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
     *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
     events: tuple[PlatformEvent, ...] = (), reply_tokens: tuple[SealedReplyToken, ...] = (),
+    edit_ids=None,
 ):
     """Store the events, people, threads, interactions, pending work and cursor.
 
@@ -1831,6 +1832,8 @@ async def advance_intake(
     fixed order (external id), so two workers holding the same batch in
     another order cannot deadlock.
     """
+
+    edit_ids = edit_ids or {}
 
     async def work(session):
         account = await session.fetch_one(
@@ -1869,7 +1872,10 @@ async def advance_intake(
         await _hold_ids(session, ctx, cursor.account_id, (
             *_held_by(events),
             *(_identifier(item.external_id)[0] for item in interactions),
-            *_edit_ids(interactions),
+            *(
+                _identifier(edit_ids[item.id])[0] for item in interactions
+                if item.id in edit_ids
+            ),
         ), shared=[
             *(_person_key(_identifier(person.external_user_id)[0]) for person in people),
             *_answered(interactions),
@@ -1961,7 +1967,7 @@ async def advance_intake(
                      if new == item.person_id), None,
                 )
                 await _note_edit_id(
-                    session, ctx, item.account_id, item.external_id, item.edit_external_id,
+                    session, ctx, item.account_id, item.external_id, edit_ids.get(item.id),
                     lambda author: author == editor,
                 )
                 edited = await _apply_edit(

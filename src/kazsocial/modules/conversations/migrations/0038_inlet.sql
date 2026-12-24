@@ -26,3 +26,13 @@ create trigger conv_edit_ids_touch before update on conv_edit_ids
 alter table conv_edit_ids enable row level security;
 alter table conv_edit_ids force row level security;
 create policy conv_edit_ids_tenant on conv_edit_ids using (tenant_id = current_setting('kazsocial.tenant_id')::uuid) with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
+
+-- For the module that sends: whether the account waits for a new sign-in.
+create function kazsocial_needs_sign_in(p_tenant uuid, p_account uuid)
+    returns boolean
+    language sql
+    stable
+    as $$
+    select exists (select 1 from conv_accounts
+        where tenant_id = p_tenant and id = p_account and status = 'needs_reauth')
+$$;

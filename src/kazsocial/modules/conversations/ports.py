@@ -498,8 +498,6 @@ class Interaction:
     #: It arrived and cannot be read. Staff see that it came; it has no words,
     #: no flow runs for it and no model is given it.
     unreadable: bool = False
-    #: On intake only: the platform's id of the edit being reported. Not read back.
-    edit_external_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1388,6 +1386,7 @@ class ConversationStorePort(Port):
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
         *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
         events: tuple[PlatformEvent, ...] = (), reply_tokens: tuple[SealedReplyToken, ...] = (),
+        edit_ids: Mapping[InteractionId, str] | None = None,
     ) -> IntakeBatch:
         """Store *events*, *people*, *conversations*, *interactions*, their pending work and *cursor*
         in one transaction.
@@ -1403,6 +1402,8 @@ class ConversationStorePort(Port):
         and the work runs again. One that is not stored is a new message.
         An edit whose kind or visibility differs from the stored message stores
         no word: the old words are cleared and their drafts superseded.
+        *edit_ids* gives, for an interaction, the platform's own id of that edit:
+        a deletion that names it, also an earlier one, deletes the message.
 
         A private message that is an opt-out word (:func:`is_opt_out`, with the
         organisation's words) marks its sender ``never_reply`` in the same

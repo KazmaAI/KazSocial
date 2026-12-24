@@ -274,10 +274,12 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
         *, people: tuple[NetworkPerson, ...] = (), conversations: tuple[Conversation, ...] = (),
         events: tuple[PlatformEvent, ...] = (), reply_tokens: tuple[SealedReplyToken, ...] = (),
+        edit_ids: Mapping[InteractionId, str] | None = None,
     ) -> IntakeBatch:
         return await store_sql.advance_intake(
             self, ctx, cursor, interactions, people=people, conversations=conversations,
             events=events, reply_tokens=reply_tokens,
+            edit_ids=edit_ids,
         )
 
     async def claim_intake_work(

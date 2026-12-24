@@ -546,6 +546,7 @@ class Host:
         people: list[NetworkPerson] = []
         conversations: list[Conversation] = []
         stored = []
+        edit_ids: dict[InteractionId, str] = {}
         for item in received:
             person_id = NetworkPersonId(new_id())
             people.append(NetworkPerson(
@@ -571,8 +572,9 @@ class Host:
                 person_id=person_id, conversation_id=conversation_id, text=item.text,
                 language=item.language, in_reply_to_external_id=item.in_reply_to_external_id,
                 edited_at=item.edited_at, unreadable=item.unreadable,
-                edit_external_id=item.edit_external_id,
             ))
+            if item.edited_at is not None and item.edit_external_id:
+                edit_ids[stored[-1].id] = item.edit_external_id
         tokens = await self._sealed_tokens(ctx, adapter, zip(received, stored))
         cursor_id = new_id() if previous is None else previous.id
         batch = await self._conversations.advance_intake(ctx, IntakeCursor(
@@ -580,7 +582,8 @@ class Host:
             cursor=cursor, last_polled_at=now,
         ), tuple(stored), people=tuple(people), conversations=tuple(conversations),
             **({"events": tuple(events)} if events else {}),
-            **({"reply_tokens": tokens} if tokens else {}))
+            **({"reply_tokens": tokens} if tokens else {}),
+            **({"edit_ids": edit_ids} if edit_ids else {}))
         if self._wake is not None:
             self._wake(ctx, account.id)
         refused = getattr(batch, "refused", 0)

@@ -32,7 +32,8 @@ from kazsocial.kernel.ids import new_id
 from kazsocial.modules.agent.ports import AgentRequest
 from kazsocial.modules.behaviour.ports import DraftKind
 from kazsocial.modules.conversations.ports import (
-    AccountStatus, ConnectedAccount, ConnectedAccountId, Conversation, ConversationStorePort, Draft, DraftBrief,
+    AccountStatus, ConnectedAccount, ConnectedAccountId, Conversation, ConversationStorePort,
+    Draft, DraftBrief,
     DraftId, DraftState, DraftVersion, Interaction, InteractionId, MessageTemplateId,
     take_reply_token,
     NetworkPerson, NetworkPersonId, OutgoingContent, ProposedAction, Publication,

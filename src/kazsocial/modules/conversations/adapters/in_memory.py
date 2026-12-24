@@ -265,6 +265,7 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     async def advance_intake(
         self, ctx: Context, cursor: IntakeCursor, interactions: tuple[Interaction, ...],
         *, events: tuple[PlatformEvent, ...] = (), reply_tokens: tuple = (),
+        edit_ids: dict | None = None,
     ) -> IntakeBatch:
         self._not_wired()
 
