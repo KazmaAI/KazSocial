@@ -44,11 +44,19 @@ passed).
   for a sign-in. The wait already set for the next ask stays, at most an hour.
 - An unreadable message later read with no words stayed unreadable.
 - A deletion by an edit's id, and an edit of a message that is not taken in,
-  locked the edit's id before the message's. The messages are now looked up
-  first and all the ids locked in one order. A row written between the lookup
+  locked the edit's id before the message's. An edit now holds both ids at once,
+  and a deletion looks up its messages first: all are locked in one order. A row written between the lookup
   and the lock is still locked late; the database then ends one of the two
   writers and it is repeated.
 - The comment on the held-send detail describes its own constant again.
+- The round had added a read on the send path (`_require_signed_in`) with no
+  entry in the table of `tests/test_could_not_tell.py`, so its 24 sweeps failed
+  (run 51615930984). The read is in the three gate lists now, and each sweep
+  fails it in turn: nothing is sent while it fails.
+
+The whole of `test_could_not_tell.py` does not fit the 20 minutes of a chosen
+run. Its sweeps were run as two halves by test id (runs 51624954256 and
+51626741533).
 
 ## Choices
 
