@@ -20,7 +20,7 @@ done
 docker exec igdm-e2e createdb -U postgres igdm_test
 dsn=$(mktemp)
 echo "host=127.0.0.1 port=5432 dbname=igdm_test user=postgres password=local-only" > "$dsn"
-timeout 420 python examples/instagram/e2e.py "$dsn" > e2e.log 2>&1
+timeout 450 python examples/instagram/e2e.py "$dsn" > e2e.log 2>&1
 status=$?
 echo "----- e2e: warnings and errors (first 150 lines)"
 grep -v -e '^PASS' -e '^FAIL' e2e.log | grep -i -E 'error|warn|refus|Traceback|raise|File "' | head -150

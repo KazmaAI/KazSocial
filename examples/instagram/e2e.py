@@ -7,6 +7,7 @@ Run it as:  python e2e.py owner.dsn   It prints PASS or FAIL for each scenario a
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import secrets
 import sys
@@ -76,6 +77,7 @@ class Stand(BaseHTTPRequestHandler):
 
     cards: list[dict] = []
     answers = 0
+    disclose = True
 
     def do_POST(self) -> None:  # noqa: N802
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -83,7 +85,7 @@ class Stand(BaseHTTPRequestHandler):
             Stand.answers += 1
             answer = {"message": {
                 "role": "assistant",
-                "content": f"This is an automated reply, number {Stand.answers}.",
+                "content": f"This is {'an automated' if Stand.disclose else 'our'} reply, number {Stand.answers}.",
             }, "done": True}
         else:
             Stand.cards.append(body)
@@ -265,6 +267,14 @@ def stored(world: World, mid: str) -> list[dict]:
         "external_id", "text", "unreadable", "source_erased_at", "reply_window_ends_at", "tenant_id")
 
 
+def told(world: World, org: Org) -> list[str]:
+    """The newest refused-run events of one organisation, as stored."""
+    rows = world.rows(
+        "select e::text as line from domain_events e where tenant_id = %s "
+        "and e::text like '%%run_refused%%' order by e::text desc", org.tenant)
+    return [f"{len(rows)} run_refused events"] + [row["line"][:400] for row in rows[:2]]
+
+
 async def card_for(world: World, org: Org, account: str, item: dict, seconds: float = 25.0):
     """Deliver one item and return the new approve button, or None."""
     before = len(buttons(org.chat))
@@ -392,7 +402,7 @@ async def s_window(world: World, a: Org, b: Org) -> None:
     left = await approve(world, a, data, 8) if data else []
     report("outside 24 hours: nothing sent", len(world.sim.sent) == total,
            ("card shown" if data else "no card", left,
-            short(publications(world, a)[-1:], "state", "error", "detail")))
+            told(world, a)))
 
 
 async def s_private_reply(world: World, a: Org, b: Org) -> None:
@@ -445,6 +455,7 @@ async def s_expired(world: World, a: Org, b: Org) -> None:
     data = await card_for(world, b, "b1", comment("p24", "c-24", "Do you restock?"))
     world.sim.mode = "expired"
     left = await approve(world, b, data) if data else []
+    account = None
     status = short(world.rows("select * from conv_accounts where external_id = 'b1'"), "status")
     report("expired token: account asks for a new sign-in",
            len(left) == 1 and status and status[0]["status"] == "needs_reauth", status)
@@ -452,6 +463,25 @@ async def s_expired(world: World, a: Org, b: Org) -> None:
     await asyncio.sleep(3)
     report("needs_reauth: deliveries still stored", bool(stored(world, "mid-25")), reply.status)
     world.sim.mode = "ok"
+    total = len(world.sim.sent)
+    account = await world.runtime.store.get_account(b.ctx, b.account_id)
+    await world.runtime.store.save_account(b.ctx, dataclasses.replace(
+        account, status=AccountStatus.CONNECTED, connected_at=datetime.now(timezone.utc)))
+    await wait(lambda: len(world.sim.sent) > total, 70)
+    report("new sign-in: the approved reply is sent after it",
+           any("c-24" in line for line in sends(world)[total:]), sends(world)[total:])
+
+
+async def s_no_disclosure(world: World, a: Org, b: Org) -> None:
+    before = len(told(world, a))
+    Stand.disclose = False
+    total = len(world.sim.sent)
+    data = await card_for(world, a, "a1", message("p40", "mid-40", "Can you help me?"), 15)
+    Stand.disclose = True
+    report("a draft without the disclosure: what staff and the person get", len(world.sim.sent) == total,
+           ("card shown" if data else "no card", told(world, a), before,
+            short(world.rows("select * from conv_interactions where external_id = 'mid-40'"),
+                  "external_id", "text", "answered_at")))
 
 
 def deletion_body(secret: str, user: str) -> bytes:
@@ -521,7 +551,7 @@ async def main(owner: str, key_file: Path) -> None:
         await connect_channel(world, org)
     await add_account(world, a, "a1")
     await add_account(world, a, "a2", a.key)
-    await add_account(world, b, "b1")
+    b.account_id = (await add_account(world, b, "b1")).id
     await add_flow(world, a, "Comments", "flows.answer", "igdm.comment")
     await add_flow(world, a, "Messages", "flows.send_private", "igdm.message")
     await add_flow(world, b, "Comments privately", "igdm.private_reply", "igdm.comment")
@@ -530,7 +560,7 @@ async def main(owner: str, key_file: Path) -> None:
     await world.runtime.start()
     for scenario in (
         s_challenge, s_multi, s_comment, s_dm_edit, s_deleted_message, s_unsupported, s_opt_out,
-        s_window, s_private_reply, s_silence, s_gone, s_rate, s_deletion_request, s_expired,
+        s_window, s_no_disclosure, s_private_reply, s_silence, s_gone, s_rate, s_deletion_request, s_expired,
     ):
         try:
             await asyncio.wait_for(scenario(world, a, b), 90)
