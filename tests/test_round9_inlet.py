@@ -244,7 +244,7 @@ def test_a_message_only_seen_is_read_for_its_request_to_stop_alone(ready) -> Non
             {"account": name, "id": "m2", "text": "their words", "person": "p2", "only": True},
             {"account": name, "id": "m3", "text": "for us", "person": "p3"})
         assert (reply.status, reply.taken, reply.dropped) == (200, 3, 0)
-        assert await _texts(ready, at.world) == "for us"
+        assert await _texts(ready, at.world) == "m3=for us"
         assert await _count(ready, "conv_intake_work", at.world) == 1
         people = await _people(ready, at.world)
         assert "never_reply" in people and people.startswith("p1/") and "p2" not in people
