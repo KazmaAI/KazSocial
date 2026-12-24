@@ -396,6 +396,9 @@ def _decide(host, proofs, received, lost: bool, dropped: set) -> bool:
                     # Two organisations hold this account and one secret proves
                     # both: nothing says whose the message is.
                     dropped.add(mark)
+                    logger.warning(
+                        "Two organisations hold one platform account at a shared webhook "
+                        "address, so its messages go to neither. Disconnect it in one.")
                     for proof in holders:
                         proof.said.append(_unnamed(item))
                     continue

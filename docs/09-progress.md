@@ -1205,8 +1205,14 @@ for later work by the owner's rule:
   Only the platform that sent them gets the answer.
 - **Medium. A vault that fails with an unknown error** still counts as "no
   secret" when a request is signed or verified (`signing.py`).
-- **Medium. The shared webhook's count of dropped reports** can miss one when
-  two organisations take the same report.
+- **Medium. One platform account that two organisations hold** at a shared
+  webhook address gets no messages in either until one disconnects it: the
+  shared secret cannot say whose they are. The log says so; staff are not told.
+- **Medium. `Host.webhook`, called by an operator's own code for one account,**
+  gives that account a report that names none. Use the address calls for a URL
+  that serves several.
+- **Medium. The module check only says "not proved"** about the first poll when a
+  module gives it no `message_arrives`, and no shipped example gives one.
 - **Medium. The deletion proof can refuse a correct module by chance** when its
   id column is only a few characters wide.
 - **Medium. `new_module.py` can miss a prefix** that an installed module owns and
