@@ -196,6 +196,8 @@ class _Db:
                     if isinstance(option, dict):
                         return option.get(args[1])
                     return option
+                if "kazsocial_member_active" in sql:
+                    return db.values.get("member_active")
                 if "profile_modules" in sql:
                     return db.values.get("module", True)
                 if "kazsocial_tenant_setting_text" in sql:
@@ -407,7 +409,9 @@ def test_open_allowlist_and_closed_follow_the_documented_modes() -> None:
         listed = _governor(circuits=_Circuits((allow,)), moderation=_Moderation())
         inside = await listed.check_circuit(_ctx(), _proposed(account, person), UseKind.MENTION)
         outside = await listed.check_circuit(_ctx(), _proposed(account, other), UseKind.MENTION)
-        shut = _governor(circuits=_Circuits((closed,)))
+        shut = _governor(
+            circuits=_Circuits((closed,)), database=_Db({"member_active": True}),
+        )
         member = await shut.check_circuit(
             _ctx(ActorKind.MEMBER), _proposed(account, other), UseKind.MENTION,
         )

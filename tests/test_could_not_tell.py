@@ -825,6 +825,7 @@ flow_sql.get_flow<loop._changed_meanwhile|flows
 flow_sql.held_since<loop._execute_route|flow_holds
 decide._request_permits<decide.recheck|kazsocial_request_permits
 loop.act<service.perform|kazsocial_approval_expired
+decide._permit_life<decide._issue_permit|kazsocial_approval_expires_at
 loop._revoked<loop.act|kazsocial_dispatch_revoked
 ports.tenant_active<loop._active|kazsocial_tenant_active
 ports.tenant_active<composition.engaged_for|kazsocial_tenant_active

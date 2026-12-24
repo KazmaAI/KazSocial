@@ -1752,6 +1752,14 @@ request. They are in `kazsocial.modules.conversations.ports` and
 `kazsocial.kernel.effects`. Do not define your own result type; the check
 refuses it.
 
+**What a `DONE` send owes.** Return in `external_id` the id the platform gave
+every public post and reply, and keep returning it from `reconcile`. A request
+to stop that answers a post is matched by that id. When a post went out with no
+id, KazSocial cannot tell which public "stop" answers it, so from then on every
+public reply that says stop to a post it does not know, on that account, opts
+its writer out. A network that never gives ids holds nobody's replies for this:
+only the people who wrote the word are opted out.
+
 ```python runnable
 def demo_results() -> None:
     """fetch_new returns FetchResult. An action returns EffectResult."""
