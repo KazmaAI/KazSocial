@@ -1133,33 +1133,6 @@ class ConversationStorePort(Port):
         """The accounts served by this webhook address, oldest first, whatever their status."""
 
     @abstractmethod
-    async def holds_account(self, ctx: Context, network: str, external_id: str) -> bool:
-        """Whether this organisation is the holder of the platform's account.
-
-        One platform account is held by one organisation on an installation:
-        saving a connected account that another one holds is refused. A
-        suspended organisation still holds. An account that two organisations
-        held before this rule has no holder until one disconnects it.
-        """
-
-    @tenantless
-    @abstractmethod
-    async def contested_accounts(self) -> int:
-        """How many platform accounts two organisations hold, so neither is the holder."""
-
-    @abstractmethod
-    async def record_stop(
-        self, ctx: Context, account_id: ConnectedAccountId,
-        reports: tuple[ReceivedInteraction, ...],
-    ) -> None:
-        """Record only that a sender asks to be left alone, by the common words.
-
-        For a report that names no account and is not stored. The
-        organisation's own opt-out words are not read, and no name, handle,
-        edit id or row about a message is kept.
-        """
-
-    @abstractmethod
     async def record_template(
         self, ctx: Context, record: MessageTemplateRecord,
     ) -> MessageTemplateId:

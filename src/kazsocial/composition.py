@@ -659,22 +659,6 @@ class Runtime:
             return
         self.worker.start()
         self.started = True
-        await self._say_contested()
-
-    async def _say_contested(self) -> None:
-        """Say, naming nobody, that accounts two organisations hold have no holder."""
-        try:
-            contested = await asyncio.wait_for(
-                self.store.contested_accounts(), intake.CLEARING_TIMEOUT_S)
-        except Exception as exc:  # a start never fails for this
-            logger.warning("Contested platform accounts were not counted: %s", type(exc).__name__)
-            return
-        if contested:
-            logger.warning(
-                "%d platform accounts are connected by two organisations, so neither holds "
-                "them and webhook reports naming them go to neither. Disconnect each in "
-                "one organisation. حسابات منصة متصلة في جهتين فلا تملكها أي منهما؛ "
-                "افصل كلا منها في إحداهما.", contested)
 
     async def stop(self) -> None:
         """Stop the worker and wait for its unit. Nothing stays claimed or open.

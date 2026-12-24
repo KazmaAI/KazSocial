@@ -1111,13 +1111,6 @@ class _Hooked(_Conversations):
         del ctx
         return next(item for item in self.accounts if item.id == account_id)
 
-    async def holds_account(self, ctx: object, network: str, external_id: str) -> bool:
-        del ctx, network, external_id
-        return True
-
-    async def record_stop(self, ctx: object, account_id: object, reports: object) -> None:
-        del ctx, account_id, reports
-
     async def accounts_at_webhook(self, ctx: object, digest: bytes) -> tuple:
         del ctx, digest
         return self.accounts

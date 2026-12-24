@@ -421,10 +421,11 @@ class TenantRoutesPort(Port):
 
     @tenantless
     @abstractmethod
-    async def resolve_suspended(self, kind: RouteKind, key: str) -> TenantId | None:
-        """The suspended organisation *key* routes to, or ``None``.
+    async def resolve_state(self, kind: RouteKind, key: str) -> tuple[TenantId, bool] | None:
+        """The organisation *key* routes to and whether it is active, in one read.
 
-        Only for what people withdraw, which a suspended organisation still honours.
+        Active or suspended, else ``None``. A suspended one is answered only for
+        what people withdraw, which it still honours.
         """
 
     @abstractmethod

@@ -176,25 +176,13 @@ class Host:
         """Take a raw webhook from any web framework and say what to answer.
 
         The key routes to the organisation, and the accounts of that address
-        name the platform. A GET or an empty body is the platform's challenge,
-        answered through ``accept_challenge``. A delivery is verified with each
-        account's own secret, then each item goes to the account it names.
+        name the platform: one address serves one organisation and one platform,
+        with any number of that organisation's accounts of it. A GET or an empty
+        body is the platform's challenge, answered through ``accept_challenge``.
+        A delivery is verified with each account's own secret, then each item
+        goes to the account it names.
         """
         return await webhooks.receive(self, key, method, query, headers, body)
-
-    async def receive_shared_webhook(
-        self, keys, method: str, query, headers, body: bytes,
-    ) -> NetworkWebhookReply:
-        """One public address that serves several organisations.
-
-        *keys* are the keys of every address the operator serves at that URL.
-        Each gets the same request: its organisation proves the signature with
-        its own secret and takes only its own items. The one answer says to send
-        again when any could not take it now, and refuses only when all refuse.
-        A challenge is answered once. It does not serve a platform that signs
-        the address it posts to.
-        """
-        return await webhooks.receive_shared(self, keys, method, query, headers, body)
 
     async def erase_person(self, ctx, account_id, external_user_id: str) -> None:
         """Erase what this account holds of a person, by the platform's user id.

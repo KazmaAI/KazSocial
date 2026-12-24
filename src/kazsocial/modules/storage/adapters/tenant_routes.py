@@ -44,12 +44,14 @@ class PostgresTenantRoutes(Adapter, TenantRoutesPort):
 
         return await self._db().dispatcher_transaction(work)
 
-    async def resolve_suspended(self, kind: RouteKind, key: str) -> TenantId | None:
+    async def resolve_state(self, kind: RouteKind, key: str) -> tuple[TenantId, bool] | None:
         async def work(session):
-            found = await session.fetch_value(
-                "select kazsocial_route_suspended(%s, %s)", (str(kind), key),
+            row = await session.fetch_one(
+                "select o_tenant, o_active from kazsocial_route_state(%s, %s)", (str(kind), key),
             )
-            return None if found is None else TenantId(found)
+            if row is None or row["o_tenant"] is None:
+                return None
+            return TenantId(row["o_tenant"]), bool(row["o_active"])
 
         return await self._db().dispatcher_transaction(work)
 

@@ -1398,10 +1398,14 @@ async def honour_reports(adapter, ctx, account_id, reports) -> None:
         if network is None:
             raise _missing("account")
         now = datetime.now(timezone.utc)
-        await _hold_ids(session, ctx, account_id, _edit_ids(reports), shared=_answered(reports))
 
         def author(report):
             return _identifier(report.external_user_id)[0]
+
+        # The people too, as intake holds them: a deletion of one of them waits.
+        await _hold_ids(
+            session, ctx, account_id, _edit_ids(reports),
+            shared=[*(_person_key(author(report)) for report in reports), *_answered(reports)])
 
         async def person_of(report):
             external = author(report)
@@ -1409,21 +1413,19 @@ async def honour_reports(adapter, ctx, account_id, reports) -> None:
                 return None
             # A person not seen before is stored, so the opt-out is not lost.
             stale, about = _stale(ctx, account_id, external, _time(report.occurred_at))
-            await session.execute(
+            return await session.fetch_value(
                 "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
                 "handle, display_name, first_seen, last_seen) "
                 "values (%s, %s, %s, %s, %s, "
                 f"case when {stale} then '' else %s end, case when {stale} then '' else %s end, "
                 "%s, %s) "
-                "on conflict (tenant_id, account_id, external_user_id) do nothing",
+                # One statement, which locks the row: nothing moves or removes the
+                # person between here and the tag.
+                "on conflict (tenant_id, account_id, external_user_id) do update "
+                "set last_seen = conv_people.last_seen returning id",
                 (new_id(), ctx.tenant_id, account_id, str(network), external,
                  *about, _label(report.handle) or external,
                  *about, _label(report.display_name), now, now),
-            )
-            return await session.fetch_value(
-                "select id from conv_people where tenant_id = %s and account_id = %s "
-                "and external_user_id = %s",
-                (ctx.tenant_id, account_id, external),
             )
 
         private_kinds = {

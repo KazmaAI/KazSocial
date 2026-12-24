@@ -732,6 +732,8 @@ class PostgresDatabase(Adapter, DatabasePort):
                             "select set_config('statement_timeout', %s, true)",
                             (str(int(timeout_s * 1000)),),
                         )
+                    else:
+                        await self._bound_statements(pooled.conn)
                     return await work(_PgSession(pooled.conn))
             except BaseException:
                 broken = True
@@ -800,12 +802,25 @@ class PostgresDatabase(Adapter, DatabasePort):
             broken = False
             try:
                 async with pooled.conn.transaction():  # type: ignore[attr-defined]
+                    await self._bound_statements(pooled.conn)
                     return await work(_PgSession(pooled.conn))
             except BaseException:
                 broken = True
                 raise
             finally:
                 await pool.release(pooled, broken=broken)
+
+    async def _bound_statements(self, conn: object) -> None:
+        """Give this transaction's statements the pool's deadline.
+
+        A statement that waits for ever keeps its task from ending, whatever
+        cancels it. A limit the role or the database already sets is kept.
+        """
+        await conn.execute(  # type: ignore[attr-defined]
+            "select set_config('statement_timeout', %s, true) "
+            "where current_setting('statement_timeout') = '0'",
+            (str(self._settings().statement_timeout_ms),),
+        )
 
     async def tenant_ids(self) -> list[TenantId]:
         async def work(session):

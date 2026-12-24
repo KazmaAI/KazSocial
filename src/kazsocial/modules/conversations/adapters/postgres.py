@@ -52,7 +52,7 @@ from kazsocial.modules.conversations.ports import (
     SealedReplyToken,
 )
 from kazsocial.kernel.base import Adapter
-from kazsocial.modules.conversations.adapters import store_accounts, store_holders, store_sql, store_templates
+from kazsocial.modules.conversations.adapters import store_accounts, store_sql, store_templates
 from kazsocial.modules.effects.ports import EffectRecord
 
 
@@ -67,25 +67,18 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
         except Exception as exc:
             # The database's trigger keeps one platform account to one organisation.
             constraint = getattr(getattr(exc, "diag", None), "constraint_name", None)
-            if constraint != "conv_account_one_holder":
-                raise
-            raise PolicyRefused(
-                "This platform account is already connected on this installation. "
-                "هذا الحساب على المنصة متصل بالفعل في هذا التثبيت.",
-                policy_id="conversations.account.held",
-            ) from None
-
-    async def holds_account(self, ctx: Context, network: str, external_id: str) -> bool:
-        return await store_holders.holds_account(self, ctx, network, external_id)
-
-    async def contested_accounts(self) -> int:
-        return await store_holders.contested_accounts(self)
-
-    async def record_stop(
-        self, ctx: Context, account_id: ConnectedAccountId,
-        reports: tuple[ReceivedInteraction, ...],
-    ) -> None:
-        await store_holders.record_stop(self, ctx, account_id, reports)
+            if constraint == "conv_account_holders_one_idx":
+                raise PolicyRefused(
+                    "This platform account is already connected on this installation. "
+                    "هذا الحساب على المنصة متصل بالفعل في هذا التثبيت.",
+                    policy_id="conversations.account.held",
+                ) from None
+            if constraint == "conv_accounts_named":
+                raise PolicyRefused(
+                    "An account needs the platform's id. يحتاج الحساب إلى معرّفه على المنصة.",
+                    policy_id="conversations.account.unnamed",
+                ) from None
+            raise
 
     async def get_account(self, ctx: Context, account_id: ConnectedAccountId) -> ConnectedAccount:
         return await store_sql.get_account(self, ctx, account_id)
