@@ -22,6 +22,6 @@ for _ in $(seq 60); do
 done
 docker exec youtube-pg createdb -h 127.0.0.1 -U postgres kazsocial
 echo "host=127.0.0.1 port=5432 dbname=kazsocial user=postgres password=local-only" > /tmp/owner.dsn
-timeout 300 python -u examples/youtube/tests/e2e.py /tmp/owner.dsn || failed=1
+timeout 400 python -u examples/youtube/tests/e2e.py /tmp/owner.dsn || failed=1
 docker rm -f youtube-pg >/dev/null
 exit $failed

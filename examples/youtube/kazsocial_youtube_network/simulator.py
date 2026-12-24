@@ -35,6 +35,9 @@ class YouTubeSimulator:
         self.default_channel = ""
         #: The module check sends made-up tokens and revokes them: accept them all.
         self.lenient = False
+        #: Refuse the next page token once, as when the list moved under it.
+        self.stale_once = False
+        self.refused_tokens = 0
         self._serial = 0
         self._issued = 0
 
@@ -132,7 +135,9 @@ class YouTubeSimulator:
         start = 0
         if "pageToken" in query:
             generation, _, start_text = query["pageToken"].partition(":")
-            if int(generation) != self.generation:
+            if self.stale_once or int(generation) != self.generation:
+                self.stale_once = False
+                self.refused_tokens += 1
                 return None, ""
             start = int(start_text)
         token = f"{self.generation}:{start + size}" if start + size < len(ids) else ""
@@ -195,7 +200,8 @@ def for_check_simulator() -> YouTubeSimulator:
     sim.clock = at
     sim.lenient = True
     sim.add_channel("harbour-account", "harbour")
-    sim.add_comment(
-        "harbour-account", "person-harbour", "A made-up comment.",
-        comment_id="in_reply_to_external_id-harbour", at=at)
+    for comment_id in ("in_reply_to_external_id-harbour", "post-0", "post-1"):
+        sim.add_comment(
+            "harbour-account", "person-harbour", "A made-up comment.",
+            comment_id=comment_id, at=at)
     return sim

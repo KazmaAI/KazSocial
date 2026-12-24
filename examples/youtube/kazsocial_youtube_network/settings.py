@@ -29,7 +29,6 @@ SETTINGS: tuple[Setting, ...] = (
         "youtube.automation.consent",
         Bilingual("Consent to automated replies", "الموافقة على الردود الآلية"),
         "Set to given only when the channel owner expressly consented.",
-        value_type="choice",
         choices=("given", "not_given"),
     ),
 )
