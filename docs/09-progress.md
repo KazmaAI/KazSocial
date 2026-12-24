@@ -1220,6 +1220,12 @@ Found by the seventh outside builder (an Instagram module from the guide alone,
   automated,** nor learn when that is due. Its floor can only refuse.
 - **Medium. One comment gets one flow,** so a public and a private reply are
   not both offered. Not tested.
+- **Medium. A reply whose worker died while sending, and which the platform
+  says is absent, blocks every later draft for that message.** It is refused,
+  never sent twice, but no person can clear it yet
+  (`docs/progress-round7-send.md`).
+- **Medium. On an account that has a post with no id, a public "stop" meant for
+  somebody else's post** also opts its writer out.
 - **Low. The guide** points into `examples/`, documents no way to unit test a
   wired send without a permit, and has no full example from start to reply for
   a webhook network.
