@@ -54,8 +54,7 @@ send-10 were refuted and are not touched; isolation-1 is send-5). Tests:
 - An unread row with no publication and the same words as a new draft is read
   as that draft's own, with its age. So does a new draft that comes while no
   run of the interaction has ended: the earlier reply still counts as tried.
-- A subject policy that says "careful" answers ASK before the approval step
-  also after a person approved, so such an approved reply is never sent and
-  its run fails after ten tries. Not in these findings; not changed.
+- (Repaired at the merge.) A subject policy that says "careful" answered ASK
+  before the approval step also after a person approved.
 - A late press reaches the person in the chat app only once the desk answers
   presses (modules-1) and keeps a refusal from escaping `receive` (intake-1).

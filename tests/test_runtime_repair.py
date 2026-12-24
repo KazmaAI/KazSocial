@@ -1288,10 +1288,13 @@ async def _card_once(ready: SimpleNamespace) -> None:
     ))
     assert int(requests) == 1
     journal = await ready.app.transaction(ctx, lambda session: session.fetch_one(
-        "select status, idempotency_key from effect_journal where kind = 'channel.card'",
+        "select status, detail, idempotency_key from effect_journal where kind = 'channel.card'",
     ))
     assert journal is not None
-    assert journal["status"] == "unknown"
+    # The card did arrive, so it is done; the journal says its record is owed
+    # (round 6b, intake-3). test_round6b_desk.py proves the record is written later.
+    assert journal["status"] == "done"
+    assert "still to be written" in journal["detail"]
     assert str(request_id) in str(journal["idempotency_key"])
     assert str(link) in journal["idempotency_key"]
     noted = await ready.app.transaction(ctx, lambda session: session.fetch_value(

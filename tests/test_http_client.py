@@ -15,7 +15,7 @@ from uuid import uuid4
 
 import pytest
 
-from kazsocial.kernel.errors import ConfigError
+from kazsocial.kernel.errors import ConfigError, RefusedBeforeEffect
 from kazsocial.kernel.i18n import Locale
 from kazsocial.modules.channels.ports import ChannelConnection, OutgoingMessage
 from kazsocial.modules.channels.telegram.adapters.telegram import TelegramChannel
@@ -190,7 +190,8 @@ async def _token() -> None:
             allow_http=True, allow_private=True,
         )
         assert _TOKEN not in repr(request) and "/bot***" in repr(request)
-        with pytest.raises(ConfigError, match="refused"):
+        # A refused token can be put right, so the send may be tried again (round 6b).
+        with pytest.raises(RefusedBeforeEffect, match="refused") as unauthorized:
             await TelegramChannel({
                 "base_url": f"http://127.0.0.1:{port}/unauthorized", "secrets": _Vault(),
                 "http": PinnedHttpClient(), "allow_private": True,
@@ -198,6 +199,7 @@ async def _token() -> None:
                 None, _connection(), "1",  # type: ignore[arg-type]
                 OutgoingMessage(text="hi", locale=Locale.EN),
             )
+        assert not _leaks(unauthorized.value, _TOKEN)
         with pytest.raises(ConfigError, match="timed out|failed") as refused:
             await TelegramChannel({
                 "base_url": "http://127.0.0.1:1", "secrets": _Vault(),

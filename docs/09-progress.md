@@ -12,9 +12,13 @@ order". This file says how far along that plan the code is.
 
 *Last updated 24 Dec 2026, on `main`. The full run is on GitHub Actions:
 3,934 tests in 32 independent parts (3,938 on Windows, which has two event
-loops to try). The catalogue is 2,710 options. Finish line: two clean proof rounds in a row, each
-an outside builder with the guide alone and an outside review. The count is
-zero.*
+loops to try). The catalogue is 2,710 options. Finish line (the owner,
+24 Dec 2026): two proof rounds in a row with no serious problem, each an outside
+builder with the guide alone and an outside review. Serious means a message sent
+twice or without approval, a lost message, one organisation seeing another's
+data, deleted words kept, or a platform that cannot be added without changing
+the core. Smaller problems are repaired or recorded and do not restart the
+count. The count is zero.*
 
 What is merged, each with its own record:
 

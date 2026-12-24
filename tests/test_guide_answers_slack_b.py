@@ -413,7 +413,7 @@ def test_slack_25_the_card_carries_buttons_and_the_desk_stores_the_draft(
 
     async def insert(ctx, request_id, found, draft_id, number, card_id):
         inserted.append((draft_id, number))
-        return card_id  # the stored card's id, which the buttons name
+        return card_id, None  # the stored card's id, which the buttons name, and its end
 
     desk = ApprovalDesk(None, Adapter(), None, nothing, links=Links(), effects=Effects())
     desk.connection = ChannelConnection(id=uuid4(), kind="k", name="n", adapter="x.y")

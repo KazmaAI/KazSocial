@@ -929,15 +929,21 @@ class _Conversations:
     async def advance_intake(
         self, ctx: object, cursor: object, interactions: object, *, people: object = (),
         conversations: object = (), events: object = (), reply_tokens: object = (),
+        edit_ids: object = None,
     ) -> object:
         """The port's own signature and result. Nothing is stored."""
         from kazsocial.modules.conversations.ports import IntakeBatch
 
-        del ctx, people, conversations, events, reply_tokens
+        del ctx, people, conversations, events, reply_tokens, edit_ids
         return IntakeBatch(cursor, tuple(item.id for item in interactions))  # type: ignore
 
     async def apply_events(self, ctx: object, account_id: object, events: object) -> None:
         del ctx, account_id, events
+
+    async def require_sign_in(self, ctx: object, account_id: object, seen: object = None) -> bool:
+        """Nothing is stored, so what the adapter raised is what is reported."""
+        del ctx, account_id, seen
+        return False
 
     async def claim_intake_work(
         self, ctx: object, account_id: object, skip: object, *, lease_s: object = 60.0,
@@ -989,6 +995,7 @@ class _Hooked(_Conversations):
     async def advance_intake(
         self, ctx: object, cursor: object, interactions: object, *, people: object = (),
         conversations: object = (), events: object = (), reply_tokens: object = (),
+        edit_ids: object = None,
     ) -> object:
         self.stored.update((item.account_id, item.external_id) for item in interactions)  # type: ignore
         self.stored.update((cursor.account_id, item.external_id) for item in events)  # type: ignore

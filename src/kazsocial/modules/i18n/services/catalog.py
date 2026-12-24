@@ -27,6 +27,14 @@ MESSAGES: dict[str, B] = {
         "This was refused before anything was done. You can correct it and try again.",
         "رُفض هذا الطلب قبل تنفيذ أي شيء، ويمكنك تصحيحه والمحاولة مجددًا.",
     ),
+    "error.credentials_refused": B(
+        "The platform refused the account's sign-in. Connect the account again.",
+        "رفضت المنصة تسجيل دخول الحساب. اربط الحساب من جديد.",
+    ),
+    "error.poll_interval": B(
+        "The network module's polling interval is not a valid number of seconds.",
+        "فترة الاستعلام في وحدة الشبكة ليست عدد ثوان صالحا.",
+    ),
     "error.unknown_outcome": B(
         "We could not confirm whether this went through. It will be checked, not repeated.",
         "تعذّر التأكد من تنفيذ هذا الإجراء، وسيُتحقَّق منه دون تكراره.",

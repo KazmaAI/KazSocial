@@ -266,7 +266,8 @@ def test_a_wrong_password_stops_everything_and_shows_no_secret(install) -> None:
     done = install.migrate()
     assert done.returncode != 0
     said = done.stdout + done.stderr
-    assert "password authentication failed" in said and _arabic(said)
+    # Our own words: the driver's may quote pieces of the password (round 6b, isolation-2).
+    assert "refused the role or its password" in said and _arabic(said)
     assert "Traceback" not in said
     _no_password(done, "made-up-wrong-password")
 
