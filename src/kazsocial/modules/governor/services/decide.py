@@ -35,6 +35,7 @@ from kazsocial.modules.governor.ports import (
     ApprovalStore,
     CheckStep,
     Circuit,
+    CircuitId,
     CircuitMode,
     CircuitStorePort,
     CrisisLevel,
@@ -147,13 +148,15 @@ class Governor:
 
     async def decide(
         self, ctx: Context, proposed: ProposedAction, use: UseKind | None = None, *,
-        requires_approval: bool = False, approval_policy_id=None,
+        requires_approval: bool = False, approval_policy_id=None, asked_by=None,
     ) -> Decision:
         """Every step of the check, in order; the decision is logged before it is returned.
 
         ``requires_approval`` is the flow's own approval mode and
         ``approval_policy_id`` its named policy. The approval step can never
         answer ALLOW for them without a matching approved request.
+        ``asked_by`` is the member who asked for a send that another context
+        now carries out: a closed circuit that admits members is judged by it.
         """
         if isinstance(proposed, ProposedAction):
             require_action(self._registries, proposed.action)
@@ -161,7 +164,7 @@ class Governor:
         if found is None:
             found = await self.check_network_floors(ctx, proposed)
         if found is None:
-            found = await self.check_circuit(ctx, proposed, use)
+            found = await self.check_circuit(ctx, proposed, use, asked_by=asked_by)
         if found is None:
             found = await self.check_feature(ctx, proposed)
         # Crisis watch asks for a person and ends nothing: the checks after it
@@ -193,6 +196,7 @@ class Governor:
     async def recheck(
         self, ctx: Context, proposed: ProposedAction, use: UseKind | None,
         decision_id: DecisionId, *, requires_approval: bool = False, approval_policy_id=None,
+        asked_by=None,
     ) -> Decision | None:
         """What someone can change since the decision, asked again at the handoff.
 
@@ -207,7 +211,9 @@ class Governor:
         request_id = authorised.approval_request_id
         steps = (
             self.check_stop_all, self.check_network_floors,
-            functools.partial(self.check_circuit, use=use, sent_as=decision_id),
+            functools.partial(
+                self.check_circuit, use=use, sent_as=decision_id, asked_by=asked_by,
+            ),
             self.check_feature, self.check_quota, self.check_subject, self.check_moderation,
         )
         watched = False
@@ -479,6 +485,7 @@ class Governor:
 
     async def check_circuit(
         self, ctx: Context, proposed: ProposedAction, use: UseKind | None, *, sent_as=None,
+        asked_by=None,
     ) -> Decision | None:
         """Step 3: who may use the agent for this use. No row uses the organisation's default.
 
@@ -524,7 +531,7 @@ class Governor:
             )
         if mode == CircuitMode.OPEN.value:
             return await self._open_circuit(ctx, proposed, use, circuit, sent_as)
-        return await self._named_circuit(ctx, proposed, use, circuit, mode)
+        return await self._named_circuit(ctx, proposed, use, circuit, mode, asked_by)
 
     async def check_feature(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
         """Step 4: the network module, the network option, the account and the action option.
@@ -832,8 +839,41 @@ class Governor:
             f"{name} approval is not a known value.", f"قيمة اعتماد {ar_name} غير معروفة.",
         )
 
+    async def _unvoted(self, ctx: Context, request_id) -> bool:
+        """True for a request approved with no vote that no send has claimed."""
+        return await self._value(
+            ctx,
+            "select count(*) from approval_requests where id = %s and status = 'approved' "
+            "and required_approvals = 0 and claimed_at is null and executed_at is null",
+            (request_id,),
+        ) == 1
+
+    async def _ask_a_person(
+        self, ctx: Context, request_id, proposed: ProposedAction, draft_id, version: int,
+        named_policy=None,
+    ):
+        """Supersede a request nobody voted on and open one a person must approve.
+
+        None when the request is no longer such a one.
+        """
+
+        async def work(session):
+            return await session.fetch_value(
+                "update approval_requests set status = 'superseded' where id = %s "
+                "and status = 'approved' and required_approvals = 0 "
+                "and claimed_at is null and executed_at is null returning id",
+                (request_id,),
+            )
+
+        if await self._database.transaction(ctx, work) is None:
+            return None
+        return await self._open_request(
+            ctx, proposed, draft_id, version, named_policy, person_required=True,
+        )
+
     async def _open_request(
         self, ctx: Context, proposed: ProposedAction, draft_id, version: int, named_policy=None,
+        *, person_required: bool = False,
     ):
         """Open one approval request for the live draft, or return the pending one.
 
@@ -875,6 +915,8 @@ class Governor:
             required = 1 if policy is None else int(policy["required_approvals"])
             seconds = 86400 if policy is None else int(policy["expires_after_s"])
             policy_id = None if policy is None else policy["id"]
+            if required == 0 and person_required:
+                required = 1
             if required == 0 and await session.fetch_value(
                 "select level from crisis_modes where workspace_id = %s",
                 (account.workspace_id,),
@@ -952,9 +994,12 @@ class Governor:
 
         await self._database.transaction(ctx, work)
 
-    async def save_circuit(self, ctx: Context, circuit: Circuit) -> None:
-        """Add or change a circuit; the change is audited."""
-        await self._circuits.save_circuit(ctx, circuit)
+    async def save_circuit(self, ctx: Context, circuit: Circuit) -> CircuitId:
+        """Add or change a circuit; the change is audited.
+
+        Returns the stored row's id: an account and use keep their first one.
+        """
+        return await self._circuits.save_circuit(ctx, circuit)
 
     async def _open_circuit(
         self, ctx: Context, proposed: ProposedAction, use: UseKind, circuit: Circuit | None,
@@ -979,7 +1024,9 @@ class Governor:
                 ctx, proposed, use, CheckStep.CIRCUIT,
                 "The daily limit could not be read.", "تعذّر قراءة الحد اليومي.",
             )
-        count = await self._asks_today(ctx, proposed.person_id, sent_as)
+        count = await self._asks_today(
+            ctx, proposed.person_id, sent_as, proposed.interaction_id,
+        )
         if count is None:
             return self._unread(
                 ctx, proposed, use, CheckStep.CIRCUIT,
@@ -994,6 +1041,7 @@ class Governor:
 
     async def _named_circuit(
         self, ctx: Context, proposed: ProposedAction, use: UseKind, circuit: Circuit | None, mode: str,
+        asked_by=None,
     ) -> Decision | None:
         people = () if circuit is None else circuit.allowed_people
         tags = () if circuit is None else circuit.allowed_tags
@@ -1009,8 +1057,22 @@ class Governor:
             )
         if person_tags and set(person_tags) & set(tags):
             return None
-        if mode == CircuitMode.CLOSED.value and members and ctx.actor.kind is ActorKind.MEMBER:
-            return None
+        if mode == CircuitMode.CLOSED.value and members:
+            if ctx.actor.kind is ActorKind.MEMBER:
+                return None
+            if asked_by is not None:
+                # The member who asked, while they are still an active one.
+                try:
+                    active = await self._value(
+                        ctx, "select kazsocial_member_active(%s, %s)", (ctx.tenant_id, asked_by),
+                    )
+                except Exception:
+                    return self._unread(
+                        ctx, proposed, use, CheckStep.CIRCUIT,
+                        "The member who asked could not be read.", "تعذّر قراءة العضو الطالب.",
+                    )
+                if active is True:
+                    return None
         if lists:
             return self._deny(
                 ctx, proposed, use, CheckStep.CIRCUIT,
@@ -1046,12 +1108,22 @@ class Governor:
             return None
         return tuple(person.tags)
 
-    async def _asks_today(self, ctx: Context, person_id, before=None) -> int | None:
+    async def _asks_today(
+        self, ctx: Context, person_id, before=None, interaction_id=None,
+    ) -> int | None:
+        """How many other interactions of this person were allowed in the last day.
+
+        An interaction counts once, however often it was tried, and the one
+        being decided does not count against itself. A decision that names no
+        interaction counts by itself.
+        """
         query = (
-            "select count(*) from governor_decisions where person_id = %s "
-            "and outcome = 'allow' and decided_at >= now() - interval '1 day'"
+            "select count(distinct coalesce(interaction_id, id)) from governor_decisions "
+            "where person_id = %s and outcome = 'allow' "
+            "and decided_at >= now() - interval '1 day' "
+            "and (%s::uuid is null or interaction_id is distinct from %s::uuid)"
         )
-        args: tuple = (person_id,)
+        args: tuple = (person_id, interaction_id, interaction_id)
         if before is not None:
             query += (
                 " and id <> %s and decided_at <= "

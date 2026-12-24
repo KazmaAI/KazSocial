@@ -192,7 +192,7 @@ async def claim_delivery(
 
 
 async def start_reply(
-    adapter, ctx, run: FlowRun, answer: FlowAnswer, policy_id=None,
+    adapter, ctx, run: FlowRun, answer: FlowAnswer, policy_id=None, asked_by=None,
 ) -> FlowRunId:
     """The answer slot and the run in one transaction, with the flow's policy.
 
@@ -205,22 +205,27 @@ async def start_reply(
             "insert into flow_answers (id, tenant_id, account_id, post_key) values (%s, %s, %s, %s)",
             (answer.id, ctx.tenant_id, answer.account_id, answer.post_key),
         )
-        await _insert_run(session, ctx, run, policy_id=policy_id)
+        await _insert_run(session, ctx, run, policy_id=policy_id, asked_by=asked_by)
+        # A hold ends where a person's approval begins: a later one starts anew.
+        await session.execute(
+            "delete from flow_holds where tenant_id = %s and interaction_id = %s",
+            (ctx.tenant_id, run.interaction_id),
+        )
         return run.id
 
     return await _db(adapter).transaction(ctx, work)
 
 
-async def _insert_run(session, ctx, run: FlowRun, policy_id=None) -> None:
+async def _insert_run(session, ctx, run: FlowRun, policy_id=None, asked_by=None) -> None:
     await session.execute(
         "insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind, "
         "interaction_id, answer_id, account_id, person_id, draft_id, decision_id, "
-        "approval_policy_id) "
-        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        "approval_policy_id, asked_by) "
+        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (
             run.id, ctx.tenant_id, run.flow_id, run.action_id, run.status.value, run.ask_kind.value,
             run.interaction_id, run.answer_id, run.account_id, run.person_id, run.draft_id,
-            run.decision_id, policy_id,
+            run.decision_id, policy_id, asked_by,
         ),
     )
 
@@ -231,7 +236,7 @@ async def waiting_state(adapter, ctx, run_id):
     async def work(session):
         return await session.fetch_one(
             "select approval_request_id, approval_policy_id, cards_sent_at, "
-            "card_attempts, card_next_attempt_at from flow_runs where id = %s",
+            "card_attempts, card_next_attempt_at, asked_by from flow_runs where id = %s",
             (run_id,),
         )
 
@@ -242,10 +247,32 @@ async def set_waiting_request(adapter, ctx, run_id, request_id, policy_id) -> No
     """Store the exact request a waiting run waits for, and the policy it is under."""
 
     async def work(session):
+        # A person is asked anew: the time they take is not quiet hours', and a
+        # later hold starts a new bound.
+        await session.execute(
+            "delete from flow_holds where tenant_id = %s and interaction_id in ("
+            "select interaction_id from flow_runs where id = %s "
+            "and status = 'waiting_for_approval' "
+            "and approval_request_id is distinct from %s)",
+            (ctx.tenant_id, run_id, request_id),
+        )
         await session.execute(
             "update flow_runs set approval_request_id = %s, approval_policy_id = %s "
             "where id = %s and status = 'waiting_for_approval'",
             (request_id, policy_id, run_id),
+        )
+
+    await _db(adapter).transaction(ctx, work)
+
+
+async def cards_unsent(adapter, ctx, run_id) -> None:
+    """This waiting run's cards are to be sent again, for a new request."""
+
+    async def work(session):
+        await session.execute(
+            "update flow_runs set cards_sent_at = null, card_next_attempt_at = null "
+            "where id = %s and status = 'waiting_for_approval'",
+            (run_id,),
         )
 
     await _db(adapter).transaction(ctx, work)
