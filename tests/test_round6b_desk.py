@@ -426,7 +426,8 @@ def test_the_discord_example_links_sends_and_decides_through_the_desk(ready) -> 
         )
         code = await desk.issue_code(world.ctx, world.member)
         assert await desk.receive(world.ctx, *signed({
-            "id": "i-1", "token": "tok-1", "type": 2, "channel_id": "dm-1", "channel": {"id": "dm-1", "type": 1},
+            "id": "i-1", "token": "tok-1", "type": 2, "channel_id": "dm-1",
+            "channel": {"id": "dm-1", "type": 1},
             "user": {"id": "d-user"},
             "data": {"name": "link", "options": [{"name": "code", "value": code}]},
         })) is True
@@ -441,7 +442,8 @@ def test_the_discord_example_links_sends_and_decides_through_the_desk(ready) -> 
             f"where approval_request_id = '{world.request}' and channel = 'discord.channel'")
         assert [b["custom_id"] for b in buttons] == [f"approve:{card}", f"reject:{card}"]
         press = signed({
-            "id": "i-2", "token": "tok-2", "type": 3, "channel_id": "dm-1", "channel": {"id": "dm-1", "type": 1},
+            "id": "i-2", "token": "tok-2", "type": 3, "channel_id": "dm-1",
+            "channel": {"id": "dm-1", "type": 1},
             "user": {"id": "d-user"},
             "data": {"component_type": 2, "custom_id": f"approve:{card}"},
         })
@@ -569,7 +571,10 @@ def _slack(http, base: str = "http://127.0.0.1:9"):
 
 
 async def _slack_card(channel):
-    return await channel.send_card(None, None, "D1", approval_card("Made-up words.", uuid4()))
+    # The adapter takes no card without a context.
+    return await channel.send_card(
+        SimpleNamespace(), None, "D1", approval_card("Made-up words.", uuid4()),
+    )
 
 
 @pytest.mark.parametrize("error, kind", [

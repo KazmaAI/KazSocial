@@ -1,4 +1,4 @@
--- 0012_effects_noted: the done sends of one kind that carry one fixed note.
+-- 0011_effects_noted: the done sends of one kind that carry one fixed note.
 --
 -- A sender that could not finish its own record of a send marks the journal
 -- row with a note, and finishes the record later from this. It does not read

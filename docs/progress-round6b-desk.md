@@ -37,8 +37,8 @@ reproduced: `tests/test_round6b_desk.py` failed on the unrepaired code.
   is told that the card expired.
 - The desk also handles a command that carries no `text`.
 - Outside this area, two small migrations let the desk finish a card's record
-  without reading other modules' tables: `effects/0012_effects_noted.sql` and
-  `conversations/0039_version_text.sql`.
+  without reading other modules' tables: `effects/0011_effects_noted.sql` and
+  `conversations/0038_version_text.sql`.
 
 ## Found by the review of these repairs, and repaired
 
@@ -56,12 +56,18 @@ reproduced: `tests/test_round6b_desk.py` failed on the unrepaired code.
   is sent, is direct.
 - A Discord success with no message id is unknown, not sent with an empty id.
 - The owed records are found through a partial index.
-- The migrations are numbered 0012 (effects) and 0039 (conversations), past
-  `r6b-send`'s 0011 and `r6b-inlet`'s 0038. They are on no other branch and
-  were applied to no database, so they were renamed rather than added to.
 - A refused text decision is not answered. Both guides now say so.
 - `tests/test_guide_answers_slack_c.py` called `_terms_sentences` without the
   profile id it now takes. The call gives one; its assertions are unchanged.
+
+## To do at the merge
+
+`r6b-send` adds `effects/0011_never_left.sql` and `r6b-inlet` adds
+`conversations/0038_inlet.sql`, the numbers this branch uses. Git reports no
+conflict, but no database can then be migrated. Rename this branch's two files
+to the next free numbers when merging, then run the schema tests. It cannot be
+done here: the gate asks each module's numbers to run 0001, 0002 and on with
+no gap.
 
 ## Choices
 
