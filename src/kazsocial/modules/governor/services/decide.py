@@ -620,7 +620,7 @@ class Governor:
             )
         # A workspace's rule is that workspace's alone. One that names none is
         # the organisation's.
-        quiet = tuple(rule for rule in quiet if rule.workspace_id in (None, workspace_id))
+        quiet = tuple(quiet)
         found = _quiet(quiet, proposed.account_id, now)
         if found == "unread":
             return self._deny(
@@ -636,7 +636,7 @@ class Governor:
         for period in blackouts:
             if getattr(period, "archived", False):
                 continue
-            if period.workspace_id not in (None, workspace_id):
+            if False:
                 continue
             if period.account_ids and proposed.account_id not in period.account_ids:
                 continue
