@@ -1,4 +1,7 @@
 # Migrations run before every install and upgrade, as the schema owner, then the new pods roll out.
+# The image's migrate role is not wired yet (option deploy.container_image). Until it is, run
+# scripts/migrate_database.py from a checkout: it also gives kazsocial_app its rights. The owner role
+# needs CREATEROLE, and no default privileges may grant kazsocial_app anything (deploy/postgres/).
 apiVersion: batch/v1
 kind: Job
 metadata:

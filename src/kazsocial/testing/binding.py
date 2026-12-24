@@ -19,7 +19,8 @@ from kazsocial.kernel.diagnostics import note as coded
 from kazsocial.kernel.loader import ModuleInfo
 from kazsocial.options.gates import (
     UNAVAILABLE_TEMPLATE, StandInSettings, _other_secret, _signed_fixture, _stand_in_person,
-    counted, lent_stand_ins, raised_at, recorded_answer, wired_failure,
+    CallLog, counted, lent_stand_ins, raised_at, recorded_answer, stand_in_for_http,
+    unobserved_sentence, wired_failure,
 )
 from kazsocial.testing.support import interaction_kinds
 
@@ -62,7 +63,7 @@ class _Http:
     """A client that never opens a socket. The adapter may call it, and each call is counted."""
 
     def __init__(self, calls: list[object] | None = None, package: str = "") -> None:
-        self.calls = [] if calls is None else calls
+        self.calls = CallLog() if calls is None else calls
         self._package = package
 
     async def request(self, ctx: object, request: object) -> object:
@@ -104,11 +105,19 @@ def _take_double(
     config: dict[str, object], key: str, value: object, calls: list[object],
 ) -> None:
     """Add what ``for_check`` supplies. Its ``http`` takes the check's client's place."""
+    for held in config.values():
+        if getattr(held, "_inner", None) is value:
+            value = held  # already wrapped under another key
+            break
     if key == "http" and isinstance(config.get(key), _Http):
-        config[key] = value
-    elif config.setdefault(key, value) is not value:
+        config[key] = value if value is config[key] else stand_in_for_http(value, calls)
+    elif config.setdefault(key, value) is value:
+        config[key] = counted(value, calls)
+    else:
         return
-    counted(value, calls)
+    for other, held in config.items():
+        if held is value:
+            config[other] = config[key]
 
 
 def _config_for(
@@ -126,7 +135,7 @@ def _config_for(
     from kazsocial.modules.conversations.ports import NetworkPort
     from kazsocial.testing.support import adapter_subclasses
 
-    calls = [] if calls is None else calls
+    calls = CallLog() if calls is None else calls
     config = _config(calls, "" if checked is None else checked.package)
     config["settings"] = reader if reader is not None else _StandInSettings(modules)
     for module in modules if checked is None else (checked,):
@@ -259,7 +268,7 @@ def _built(
 
     modules = tuple(installed)
     reader = _StandInSettings(modules)
-    calls: list[object] = []
+    calls = CallLog()
     try:
         registries = build_registries(modules)
         registry = build_registry(modules, registries, _config_for(modules, reader, calls, checked))
@@ -357,6 +366,8 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
         await _run_drive(
             reader, calls, module, registries, registry, adapter, entry.id, actions, out,
         )
+    if calls.unobserved:
+        out.append(unobserved_sentence(module.id, calls))
     return out
 
 

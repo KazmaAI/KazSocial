@@ -31,13 +31,21 @@ _TEMPLATES, _SWEEPS, _OUTSIDE, _RUNTIME, _REST = 5, 12, 2, 2, 7
 _WEIGHT = {"template": 10, "sweep": 10, "rest": 8, "outside": 4, "conformance": 4, "repair": 3}
 
 
+def clean_environment() -> dict[str, str]:
+    """This environment without the options that would choose which tests run."""
+    return {
+        **{key: value for key, value in os.environ.items() if key != "PYTEST_ADDOPTS"},
+        "PYTHONUTF8": "1",
+    }
+
+
 def collect() -> list[str]:
     """Every test id. A collection problem ends the run."""
     done = subprocess.run(
         [sys.executable, "-m", "pytest", "--collect-only", "-o", "addopts=", "-q",
          "-p", "no:cacheprovider"],
         cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
-        env={**os.environ, "PYTHONUTF8": "1"},
+        env=clean_environment(),
     )
     ids = [line.strip() for line in done.stdout.splitlines() if "::" in line]
     if done.returncode or not ids or len(ids) != len(set(ids)):
@@ -153,12 +161,13 @@ def main() -> int:
                     python = _own_environment(temp / f"env-{name}")
                 (temp / f"{name}.ids").write_text("\n".join(parts[name]) + "\n", encoding="utf-8")
                 env = {
-                    **os.environ, "PYTHONUTF8": "1", "KAZSOCIAL_TEST_PG_CONTAINER": box,
+                    **clean_environment(), "KAZSOCIAL_TEST_PG_CONTAINER": box,
                     "PATH": str(Path(python).parent) + os.pathsep + os.environ["PATH"],
                 }
                 with (temp / f"{name}.log").open("w", encoding="utf-8") as log:
                     process = subprocess.Popen(
-                        [python, "-m", "pytest", f"@{temp / f'{name}.ids'}", "-rfEs", "--tb=short",
+                        [python, "-m", "pytest", f"@{temp / f'{name}.ids'}", "-o", "addopts=", "-rfEs",
+                         "--tb=short",
                          "--durations=5", "-p", "no:cacheprovider", f"--basetemp={temp / name}"],
                         cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
                         stdin=subprocess.DEVNULL,
