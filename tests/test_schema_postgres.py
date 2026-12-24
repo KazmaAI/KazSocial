@@ -5769,12 +5769,8 @@ _NOTE_PACKAGES = {
     "place": {
         "path": "templates/network/kazsocial_place_network/migrations/0001_notes.sql",
         "table": "place_notes",
-        "trigger": "place_network_deletions",
-        "functions": (
-            "kazsocial_place_on_network_deletion()",
-            "kazsocial_place_refuse_tombstone_text()",
-            "kazsocial_place_content_lock(uuid, uuid, text, text)",
-        ),
+        "trigger": "kazsocial_copy_place_notes",
+        "functions": (),
         "pause": 88002821,
     },
     "bluesky": {
@@ -5791,12 +5787,8 @@ _NOTE_PACKAGES = {
     "mastodon": {
         "path": "examples/mastodon/kazsocial_mastodon_network/migrations/0001_notes.sql",
         "table": "mastodon_notes",
-        "trigger": "mastodon_network_deletions",
-        "functions": (
-            "kazsocial_mastodon_on_network_deletion()",
-            "kazsocial_mastodon_refuse_tombstone_text()",
-            "kazsocial_mastodon_content_lock(uuid, uuid, text, text)",
-        ),
+        "trigger": "kazsocial_copy_mastodon_notes",
+        "functions": (),
         "pause": 88002823,
     },
 }

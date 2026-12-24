@@ -8,6 +8,7 @@ from urllib.parse import quote, urlencode, urlparse
 from uuid import uuid4
 
 from kazsocial.kernel.base import Adapter
+from kazsocial.kernel.effects import EffectResult, Outcome
 from kazsocial.kernel.errors import RefusedBeforeEffect, not_wired
 from kazsocial.kernel.i18n import Bilingual as B
 from kazsocial.modules.conversations.ports import (
@@ -20,7 +21,7 @@ from kazsocial_mastodon_network.checks import (
 from kazsocial_mastodon_network.kinds import FLOORS, INTAKE
 from kazsocial_mastodon_network.ports import MastodonPort
 from kazsocial_mastodon_network.settings import RATE_MAX, RATE_WINDOW_S
-from kazsocial_mastodon_network.simulator import MastodonCall, MastodonIncoming, MastodonPage
+from kazsocial_mastodon_network.simulator import MastodonIncoming, MastodonPage
 
 _KINDS = {
     "public": "mastodon.mention",
@@ -348,14 +349,15 @@ async def _fetch(adapter: MastodonNetwork, ctx, account_id, cursor) -> MastodonP
 
 async def _send(
     adapter: MastodonNetwork, ctx, permit, account_id, reply_to, content, action: str,
-) -> MastodonCall:
+) -> EffectResult:
     if adapter._client() is None or _empty_call(
         ctx, permit, account_id, reply_to, content,
     ):
         not_wired(adapter.option_id)
     account = "" if account_id is None else str(account_id)
+    effect_id = (getattr(content, "extras", None) or {}).get("effect_id") or uuid4()
     if outward_action(permit, ctx, action, "mastodon.network", account) != "action":
-        return _refused("The permit does not cover this call.", "التصريح لا يغطي هذا النداء.")
+        return _refused(effect_id, "The permit does not cover this call.", "التصريح لا يغطي هذا النداء.")
     text = _text(content)
     target = "" if reply_to is None else str(reply_to)
     try:
@@ -363,31 +365,31 @@ async def _send(
     except RefusedBeforeEffect as exc:
         if getattr(exc, "reason", "") == "setting_unreadable":
             raise  # the send path keeps the work and tries again
-        return _refused("The settings could not be read.", "تعذّرت قراءة الإعدادات.")
+        return _refused(effect_id, "The settings could not be read.", "تعذّرت قراءة الإعدادات.")
     if not floors_allow(stored, _proposal(action, target, text)):
-        return _refused("A floor refused.", "قاعدة رفضت.")
+        return _refused(effect_id, "A floor refused.", "قاعدة رفضت.")
     if not text.strip():
-        return _refused("The status text is empty.", "نص المنشور فارغ.")
+        return _refused(effect_id, "The status text is empty.", "نص المنشور فارغ.")
     base = adapter._base()
     if not _loopback(base):
-        return _refused("The host is not the loopback simulator.", "المضيف ليس المحاكي المحلي.")
+        return _refused(effect_id, "The host is not the loopback simulator.", "المضيف ليس المحاكي المحلي.")
     token = await adapter._token(ctx)
     if token == "":
-        return _refused("The token is missing.", "الرمز مفقود.")
+        return _refused(effect_id, "The token is missing.", "الرمز مفقود.")
     status, body = await adapter._call(
         ctx, "GET", base + "/api/v1/statuses/" + quote(target, safe=""), None, token,
     )
     if status == 0:
-        return MastodonCall("unknown", "", "The outcome is unknown. النتيجة غير معروفة.")
+        return _unknown(effect_id)
     if status == -1 or status != 200:
-        return _refused("The mention was not found.", "الإشارة غير موجودة.")
+        return _refused(effect_id, "The mention was not found.", "الإشارة غير موجودة.")
     visibility = _visibility(body)
     if visibility == "":
-        return _refused("The visibility is not one of the four.", "الظهور ليس أحد المستويات الأربعة.")
+        return _refused(effect_id, "The visibility is not one of the four.", "الظهور ليس أحد المستويات الأربعة.")
     if action == "mastodon.reply" and visibility == "direct":
-        return _refused("A direct mention uses the private reply.", "الإشارة المباشرة تستخدم الرد الخاص.")
+        return _refused(effect_id, "A direct mention uses the private reply.", "الإشارة المباشرة تستخدم الرد الخاص.")
     if action == "mastodon.send_private" and visibility != "direct":
-        return _refused("The private reply is only for a direct mention.", "الرد الخاص للإشارة المباشرة فقط.")
+        return _refused(effect_id, "The private reply is only for a direct mention.", "الرد الخاص للإشارة المباشرة فقط.")
     form = urlencode({
         "status": text, "in_reply_to_id": target, "visibility": visibility,
     }).encode("utf-8")
@@ -409,13 +411,13 @@ async def _send(
         last_look=still_covered,
     )
     if posted == 0:
-        return MastodonCall("unknown", "", "The outcome is unknown. النتيجة غير معروفة.")
+        return _unknown(effect_id)
     if posted == -1 or posted != 200:
-        return _refused("The status was not posted.", "لم يُنشر المنشور.")
+        return _refused(effect_id, "The status was not posted.", "لم يُنشر المنشور.")
     external_id = str(_object(raw).get("id", ""))
     if not external_id:
-        return MastodonCall("unknown", "", "The outcome is unknown. النتيجة غير معروفة.")
-    return MastodonCall("done", external_id, "Posted. نُشر.")
+        return _unknown(effect_id)
+    return EffectResult(Outcome.DONE, effect_id, external_id, "Posted. نُشر.")
 
 
 def _proposal(action: str, interaction_id: str, text: str) -> object:
@@ -440,8 +442,13 @@ def _page(outcome: str) -> MastodonPage:
     return MastodonPage((), "", outcome)
 
 
-def _refused(en: str, ar: str) -> MastodonCall:
-    return MastodonCall("refused", "", str(B(en, ar)))
+def _refused(effect_id, en: str, ar: str) -> EffectResult:
+    return EffectResult(Outcome.REFUSED, effect_id, detail=str(B(en, ar)))
+
+
+def _unknown(effect_id) -> EffectResult:
+    return EffectResult(
+        Outcome.UNKNOWN, effect_id, detail="The outcome is unknown. النتيجة غير معروفة.")
 
 
 def _loopback(url: str) -> bool:

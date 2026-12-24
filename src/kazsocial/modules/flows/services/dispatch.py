@@ -71,14 +71,14 @@ async def perform_network(
             result = await fn(ctx, permit, account_id, *target, *said)
         except (RefusedBeforeEffect, DeliveryNotStarted) as exc:
             # Either claim lets the send be tried again.
-            if guard.lost or (guard.broke and guard.wrote):
+            if (guard.broke and guard.wrote) or not guard.refusal_stands:
                 raise DeliveryUnknown(_UNSURE) from exc
             raise
     if guard.broke:
         if guard.wrote:
             raise DeliveryUnknown(_UNSURE)
         raise RefusedBeforeEffect(_NOT_SENT, reason="could_not_tell")
-    if guard.lost and getattr(result, "outcome", None) == Outcome.REFUSED:
+    if getattr(result, "outcome", None) == Outcome.REFUSED and not guard.refusal_stands:
         raise DeliveryUnknown(_UNSURE)
     return result
 

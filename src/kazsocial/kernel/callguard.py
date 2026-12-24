@@ -8,6 +8,10 @@ client the core gives an adapter asks it before every request leaves:
   connection, a 5xx), no further request that can write leaves;
 * a request that can write and was answered with success does not leave again.
 
+A 4xx is a definite refusal: that request wrote nothing. After a write that was
+answered with success, "nothing was done" is believed only when the last write
+of the call was refused that way (:attr:`CallGuard.refusal_stands`).
+
 "Can write" is every method but GET, HEAD and OPTIONS, unless the request says
 it delivers nothing (``OutboundRequest.delivers_nothing``). No rule guesses
 which request is the delivery. What the guard refused is remembered, so an
@@ -72,14 +76,22 @@ class CallGuard:
         self.lost = False
         #: The guard refused something, so the call must not be recorded as sent.
         self.broke = False
-        self._left = False
+        #: Every request that can write which left, or may be leaving, in order.
+        self._writes: list[Departure] = []
         self._done: set[bytes] = set()
         self._flying: set[bytes] = set()
 
     @property
     def wrote(self) -> bool:
-        """Whether a request that can write has left, or may be leaving now."""
-        return self._left or bool(self._flying)
+        """Whether a request that can write may have done something."""
+        return any(not item.refused for item in self._writes)
+
+    @property
+    def refusal_stands(self) -> bool:
+        """Whether "nothing was done" can still be said of the whole call."""
+        if self.lost or self._flying:
+            return False
+        return not any(item.accepted for item in self._writes) or self._writes[-1].refused
 
     def live(self) -> bool:
         permit = self.permit
@@ -108,7 +120,9 @@ class CallGuard:
         if key in self._done or key in self._flying:
             self._refuse(True, _AGAIN)
         self._flying.add(key)
-        return Departure(self, key)
+        departure = Departure(self, key)
+        self._writes.append(departure)
+        return departure
 
     def _refuse(self, write: bool, message: str) -> None:
         # A read refused after the delivery takes nothing from what was sent.
@@ -126,14 +140,21 @@ class Departure:
         self.guard = guard
         #: None for a request that cannot write: its end changes nothing.
         self.key = key
+        #: Answered with success, or with a 4xx.
+        self.accepted = False
+        self.refused = False
 
     @property
     def write(self) -> bool:
         return self.key is not None
 
     def recheck(self) -> None:
-        """Ask again at the last moment: connecting took time."""
-        if not self.guard.live():
+        """Ask again at the last moment: connecting took time.
+
+        Not of a task that outlived its call: once that permit has ended, the
+        call has nothing more to do with what the task sends (:func:`current`).
+        """
+        if not self.guard.live() and not self.guard.ended:
             # This request has not left, so it does not count against itself.
             self.withdrawn()
             self.guard._refuse(self.write, _EXPIRED)
@@ -144,8 +165,11 @@ class Departure:
             return
         if status >= 500:
             self.guard.lost = True
+        elif 400 <= status < 500:
+            self.refused = True
         elif 200 <= status < 300 or status == 303:
             self.guard._done.add(self.key)  # type: ignore[arg-type]
+            self.accepted = True
 
     def lost(self) -> None:
         """It left and no answer says what happened."""
@@ -154,14 +178,14 @@ class Departure:
 
     def withdrawn(self) -> None:
         """It never left."""
-        if self.key is not None:
-            self.guard._flying.discard(self.key)
+        if self in self.guard._writes:
+            self.guard._writes.remove(self)
+            self.guard._flying.discard(self.key)  # type: ignore[arg-type]
 
     def _over(self) -> bool:
         if self.key is None:
             return False
         self.guard._flying.discard(self.key)
-        self.guard._left = True
         return True
 
 

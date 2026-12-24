@@ -889,9 +889,10 @@ def _overlap(pause: int, writer_sql: str, deleter_sql: str):
     writer = deleter = None
     try:
         _until(lambda: _lock_count(_WAITING.format(pause, "")), "the pause was not taken")
-        writer = _advisory_session(writer_sql)
+        # Terse: the error's first line is what the test reads.
+        writer = _advisory_session("\\set VERBOSITY terse\n" + writer_sql)
         _until(lambda: _lock_count(_WAITING.format(pause, "not ")), "the writer did not pause")
-        deleter = _advisory_session(deleter_sql)
+        deleter = _advisory_session("\\set VERBOSITY terse\n" + deleter_sql)
         # On an advisory lock or on a row: either way it is now behind the writer.
         other = (
             "select count(*) from pg_locks where not granted "

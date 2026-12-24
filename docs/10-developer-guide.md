@@ -266,8 +266,7 @@ after each:
   are the guide's examples and may go. No test imports the file;
 - the profile's notices: they cite `example.com` and a made-up date, and say
   `terms_read = false`. Write the platform's page and the day you read it;
-- `ports.py` (`PlacePort`), `read_note`, `migrations/0001_notes.sql`,
-  `migrations/0002_keep_copy.sql` and the
+- `ports.py` (`PlacePort`), `read_note`, `migrations/0001_notes.sql` and the
   option `place.table.notes`: a stored table of your own. A module that stores
   no content needs none of them;
 - `place.private_note` and its option: only for a network with private
@@ -459,7 +458,7 @@ what intake returns, `OutgoingContent` is what a send is given, and
 
 `OutboundRequest` fields: method, url, headers, body, timeout_s, max_bytes,
 allow_http, allow_private, local_only, follow_checked_redirects,
-client_certificate. `headers`, `body`, and the fields after `body` have
+client_certificate, delivers_nothing. `headers`, `body`, and the fields after `body` have
 defaults. `body` defaults to `None`. The
 class is in
 [src/kazsocial/modules/security/ports.py](../src/kazsocial/modules/security/ports.py).
@@ -1414,14 +1413,25 @@ select kazsocial_keep_copy('river_notes', array['body']);
 It installs both triggers, with the lock. The columns are cleared (to NULL
 where they take it, else to an empty value) when the message is deleted or its
 author erased, `cleared_at` is stamped when the table has that column, and text
-written after the deletion is refused. It names only the columns you give it,
+written after the deletion is refused. An earlier message of an erased author
+gets no copy either, also when they have come back. It names only the columns you give it,
 so name every column that holds words. Call it once per table, after the table
 is created. Before a later migration renames or drops that table or one of
 those columns, drop the trigger `kazsocial_copy_<table>` from
 `conv_network_deletions` and from the table, then call it again. It does not
 clear a copy when a message is edited or its retention time passes. The
-network starter's `0002_keep_copy.sql` shows it. Writing the triggers by hand,
+network starter's `0001_notes.sql` shows it. Writing the triggers by hand,
 as below, stays allowed.
+
+A write of a copy takes the message's and its author's locks until its
+transaction ends. Write copies one message to a transaction, at the default
+read committed isolation: a stricter one reads a state from before the
+deletion it waited for. Before you change a stored copy, run
+`select kazsocial_copy_hold(tenant_id, account_id, external_id)` first in the
+same transaction: without it a deletion can meet your row lock, and the
+database ends one of the two, which must be run again. Do not put a unique
+index on a column you name, unless it takes NULL: two cleared rows would
+collide and stop the deletion.
 
 A deletion on the network is a tombstone in `conv_network_deletions`. It
 stores no content. Your trigger is:
@@ -1594,16 +1604,21 @@ permit runs, that client refuses, before anything leaves:
 A request can write unless its method is GET, HEAD or OPTIONS. A POST that
 posts, sends and changes nothing anyone sees, such as a token renewal or a
 status query, says so with `OutboundRequest(..., delivers_nothing=True)`. It
-is then held to the permit only. Set it on such a POST when you poll one,
-renew a token by one, or call a platform that answers an error with status
-200: without it the second identical request is refused, and a lost answer to
-it stops the rest of the call. Never set it on a request that delivers.
+is then held to the permit only. Set it on every part of an upload, on a
+status question and on a token renewal that is not a GET, and when a platform
+answers an error with status 200. Without it a second identical request is
+refused (two parts of a file may hold the same bytes), a lost answer stops the
+rest of the call, and an answered success makes a later failure unknown. Never
+set it on a request that delivers.
 
-The refusal is `RefusedBeforeEffect` when nothing that can write has left, and
-`DeliveryUnknown` otherwise. Let it pass. If you catch it and report success,
+The refusal is `RefusedBeforeEffect` when no request that can write may have
+done anything (none left, or each got a 4xx), and `DeliveryUnknown` otherwise. Let it pass. If you catch it and report success,
 the core does not believe you: the call is recorded as refused or unknown.
 After a write with no answer, a refusal you report or raise is recorded as
-unknown too, so that nothing is sent twice. A task you start inside the call
+unknown too, so that nothing is sent twice. The same holds once a write was
+answered with success, unless the last request that can write was refused with
+a 4xx: an upload that succeeds and a post that is then refused stays a
+refusal; a post that succeeds and a read that then fails does not. A task you start inside the call
 is held to the same rules until the call has returned and the permit has
 ended.
 

@@ -4,38 +4,37 @@
 --     select kazsocial_keep_copy('river_notes', array['body']);
 -- on a table of its own that has tenant_id, account_id and external_id (the
 -- message's id on the network). It installs what the network starter wrote by
--- hand: the copies are cleared when the message is deleted or its author is
--- erased, a late write is refused under an active tombstone, and the two take
--- one transaction lock, so they cannot pass each other. Everything is scoped to
--- the organisation and the account.
+-- hand, and clears the copies when the message's author is erased too: the
+-- copies are cleared, and a late write is refused. Everything is scoped to the
+-- organisation and the account.
+--
+-- The locks are those of 0045's order: the message's id, then its author's id,
+-- the ones intake, deletion and erasure take before any row. A writer and a
+-- deletion therefore cannot pass each other, and no lock is added.
 
--- The same lock a module that writes these triggers by hand takes: tenant,
--- account, subject and external id, with lengths so no id can mimic another.
-create function kazsocial_copy_lock(p_tenant uuid, p_account uuid, p_external text)
+-- What a write of words holds. A module that changes a stored copy calls it
+-- first, before the row is locked, in the same transaction.
+create function kazsocial_copy_hold(p_tenant uuid, p_account uuid, p_external text)
     returns void
     language plpgsql
     set search_path = public, pg_temp
     as $$
+declare
+    author text;
 begin
-    perform pg_advisory_xact_lock(hashtextextended(
-        'kazsocial-content|'
-        || length(p_tenant::text) || '|' || p_tenant::text || '|'
-        || length(p_account::text) || '|' || p_account::text || '|'
-        || length('content') || '|' || 'content' || '|'
-        || length(p_external) || '|' || p_external, 0));
+    perform kazsocial_hold_external(p_tenant, p_account, p_external);
+    -- Read after that lock: the message may have just come in.
+    select p.external_user_id into author
+        from conv_interactions i
+        join conv_people p on p.tenant_id = i.tenant_id and p.id = i.person_id
+        where i.tenant_id = p_tenant and i.account_id = p_account
+          and i.external_id = p_external;
+    if author is not null then
+        -- The key of a person's id that intake and erasure hold (store_sql).
+        perform pg_advisory_xact_lock_shared(hashtextextended(
+            'kazsocial-person:' || p_tenant || ':' || p_account || ':' || author, 0));
+    end if;
 end;
-$$;
-
--- A person's deletion names all their messages at once, too many to lock one by
--- one. It takes the account's lock alone; a write of words takes it shared.
-create function kazsocial_copy_account_key(p_tenant uuid, p_account uuid)
-    returns bigint
-    language sql
-    immutable
-    set search_path = public, pg_temp
-    as $$
-    select hashtextextended(
-        'kazsocial-copy-account|' || p_tenant::text || '|' || p_account::text, 0);
 $$;
 
 -- On conv_network_deletions. Arguments: the module's schema and table, then for
@@ -72,12 +71,15 @@ begin
     -- A content tombstone names one message. A person tombstone names the
     -- author of all their messages; a person and a post can share an id, so it
     -- is never read as a message's.
+    -- The core holds the lock already; a tombstone written any other way
+    -- takes it here.
     if NEW.subject = 'content' then
-        perform kazsocial_copy_lock(NEW.tenant_id, NEW.account_id, NEW.external_id);
+        perform kazsocial_hold_external(NEW.tenant_id, NEW.account_id, NEW.external_id);
         named := '= $3';
     else
-        perform pg_advisory_xact_lock(
-            kazsocial_copy_account_key(NEW.tenant_id, NEW.account_id));
+        perform pg_advisory_xact_lock(hashtextextended(
+            'kazsocial-person:' || NEW.tenant_id || ':' || NEW.account_id || ':'
+            || NEW.external_id, 0));
         named := 'in (select i.external_id from conv_people p '
             'join conv_interactions i on i.tenant_id = p.tenant_id and i.person_id = p.id '
             'where p.tenant_id = $1 and p.account_id = $2 and p.external_user_id = $3 '
@@ -106,10 +108,8 @@ begin
     if not holds then
         return NEW;
     end if;
-    perform pg_advisory_xact_lock_shared(
-        kazsocial_copy_account_key(NEW.tenant_id, NEW.account_id));
-    perform kazsocial_copy_lock(NEW.tenant_id, NEW.account_id, NEW.external_id);
-    -- Read after the lock: a deletion that held it has committed by now.
+    perform kazsocial_copy_hold(NEW.tenant_id, NEW.account_id, NEW.external_id);
+    -- Read after the locks: a deletion that held one has committed by now.
     if exists (
         select 1 from conv_network_deletions d
         where d.tenant_id = NEW.tenant_id
@@ -124,8 +124,16 @@ begin
         where i.tenant_id = NEW.tenant_id
           and i.account_id = NEW.account_id
           and i.external_id = NEW.external_id
-          and i.deleted_on_network_at is not null
-          and p.deleted_on_network_at is not null
+          and (
+              i.deleted_on_network_at is not null and p.deleted_on_network_at is not null
+              -- The author was erased since, or before this late message was
+              -- written (0034): also when they came back as a new person.
+              or exists (
+                  select 1 from conv_network_deletions d
+                  where d.tenant_id = i.tenant_id and d.account_id = i.account_id
+                    and d.subject = 'person' and d.external_id = p.external_user_id
+                    and (d.lifted_at is null
+                         or d.kind = 'deleted' and i.occurred_at <= d.network_at)))
     ) then
         raise exception 'active tombstone refuses text';
     end if;
@@ -157,7 +165,7 @@ begin
         where c.oid = p_table;
     v_trigger := 'kazsocial_copy_' || v_table;
     if octet_length(v_trigger) > 63 then
-        raise exception 'kazsocial_keep_copy: the table name % is too long', v_table;
+        v_trigger := 'kazsocial_copy_' || md5(v_schema || '.' || v_table);
     end if;
     if coalesce(cardinality(p_columns), 0) = 0 then
         raise exception 'kazsocial_keep_copy: name the columns of % that hold words', v_table;
@@ -206,7 +214,8 @@ begin
             v_holds := format('($1).%I::text <> ''''', v_column);
         elsif not v_not_null then
             v_empty := null;
-            v_holds := format('($1).%I is not null', v_column);
+            -- Not "is not null": a composite with one empty field fails that.
+            v_holds := format('($1).%I is distinct from null', v_column);
         else
             raise exception 'kazsocial_keep_copy: %.% has no empty value; let it be null',
                 v_table, v_column;

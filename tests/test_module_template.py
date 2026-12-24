@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from kazsocial.testing.check import explain
+from by_hand_copy import by_hand as _by_hand
 
 # A hyphenated token such as x-place-secret is the sample header, not the
 # platform name. The copy command leaves it. A bare place is still a miss.
@@ -251,11 +252,6 @@ def _copy(dest: Path, kind: str, name: str) -> None:
         _cp1252(dict(os.environ)),
     )
     assert copied.returncode == 0, copied.stderr
-
-
-def _by_hand(dest: Path) -> None:
-    """Keep the starter's hand-written triggers (0001), which 0002 replaces."""
-    next(dest.rglob("0002_keep_copy.sql")).unlink()
 
 
 def test_each_copy_gets_its_own_private_kind_uuid(tmp_path: Path) -> None:
