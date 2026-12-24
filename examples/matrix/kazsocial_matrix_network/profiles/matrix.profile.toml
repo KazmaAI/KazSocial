@@ -1,0 +1,27 @@
+id = "matrix.profile"
+version = "1"
+title_en = "Matrix"
+title_ar = "ماتريكس"
+
+modules = ["matrix.network", "governor", "flows", "agent", "channels", "models"]
+
+options_on = [
+    "matrix.network",
+    "conversations.approval.send_private",
+    "model.provider.ollama",
+]
+
+[settings]
+"governor.public_approval" = "required"
+"governor.private_approval" = "required"
+"governor.circuit.default" = "open"
+
+[[notices]]
+en = "matrix.org homeserver terms: no unsolicited or bulk messages, and no use that overburdens the service. This module answers only a person who wrote first."
+ar = "شروط خادم matrix.org: لا رسائل غير مطلوبة أو جماعية، ولا استخدام يُثقل الخدمة. لا ترد هذه الوحدة إلا على من كتب أولا."
+source = "https://matrix.org/legal/terms-and-conditions/"
+terms_read = "2026-12-24"
+
+[[notices]]
+en = "End-to-end encrypted rooms are not supported: their messages are not read and get no answer. If your homeserver has its own terms, read them before you connect an account."
+ar = "الغرف المشفرة من الطرف إلى الطرف غير مدعومة: لا تُقرأ رسائلها ولا يُرد عليها. إن كانت لخادمكم شروط خاصة فاقرأوها قبل ربط أي حساب."

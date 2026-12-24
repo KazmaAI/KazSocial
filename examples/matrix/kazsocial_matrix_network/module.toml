@@ -1,0 +1,9 @@
+id = "matrix.network"
+version = "0.1.0"
+title_en = "Matrix"
+title_ar = "ماتريكس"
+layer = 6
+kernel = ">=0.1,<1"
+requires = ["storage", "conversations", "security"]
+prefixes = ["matrix."]
+table_prefixes = ["matrix_"]
