@@ -56,6 +56,21 @@ class RefusedBeforeEffect(KazSocialError):
         self.not_before = not_before
 
 
+class CredentialsRefused(RefusedBeforeEffect):
+    """The platform refused the account's credentials, so nothing was done.
+
+    An adapter raises this from any call, and only when the platform itself
+    answered that the sign-in is no longer good (a revoked or expired token).
+    A network fault, a timeout or a permission missing for one action is not
+    this. The account is then marked as needing a new sign-in.
+    """
+
+    code = "credentials_refused"
+
+    def __init__(self, safe_message: str) -> None:
+        super().__init__(safe_message, reason="credentials_refused")
+
+
 class UnknownOutcome(KazSocialError):
     """An outward action may or may not have happened.
 

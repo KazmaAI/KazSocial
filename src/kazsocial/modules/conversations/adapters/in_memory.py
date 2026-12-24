@@ -62,6 +62,11 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     async def get_account(self, ctx: Context, account_id: ConnectedAccountId) -> ConnectedAccount:
         self._not_wired()
 
+    async def require_sign_in(
+        self, ctx: Context, account_id: ConnectedAccountId, connected_at: datetime,
+    ) -> bool:
+        self._not_wired()
+
     async def set_webhook_address(
         self, ctx: Context, account_id: ConnectedAccountId, digest: bytes | None,
     ) -> bytes | None:

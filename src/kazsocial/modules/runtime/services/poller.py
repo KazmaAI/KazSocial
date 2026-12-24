@@ -175,13 +175,22 @@ class Poller:
             try:
                 intervals = self._intervals()
                 if intervals:
+                    organisations = list(self._organisations())
+                    # One that is gone is forgotten: its time would stay in the
+                    # past for ever, and the loop would never rest.
+                    served = {str(ctx.tenant_id) for ctx in organisations}
+                    for key in [key for key in self._look_at if key not in served]:
+                        del self._look_at[key]
                     # The one that has waited longest takes its turn first.
                     for ctx in sorted(
-                        self._organisations(),
+                        organisations,
                         key=lambda ctx: self._look_at.get(str(ctx.tenant_id), 0.0),
                     ):
                         self._look(ctx, intervals, loop.time())
-                soonest = min(self._look_at.values(), default=loop.time() + _TICK_S)
+                soonest = min(
+                    (at for key, at in self._look_at.items() if key not in self._claims),
+                    default=loop.time() + _TICK_S,
+                )
                 if self._free() <= 0:
                     soonest = loop.time() + _TICK_S
                 await asyncio.sleep(max(_MIN_TICK_S, min(_TICK_S, soonest - loop.time())))
@@ -225,6 +234,8 @@ class Poller:
             return
         # Reserved before anything is awaited: claims made at once share no place.
         self._reserved[key] = room
+        # Taken out, so that a poll that ends meanwhile can leave an earlier time.
+        self._look_at.pop(key, None)
         wait = self._look_s
         try:
             async with self._database, asyncio.timeout(_STORE_TIMEOUT_S):
@@ -249,7 +260,11 @@ class Poller:
             logger.warning("An organisation's polls could not be claimed: %s", type(exc).__name__)
         finally:
             self._reserved.pop(key, None)
-            self._look_at[key] = loop.time() + wait
+            self._look_sooner(key, loop.time() + wait)
+
+    def _look_sooner(self, key: str, at: float) -> None:
+        """Read this organisation at *at*, unless it is already to be read before."""
+        self._look_at[key] = min(at, self._look_at.get(key, at))
 
     async def _poll(self, ctx, account_id, token, interval: float, failures: int) -> None:
         """One account's poll, its deadline, and when it runs next."""
@@ -295,5 +310,9 @@ class Poller:
             try:
                 async with asyncio.timeout(_STORE_TIMEOUT_S), self._database:
                     await self._host.finish_poll(ctx, account_id, token, delay, failed)
+                # The claim's end was all the last look knew of: this is sooner.
+                self._look_sooner(
+                    str(ctx.tenant_id), asyncio.get_running_loop().time() + delay,
+                )
             except Exception as exc:  # the claim ends by itself
                 logger.warning("A poll could not be recorded: %s", type(exc).__name__)

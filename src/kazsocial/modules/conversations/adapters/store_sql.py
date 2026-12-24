@@ -259,6 +259,7 @@ def _interaction(row: dict) -> Interaction:
         in_reply_to_external_id=row["in_reply_to_external_id"],
         deleted_on_network_at=row["deleted_on_network_at"],
         edited_at=row["edited_at"], revision=int(row["revision"]),
+        unreadable=bool(row["unreadable"]),
     )
 
 
@@ -343,6 +344,37 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
             ),
         )
         return ConnectedAccountId(row["id"])
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def require_sign_in(adapter, ctx, account_id, connected_at: datetime) -> bool:
+    async def work(session):
+        # Only the sign-in that was refused: a later one stands.
+        row = await session.fetch_one(
+            "update conv_accounts set status = 'needs_reauth' "
+            "where tenant_id = %s and id = %s and status = 'connected' "
+            "and connected_at <= %s returning id",
+            (ctx.tenant_id, account_id, connected_at),
+        )
+        if row is None:
+            return False
+        await session.execute(
+            "select kazsocial_append_event(%s, %s, %s, %s, %s, %s::jsonb)",
+            (
+                ctx.tenant_id, new_id(), "conversations.account_status_changed",
+                "connected_account", str(account_id),
+                json.dumps({
+                    "account_id": str(account_id),
+                    "status": AccountStatus.NEEDS_REAUTH.value,
+                    "reason_en": "The platform refused the sign-in of this account. "
+                                 "Sign in again: its messages and replies wait.",
+                    "reason_ar": "رفضت المنصة تسجيل دخول هذا الحساب. "
+                                 "سجّل الدخول من جديد: رسائله وردوده تنتظر.",
+                }, ensure_ascii=False),
+            ),
+        )
+        return True
 
     return await _db(adapter).transaction(ctx, work)
 
@@ -885,9 +917,13 @@ async def _asked_to_stop(session, ctx, account_id, reports, words, private_kinds
     for report in reports:
         if not isinstance(report.text, str):
             continue
+        # A private message may open with the account's handle too.
         if (
             report.visibility is not Visibility.PUBLIC or report.kind in private_kinds
-        ) and is_opt_out_request(report.text, words):
+        ) and any(
+            is_opt_out_request(said, words)
+            for said in (report.text, without_leading_mentions(report.text))
+        ):
             asked.append(report)
             continue
         if report.visibility is Visibility.PRIVATE:
@@ -1050,6 +1086,16 @@ async def _withdraw(session, ctx, interaction_id, edited_at) -> None:
     )
 
 
+_UNREADABLE = "the message cannot be read"
+
+
+async def _mark_unreadable(session, ctx, interaction_id) -> None:
+    await session.execute(
+        "update conv_interactions set unreadable = true where tenant_id = %s and id = %s",
+        (ctx.tenant_id, interaction_id),
+    )
+
+
 def _newer_edit(row, edited_at) -> bool:
     """Whether this edit changes a message that is still there."""
     return row["deleted_on_network_at"] is None and (
@@ -1077,6 +1123,10 @@ async def _apply_edit(session, ctx, item: Interaction, bad: bool, token, immedia
         logger.warning("An edit of another kind or visibility kept no words.")
         await _withdraw(session, ctx, found, item.edited_at)
         return found
+    if item.unreadable:
+        await _withdraw(session, ctx, found, item.edited_at)
+        await _mark_unreadable(session, ctx, found)
+        return found
     if not bad and _same_words(row, item.text):
         await session.execute(
             "update conv_interactions set edited_at = %s where tenant_id = %s and id = %s",
@@ -1096,7 +1146,7 @@ async def _apply_edit(session, ctx, item: Interaction, bad: bool, token, immedia
     await session.execute(
         "update conv_interactions set text = %s, text_expires_at = %s, language = %s, "
         "edited_at = %s, revision = revision + 1, source_erased_at = null, "
-        "text_digest = %s where tenant_id = %s and id = %s",
+        "unreadable = false, text_digest = %s where tenant_id = %s and id = %s",
         (text, expires, item.language, item.edited_at, _word_digest(text),
          ctx.tenant_id, found),
     )
@@ -1127,10 +1177,23 @@ async def _apply_edit(session, ctx, item: Interaction, bad: bool, token, immedia
     return found
 
 
+def _edit_ids(reports) -> list[str]:
+    """The ids of the edits among *reports*: a deletion may be naming one now."""
+    return [
+        _identifier(report.edit_external_id)[0] for report in reports
+        if report.edited_at is not None and report.edit_external_id
+    ]
+
+
 async def _retract(session, ctx, account_id, report) -> None:
     """An edit that is not taken in: the old words go, and their answer with them."""
     external = _identifier(report.external_id)[0]
     await _hold_ids(session, ctx, account_id, (external,))
+    if await _stored_message(session, ctx, account_id, external) is not None:
+        await _note_edit_id(
+            session, ctx, account_id, external, report.edit_external_id,
+            lambda author: author == _identifier(report.external_user_id)[0],
+        )
     row = await _stored_message(session, ctx, account_id, external)
     edited_at = _time(report.edited_at)
     if row is None or edited_at is None or not _newer_edit(row, edited_at):
@@ -1142,6 +1205,10 @@ async def _retract(session, ctx, account_id, report) -> None:
     if author is not None and author != _identifier(report.external_user_id)[0]:
         return
     text, bad = _message(report.text)
+    if report.unreadable:
+        await _withdraw(session, ctx, row["id"], edited_at)
+        await _mark_unreadable(session, ctx, row["id"])
+        return
     if (
         not bad and text and report.kind == row["kind"]
         and getattr(report.visibility, "value", None) == row["visibility"]
@@ -1164,7 +1231,7 @@ async def honour_reports(adapter, ctx, account_id, reports) -> None:
         if network is None:
             raise _missing("account")
         now = datetime.now(timezone.utc)
-        await _hold_ids(session, ctx, account_id, (), shared=_answered(reports))
+        await _hold_ids(session, ctx, account_id, _edit_ids(reports), shared=_answered(reports))
 
         def author(report):
             return _identifier(report.external_user_id)[0]
@@ -1430,7 +1497,52 @@ async def _tombstone(session, ctx, account_id, external_id: str, at: datetime | 
         (new_id(), ctx.tenant_id, account_id, external_id,
          _time(at) or datetime.now(timezone.utc)),
     )
+    # The id of an edit stands for the message it changed. One step only.
+    edited = await session.fetch_all(
+        "select external_id from conv_edit_ids where tenant_id = %s and account_id = %s "
+        "and edit_external_id = %s order by external_id",
+        (ctx.tenant_id, account_id, external_id),
+    )
+    for row in edited:
+        # A first report of that message may be coming in just now.
+        await _hold_ids(session, ctx, account_id, (str(row["external_id"]),))
+        touched = int(touched or 0) + await _tombstone(
+            session, ctx, account_id, str(row["external_id"]), at)
     return int(touched or 0)
+
+
+async def _note_edit_id(session, ctx, account_id, report_id, edit_id, is_author) -> None:
+    """Remember the id of an edit of *report_id*, and apply a deletion of it
+    that arrived first.
+
+    *is_author* says whether the stored message's person made the edit: another
+    person's edit gives them no id to delete the message by.
+    """
+    external = _identifier(report_id)[0]
+    edit = _identifier(edit_id or "")[0]
+    if not external or not edit or edit == external:
+        return
+    author = await session.fetch_value(
+        "select p.external_user_id from conv_interactions i join conv_people p "
+        "on p.tenant_id = i.tenant_id and p.id = i.person_id "
+        "where i.tenant_id = %s and i.account_id = %s and i.external_id = %s",
+        (ctx.tenant_id, account_id, external),
+    )
+    if author is not None and not is_author(str(author)):
+        return
+    await session.execute(
+        "insert into conv_edit_ids (tenant_id, account_id, edit_external_id, external_id) "
+        "values (%s, %s, %s, %s) "
+        "on conflict (tenant_id, account_id, edit_external_id, external_id) do nothing",
+        (ctx.tenant_id, account_id, edit, external),
+    )
+    at = await session.fetch_value(
+        "select network_at from conv_network_deletions where tenant_id = %s "
+        "and account_id = %s and external_id = %s and subject = 'content'",
+        (ctx.tenant_id, account_id, edit),
+    )
+    if at is not None:
+        await _tombstone(session, ctx, account_id, external, at)
 
 
 async def _delete_reported(session, ctx, account_id, events) -> list[str]:
@@ -1731,7 +1843,10 @@ async def advance_intake(
         account_network = str(account["network"])
         # The same transaction that writes rechecks the account and its module
         # and option, under the account's lock: a removal that commits first wins.
-        if str(account["status"]) != AccountStatus.CONNECTED.value:
+        # One that needs signing in is still delivered to; its work waits.
+        if str(account["status"]) not in (
+            AccountStatus.CONNECTED.value, AccountStatus.NEEDS_REAUTH.value,
+        ):
             raise PolicyRefused(
                 "The account is not connected. الحساب غير متصل.",
                 policy_id="runtime.intake",
@@ -1754,6 +1869,7 @@ async def advance_intake(
         await _hold_ids(session, ctx, cursor.account_id, (
             *_held_by(events),
             *(_identifier(item.external_id)[0] for item in interactions),
+            *_edit_ids(interactions),
         ), shared=[
             *(_person_key(_identifier(person.external_user_id)[0]) for person in people),
             *_answered(interactions),
@@ -1837,7 +1953,17 @@ async def advance_intake(
                     item.conversation_id, item.conversation_id,
                 ),
             )
+            if item.unreadable:
+                item = replace(item, text="", language=None)
             if item.edited_at is not None:
+                editor = external_of.get(item.person_id) or next(
+                    (external_of.get(old) for old, new in person_ids.items()
+                     if new == item.person_id), None,
+                )
+                await _note_edit_id(
+                    session, ctx, item.account_id, item.external_id, item.edit_external_id,
+                    lambda author: author == editor,
+                )
                 edited = await _apply_edit(
                     session, ctx, item, bad, tokens.get(item.id), immediate,
                 )
@@ -1855,15 +1981,16 @@ async def advance_intake(
                 "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
                 "external_id, visibility, occurred_at, received_at, person_id, conversation_id, "
                 "text, consent_record_id, text_expires_at, language, in_reply_to_external_id, "
-                "edited_at, text_digest) "
-                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "edited_at, text_digest, unreadable) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+                "%s) "
                 "on conflict (tenant_id, account_id, external_id) do nothing",
                 (
                     item.id, ctx.tenant_id, item.account_id, str(item.network), item.kind,
                     item.external_id, item.visibility.value, item.occurred_at, item.received_at,
                     item.person_id, item.conversation_id, text, item.consent_record_id,
                     expires, item.language, item.in_reply_to_external_id, item.edited_at,
-                    _word_digest(text),
+                    _word_digest(text), item.unreadable,
                 ),
             )
             row = await session.fetch_one(
@@ -1878,6 +2005,9 @@ async def advance_intake(
             # An unreadable item is on record and nothing is drafted from it;
             # nor from one the network deleted before it arrived.
             status, reason = ("failed", "unreadable_item") if bad else ("pending", "")
+            if item.unreadable:
+                # Nothing to answer: no flow runs and no model is given it.
+                status, reason = "cancelled", _UNREADABLE
             if row["deleted_on_network_at"] is not None:
                 status, reason = "cancelled", "the content was deleted on its network"
             elif not bad and item.id in tokens and _same_message(row, item):

@@ -407,6 +407,8 @@ what intake returns, `OutgoingContent` is what a send is given, and
 | `reply_token` | `str` | `''` |
 | `reply_token_expires_at` | `datetime \| None` | `None` |
 | `edited_at` | `datetime \| None` | `None` |
+| `edit_external_id` | `str \| None` | `None` |
+| `unreadable` | `bool` | `False` |
 <!-- /contract:received -->
 
 `OutgoingContent`
@@ -825,9 +827,41 @@ no second reply. An edit of a message that is not stored is a new message. An
 older edit, one by another person and one of a deleted message change nothing.
 An edit with the same words supersedes nothing, also after the stored private
 words are gone: the core keeps a salted digest of them, not the words.
+Some platforms give each edit an id of its own. Report it in `edit_external_id`,
+with `external_id` still the message's id. A `DELETES` event that names any edit
+of a message, an older one too, then clears the message's words like a deletion
+of the message itself, also when it arrives before the edit: the words from
+before the edit do not come back.
 While the account or module is off, an edit clears the old words and the
 answers drafted for them, and stores no new words. Where the organisation keeps no private text there is no digest, and an
 edit counts as new words.
+
+**A message that cannot be read.** When the platform says a message arrived
+and you cannot read it, as under end-to-end encryption, report it with its usual
+kind, id and sender and `unreadable=True`. Any `text` you pass is dropped. It is
+stored with no words and `Interaction.unreadable` set, so staff see that it
+came. No flow runs for it, no model is given it, nothing answers it by itself
+and it can hold no opt-out word; a person may still write to the sender by hand
+where the rules allow it. An edit can make a message unreadable, which clears
+its words, or readable again, which hands it to the flows. To read it later,
+report it as an edit with `edited_at`; the same report again changes nothing.
+
+**When the platform refuses the credentials.** When the platform answers that
+the account's sign-in is no longer good (a revoked or expired token), raise
+`kazsocial.kernel.errors.CredentialsRefused(message)`, from any call:
+`fetch_new`, a send or `reconcile`. Raise it only for that answer, never for a
+network fault, a timeout, a server error or a permission one action lacks. The
+account becomes `needs_reauth` and staff are told once
+(`conversations.account_status_changed`, with `reason_en` and `reason_ar`). It
+is not polled or sent for, and nothing that waits is dropped: stored messages
+stay queued, what your webhook delivers is still stored, and approved replies
+wait. An approval can still expire, and a send that was already tried is given
+up 24 hours after its first try. It all starts again when the account is saved
+as connected with a later `connected_at`, which a new sign-in does. A refusal of
+an older sign-in changes nothing. When your own code calls an adapter method the
+core does not call (`conversation`, `lookup_person`, `deletions`), catch it and
+call `runtime.host.sign_in_needed(ctx, account)` with the account you read
+before the call.
 
 **One thread, one visibility.** A thread keeps the visibility it was first
 stored with. A new message that reports the other one, or a public message of a
