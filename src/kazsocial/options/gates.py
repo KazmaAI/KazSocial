@@ -464,15 +464,25 @@ class _StandInSession:
     def __init__(self, rows: Mapping[str, object]) -> None:
         self._rows = rows
 
-    def _row(self, sql: str) -> dict[str, object] | None:
+    def _named(self, sql: str) -> dict[str, object] | None:
+        """The declared row of the table *sql* names, or None."""
         for table, row in self._rows.items():
             named = rf"\b(?:from|into|update|join)\s+{re.escape(str(table))}\b"
             if isinstance(row, dict) and re.search(named, sql, re.IGNORECASE):
-                return _asked_of(sql, row)
+                return row
         return None
 
-    async def execute(self, sql: str, args: object = ()) -> None:
-        del sql, args
+    def _row(self, sql: str) -> dict[str, object] | None:
+        row = self._named(sql)
+        return None if row is None else _asked_of(sql, row)
+
+    async def execute(self, sql: str, args: object = ()) -> int:
+        """The row count: one for a declared table, none for another."""
+        del args
+        return 0 if self._named(sql) is None else 1
+
+    async def execute_many(self, sql: str, rows: object = ()) -> int:
+        return 0 if self._named(sql) is None else len(rows)  # type: ignore[arg-type]
 
     async def fetch_one(self, sql: str, args: object = ()) -> dict[str, object] | None:
         del args
@@ -1006,6 +1016,44 @@ def _real_argument(name: str, issue: object = None) -> object:
     return f"{name}-harbour"
 
 
+def _connection_fixture(
+    cls: type,
+) -> tuple[tuple[str, ...], dict[str, str], bool]:
+    """``fixtures.CONNECTION``: more secret reference names and settings; and whether it reads."""
+    fixtures = _fixtures_of(cls.__module__.split(".adapters.", 1)[0])
+    declared = getattr(fixtures, "CONNECTION", {})
+    if not isinstance(declared, Mapping) or set(declared) - {"secret_refs", "settings"}:
+        return (), {}, False
+    names = declared.get("secret_refs", ())
+    settings = declared.get("settings", {})
+    if not (
+        isinstance(names, list | tuple) and all(isinstance(name, str) for name in names)
+        and isinstance(settings, Mapping)
+        and all(isinstance(item, str) for pair in settings.items() for item in pair)
+    ):
+        return (), {}, False
+    return tuple(names), dict(settings), True
+
+
+def _stand_in_connection(
+    option_id: str, names: tuple[str, ...] = (), settings: Mapping[str, str] | None = None,
+) -> object:
+    """A whole connection of the checked option. Its references resolve in the lent vault."""
+    from uuid import uuid4
+
+    from kazsocial.modules.channels.ports import ChannelConnection, ChannelConnectionId
+    from kazsocial.modules.security.ports import SecretRef, SecretRefId
+
+    return ChannelConnection(
+        id=ChannelConnectionId(uuid4()), kind=option_id.split(".", 1)[0], name="harbour",
+        adapter=option_id, bot_identity="harbour-bot", settings=dict(settings or {}),
+        secret_refs={
+            name: SecretRef(SecretRefId(uuid4())).uri()
+            for name in ("bot_token", "webhook_secret", *names)
+        },
+    )
+
+
 def _call_values(network: str, issue: object = None) -> dict[str, object]:
     """One consistent call. The permit covers this tenant, account and network."""
     from uuid import uuid4
@@ -1041,7 +1089,7 @@ def _call_values(network: str, issue: object = None) -> dict[str, object]:
         "body": text.encode(),
         "headers": {"x-signature": "v1=harbour"},
         "query": {"hub.challenge": "harbour"},
-        "connection": f"connection-{uuid4()}",
+        "connection": _stand_in_connection(network),
     }
 
 
@@ -1177,6 +1225,7 @@ _UNSHARED = object()
 
 def _reachable_args(
     method: object, network: str = "x.network", issue: object = None,
+    connection: object = None,
 ) -> tuple[list[object], dict[str, object]]:
     """Present arguments of the port's own types, so a new method cannot be missed.
 
@@ -1185,6 +1234,8 @@ def _reachable_args(
     ``issue`` is the check factory. This module does not construct a permit.
     """
     shared = _call_values(network, issue)
+    if connection is not None:
+        shared["connection"] = connection
     hints = _parameter_hints(method)
     args: list[object] = []
     kwargs: dict[str, object] = {}
@@ -1616,6 +1667,47 @@ def _parsed_ids(
     return [str(getattr(item, "external_id", "")) for item in result]
 
 
+def _channel_item_problems(
+    loop: asyncio.AbstractEventLoop, method: object, where: str, headers: dict, body: bytes,
+) -> list[str]:
+    """The signed delivery, parsed, is what the approval desk reads."""
+    import typing
+
+    from kazsocial.modules.channels.ports import IncomingMessage
+
+    parse = getattr(method, "__self__").parse_webhook
+    at = f"{where}.parse_webhook"
+    try:
+        found = _invoke(loop, parse, {"headers": headers, "body": body})
+    except Exception as exc:  # noqa: BLE001 - reported
+        return [note("webhook_raised",
+                     f"{at}: raised {type(exc).__name__} on the signed fixture")]
+    if not isinstance(found, tuple):
+        return [note("parsed_item_type",
+                     f"{at}: returned {type(found).__name__}, not a tuple of IncomingMessage")]
+    if not found:
+        return [note(
+            "parsed_no_message",
+            f"{at}: the signed fixture parsed to no message, so what it returns was not "
+            "checked. Give SIGNED_WEBHOOK a body it reads as a message or a button press",
+        )]
+    hints = typing.get_type_hints(IncomingMessage)
+    out: list[str] = []
+    for item in found:
+        if not isinstance(item, IncomingMessage):
+            out.append(note("parsed_item_type",
+                            f"{at}: returned {type(item).__name__}, not IncomingMessage"))
+            continue
+        out.extend(
+            note("parsed_item_type",
+                 f"{at}: IncomingMessage.{name} is {type(getattr(item, name)).__name__}, "
+                 "not the port's type")
+            for name, hint in hints.items()
+            if not _result_matches(getattr(item, name), hint)
+        )
+    return list(dict.fromkeys(out))
+
+
 def _signed_webhook_problems(
     loop: asyncio.AbstractEventLoop, method: object, where: str, cls: type,
 ) -> list[str]:
@@ -1700,10 +1792,18 @@ def _signed_webhook_problems(
             "webhook_raised",
             f"{where}.verify_webhook: a webhook check raised {type(exc).__name__}",
         ))
+    from kazsocial.modules.channels.ports import ChannelPort
+
+    if issubclass(cls, ChannelPort):
+        with verifying_with(secret):
+            out.extend(_channel_item_problems(loop, method, where, headers, body))
     expected = found.get("external_id")
     if isinstance(expected, str) and expected:
-        with verifying_with(secret):
-            parsed = _parsed_ids(loop, method, headers, body)
+        try:
+            with verifying_with(secret):
+                parsed = _parsed_ids(loop, method, headers, body)
+        except Exception:  # noqa: BLE001 - a parser that raises parses nothing
+            parsed = None
         if parsed is None or expected not in parsed:
             out.append(note(
                 "did_not_parse_the_signed_event",
@@ -1852,13 +1952,22 @@ def stub_problems(
             except Exception as exc:  # noqa: BLE001 - reported as a problem
                 out.append(f"{where}: does not build with no arguments ({type(exc).__name__})")
                 continue
+            names, settings, readable = _connection_fixture(cls)
+            if not readable:
+                out.append(note(
+                    "connection_fixture",
+                    f"{where}: fixtures.CONNECTION is not {{'secret_refs': [<name>], "
+                    "'settings': {<name>: <text>}}",
+                ))
+            connection = _stand_in_connection(cls.option_id, names, settings)
             for name in _port_methods(cls):
                 method = getattr(inst, name)
                 http.calls.clear()
                 marked = _marked_pure(cls, name)
                 wired = _method_wired(cls, name, options, class_wired)
                 args, kwargs = (
-                    _fixture_args(method) if marked else _reachable_args(method, cls.option_id, issue)
+                    _fixture_args(method) if marked
+                    else _reachable_args(method, cls.option_id, issue, connection)
                 )
                 try:
                     result = method(*args, **kwargs)
@@ -1887,7 +1996,18 @@ def stub_problems(
                     if not wired or marked:
                         out.append(f"{where}.{name}: raised {type(exc).__name__}, not NotWired")
                     elif _outside_adapter(cls):
-                        out.append(wired_failure(f"{where}.{name}", cls, exc))
+                        said = wired_failure(f"{where}.{name}", cls, exc)
+                        if isinstance(exc, KeyError) and (
+                            "connection" in inspect.signature(method).parameters
+                        ):
+                            said = note(
+                                said.code,
+                                f"{said}. The check's connection holds bot_token and "
+                                "webhook_secret: name any other reference or setting in "
+                                "fixtures.CONNECTION",
+                                **said.fields,
+                            )
+                        out.append(said)
                 else:
                     if http.calls and (not wired or marked):
                         out.append(f"{where}.{name}: sent from a stub")

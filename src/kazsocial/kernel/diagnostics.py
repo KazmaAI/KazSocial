@@ -402,11 +402,43 @@ CODES: dict[str, Code] = {
         'The proof needs one row in the table that stores the copy.',
         'الإثبات يحتاج صفا واحدا في الجدول الذي يخزّن النسخة.',
     ),
+    'connection_fixture': Code(
+        'لا يقرأ الفحص fixtures.CONNECTION.',
+        "Give CONNECTION = {'secret_refs': ['<name>'], 'settings': {'<name>': '<text>'}}.",
+        "اكتب CONNECTION = {'secret_refs': ['<name>'], 'settings': {'<name>': '<text>'}}.",
+    ),
+    'parsed_item_type': Code(
+        'تعيد parse_webhook ما لا يقرؤه مكتب الموافقة.',
+        'Return a tuple of IncomingMessage with each field of the port\'s type.',
+        'أعد مجموعة من IncomingMessage، وكل حقل من نوع المنفذ.',
+    ),
+    'parsed_no_message': Code(
+        'لم تُقرأ من التسليم الموقّع أي رسالة، فلم يُفحص ما تعيده parse_webhook.',
+        'Give SIGNED_WEBHOOK a body that parse_webhook reads as a message or a button press.',
+        'اجعل في SIGNED_WEBHOOK نصا تقرؤه parse_webhook رسالة أو ضغطة زر.',
+    ),
+    'network_id_suffix': Code(
+        'معرف الشبكة لا ينتهي بـ .network.',
+        'Name the network, its option and its module <prefix>.network.',
+        'سمّ الشبكة وخيارها ووحدتها <prefix>.network.',
+    ),
+    'global_table_has_tenant': Code(
+        'جدول مشترك فيه tenant_id.',
+        'Take the table out of global_tables and give it forced row security.',
+        'أخرج الجدول من global_tables وافرض عليه أمن الصفوف.',
+    ),
+    'global_table_writable': Code(
+        'جدول مشترك يمكن الكتابة فيه وقت التشغيل.',
+        'Fill a global table from a migration only. Grant no write on it.',
+        'املأ الجدول المشترك من ترحيل فقط، ولا تمنح عليه كتابة.',
+    ),
     'could_not_be_written_before': Code(
-        'تعذّر كتابة نص الفحص قبل الحذف.',
+        'تعذّر كتابة نص الفحص قبل الحذف. {detail}',
         'The proof writes one text before the tombstone. '
-        'A constraint that rejects that word is not protection.',
-        'الإثبات يكتب نصا واحدا قبل الشاهد. قيد يرفض هذه الكلمة ليس حماية.',
+        'A constraint that rejects that word is not protection. '
+        'Give fixtures.ROWS a value the column accepts.',
+        'الإثبات يكتب نصا واحدا قبل الشاهد. قيد يرفض هذه الكلمة ليس حماية. '
+        'أعط fixtures.ROWS قيمة يقبلها العمود.',
     ),
     'declares_a_network_id': Code(
         'قناة موظفين تعلن معرّف شبكة.',
