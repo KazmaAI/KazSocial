@@ -13,6 +13,7 @@ from kazsocial.kernel.i18n import Bilingual as B
 from kazsocial.modules.conversations.ports import (
     FloorVerdict, NetworkCapabilities, NetworkFloor, NetworkId, NetworkPort,
 )
+from kazsocial.modules.storage.ports import is_answer
 from kazsocial_mastodon_network.checks import (
     empty_secret_refused, floors_allow, outward_action,
 )
@@ -241,8 +242,14 @@ class MastodonNetwork(Adapter, NetworkPort, MastodonPort):
             ref = parse_secret_uri(uri)
             value = await store.resolve(ctx, ref)
             revealed = value.reveal()
-        except Exception:
-            return ""
+        except Exception as exc:
+            if is_answer(exc):
+                return ""
+            # The read did not happen: the reply is kept and tried again.
+            raise RefusedBeforeEffect(
+                "The access token could not be read. تعذّرت قراءة رمز الوصول.",
+                reason="could_not_tell",
+            ) from exc
         if not isinstance(revealed, str) or empty_secret_refused(revealed):
             return ""
         if any(char in revealed for char in "\r\n"):

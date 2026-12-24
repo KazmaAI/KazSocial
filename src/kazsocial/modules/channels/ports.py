@@ -952,7 +952,8 @@ class ChannelLinkStore(Port):
         The code is spent only when it is unspent, unrevoked and unexpired.
         Both identities are stored in that same statement. A second redemption
         cannot replace them. A code seen in a group or on another app is
-        burned, linking nobody.
+        burned, linking nobody; outside a direct chat that does not depend on
+        the sender's attempt allowance.
         """
 
     @abstractmethod

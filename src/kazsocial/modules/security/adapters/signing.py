@@ -23,6 +23,7 @@ from kazsocial.modules.security.ports import (
     sign_request_headers,
     verify_signed_request,
 )
+from kazsocial.modules.storage.ports import could_not_tell
 
 
 def mac(digest: SignatureDigest, key: bytes, message: bytes) -> bytes:
@@ -59,13 +60,18 @@ def verify_ed25519(key: bytes, signature: bytes, message: bytes) -> bool:
 
 
 async def _optional_secret(adapter: Adapter, ctx: Context, ref: SecretRef) -> str | None:
-    """The resolved secret, or None: no store, not a reference, a failed read, empty."""
+    """The resolved secret, or None: no store, not a reference, a fault, empty.
+
+    A read that did not happen raises: it says nothing about the secret.
+    """
     store = adapter.config.get("secrets")
     if store is None or not isinstance(ref, SecretRef):
         return None
     try:
         value = await store.resolve(ctx, ref)  # type: ignore[attr-defined]
-    except Exception:  # noqa: BLE001 - a vault that fails must not accept a request
+    except Exception as exc:  # noqa: BLE001 - a vault that fails must not accept a request
+        if could_not_tell(exc):
+            raise
         return None
     text = value.reveal() if hasattr(value, "reveal") else value
     if not isinstance(text, str) or not text.strip():

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
+import threading
+from concurrent.futures import Future
 from pathlib import Path
 
 from kazsocial.kernel.context import Context
@@ -12,9 +15,43 @@ from kazsocial.kernel.ids import new_id
 from kazsocial.modules.security.ports import (
     KeyId, KeyManagementPort, KeyPurpose, KeyStatus, KeyVersion, WrappedKey,
 )
+from kazsocial.modules.storage.ports import CouldNotTell
 
 _KEY_BYTES = 32
 _NONCE_BYTES = 12
+
+#: One read of each key file at a time: a file system that stalls holds one
+#: thread for each file, however many callers wait.
+_reads: dict[str, Future] = {}
+_reads_lock = threading.Lock()
+
+
+def _file_bytes(path: str) -> Future:
+    """The bytes of *path*, read off the event loop in a thread of its own.
+
+    Not the loop's executor: a read that never returns would hold one of its
+    threads, and the shutdown of the loop.
+    """
+    with _reads_lock:
+        found = _reads.get(path)
+        if found is not None:
+            return found
+        found = _reads[path] = Future()
+
+    def read() -> None:
+        try:
+            raw, failed = Path(path).read_bytes(), None
+        except BaseException as exc:
+            raw, failed = b"", exc
+        with _reads_lock:  # nothing here keeps the key once it is handed over
+            del _reads[path]
+        if failed is None:
+            found.set_result(raw)
+        else:
+            found.set_exception(failed)
+
+    threading.Thread(target=read, daemon=True, name="kazsocial-master-key").start()
+    return found
 
 
 class LocalMasterKey(Adapter, KeyManagementPort):
@@ -26,13 +63,18 @@ class LocalMasterKey(Adapter, KeyManagementPort):
     the master key itself is only in the file (or ``master_key`` in a test's
     configuration), never in the database.
 
-    A master key that is missing or not 32 bytes is a ``ConfigError``: the
-    install refuses rather than wrapping under a guess.
+    A key that is not configured, or not 32 bytes, is a ``ConfigError``: the
+    install refuses rather than wrapping under a guess. A key file that cannot
+    be read now, or not in time, is ``CouldNotTell``: the work is kept and
+    tried again, and is never answered as a missing secret.
     """
 
     option_id = "secrets.kms.local"
 
-    def _master(self) -> bytes:
+    #: The longest a caller waits for the key file.
+    _READ_DEADLINE_S = 5.0
+
+    async def _master(self) -> bytes:
         given = self.config.get("master_key")
         if isinstance(given, bytes) and len(given) == _KEY_BYTES:
             return given
@@ -43,11 +85,13 @@ class LocalMasterKey(Adapter, KeyManagementPort):
                 "المفتاح الرئيسي المحلي يحتاج ملفا خارج مجلد البيانات.",
             )
         try:
-            raw = Path(str(named)).read_bytes()
-        except OSError as exc:
-            raise ConfigError(
-                "The local master key file could not be read. تعذّرت قراءة ملف المفتاح الرئيسي.",
-            ) from exc
+            # Shielded: one caller that stops waiting does not end the read for the others.
+            raw = await asyncio.wait_for(
+                asyncio.shield(asyncio.wrap_future(_file_bytes(str(named)))),
+                self._READ_DEADLINE_S,
+            )
+        except OSError as exc:  # a timeout is one of these
+            raise CouldNotTell("the local master key file") from exc
         # The key is exactly its bytes. Only one trailing line ending of a
         # longer file is dropped; a whitespace byte inside the 32 is part of it.
         key = raw
@@ -75,19 +119,19 @@ class LocalMasterKey(Adapter, KeyManagementPort):
     def _aad(key_id: object) -> bytes:
         return f"kazsocial-kms:{key_id}".encode()
 
-    def _wrap_bytes(self, key_id: object, data_key: bytes) -> bytes:
+    def _wrap_bytes(self, master: bytes, key_id: object, data_key: bytes) -> bytes:
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
         nonce = os.urandom(_NONCE_BYTES)
-        return nonce + AESGCM(self._master()).encrypt(nonce, data_key, self._aad(key_id))
+        return nonce + AESGCM(master).encrypt(nonce, data_key, self._aad(key_id))
 
-    def _unwrap_bytes(self, key_id: object, blob: bytes) -> bytes:
+    def _unwrap_bytes(self, master: bytes, key_id: object, blob: bytes) -> bytes:
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
         if len(blob) <= _NONCE_BYTES:
             raise ConfigError("The wrapped key is not readable. المفتاح الملفوف غير مقروء.")
         try:
-            return AESGCM(self._master()).decrypt(
+            return AESGCM(master).decrypt(
                 blob[:_NONCE_BYTES], blob[_NONCE_BYTES:], self._aad(key_id),
             )
         except Exception as exc:
@@ -147,21 +191,25 @@ class LocalMasterKey(Adapter, KeyManagementPort):
 
     async def generate_data_key(self, ctx: Context, purpose: KeyPurpose) -> tuple[bytes, WrappedKey]:
         data_key = os.urandom(_KEY_BYTES)
+        master = await self._master()  # before the key's lock is taken
 
         async def work(session):
             row = await self._active(session, ctx, purpose)
             return WrappedKey(
-                KeyId(row["id"]), int(row["version"]), self._wrap_bytes(row["id"], data_key),
+                KeyId(row["id"]), int(row["version"]),
+                self._wrap_bytes(master, row["id"], data_key),
             )
 
         return data_key, await self._database().transaction(ctx, work)
 
     async def wrap(self, ctx: Context, purpose: KeyPurpose, plaintext_key: bytes) -> WrappedKey:
+        master = await self._master()
+
         async def work(session):
             row = await self._active(session, ctx, purpose)
             return WrappedKey(
                 KeyId(row["id"]), int(row["version"]),
-                self._wrap_bytes(row["id"], plaintext_key),
+                self._wrap_bytes(master, row["id"], plaintext_key),
             )
 
         return await self._database().transaction(ctx, work)
@@ -179,7 +227,7 @@ class LocalMasterKey(Adapter, KeyManagementPort):
             return row
 
         row = await self._database().transaction(ctx, work)
-        return self._unwrap_bytes(row["id"], wrapped.ciphertext)
+        return self._unwrap_bytes(await self._master(), row["id"], wrapped.ciphertext)
 
     async def rewrap(self, ctx: Context, wrapped: WrappedKey) -> WrappedKey:
         data_key = await self.unwrap(ctx, wrapped)
@@ -244,8 +292,8 @@ class LocalMasterKey(Adapter, KeyManagementPort):
 
     async def health(self) -> bool:
         try:
-            self._master()
-        except ConfigError:
+            await self._master()
+        except (ConfigError, CouldNotTell):
             return False
         return True
 

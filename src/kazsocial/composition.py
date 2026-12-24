@@ -62,6 +62,7 @@ task, and ``stop`` ends it. A start that fails leaves nothing running.
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -100,6 +101,8 @@ from kazsocial.modules.security.adapters.http import PinnedHttpClient
 from kazsocial.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
 from kazsocial.modules.storage.ports import tenant_active
 
+
+logger = logging.getLogger(__name__)
 
 #: What the runtime lends a network adapter that declares it, and no more.
 #: Sending stays with the runtime: nothing here writes the journal, a flow or
@@ -445,8 +448,10 @@ class DeskDirectory:
         key = str(connection.id)
         desk = self._desks.get(key)
         if desk is None:
+            # The desk asks the adapters when it needs one, so a connection whose
+            # adapter is missing fails alone, not every desk with it.
             desk = ApprovalDesk(
-                self._database, self._adapters.channel(str(connection.adapter)),
+                self._database, None,
                 self._opener, self._executed,
                 adapters=self._adapters, registries=self._registries,
                 effects=self._effects, wake=self._wake,
@@ -546,10 +551,12 @@ class DeskDirectory:
         Every active connection of the organisation is asked, in stored
         order. A reviewer linked on a connection receives the card there;
         the request-and-link journal key means a second call sends nothing
-        twice. A connection that is switched off is passed over. One that
-        cannot be read, or cannot send, refuses the call, and so does a call
-        that passed one over and reached nobody: no reviewer is skipped in
-        silence.
+        twice. A connection that is switched off is passed over, and logged.
+        One that is stopped, cannot be read or cannot send does not keep the
+        others waiting: they are all asked first, then its fault is raised, so
+        the call is made again. A stop of the organisation or of the account
+        stops every one. A call that passed one over and reached nobody
+        refuses: no reviewer is skipped in silence.
         """
         desks = await self._stored(ctx)
         if not desks:
@@ -558,14 +565,28 @@ class DeskDirectory:
                 policy_id="approval.desk",
             )
         delivered = []
+        failed = []
         off = 0
         for desk in desks:
-            if len(desks) > 1 and not await desk._open(ctx):
-                off += 1
-                continue
-            delivered.extend(
-                await desk.send_card(ctx, interaction, request_id, draft, version)
-            )
+            try:
+                if len(desks) > 1 and not await desk._open(ctx):
+                    off += 1
+                    logger.warning(
+                        "Chat connection %s is switched off and passed over for a card.",
+                        desk.connection.id,
+                    )
+                    continue
+                delivered.extend(
+                    await desk.send_card(ctx, interaction, request_id, draft, version)
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Chat connection %s did not send all its cards: %s.",
+                    desk.connection.id, type(exc).__name__,
+                )
+                failed.append(exc)
+        if failed:
+            raise failed[0]
         if off and not delivered:
             raise PolicyRefused(
                 "The channel is switched off. القناة متوقفة.", policy_id="channels.desk",
