@@ -56,6 +56,14 @@ SETTINGS: tuple[Setting, ...] = (
         minimum=1,
         maximum=3600,
     ),
+    Setting(
+        "runtime.poll.interval_s",
+        Bilingual("Polling interval", "فترة الاستطلاع"),
+        "How often each connected account of a polled network is read for new "
+        "messages. A network that declares a longer interval gets that one.",
+        minimum=10,
+        maximum=3600,
+    ),
 )
 
 IDLE_SETTING = "runtime.worker.idle_s"
@@ -72,6 +80,23 @@ MAINTENANCE_SETTING = "runtime.worker.maintenance_s"
 MAINTENANCE_MIN_S = 1.0
 MAINTENANCE_MAX_S = 3600.0
 MAINTENANCE_DEFAULT_S = 60.0
+
+
+POLL_SETTING = "runtime.poll.interval_s"
+POLL_MIN_S = 10.0
+POLL_MAX_S = 3600.0
+POLL_DEFAULT_S = 60.0
+
+
+def poll_seconds(value: object = None) -> float:
+    """The polling interval, kept between the declared minimum and maximum."""
+    try:
+        seconds = POLL_DEFAULT_S if value is None else float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return POLL_DEFAULT_S
+    if seconds != seconds:
+        return POLL_DEFAULT_S
+    return max(POLL_MIN_S, min(seconds, POLL_MAX_S))
 
 
 def idle_seconds(value: object = None) -> float:

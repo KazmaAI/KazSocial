@@ -63,6 +63,7 @@ from kazmax.kernel.context import Actor, ActorKind, Context
 from kazmax.kernel.errors import KillSwitchEngaged
 from kazmax.kernel.ids import TenantId
 from kazmax.modules.runtime.services.host import ITEM_DEADLINE_S
+from kazmax.modules.runtime.services.poller import Poller
 from kazmax.modules.storage.ports import could_not_tell
 
 logger = logging.getLogger(__name__)
@@ -169,6 +170,7 @@ class RuntimeWorker:
         max_units: int | None = None, maintenance=None, maintenance_s: float | None = None,
         maintenance_timeout_s: float | None = None, reconcile_timeout_s: float | None = None,
         stalled_after_s: float | None = None, read_timeout_s: float | None = None,
+        poll_s: float | None = None, poll_deadline_s: float | None = None,
     ) -> None:
         from kazmax.modules.runtime.settings import (
             idle_seconds,
@@ -235,6 +237,11 @@ class RuntimeWorker:
         self._first_pass = True
         for ctx in organisations:
             self._organisation(ctx)
+        #: New messages of polled networks are fetched beside everything else.
+        self._poller = Poller(
+            host, lambda: [organisation.ctx for organisation in self._organisations.values()],
+            interval_s=poll_s, look_s=self._idle_s, deadline_s=poll_deadline_s,
+        )
 
     def wake(self, ctx, account_id=None) -> None:
         """A request stored something, or a switch was released. Record it and return."""
@@ -782,6 +789,7 @@ class RuntimeWorker:
         self._stopping = False
         self._first_pass = True
         self._task = asyncio.get_running_loop().create_task(self._run())
+        self._poller.start()
 
     @tenantless
     async def stop(self) -> None:
@@ -789,6 +797,7 @@ class RuntimeWorker:
         self._stopping = True
         self._wakeup.set()
         task, self._task = self._task, None
+        await self._poller.stop()
         # The work beside the units first: what it holds goes back to them.
         await self._stop_beside(self._housekeeping_tasks, "housekeeping")
         await self._stop_beside(self._reconcile_tasks, "reconciliation")

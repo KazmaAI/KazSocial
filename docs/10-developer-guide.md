@@ -535,6 +535,17 @@ What the runtime does with each intake:
 | `webhook` | `webhook` calls `verify_webhook`, then `receive`. |
 | `stream` | Declared only. The runtime raises `NotWired` for it and opens nothing. |
 
+**Polling runs by itself.** `runtime.start()` calls `poll` for every connected
+account of a polled network, in every organisation the worker serves. The wait
+between two polls of an account is `RuntimeNeeds.poll_s`
+(`runtime.poll.interval_s`, 60 seconds, never under 10). When your platform
+needs longer, declare it on the adapter: `POLL_INTERVAL_S = 900`. The runtime
+uses the longer of the two. One account is never polled twice at once, also by
+two workers, and its next time survives a restart. Each poll has a deadline of
+60 seconds: let `asyncio.CancelledError` through. A failure doubles the wait, to
+an hour at most. Raise `RefusedBeforeEffect` with `not_before` when the platform
+says when to come back; it is honoured up to 24 hours. A stream is not polled.
+
 A stream-only network passes the declaration check and receives nothing
 from the runtime. Use polling or a webhook for a path that runs.
 
@@ -621,6 +632,17 @@ published changes nothing.
 **Our own post deleted.** A `DELETES` event whose `external_id` is the id of
 one of the account's publications also marks that publication `deleted`.
 
+**A deleted person.** A platform can report that the account behind a person is
+gone, not only one message. Declare a kind with `EventEffect.DELETES_PERSON` and
+report it with the person in `external_user_id`. The core erases what it holds
+of that person on this account: the words and derived drafts of every message,
+waiting replies, reply tokens, the handle, the name and the handle history.
+Nothing that waited for them is sent. A message dated no later than the report
+keeps no word, even if it arrives afterwards. A later message is from a new
+person, with no tag or memory of the old one. An opt-out stands: an opted-out
+person's row is kept, with their network id and no name, so they are still not
+answered. It is honoured while the account or module is off.
+
 **Opt-out words.** On every network with private messages, the core records
 the opt-out. A private message marks its sender `never_reply`, in the same
 transaction that stores it and before anything is drafted, when it asks for the
@@ -639,6 +661,13 @@ by the stricter `is_opt_out`, which counts any of the words at the start. The wo
 does nothing: report the message as it arrived, and do not report an opt-out
 as a block. An organisation adds its own words with
 `ConversationStorePort.add_opt_out_words`; it cannot remove the built-in ones.
+
+**Opting out in public.** A public message marks its sender the same way when it
+is addressed to the account and, after the handles it opens with, asks it to
+stop by the rules above ("@account stop", "stop replying to me", "توقف عن الرد
+علي"). Addressed means the kind `conversations.mention`, a text that names the
+account's handle, or a reply to one of its publications. So set
+`in_reply_to_external_id`, and keep the mention in the text.
 
 **An edited message.** When the platform reports that a person changed a
 message, report it as the message itself, with its usual kind and the same

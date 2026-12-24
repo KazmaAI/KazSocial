@@ -32,6 +32,8 @@ from kazmax.modules.conversations.ports import (
     DraftVersion,
     EventEffect,
     is_opt_out_request,
+    names_handle,
+    without_leading_mentions,
     IntakeBatch,
     IntakeClaim,
     IntakeCursor,
@@ -800,6 +802,39 @@ async def _opt_out_words(session, ctx) -> list[str]:
     return [str(row["word"]) for row in rows]
 
 
+async def _public_opt_outs(session, ctx, account_id, reports, words):
+    """The public reports that ask the account to stop: (report, the words after the mentions).
+
+    Only one addressed to the account counts: a reply to something it
+    published, a mention of it, or a text that names its handle.
+    """
+    found, handle = [], None
+    for report in reports:
+        if report.visibility is not Visibility.PUBLIC or not isinstance(report.text, str):
+            continue
+        said = without_leading_mentions(report.text)
+        if not said or not is_opt_out_request(said, words):
+            continue
+        addressed = report.kind == "conversations.mention"
+        if not addressed:
+            if handle is None:
+                handle = str(await session.fetch_value(
+                    "select handle from conv_accounts where tenant_id = %s and id = %s",
+                    (ctx.tenant_id, account_id),
+                ) or "")
+            addressed = names_handle(report.text, handle)
+        if not addressed and report.in_reply_to_external_id:
+            addressed = await session.fetch_value(
+                "select 1 from conv_publications where tenant_id = %s and account_id = %s "
+                "and external_id = %s limit 1",
+                (ctx.tenant_id, account_id,
+                 _identifier(report.in_reply_to_external_id)[0]),
+            ) is not None
+        if addressed:
+            found.append((report, said))
+    return found
+
+
 async def _record_opt_outs(session, ctx, said) -> None:
     """Mark each person whose private message is an opt-out word.
 
@@ -1004,11 +1039,14 @@ async def honour_reports(adapter, ctx, account_id, reports) -> None:
         words = await _opt_out_words(session, ctx)
         said = []
         now = datetime.now(timezone.utc)
-        for report in reports:
-            if report.visibility is not Visibility.PRIVATE or not isinstance(report.text, str):
-                continue
+        asked = [
+            (report, report.text) for report in reports
+            if report.visibility is Visibility.PRIVATE and isinstance(report.text, str)
+            and is_opt_out_request(report.text, words)
+        ] + await _public_opt_outs(session, ctx, account_id, reports, words)
+        for report, text in asked:
             external = _identifier(report.external_user_id)[0]
-            if not external or not is_opt_out_request(report.text, words):
+            if not external:
                 continue
             # A person not seen before is stored, so the opt-out is not lost.
             await session.execute(
@@ -1024,7 +1062,7 @@ async def honour_reports(adapter, ctx, account_id, reports) -> None:
                 "and external_user_id = %s",
                 (ctx.tenant_id, account_id, external),
             )
-            said.append((person, report.text))
+            said.append((person, text))
         await _record_opt_outs(session, ctx, said)
         for report in sorted(
             (item for item in reports if item.edited_at is not None),
@@ -1218,16 +1256,20 @@ def _check_interaction(registries, account_id, account_network: str, item: Inter
     )
 
 
-async def _hold_ids(session, ctx, account_id, external_ids) -> None:
+async def _hold_ids(session, ctx, account_id, external_ids, shared=()) -> None:
     """One writer at a time for each message id, until this transaction ends.
 
     A deletion and its message may arrive on two workers. Without this, each
     could miss the other's uncommitted row and the words would stay. Taken in
-    one order, before any row is written.
+    one order, before any row is written. A name in *shared* only is held
+    together with the other writers that share it: batches with the same
+    people go on side by side, and a deletion of one of them waits for them.
     """
-    for external in sorted(set(external_ids)):
+    alone = set(external_ids)
+    for external in sorted(alone | set(shared)):
+        lock = "pg_advisory_xact_lock" if external in alone else "pg_advisory_xact_lock_shared"
         await session.execute(
-            "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            f"select {lock}(hashtextextended(%s, 0))",
             (f"kazmax-intake:{ctx.tenant_id}:{account_id}:{external}",),
         )
 
@@ -1304,12 +1346,88 @@ async def _report_undelivered(session, ctx, account_id, events) -> None:
         )
 
 
+def _person_key(external_user_id: str) -> str:
+    """The name a person is held under, apart from every message id."""
+    return f"person:{external_user_id}"
+
+
 def _held_by(events) -> list[str]:
     """The ids an event names that another writer may be writing now."""
     return [
         _identifier(event.external_id)[0] for event in events
         if event.effect in (EventEffect.DELETES, EventEffect.DELIVERY_FAILED)
+    ] + [
+        _person_key(_identifier(event.external_user_id)[0]) for event in events
+        if event.effect is EventEffect.DELETES_PERSON
     ]
+
+
+async def _delete_people(session, ctx, account_id, events) -> None:
+    """Write the reported deletions of people; the database's triggers erase.
+
+    A report no newer than one already recorded changes nothing: it is the one
+    already honoured, delivered again. Its time is the platform's own, so that
+    it compares with the times of the platform's messages.
+    """
+    people = []
+    for event in events:
+        if event.effect is not EventEffect.DELETES_PERSON:
+            continue
+        external = _identifier(event.external_user_id)[0]
+        if not external:
+            logger.warning("A %s event named nobody.", event.effect.value)
+            continue
+        people.append((external, _time(event.occurred_at) or datetime.now(timezone.utc)))
+    for external, at in sorted(people):
+        # Looked up first: the database erases on an insert that then conflicts.
+        found = await session.fetch_one(
+            "select id from conv_network_deletions where tenant_id = %s and account_id = %s "
+            "and external_id = %s and subject = 'person' for update",
+            (ctx.tenant_id, account_id, external),
+        )
+        if found is None:
+            await session.execute(
+                "insert into conv_network_deletions "
+                "(id, tenant_id, account_id, external_id, subject, kind, network_at) "
+                "values (%s, %s, %s, %s, 'person', 'deleted', %s)",
+                (new_id(), ctx.tenant_id, account_id, external, at),
+            )
+            continue
+        await session.execute(
+            "update conv_network_deletions set kind = 'deleted', lifted_at = null, "
+            "network_at = greatest(network_at, %s::timestamptz) "
+            "where tenant_id = %s and id = %s "
+            "and (kind <> 'deleted' or %s::timestamptz > network_at)",
+            (at, ctx.tenant_id, found["id"], at),
+        )
+
+
+async def _welcome_back(session, ctx, account_id, people, interactions) -> None:
+    """A deleted person who writes after the deletion is a new person.
+
+    The deletion is lifted for what comes after it. The old row keeps no name
+    and, unless the person had opted out, gives up their network id, so a new
+    row is made. An opted-out row is kept as it is: the opt-out stands.
+    """
+    latest: dict[str, datetime] = {}
+    written = {item.person_id: _time(item.occurred_at) for item in interactions}
+    for person, _bad in people:
+        at = written.get(person.id)
+        if at is not None:
+            latest[person.external_user_id] = max(at, latest.get(person.external_user_id, at))
+    for external, at in sorted(latest.items()):
+        # One statement: nothing is read into the process that a fault could leave unsaid.
+        await session.execute(
+            "with back as (update conv_network_deletions set lifted_at = now() "
+            "where tenant_id = %s and account_id = %s and external_id = %s "
+            "and subject = 'person' and kind = 'deleted' and lifted_at is null "
+            "and network_at < %s returning external_id) "
+            "update conv_people p set external_user_id = 'gone:' || p.id::text from back "
+            "where p.tenant_id = %s and p.account_id = %s "
+            "and p.external_user_id = back.external_id and not (%s = any (p.tags))",
+            (ctx.tenant_id, account_id, external, at,
+             ctx.tenant_id, account_id, _OPTED_OUT),
+        )
 
 
 def _blocking(events) -> list[tuple[str, bool, datetime, PlatformEvent]]:
@@ -1371,6 +1489,7 @@ async def apply_events(adapter, ctx, account_id, events: tuple[PlatformEvent, ..
             raise _missing("account")
         await _hold_ids(session, ctx, account_id, _held_by(events))
         await _delete_reported(session, ctx, account_id, events)
+        await _delete_people(session, ctx, account_id, events)
         await _report_undelivered(session, ctx, account_id, events)
         for item in _blocking(events):
             await _apply_block(session, ctx, account_id, str(network), item)
@@ -1487,14 +1606,18 @@ async def advance_intake(
         await _hold_ids(session, ctx, cursor.account_id, (
             *_held_by(events),
             *(_identifier(item.external_id)[0] for item in interactions),
-        ))
+        ), shared=[
+            _person_key(_identifier(person.external_user_id)[0]) for person in people
+        ])
         await _delete_reported(session, ctx, cursor.account_id, events)
+        await _delete_people(session, ctx, cursor.account_id, events)
         await _report_undelivered(session, ctx, cursor.account_id, events)
         cleaned_people = [_clean_person(person) for person in people]
         cleaned_threads = [_clean_conversation(thread) for thread in conversations]
         unreadable = {
             found.id for found, bad in (*cleaned_people, *cleaned_threads) if bad
         }
+        await _welcome_back(session, ctx, cursor.account_id, cleaned_people, interactions)
         blocks = _blocking(events)
         person_ids = {}
         for external in sorted(
@@ -1510,17 +1633,26 @@ async def advance_intake(
                         session, ctx, cursor.account_id, account_network, item,
                     )
         # Before the messages are stored, on the words as they arrived.
-        private_kinds = {
-            row["kind"] for row in await session.fetch_all(
-                "select kind from conv_private_kinds", (),
+        # Only a public report can be of the wrong visibility for its kind.
+        private_kinds = set()
+        if any(item.visibility is Visibility.PUBLIC for item in interactions):
+            private_kinds = {
+                row["kind"] for row in await session.fetch_all(
+                    "select kind from conv_private_kinds", (),
+                )
+            }
+        public = []
+        if any(item.visibility is Visibility.PUBLIC for item in interactions):
+            public = await _public_opt_outs(
+                session, ctx, cursor.account_id, interactions,
+                await _opt_out_words(session, ctx),
             )
-        }
         await _record_opt_outs(session, ctx, [
             (person_ids.get(item.person_id, item.person_id), item.text)
             for item in interactions
             # A private kind reported public is a private message all the same.
             if item.visibility is Visibility.PRIVATE or item.kind in private_kinds
-        ])
+        ] + [(person_ids.get(item.person_id, item.person_id), said) for item, said in public])
         # A thread keeps its visibility. A report of the other one is not stored
         # and moves nothing of the thread.
         conversation_ids, thread_visibility = {}, {}
@@ -1830,3 +1962,76 @@ async def release_interaction_text(adapter, ctx, interaction_id: InteractionId) 
         )
 
     await _db(adapter).transaction(ctx, work)
+
+
+#: The most accounts of one organisation claimed at once.
+_POLL_BATCH = 20
+
+
+async def claim_due_polls(store, ctx, networks, lease_s: float) -> tuple[tuple, float | None]:
+    """Claim the connected accounts whose poll is due, by the database's clock.
+
+    Returns ``(account_id, network, token, failures)`` for each, and the seconds
+    until the next one is due, or None when the organisation has none.
+    """
+    wanted = [str(network) for network in networks]
+
+    async def work(session):
+        unscheduled = await session.fetch_all(
+            "select a.id from conv_accounts a where a.tenant_id = %s "
+            "and a.status = 'connected' and a.network = any (%s) and not exists ("
+            "select 1 from conv_poll_schedule s "
+            "where s.tenant_id = a.tenant_id and s.account_id = a.id)",
+            (ctx.tenant_id, wanted),
+        )
+        for row in unscheduled:
+            await session.execute(
+                "insert into conv_poll_schedule (id, tenant_id, account_id, next_poll_at) "
+                "values (%s, %s, %s, clock_timestamp()) "
+                "on conflict (tenant_id, account_id) do nothing",
+                (new_id(), ctx.tenant_id, row["id"]),
+            )
+        due = await session.fetch_all(
+            "select s.id, s.account_id, s.failures, a.network from conv_poll_schedule s "
+            "join conv_accounts a on a.tenant_id = s.tenant_id and a.id = s.account_id "
+            "where s.tenant_id = %s and a.status = 'connected' and a.network = any (%s) "
+            "and s.next_poll_at <= clock_timestamp() "
+            "and (s.claim_expires_at is null or s.claim_expires_at <= clock_timestamp()) "
+            "order by s.next_poll_at, s.account_id limit %s for update of s skip locked",
+            (ctx.tenant_id, wanted, _POLL_BATCH),
+        )
+        claimed = []
+        for row in due:
+            token = new_id()
+            await session.execute(
+                "update conv_poll_schedule set claim_token = %s, "
+                "claim_expires_at = clock_timestamp() + %s * interval '1 second' "
+                "where tenant_id = %s and id = %s",
+                (token, float(lease_s), ctx.tenant_id, row["id"]),
+            )
+            claimed.append((row["account_id"], row["network"], token, row["failures"]))
+        due_in = await session.fetch_value(
+            "select extract(epoch from min(greatest(s.next_poll_at, s.claim_expires_at)) "
+            "- clock_timestamp()) from conv_poll_schedule s "
+            "join conv_accounts a on a.tenant_id = s.tenant_id and a.id = s.account_id "
+            "where s.tenant_id = %s and a.status = 'connected' and a.network = any (%s)",
+            (ctx.tenant_id, wanted),
+        )
+        return tuple(claimed), None if due_in is None else float(due_in)
+
+    return await _db(store).transaction(ctx, work)
+
+
+async def finish_poll(store, ctx, account_id, token, delay_s: float, failed: bool) -> None:
+    """Set the account's next poll and give the claim back, if it is still this one."""
+
+    async def work(session):
+        await session.execute(
+            "update conv_poll_schedule set claim_token = null, claim_expires_at = null, "
+            "next_poll_at = clock_timestamp() + %s * interval '1 second', "
+            "failures = case when %s then least(failures + 1, 1000) else 0 end "
+            "where tenant_id = %s and account_id = %s and claim_token = %s",
+            (float(delay_s), failed, ctx.tenant_id, account_id, token),
+        )
+
+    await _db(store).transaction(ctx, work)

@@ -21,6 +21,7 @@ The rules every part follows:
 from __future__ import annotations
 
 import hashlib
+import re
 import unicodedata
 from abc import abstractmethod
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
@@ -195,6 +196,8 @@ _ABOUT_CONTACT: Final[tuple[str, ...]] = (
     "sending me", "sending messages", "messages",
     "عن مراسلتي", "مراسلتي", "عن الإرسال", "عن إزعاجي", "إزعاجي", "إرسال الرسائل",
     "عن إرسال الرسائل", "الرسائل", "رسائل", "عن التواصل معي",
+    "replying", "responding", "tagging", "mentioning",
+    "عن الرد", "الرد علي", "الردود", "عن الإشارة", "عن ذكري",
 )
 _COURTESY: Final[tuple[str, ...]] = (
     "please", "pls", "plz", "kindly", "من فضلك", "لو سمحت", "لو سمحتم", "رجاء",
@@ -248,6 +251,21 @@ def is_opt_out_request(text: str, words: Iterable[str] = ()) -> bool:
     first = folded.split(" ", 1)[0]
     name, at, _bot = first.partition("@")
     return bool(at) and folded == first and name in {fold(w) for w in PRIVATE_OPT_OUT_WORDS}
+
+
+_LEADING_MENTIONS: Final = re.compile(r"^(?:\s*[@＠][^\s,:;!?،؛؟]+[ \t,:;،؛]*)+")
+
+
+def without_leading_mentions(text: str) -> str:
+    """*text* after the handles it opens with, as a public answer does."""
+    return _LEADING_MENTIONS.sub("", text).lstrip()
+
+
+def names_handle(text: str, handle: str) -> bool:
+    """Whether *text* mentions *handle*, as its own word."""
+    name = fold(handle).lstrip("@")
+    return bool(name) and re.search(rf"@{re.escape(name)}(?![\w.])|@{re.escape(name)}\.(?!\w)",
+                                    fold(text)) is not None
 
 
 class LinkState(StrEnum):
@@ -323,6 +341,10 @@ class EventEffect(StrEnum):
     #: report is the platform's reason. The publication is marked failed, staff
     #: are told, and nothing is sent again.
     DELIVERY_FAILED = "delivery_failed"
+    #: The account of the person in ``external_user_id`` was deleted on the
+    #: network. Everything of that person on this account is erased. A message
+    #: they send later comes from a new person, unless they had opted out.
+    DELETES_PERSON = "deletes_person"
 
 
 class ReplyTokenState(StrEnum):
@@ -1687,6 +1709,7 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         EventEffect.BLOCKS: B("Blocks the account", "يحظر الحساب"),
         EventEffect.UNBLOCKS: B("Unblocks the account", "يلغي حظر الحساب"),
         EventEffect.DELETES: B("Deletes a message", "يحذف رسالة"),
+        EventEffect.DELETES_PERSON: B("Deletes a person", "يحذف شخصا"),
         EventEffect.DELIVERY_FAILED: B("Marks a send undelivered", "يعلّم إرسالا بأنه لم يصل"),
     },
     DeletionKind: {

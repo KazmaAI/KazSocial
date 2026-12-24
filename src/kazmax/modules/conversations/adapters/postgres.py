@@ -300,5 +300,15 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     async def due_intake_accounts(self, ctx: Context) -> tuple[ConnectedAccountId, ...]:
         return await store_sql.due_intake_accounts(self, ctx)
 
+    async def claim_due_polls(
+        self, ctx: Context, networks: tuple[str, ...], lease_s: float,
+    ) -> tuple[tuple, float | None]:
+        return await store_sql.claim_due_polls(self, ctx, networks, lease_s)
+
+    async def finish_poll(
+        self, ctx: Context, account_id: ConnectedAccountId, token, delay_s: float, failed: bool,
+    ) -> None:
+        await store_sql.finish_poll(self, ctx, account_id, token, delay_s, failed)
+
     async def next_intake_work_at(self, ctx: Context) -> datetime | None:
         return await store_sql.next_intake_work_at(self, ctx)

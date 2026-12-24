@@ -53,7 +53,10 @@ ITEM_DEADLINE_MAX_S = 3600.0
 logger = logging.getLogger(__name__)
 
 #: The events honoured even while the account or the module is switched off.
-_HONOURED = (EventEffect.DELETES, EventEffect.BLOCKS, EventEffect.DELIVERY_FAILED)
+_HONOURED = (
+    EventEffect.DELETES, EventEffect.DELETES_PERSON, EventEffect.BLOCKS,
+    EventEffect.DELIVERY_FAILED,
+)
 
 
 class Host:
@@ -472,7 +475,6 @@ class Host:
                 kept.append(self._event(effect, item))
             elif (
                 effect is None
-                and (item.visibility is Visibility.PRIVATE or item.edited_at is not None)
                 and item.external_account_id == account.external_id
                 and str(item.network) == str(account.network)
             ):
@@ -583,6 +585,20 @@ class Host:
         if due is None:
             return ()
         return await due(ctx)
+
+    async def claim_polls(self, ctx, networks, lease_s: float) -> tuple[tuple, float | None]:
+        """This organisation's accounts due for a poll, claimed, and when the next is due.
+
+        Each claim is ``(account_id, network, token, failures)``.
+        """
+        claim = getattr(self._conversations, "claim_due_polls", None)
+        if claim is None:
+            return (), None
+        return await claim(ctx, networks, lease_s)
+
+    async def finish_poll(self, ctx, account_id, token, delay_s: float, failed: bool) -> None:
+        """Give a poll's claim back and set when the account is read next."""
+        await self._conversations.finish_poll(ctx, account_id, token, delay_s, failed)
 
     async def next_work_at(self, ctx):
         """When the earliest stored work of any store is due, or None.
