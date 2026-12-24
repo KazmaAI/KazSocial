@@ -438,6 +438,10 @@ class NetworkPerson:
     #: The person blocked the account, by the newest event the platform timed.
     #: The store keeps it; saving a person does not change it.
     blocked_us: bool = False
+    #: A request to stop answered a post that was still on its way, and it is
+    #: not yet known whether that post was the account's. Nothing is sent until
+    #: it is. Only ``get_person`` reads it.
+    stop_pending: bool = False
 
 
 @dataclass(frozen=True, slots=True)

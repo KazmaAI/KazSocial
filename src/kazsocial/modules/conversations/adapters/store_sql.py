@@ -237,6 +237,7 @@ def _person(row: dict) -> NetworkPerson:
         subject_key_hash=row["subject_key_hash"],
         deleted_on_network_at=row["deleted_on_network_at"],
         blocked_us=bool(row["blocked_us"]),
+        stop_pending=bool(row.get("stop_pending", False)),
     )
 
 
@@ -384,66 +385,106 @@ async def _record_handle(session, ctx, person_id, seen_from) -> None:
     )
 
 
+def _stale(ctx, account_id, external_user_id: str, seen: datetime | None):
+    """SQL, and its values: was this seen no later than the person was deleted?
+
+    A lifted deletion counts too. An observation with no time counts as old.
+    """
+    return (
+        "exists (select 1 from conv_network_deletions d where d.tenant_id = %s "
+        "and d.account_id = %s and d.external_id = %s and d.subject = 'person' "
+        "and d.kind = 'deleted' "
+        "and coalesce(%s::timestamptz <= d.network_at, true))",
+        (ctx.tenant_id, account_id, external_user_id, seen),
+    )
+
+
 async def upsert_person(adapter, ctx, person: NetworkPerson) -> NetworkPersonId:
+    seen = _time(person.last_seen)
     person = _clean_person(person)[0]
+
+    stale, about = _stale(ctx, person.account_id, person.external_user_id, seen)
+    # A copy read before the person was last seen does not rename them. Nor does
+    # one no newer than their deletion, and a deleted row takes no name again.
+    renames = (
+        "excluded.last_seen >= conv_people.last_seen "
+        f"and conv_people.deleted_on_network_at is null and not {stale}"
+    )
 
     async def work(session):
         row = await session.fetch_one(
             "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
             "handle, display_name, language, verified, suspected_bot, followers, tags, "
             "restricted, subject_key_hash, first_seen, last_seen, deleted_on_network_at) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "values (%s, %s, %s, %s, %s, "
+            f"case when {stale} then '' else %s end, case when {stale} then '' else %s end, "
+            "%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
             "on conflict (tenant_id, account_id, external_user_id) do update set "
-            # A copy read before the person was last seen does not rename them.
-            "handle = case when excluded.last_seen >= conv_people.last_seen "
-            "then excluded.handle else conv_people.handle end, "
-            "display_name = case when excluded.last_seen >= conv_people.last_seen "
+            f"handle = case when {renames} then excluded.handle else conv_people.handle end, "
+            f"display_name = case when {renames} "
             "then excluded.display_name else conv_people.display_name end, "
             "language = case when excluded.last_seen >= conv_people.last_seen "
             "then excluded.language else conv_people.language end, "
             "tags = excluded.tags, restricted = excluded.restricted, "
             "last_seen = greatest(conv_people.last_seen, excluded.last_seen), "
             "deleted_on_network_at = excluded.deleted_on_network_at "
-            "returning id",
+            f"returning id, {stale} as old",
             (
                 person.id, ctx.tenant_id, person.account_id, str(person.network),
-                person.external_user_id, person.handle, person.display_name, person.language,
+                person.external_user_id, *about, person.handle, *about, person.display_name,
+                person.language,
                 person.verified, person.suspected_bot, person.followers, list(person.tags),
                 person.restricted, person.subject_key_hash, person.first_seen, person.last_seen,
                 person.deleted_on_network_at,
+                *about, *about, *about,
             ),
         )
         found = row["id"]
-        await _record_handle(session, ctx, found, person.last_seen)
+        if not row["old"]:
+            await _record_handle(session, ctx, found, person.last_seen)
         return NetworkPersonId(found)
 
     return await _db(adapter).transaction(ctx, work)
 
 
-async def _observe_person(session, ctx, person: NetworkPerson) -> NetworkPersonId:
-    """Observe one person in the caller's transaction. Shared by the one write and intake."""
+async def _observe_person(
+    session, ctx, person: NetworkPerson, seen: datetime | None,
+) -> NetworkPersonId:
+    """Observe one person in the caller's transaction. Shared by the one write and intake.
+
+    *seen* is the platform's time of the observation, None when it gave none.
+    """
     person = _clean_person(person)[0]
+    stale, about = _stale(ctx, person.account_id, person.external_user_id, seen)
+    keeps = f"conv_people.deleted_on_network_at is not null or {stale}"
     row = await session.fetch_one(
         "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
         "handle, display_name, language, verified, suspected_bot, followers, tags, "
         "restricted, subject_key_hash, first_seen, last_seen, deleted_on_network_at) "
-        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, '{}'::text[], false, null, %s, %s, %s) "
+        "values (%s, %s, %s, %s, %s, "
+        f"case when {stale} then '' else %s end, case when {stale} then '' else %s end, "
+        "%s, %s, %s, %s, '{}'::text[], false, null, %s, %s, %s) "
         "on conflict (tenant_id, account_id, external_user_id) do update set "
-        "handle = excluded.handle, display_name = excluded.display_name, "
+        f"handle = case when {keeps} then conv_people.handle else excluded.handle end, "
+        f"display_name = case when {keeps} "
+        "then conv_people.display_name else excluded.display_name end, "
         "language = excluded.language, verified = excluded.verified, "
         "suspected_bot = excluded.suspected_bot, followers = excluded.followers, "
         "last_seen = excluded.last_seen, "
         "deleted_on_network_at = excluded.deleted_on_network_at "
-        "returning id",
+        f"returning id, {stale} as old",
         (
             person.id, ctx.tenant_id, person.account_id, str(person.network),
-            person.external_user_id, person.handle, person.display_name, person.language,
+            person.external_user_id, *about, person.handle, *about, person.display_name,
+            person.language,
             person.verified, person.suspected_bot, person.followers,
             person.first_seen, person.last_seen, person.deleted_on_network_at,
+            *about, *about, *about,
         ),
     )
     found = row["id"]
-    await _record_handle(session, ctx, found, person.last_seen)
+    if not row["old"]:
+        await _record_handle(session, ctx, found, person.last_seen)
     return NetworkPersonId(found)
 
 
@@ -451,14 +492,27 @@ async def observe_person(adapter, ctx, person: NetworkPerson) -> NetworkPersonId
     """Network-observed identity only. Tags, restriction and consent stay as stored."""
 
     async def work(session):
-        return await _observe_person(session, ctx, person)
+        return await _observe_person(session, ctx, person, _time(person.last_seen))
 
     return await _db(adapter).transaction(ctx, work)
 
 
 async def get_person(adapter, ctx, person_id: NetworkPersonId) -> NetworkPerson:
     async def work(session):
-        row = await session.fetch_one("select * from conv_people where id = %s", (person_id,))
+        # Held while a post that was on its way may still turn out to be the one
+        # this person answered with a request to stop.
+        row = await session.fetch_one(
+            "select p.*, held.stop_pending from conv_people p, lateral (select exists ("
+            "select 1 from conv_opt_out_reports r join conv_publications o "
+            "on o.tenant_id = r.tenant_id and o.account_id = r.account_id "
+            "and o.id = any (r.candidates) "
+            "where r.tenant_id = p.tenant_id and r.account_id = p.account_id "
+            "and r.external_user_id = p.external_user_id "
+            "and r.reported_at >= now() - %s::interval "
+            "and o.external_id is null and o.state in " + _UNSETTLED +
+            ") as stop_pending) held where p.id = %s",
+            (_REPORT_KEPT, person_id),
+        )
         if row is None:
             raise _missing("person")
         return _person(row)
@@ -802,15 +856,27 @@ async def _opt_out_words(session, ctx) -> list[str]:
     return [str(row["word"]) for row in rows]
 
 
-async def _public_opt_outs(session, ctx, account_id, reports, words):
-    """The public reports that ask the account to stop: (report, the words after the mentions).
+async def _asked_to_stop(session, ctx, account_id, reports, words, private_kinds):
+    """The one classifier of opt-outs, for every path that takes a report in.
 
-    Only one addressed to the account counts: a reply to something it
-    published, a mention of it, or a text that names its handle.
+    Returns the reports that ask the account to stop, and the public answers
+    that say stop to a post the account is not yet known to have published.
+
+    A private report, or one of a registered private kind however it was
+    reported, is read as a private message. A public one counts only when it is
+    addressed to the account: a reply to something it published, a mention of
+    it, or a text that names its handle.
     """
-    found, handle = [], None
+    asked, early, handle = [], [], None
     for report in reports:
-        if report.visibility is not Visibility.PUBLIC or not isinstance(report.text, str):
+        if not isinstance(report.text, str):
+            continue
+        if (
+            report.visibility is not Visibility.PUBLIC or report.kind in private_kinds
+        ) and is_opt_out_request(report.text, words):
+            asked.append(report)
+            continue
+        if report.visibility is Visibility.PRIVATE:
             continue
         said = without_leading_mentions(report.text)
         if not said or not is_opt_out_request(said, words):
@@ -831,24 +897,71 @@ async def _public_opt_outs(session, ctx, account_id, reports, words):
                  _identifier(report.in_reply_to_external_id)[0]),
             ) is not None
         if addressed:
-            found.append((report, said))
-    return found
+            asked.append(report)
+        elif report.in_reply_to_external_id:
+            early.append(report)
+    return asked, early
 
 
-async def _record_opt_outs(session, ctx, said) -> None:
-    """Mark each person whose private message is an opt-out word.
+def _answered(reports) -> list[str]:
+    """The ids the public reports answer.
 
-    *said* holds the stored person's id and the words as they arrived. The
-    database's triggers then erase what was made for that person.
+    Held, shared, so that a publication cannot take one of these ids between
+    the look for it and the keeping of a request to stop.
     """
-    said = [(person, text) for person, text in said if person is not None and text]
-    if not said:
+    return [
+        _identifier(report.in_reply_to_external_id)[0] for report in reports
+        if report.visibility is not Visibility.PRIVATE and report.in_reply_to_external_id
+    ]
+
+
+async def _keep_early_stop(session, ctx, account_id, parent: str, external: str) -> None:
+    """A request to stop that answers an id no publication holds yet.
+
+    No word of it is kept: who asked, what they answered, and the posts then on
+    their way. The database's trigger applies it when one of them takes the id.
+    """
+    await session.execute(
+        "delete from conv_opt_out_reports where tenant_id = %s and account_id = %s "
+        "and reported_at < now() - %s::interval",
+        (ctx.tenant_id, account_id, _REPORT_KEPT),
+    )
+    await session.execute(
+        "insert into conv_opt_out_reports "
+        "(id, tenant_id, account_id, external_id, external_user_id, candidates) "
+        "values (%s, %s, %s, %s, %s, array(select id from conv_publications "
+        "where tenant_id = %s and account_id = %s and external_id is null "
+        "and state in " + _UNSETTLED + ")) "
+        "on conflict (tenant_id, account_id, external_id, external_user_id) do nothing",
+        (new_id(), ctx.tenant_id, account_id, parent, external, ctx.tenant_id, account_id),
+    )
+
+
+async def _record_opt_outs(
+    session, ctx, account_id, reports, private_kinds, author, person_of,
+) -> None:
+    """Mark each person who asks the account to stop; keep an early request.
+
+    *author* gives a report's platform user id and *person_of* the stored
+    person. The database's triggers then erase what was made for that person.
+    """
+    reports = [report for report in reports if report.text]
+    if not reports:
         return
-    words = await _opt_out_words(session, ctx)
-    for person in sorted({
-        person for person, text in said
-        if isinstance(text, str) and is_opt_out_request(text, words)
-    }, key=str):
+    asked, early = await _asked_to_stop(
+        session, ctx, account_id, reports, await _opt_out_words(session, ctx), private_kinds,
+    )
+    for report in early:
+        external = author(report)
+        if external:
+            await _keep_early_stop(
+                session, ctx, account_id,
+                _identifier(report.in_reply_to_external_id)[0], external,
+            )
+    people = set()
+    for report in asked:
+        people.add(await person_of(report))
+    for person in sorted(people - {None}, key=str):
         await session.execute(
             "update conv_people set tags = array_append(tags, %s) "
             "where tenant_id = %s and id = %s and not (%s = any (tags))",
@@ -1036,34 +1149,43 @@ async def honour_reports(adapter, ctx, account_id, reports) -> None:
         )
         if network is None:
             raise _missing("account")
-        words = await _opt_out_words(session, ctx)
-        said = []
         now = datetime.now(timezone.utc)
-        asked = [
-            (report, report.text) for report in reports
-            if report.visibility is Visibility.PRIVATE and isinstance(report.text, str)
-            and is_opt_out_request(report.text, words)
-        ] + await _public_opt_outs(session, ctx, account_id, reports, words)
-        for report, text in asked:
-            external = _identifier(report.external_user_id)[0]
+        await _hold_ids(session, ctx, account_id, (), shared=_answered(reports))
+
+        def author(report):
+            return _identifier(report.external_user_id)[0]
+
+        async def person_of(report):
+            external = author(report)
             if not external:
-                continue
+                return None
             # A person not seen before is stored, so the opt-out is not lost.
+            stale, about = _stale(ctx, account_id, external, _time(report.occurred_at))
             await session.execute(
                 "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
                 "handle, display_name, first_seen, last_seen) "
-                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "values (%s, %s, %s, %s, %s, "
+                f"case when {stale} then '' else %s end, case when {stale} then '' else %s end, "
+                "%s, %s) "
                 "on conflict (tenant_id, account_id, external_user_id) do nothing",
                 (new_id(), ctx.tenant_id, account_id, str(network), external,
-                 _label(report.handle) or external, _label(report.display_name), now, now),
+                 *about, _label(report.handle) or external,
+                 *about, _label(report.display_name), now, now),
             )
-            person = await session.fetch_value(
+            return await session.fetch_value(
                 "select id from conv_people where tenant_id = %s and account_id = %s "
                 "and external_user_id = %s",
                 (ctx.tenant_id, account_id, external),
             )
-            said.append((person, text))
-        await _record_opt_outs(session, ctx, said)
+
+        private_kinds = {
+            row["kind"] for row in await session.fetch_all(
+                "select kind from conv_private_kinds", (),
+            )
+        }
+        await _record_opt_outs(
+            session, ctx, account_id, reports, private_kinds, author, person_of,
+        )
         for report in sorted(
             (item for item in reports if item.edited_at is not None),
             key=lambda item: str(item.external_id),
@@ -1408,6 +1530,9 @@ async def _welcome_back(session, ctx, account_id, people, interactions) -> None:
     The deletion is lifted for what comes after it. The old row keeps no name
     and, unless the person had opted out, gives up their network id, so a new
     row is made. An opted-out row is kept as it is: the opt-out stands.
+
+    A block stands too, whenever it was made: the new row starts with the old
+    one's block and its time, and only a newer unblock clears it.
     """
     latest: dict[str, datetime] = {}
     written = {item.person_id: _time(item.occurred_at) for item in interactions}
@@ -1421,12 +1546,19 @@ async def _welcome_back(session, ctx, account_id, people, interactions) -> None:
             "with back as (update conv_network_deletions set lifted_at = now() "
             "where tenant_id = %s and account_id = %s and external_id = %s "
             "and subject = 'person' and kind = 'deleted' and lifted_at is null "
-            "and network_at < %s returning external_id) "
-            "update conv_people p set external_user_id = 'gone:' || p.id::text from back "
-            "where p.tenant_id = %s and p.account_id = %s "
-            "and p.external_user_id = back.external_id and not (%s = any (p.tags))",
+            "and network_at < %s returning external_id), "
+            "moved as (update conv_people p set external_user_id = 'gone:' || p.id::text "
+            "from back where p.tenant_id = %s and p.account_id = %s "
+            "and p.external_user_id = back.external_id and not (%s = any (p.tags)) "
+            "returning back.external_id, p.network, p.blocked_us, p.block_changed_at) "
+            "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
+            "handle, display_name, first_seen, last_seen, blocked_us, block_changed_at) "
+            "select gen_random_uuid(), %s, %s, network, external_id, '', '', "
+            "least(%s::timestamptz, now()), least(%s::timestamptz, now()), "
+            "blocked_us, block_changed_at from moved where block_changed_at is not null",
             (ctx.tenant_id, account_id, external, at,
-             ctx.tenant_id, account_id, _OPTED_OUT),
+             ctx.tenant_id, account_id, _OPTED_OUT,
+             ctx.tenant_id, account_id, at, at),
         )
 
 
@@ -1459,14 +1591,16 @@ async def _apply_block(session, ctx, account_id, network: str, item) -> None:
     event does not undo this one.
     """
     external, blocked, at, event = item
+    stale, about = _stale(ctx, account_id, external, _time(event.occurred_at))
     await session.execute(
         "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
         "handle, display_name, first_seen, last_seen) "
-        "values (%s, %s, %s, %s, %s, %s, %s, least(%s::timestamptz, now()), "
-        "least(%s::timestamptz, now())) "
+        "values (%s, %s, %s, %s, %s, "
+        f"case when {stale} then '' else %s end, case when {stale} then '' else %s end, "
+        "least(%s::timestamptz, now()), least(%s::timestamptz, now())) "
         "on conflict (tenant_id, account_id, external_user_id) do nothing",
         (new_id(), ctx.tenant_id, account_id, network, external,
-         _label(event.handle) or external, _label(event.display_name), at, at),
+         *about, _label(event.handle) or external, *about, _label(event.display_name), at, at),
     )
     older = "<=" if blocked else "<"
     await session.execute(
@@ -1607,12 +1741,15 @@ async def advance_intake(
             *_held_by(events),
             *(_identifier(item.external_id)[0] for item in interactions),
         ), shared=[
-            _person_key(_identifier(person.external_user_id)[0]) for person in people
+            *(_person_key(_identifier(person.external_user_id)[0]) for person in people),
+            *_answered(interactions),
         ])
         await _delete_reported(session, ctx, cursor.account_id, events)
         await _delete_people(session, ctx, cursor.account_id, events)
         await _report_undelivered(session, ctx, cursor.account_id, events)
         cleaned_people = [_clean_person(person) for person in people]
+        # The platform's own time, before a missing one is filled with now.
+        seen = {person.id: _time(person.last_seen) for person in people}
         cleaned_threads = [_clean_conversation(thread) for thread in conversations]
         unreadable = {
             found.id for found, bad in (*cleaned_people, *cleaned_threads) if bad
@@ -1626,7 +1763,9 @@ async def advance_intake(
         ):
             for person, _bad in cleaned_people:
                 if person.external_user_id == external:
-                    person_ids[person.id] = await _observe_person(session, ctx, person)
+                    person_ids[person.id] = await _observe_person(
+                        session, ctx, person, seen.get(person.id),
+                    )
             for item in blocks:
                 if item[0] == external:
                     await _apply_block(
@@ -1641,18 +1780,15 @@ async def advance_intake(
                     "select kind from conv_private_kinds", (),
                 )
             }
-        public = []
-        if any(item.visibility is Visibility.PUBLIC for item in interactions):
-            public = await _public_opt_outs(
-                session, ctx, cursor.account_id, interactions,
-                await _opt_out_words(session, ctx),
-            )
-        await _record_opt_outs(session, ctx, [
-            (person_ids.get(item.person_id, item.person_id), item.text)
-            for item in interactions
-            # A private kind reported public is a private message all the same.
-            if item.visibility is Visibility.PRIVATE or item.kind in private_kinds
-        ] + [(person_ids.get(item.person_id, item.person_id), said) for item, said in public])
+        external_of = {person.id: person.external_user_id for person, _bad in cleaned_people}
+
+        async def person_of(item):
+            return person_ids.get(item.person_id, item.person_id)
+
+        await _record_opt_outs(
+            session, ctx, cursor.account_id, interactions, private_kinds,
+            lambda item: external_of.get(item.person_id), person_of,
+        )
         # A thread keeps its visibility. A report of the other one is not stored
         # and moves nothing of the thread.
         conversation_ids, thread_visibility = {}, {}
@@ -1946,6 +2082,11 @@ async def clear_expired_private_text(adapter, ctx) -> int:
         )
         await session.execute(
             "delete from conv_delivery_reports where tenant_id = %s "
+            "and reported_at < now() - %s::interval",
+            (ctx.tenant_id, _REPORT_KEPT),
+        )
+        await session.execute(
+            "delete from conv_opt_out_reports where tenant_id = %s "
             "and reported_at < now() - %s::interval",
             (ctx.tenant_id, _REPORT_KEPT),
         )

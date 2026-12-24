@@ -61,6 +61,8 @@ OPTIONS: tuple[Option, ...] = (
            "failed delivery reports", "بلاغات تعذّر التسليم"),
     _table("conversations.table.opt_out_words", "conv_opt_out_words",
            "added opt-out words", "كلمات الإيقاف المضافة"),
+    _table("conversations.table.opt_out_reports", "conv_opt_out_reports",
+           "early requests to stop", "طلبات الإيقاف المبكرة"),
     Option("conversations.private.opt_out_words", _M,
            B("Words an organisation adds to the opt-out words",
              "كلمات تضيفها الجهة إلى كلمات الإيقاف"),

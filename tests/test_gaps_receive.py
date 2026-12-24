@@ -130,7 +130,8 @@ def test_an_opt_out_survives_the_deletion_of_the_person(ready) -> None:  # noqa:
         await inbound._deliver(world, _said("m1", "stop", at=before))
         await inbound._deliver(world, _gone(at=before + timedelta(minutes=1)))
         await inbound._deliver(world, _said("m2", "hello again"))
-        assert await _rows(ready, world, _PEOPLE.replace("{who}", "p1")) == "p1:ann:Ann:never_reply"
+        # The row and the network id stay, with no name (docs/progress-gaps-receive.md).
+        assert await _rows(ready, world, _PEOPLE.replace("{who}", "p1")) == "p1:::never_reply"
 
     run(body())
 
