@@ -1,0 +1,32 @@
+id = "igdm.profile"
+version = "1"
+title_en = "Instagram"
+title_ar = "إنستغرام"
+
+modules = ["igdm.network", "governor", "flows", "agent", "channels", "models"]
+
+options_on = [
+    "igdm.network",
+    "igdm.reply",
+    "igdm.private_reply",
+    "conversations.approval.reply",
+    "conversations.approval.send_private",
+    "model.provider.ollama",
+]
+
+[settings]
+"governor.public_approval" = "required"
+"governor.private_approval" = "required"
+"governor.circuit.default" = "open"
+
+[[notices]]
+en = "Meta's Platform Terms and Developer Policies were read on 24 December 2026. Reply within 24 hours of a message; one private reply within 7 days of a comment. Say the reply is automated."
+ar = "قُرئت شروط منصة ميتا وسياسات المطورين في 24 ديسمبر 2026. الرد خلال 24 ساعة من الرسالة، ورد خاص واحد خلال 7 أيام من التعليق. يجب التصريح بأن الرد آلي."
+source = "https://developers.facebook.com/devpolicy/"
+terms_read = "2026-12-24"
+
+[[notices]]
+en = "Meta requires a way for people to ask for deletion: a data deletion instructions URL or a callback URL (read 24 December 2026). This module cannot answer the callback, so publish an instructions URL."
+ar = "تشترط ميتا طريقة لطلب حذف البيانات: رابط تعليمات الحذف أو رابط استدعاء (قُرئ في 24 ديسمبر 2026). لا تستطيع هذه الوحدة إجابة الاستدعاء، فانشر رابط التعليمات."
+source = "https://developers.facebook.com/docs/development/create-an-app/app-dashboard/data-deletion-callback"
+terms_read = "2026-12-24"
