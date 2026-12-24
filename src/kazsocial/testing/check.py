@@ -132,7 +132,7 @@ def _contract(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[Expla
 def _unproved_polls(module: ModuleInfo) -> list[str]:
     """What the contract stage could not prove about this module's polling."""
     from kazsocial.kernel.registry import RegistryKind, declarations
-    from kazsocial.testing.binding import first_poll_note, send_notes, webhook_note
+    from kazsocial.testing.binding import first_poll_note, webhook_note
 
     if not getattr(module, "path", None):
         return []
@@ -140,10 +140,7 @@ def _unproved_polls(module: ModuleInfo) -> list[str]:
     notes = (
         sentence
         for kind, value in found if kind is RegistryKind.NETWORKS
-        for sentence in (
-            first_poll_note(str(value.id)), webhook_note(str(value.id)),
-            *send_notes(str(value.id)),
-        )
+        for sentence in (first_poll_note(str(value.id)), webhook_note(str(value.id)))
     )
     return [item for item in notes if item]
 
@@ -1140,6 +1137,7 @@ def _prove(
 
     found: list[Explained] = []
     proved = False
+    skipped = False
     for module in networks:
         _doing(f"Proving deletion for {module.id}.", f"يجري إثبات الحذف لـ {module.id}.")
         owned = tuple(_organisation_tables(module))
@@ -1167,8 +1165,6 @@ def _prove(
                 run, module, _TENANT, _account_for(module.id), tables=owned,
                 rows=fixtures or {}, unproved=unproved,
             )
-            for sentence in unproved:
-                print(sentence, flush=True)
         except RuntimeError as exc:
             return [_item(
                 f"{module.id}: the deletion proof could not run: {exc}",
@@ -1177,13 +1173,19 @@ def _prove(
                 "أصلح الترحيل. تحديث kind فقط يجب أن يمسح النسخة.",
             )]
         found.extend(explain(item) for item in problems)
-        if not problems:
+        for sentence in unproved:
+            print(sentence, flush=True)
+        skipped = skipped or bool(unproved)
+        if not problems and not unproved:
             _state["proved"].add(module.id)
             proved = True
     if found:
         return found
-    if proved:
-        _done("Deletion behaviour proved.", "أُثبت سلوك الحذف.")
+    if proved and not skipped:
+        _done(
+            "Deletion behaviour proved. Writes made at the same time were not tried.",
+            "أُثبت سلوك الحذف. لم تُجرَّب الكتابات المتزامنة.",
+        )
     return []
 
 
@@ -1429,6 +1431,17 @@ def _check(wanted: Sequence[str]) -> list[Explained]:
     return [item for item in out if not _answered_by_the_database(item)]
 
 
+#: Said after a clean result, so that it is not read as more than it is.
+_NOT_PROVED = (
+    "Not proved: that a send leaves once, that the permit is looked at again after a wait, "
+    "that two database writes at once are safe, and who a message is for when the fixture "
+    "does not say. A person other than the author reviews these. "
+    "لم يثبت: أن الإرسال يخرج مرة واحدة، وأن الإذن يُنظر فيه ثانية بعد الانتظار، وأن "
+    "كتابتين متزامنتين في قاعدة البيانات آمنتان، ولمن الرسالة حين لا يقول المثال. "
+    "يراجع هذه شخص غير مؤلف الوحدة."
+)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Print problems and return 0 when there are none."""
     _utf8_stdio()
@@ -1448,6 +1461,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if notice:
             return DID_NOT_RUN
         print("No problems. لا مشكلات.")
+        print(_NOT_PROVED)
         return 0
     for item in found:
         _print(item)

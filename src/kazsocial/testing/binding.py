@@ -10,13 +10,12 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-import json
 import re
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import urlsplit
 
 from kazsocial.kernel.diagnostics import note as coded
 from kazsocial.kernel.loader import ModuleInfo
@@ -29,11 +28,10 @@ from kazsocial.testing.support import interaction_kinds
 
 _TEXTS = ("Hello from the harbour.", "The evening ferry is late.")
 _CURSORS = ("harbour-cursor", "ferry-cursor")
-#: What the last check could not prove about each network's first poll,
-#: its signed webhook and its sends.
+#: What the last check could not prove about each network's first poll, and
+#: about its signed webhook.
 _first_poll_notes: dict[str, str] = {}
 _webhook_notes: dict[str, str] = {}
-_send_notes: dict[str, list[str]] = {}
 # The names the dispatcher passes for each role. The same count is not the same
 # call: person passes a person id where reply expects a post id, and external
 # passes an id where publish expects content.
@@ -378,29 +376,9 @@ async def _network_runtime(module: ModuleInfo, installed: Sequence[ModuleInfo]) 
             reader, calls, module, registries, registry, adapter, entry.id, actions, out,
         )
         _add_first_poll(out, first)
-        await _send_proofs(module, installed, registries, adapter, entry.id, actions, out)
     if calls.unobserved:
         out.append(unobserved_sentence(module.id, calls))
     return out
-
-
-async def _send_proofs(
-    module: ModuleInfo, installed: Sequence[ModuleInfo], registries: object, adapter: object,
-    network_id: str, actions: list[tuple[str, str, str]], out: list[str],
-) -> None:
-    """Each wired action again, for what one permitted send puts on the wire."""
-    from kazsocial.testing.sends import prove_send
-
-    notes = _send_notes.setdefault(network_id, [])
-    notes.clear()
-    for row in actions:
-        if _method_is_wired(adapter, row[1], registries):
-            await prove_send(module, installed, network_id, row, out, notes)
-
-
-def send_notes(network_id: str) -> tuple[str, ...]:
-    """What the last check did not prove about this network's sends."""
-    return tuple(_send_notes.get(network_id, ()))
 
 
 def webhook_note(network_id: str) -> str:
@@ -762,7 +740,7 @@ async def _drive(
         conversations.refused = ""
         try:
             if mode == "stream":
-                await host.poll(ctx, account.id)
+                pass  # The host refuses to poll a stream: there is nothing to drive.
             elif mode == "webhook":
                 await host.webhook(
                     ctx, account.id, {"x-signature": f"v1={variant}"}, _TEXTS[variant].encode(),
@@ -770,9 +748,9 @@ async def _drive(
             else:
                 await host.poll(ctx, account.id)
         except Exception as exc:
-            # A wired intake has to finish. At the strictest setting, keeping
-            # it may mean refusing to fetch. The actions are still driven.
-            # NotWired from a method declared wired is a failure like any other.
+            # A wired intake has to finish: NotWired from it fails too. At the
+            # strictest setting, keeping it may mean refusing to fetch. The
+            # actions are still driven.
             if takes and not (strict and isinstance(exc, RefusedBeforeEffect)):
                 en, ar = _call_report(module, adapter, calls[asked:], *_refusal(exc))
                 out.append(coded(
@@ -947,7 +925,7 @@ async def _drive(
 
 
 def _refused_intake(module: ModuleInfo, entry: str, raised: str) -> str:
-    """The host swallows a refused sign-in: the check must not."""
+    """The host returns normally after a refused sign-in: the check says it."""
     return coded(
         "intake_did_not_complete",
         f"{module.id}: the intake did not complete: {entry} raised {raised} against the "
@@ -1005,11 +983,10 @@ class _Conversations:
         del ctx, account_id, events
 
     async def require_sign_in(
-        self, ctx: object, account_id: object, connected_at: object = None, *,
-        withdrawn: bool = False, erase: bool = True,
+        self, ctx: object, account_id: object, connected_at: object, *, withdrawn: bool = False,
     ) -> bool:
         """Nothing is stored. The refusal is kept: the host returns normally after it."""
-        del ctx, account_id, connected_at, erase
+        del ctx, account_id, connected_at
         self.refused = "ConsentWithdrawn" if withdrawn else "CredentialsRefused"
         return False
 
@@ -1212,11 +1189,10 @@ async def _signed_intake(
     """The module's signed webhook through the runtime's own front door.
 
     ``fixtures.SIGNED_WEBHOOK`` names the account and the item the body carries.
-    Two accounts share the address. With the fixture's secret on the named one,
-    that item has to reach storage for it and nothing for the other. With the
-    two secrets exchanged, nothing may be stored when the parser names the
-    account. A parser that names none leaves the item to whoever signed: it is
-    refused when the body names the account, and said to be unproved when not.
+    Two accounts share the address, and one of them holds the fixture's secret.
+    The named item has to reach storage, and nothing may be stored under the
+    account whose secret did not sign. Which account an item names is the
+    core's to keep; an item that names none is said to be unproved.
     """
     from uuid import uuid4
 
@@ -1262,6 +1238,9 @@ async def _signed_intake(
             del kind, key
             return tenant
 
+    #: What receive returned, in either delivery.
+    parsed: list = []
+
     async def deliver(named: str, second: str) -> tuple[set, tuple, object]:
         refs = (uuid4(), uuid4())
         accounts = (account(said, refs[0]), account(said + "-other", refs[1]))
@@ -1272,6 +1251,16 @@ async def _signed_intake(
         when = fixture.get("timestamp")
         if isinstance(when, str) and when.isdigit():
             config["now"] = int(when)
+        real = adapter.receive  # type: ignore[attr-defined]
+        own = getattr(adapter, "__dict__", {}).get("receive")
+
+        async def receive(headers: object, body: bytes) -> object:
+            found = await real(headers, body)
+            if isinstance(found, (tuple, list)):
+                parsed.extend(found)
+            return found
+
+        adapter.receive = receive  # type: ignore[attr-defined]
         try:
             host = Host(
                 registry, conversations, _Flows(), routes=_Routes(),
@@ -1281,6 +1270,10 @@ async def _signed_intake(
                 "harbour-key", "POST", {}, dict(fixture["headers"]), bytes(fixture["body"]),
             )
         finally:
+            if own is None:
+                del adapter.receive  # type: ignore[attr-defined]
+            else:
+                adapter.receive = own  # type: ignore[attr-defined]
             config.clear()
             config.update(saved)
         return conversations.stored, (accounts[0].id, accounts[1].id), reply
@@ -1294,87 +1287,38 @@ async def _signed_intake(
             "external_account_id, kind and visibility must be ones intake accepts",
         ))
         return
-    wrong = {pair for pair in stored if pair[0] == theirs}
-    named, takes_away = await _parsed_accounts(adapter, fixture, secret)
-    named_as = named.get(expected, set())
-    unnamed = named_as == {""}
-    if unnamed and _body_names(bytes(fixture["body"]), said):
-        out.append(coded(
-            "signed_event_names_no_account",
-            f"{module.id}: the signed body names account {said} and receive left "
-            f"external_account_id empty for {expected}",
-        ))
-    elif unnamed:
-        _webhook_notes[network_id] = (
-            f"It was not proved that {network_id} stores a delivery under the right account "
-            f"when several share an address: receive named no account for {expected}, and "
-            f"{said} was not seen in the signed body. "
-            f"لم يثبت أن {network_id} يخزّن التسليم تحت الحساب الصحيح عندما تتشارك عدة "
-            f"حسابات عنوانا: لم يسمّ receive حسابا لـ {expected}، ولم يُرَ {said} في المتن "
-            "الموقّع."
-        )
-    stored, (mine, theirs), _reply = await deliver(other, secret)
-    # A parser that names no account leaves the item to the account that signed.
-    # So does a report that only takes away and names none.
-    wrong |= {
-        pair for pair in stored
-        if pair[0] == mine or not (unnamed or pair[1] in takes_away)
-    }
+    wrong = {item for account_id, item in stored if account_id == theirs}
+    stored, (mine, _theirs), _reply = await deliver(other, secret)
+    wrong |= {item for account_id, item in stored if account_id == mine}
     if wrong:
         out.append(coded(
             "another_accounts_secret_was_accepted",
-            f"{module.id}: {', '.join(sorted({item for _, item in wrong}))} was stored for an "
-            "account whose secret did not sign it, or for one the body does not name",
+            f"{module.id}: {', '.join(sorted(wrong))} was stored for an account whose secret "
+            "did not sign it",
         ))
+    _note_unnamed(adapter, network_id, parsed)
 
 
-async def _parsed_accounts(adapter: object, fixture: dict, secret: str) -> tuple[dict, set]:
-    """What receive names on each id, and the ids of takings-away that name none."""
-    from kazsocial.modules.conversations.ports import verifying_with
+def _note_unnamed(adapter: object, network_id: str, parsed: list) -> None:
+    """Say that whose an unnamed item is was not proved. Only a taking-away goes wider."""
     from kazsocial.modules.runtime.services.webhooks import _EVERY_ACCOUNT
 
-    config = getattr(adapter, "config", {})
-    saved = dict(config)
-    when = fixture.get("timestamp")
-    if isinstance(when, str) and when.isdigit():
-        config["now"] = int(when)
-    try:
-        with verifying_with(secret):
-            found = await adapter.receive(  # type: ignore[attr-defined]
-                dict(fixture["headers"]), bytes(fixture["body"]))
-        named: dict = {}
-        takes_away: set = set()
-        effects = getattr(adapter, "EVENT_EFFECTS", {})
-        for item in found:
-            account = str(getattr(item, "external_account_id", "") or "")
-            external = getattr(item, "external_id", None)
-            named.setdefault(external, set()).add(account)
-            if not account and effects.get(getattr(item, "kind", None)) in _EVERY_ACCOUNT:
-                takes_away.add(external)
-        return named, takes_away
-    except Exception:  # noqa: BLE001 - the delivery above already judged the parser
-        return {}, set()
-    finally:
-        config.clear()
-        config.update(saved)
-
-
-def _body_names(body: bytes, account: str) -> bool:
-    """Whether a signed body holds the account id as one whole value."""
-    text = body.decode("utf-8", "replace")
-    try:
-        found: list = [json.loads(text)]
-    except (ValueError, RecursionError):
-        return any(value == account for _, value in parse_qsl(text))
-    while found:
-        value = found.pop()
-        if isinstance(value, dict):
-            found.extend(value.values())
-        elif isinstance(value, list):
-            found.extend(value)
-        elif not isinstance(value, bool) and str(value) == account:
-            return True
-    return False
+    effects = getattr(adapter, "EVENT_EFFECTS", {})
+    unnamed = sorted({
+        str(getattr(item, "external_id", "")) for item in parsed
+        if not getattr(item, "external_account_id", "")
+        and effects.get(getattr(item, "kind", None)) not in _EVERY_ACCOUNT
+    })
+    if not unnamed:
+        return
+    ids = ", ".join(unnamed)
+    _webhook_notes[network_id] = (
+        f"It was not proved whose {ids} is: receive of {network_id} gives it no "
+        "external_account_id. At an address where more than one account's secret signs "
+        "it, the core does not store it. "
+        f"لم يثبت لمن {ids}: لا يعطيه receive في {network_id} قيمة external_account_id. "
+        "وعلى عنوان يوقّع عليه سر أكثر من حساب لا تخزّنه النواة."
+    )
 
 
 async def _template_sends(

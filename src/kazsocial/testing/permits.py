@@ -16,11 +16,6 @@ from kazsocial.kernel.ids import TenantId, new_id
 from kazsocial.kernel.permit import Permit
 
 
-def _end_for_check(permit: Permit) -> None:
-    """End a check permit's life while the adapter is waiting, as time would."""
-    object.__setattr__(permit, "expires_at", datetime.now(timezone.utc) - timedelta(seconds=1))
-
-
 def _permit_for_check(
     tenant_id: TenantId, action: str, network: str, account: str,
     interaction_id: str, digest: str, *, expired: bool = False,

@@ -19,6 +19,7 @@ import textwrap
 import traceback
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import nullcontext
+from dataclasses import is_dataclass
 from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
@@ -825,13 +826,6 @@ class CallLog(list):
     def __init__(self) -> None:
         super().__init__()
         self.unobserved: list[str] = []
-        #: Told of each request as it is made. What it raises, the caller gets.
-        self.on_append: Callable[[object], None] | None = None
-
-    def append(self, item: object) -> None:
-        super().append(item)
-        if self.on_append is not None:
-            self.on_append(item)
 
 
 class _Observed:
@@ -1971,6 +1965,9 @@ def _result_label(expected: object) -> str:
 
     if expected is type(None):
         return "None"
+    element = _element(expected)
+    if element is not None:
+        return f"tuple[{element.__name__}, ...]"
     name = getattr(expected, "__name__", None)
     if isinstance(name, str) and name:
         return name
@@ -1980,6 +1977,16 @@ def _result_label(expected: object) -> str:
     if isinstance(expected, str) and expected:
         return expected
     return "the port result"
+
+
+def _element(expected: object) -> type | None:
+    """The record type of ``tuple[Record, ...]``, or None for any other annotation."""
+    import typing
+
+    args = typing.get_args(expected)
+    if typing.get_origin(expected) is tuple and args[1:] == (Ellipsis,) and is_dataclass(args[0]):
+        return args[0]
+    return None
 
 
 def _result_matches(result: object, expected: object) -> bool:
@@ -1996,7 +2003,9 @@ def _result_matches(result: object, expected: object) -> bool:
     if origin is typing.Union or origin is types.UnionType:
         return any(_result_matches(result, item) for item in typing.get_args(expected))
     if isinstance(origin, type):
-        return isinstance(result, origin)
+        element = _element(expected)
+        return isinstance(result, origin) and (
+            element is None or all(isinstance(item, element) for item in result))
     if isinstance(expected, type):
         return isinstance(result, expected)
     return result is not None

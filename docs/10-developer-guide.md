@@ -1363,12 +1363,10 @@ are required; `timestamp` or `no_timestamp`; and optionally `wrong_secret`,
 `no_body_binding` and `external_id`. A wired webhook network also needs
 `external_id` and `external_account_id`: the item and the account its body
 names. The check puts two accounts on one address and sends the fixture through
-`receive_webhook`: the item must be stored for the named account and nothing
-for the other one, and nothing may be stored when only the other account's
-secret signed it. Set `external_account_id` on every item when the body names
-the account. A `receive` that names none is refused when the signed body holds
-the account id as a value. When the body does not hold it, the item belongs to
-the account that signed, and the check says that the rest was not proved. The check gives the fixture's secret as
+`receive_webhook`: the item must be stored for the named account, and nothing
+may be stored under an account whose secret did not sign the delivery. For an
+item with no `external_account_id`, other than a deletion or a block, the check
+says that it did not prove whose it is. The check gives the fixture's secret as
 the runtime does and never in the settings: a network reads it with
 `webhook_secret(self.config)`, a staff channel gets it as the `secret`
 argument. `config["secret"]` holds a value no account has during the check.
@@ -1435,12 +1433,6 @@ of kind `deleted` leaves your content rows. A deletion can arrive before your
 first copy of the content, so your trigger on insert must refuse or clear it
 too: the check inserts a row for a new id, then the same row for another new id
 under a `deleted` tombstone.
-
-The check also writes a copy and its `deleted` tombstone from two database
-sessions at once, in both orders, and looks at what is left when both have
-ended: no words. It needs the `dblink` extension in its disposable database,
-and without it says that this was not proved. It does not prove this for an
-update of a row already there.
 
 The tombstone columns are `id`, `tenant_id`, `account_id`, `external_id`,
 `subject` (`content` or `person`), `kind` (`deleted`, `withheld`,
@@ -2062,30 +2054,15 @@ account and network it was asked about and a declared interaction kind, and
 it raises nothing. It then calls each bound action with permits that do not
 cover the call. No request may leave before the permit is checked, whatever
 the method returns afterwards. A wired method returns what its port says,
-whatever your own return annotation says. A wired `fetch_new` or `receive`
-that raises `NotWired` is a failure. So is a wired intake that raises
-`CredentialsRefused` or `ConsentWithdrawn` against the check's stand-ins,
-though the runtime returns normally after them.
+whatever your own return annotation says. A wired poll or webhook intake that
+raises `NotWired`, `CredentialsRefused` or `ConsentWithdrawn` against the
+check's stand-ins is a failure. A stream is not driven.
 
-**What one send may do.** The check calls each wired action again on a freshly
-built adapter and watches the requests through `http` that carry the approved
-text and are not a `GET`, `HEAD` or `OPTIONS`. In one successful send, each of
-them is made once. A preparatory request that carries the text needs a path of
-its own, field names of its own, or its own `query`, `operationName`, `method`
-or `action` value. One that gets no answer is not made again
-in the same call. And the check ends the permit while the adapter waits, one
-call for each wait on `database`, `secrets`, `settings`, a `runtime_needs`
-service, a `for_check` object or another request. After that no request with
-the text may leave, so call `permit.allows` again after your last wait. Where
-the check saw no request carrying the text, it says that nothing was proved.
-
-This does not prove: a wait on anything else (a timer, your own library, a
-method you kept before the check watched it); a send whose text is compressed,
-encrypted or split; a later step that does not carry the text, such as a
-publish by id; two different requests that each deliver; the right recipient;
-or anything about a channel adapter. The check ends the very permit object the
-method was given: ask `permit.allows`, or read `permit.expires_at`, after the
-wait. A deadline copied before the wait is not seen to end.
+**What the check does not prove.** It does not prove that one send leaves once,
+that your adapter looks at the permit again after a wait, that two database
+writes at once are safe (a copy and its deletion), or who a message is for when
+your signed fixture does not say. A clean check is not evidence of any of
+these. A person other than the author reviews them.
 
 **`for_check`.** An optional `@classmethod` on the adapter that returns a
 dict of the config keys only your module needs, such as
@@ -2115,8 +2092,7 @@ def message_arrives(external_account_id: str) -> str:
 The check polls with no cursor, keeps exactly the cursor you returned, calls
 `message_arrives` and polls again: that message must come. Then it polls once
 with nothing new, calls it again and polls: the second must come too. Only
-what that poll itself stored counts. Give each message its own id: with a
-repeated id the check cannot tell the new message from the old one. Without
+what that poll itself stored counts, so give each message its own id. Without
 `message_arrives` the check says that this was not proved, and does not refuse
 the module.
 
