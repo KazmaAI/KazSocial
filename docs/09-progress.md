@@ -1206,6 +1206,24 @@ for later work by the owner's rule:
 - **Low. A button press that the chat app delivers twice is answered twice.**
   The decision counts once.
 
+Found by the seventh outside builder (an Instagram module from the guide alone,
+24 Dec 2026), rated medium or low, and left for later work by the same rule:
+
+- **Medium. The shipped Instagram module is a stub that owns `instagram.`,**
+  so the guide's "use that module" leads nowhere. An outside module needs
+  another prefix.
+- **Medium. The guide does not say which adapter methods each role can bind**
+  (`send_private does not match role in_reply_to`).
+- **Medium. A platform that reports no block:** a refused send cannot record
+  one, so the person's other waiting replies stay.
+- **Medium. A module cannot ask the drafting model to say that the account is
+  automated,** nor learn when that is due. Its floor can only refuse.
+- **Medium. One comment gets one flow,** so a public and a private reply are
+  not both offered. Not tested.
+- **Low. The guide** points into `examples/`, documents no way to unit test a
+  wired send without a permit, and has no full example from start to reply for
+  a webhook network.
+
 - **A platform whose webhook challenge word differs for each account** (VK)
   cannot be declared: the words are one value for the module. RSA signatures and
   bearer tokens checked against a key set cannot be declared either.
