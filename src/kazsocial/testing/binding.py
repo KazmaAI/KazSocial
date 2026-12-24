@@ -19,7 +19,8 @@ from kazsocial.kernel.diagnostics import note as coded
 from kazsocial.kernel.loader import ModuleInfo
 from kazsocial.options.gates import (
     UNAVAILABLE_TEMPLATE, StandInSettings, _other_secret, _signed_fixture, _stand_in_person,
-    CallLog, counted, lent_stand_ins, raised_at, stand_in_for_http, unobserved_sentence, recorded_answer, wired_failure,
+    CallLog, counted, lent_stand_ins, raised_at, recorded_answer, stand_in_for_http,
+    unobserved_sentence, wired_failure,
 )
 from kazsocial.testing.support import interaction_kinds
 

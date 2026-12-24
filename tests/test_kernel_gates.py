@@ -162,7 +162,8 @@ def test_sdk_checker_catches_misplaced_outside_packages(sample_tree: SampleTree)
         f"{m}.adapters.foreign:3 imports xdk: only networks.x may use it",
         f"{m}.adapters.top:2 imports psycopg at import time",
         f"{m}.services.fetch:3 imports httpx: outside packages only in adapters",
-        "vendorsdk is listed in sdk_homes of memory and other",
+        f"{m}: vendorsdk is listed in sdk_homes of memory and other",
+        f"{pkg}.other: vendorsdk is listed in sdk_homes of memory and other",
     ]
 
 
