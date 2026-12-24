@@ -296,10 +296,10 @@ def test_an_address_is_closed_with_its_last_account_and_replaced_by_a_new_one(re
 def test_another_organisations_address_cannot_be_joined_or_reached(ready) -> None:
     async def body() -> None:
         mine = await _platform(ready, ("one", "made-app"))
-        theirs = await _platform(ready, ("one", "made-app"))
+        theirs = await _platform(ready, ("two", "made-app"))
         key = await _address(mine, "one")
         with pytest.raises(PolicyRefused):
-            await theirs.host.join_webhook(theirs.ctx, theirs.accounts["one"].id, key)
+            await theirs.host.join_webhook(theirs.ctx, theirs.accounts["two"].id, key)
         await _post(mine, key, _body(("one", "own")), "made-app")
         assert await _stored(ready, mine, "own") == 1
         assert await _stored(ready, theirs, "own") == 0

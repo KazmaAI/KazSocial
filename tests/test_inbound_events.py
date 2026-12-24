@@ -241,7 +241,10 @@ def test_an_unknown_id_is_harmless_and_wins_when_its_message_arrives_later(ready
 
 def test_a_deletion_stays_inside_its_account_and_organisation(ready) -> None:
     async def body() -> None:
-        first, second = await _world(ready), await _world(ready)
+        first = await _world(ready)
+        # One platform id in two organisations, as an upgrade can leave it.
+        await ready.migrator.execute("delete from conv_account_holders")
+        second = await _world(ready)
         other = await _account(first.ctx, first.store, "acct-two")
         sibling = SimpleNamespace(**{**vars(first), "account": other})
         await _deliver(first, _message("same"))
@@ -495,6 +498,8 @@ def test_one_adapter_verifies_each_account_with_its_own_secret(ready) -> None:
         adapter = _Signed()
         adapter.config = {"secrets": _vault(ready), "secret": "install-wide-secret"}
         first = await _signed_world(ready, adapter, "made-first-secret")
+        # One platform id in two organisations, as an upgrade can leave it.
+        await ready.migrator.execute("delete from conv_account_holders")
         second = await _signed_world(ready, adapter, "made-second-secret")
         for world, mine, other in (
             (first, "made-first-secret", "made-second-secret"),
@@ -691,7 +696,10 @@ def test_a_token_is_erased_with_its_message_or_person(ready) -> None:
 
 def test_a_token_is_taken_by_its_own_account_and_by_one_send(ready) -> None:
     async def body() -> None:
-        world, other = await _token_world(ready), await _token_world(ready)
+        world = await _token_world(ready)
+        # One platform id in two organisations, as an upgrade can leave it.
+        await ready.migrator.execute("delete from conv_account_holders")
+        other = await _token_world(ready)
         await _deliver(world, _with_token("m1"))
         interaction = await _interaction_id(ready, world, "m1")
         # Another organisation, and this organisation naming another account.

@@ -2305,6 +2305,8 @@ def test_a_network_deletion_clears_one_copy_and_never_restores_it(loaded_schema:
             values ('00000000-0000-7000-8000-000000000277', '{_TENANT}', '{other_account}',
                     'mention', 'interaction', 'post-del', now(), 'the_person', 'network_mention',
                     'kept');
+        -- One platform id in two organisations, as an upgrade can leave it.
+        delete from conv_account_holders;
         insert into tenants (id, slug, name_en, name_ar)
             values ('{other_tenant}', 'other', 'Other', 'Other');
         insert into workspaces (id, tenant_id, slug, name_en, name_ar)
@@ -2450,6 +2452,8 @@ def test_a_person_deleted_on_the_network_is_not_stored_again(loaded_schema: None
                     '{other_person}', 'kept');
         {_consent(other_consent, _DIGEST, purpose="account_watch")}
         {_watch(other_watch, consent=other_consent, person=other_person)}
+        -- One platform id in two organisations, as an upgrade can leave it.
+        delete from conv_account_holders;
         insert into tenants (id, slug, name_en, name_ar)
             values ('{other_tenant}', 'other2', 'Other', 'Other');
         insert into workspaces (id, tenant_id, slug, name_en, name_ar)

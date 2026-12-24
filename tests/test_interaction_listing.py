@@ -57,6 +57,8 @@ def test_newest_first_in_pages_of_one_account(ready) -> None:  # noqa: F811
             await _page(world, cursor="not a cursor")
 
         # Another organisation that knows the account's id finds nothing in it.
+        # One platform id in two organisations, as an upgrade can leave it.
+        await ready.migrator.execute("delete from conv_account_holders")
         stranger = await inbound._world(ready)
         assert await _ids(stranger, account=world.account.id) == []
         assert await stranger.store.interaction_by_external_id(

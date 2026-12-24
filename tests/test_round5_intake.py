@@ -461,19 +461,17 @@ class _Nameless(webhooks._Platform):
             for item in json.loads(body))
 
 
-def test_an_item_naming_no_account_goes_to_the_one_that_verified(ready) -> None:  # noqa: F811
+def test_an_item_naming_no_account_is_stored_only_where_one_account_is(ready) -> None:  # noqa: F811
     async def body() -> None:
         world = await webhooks._platform(ready, ("one", "s1"), ("two", "s2"))
         world.adapter.__class__ = _Nameless
         key = await webhooks._address(world, "one", "two")
         raw = json.dumps([{"id": "m1"}, {"id": "m2", "account": "one"}]).encode()
         reply = await webhooks._post(world, key, raw, "s2")
-        # A filled name keeps today's rule: one's secret did not sign this.
-        assert (reply.status, reply.taken, reply.dropped) == (200, 1, 1)
-        assert await ready.migrator.fetch_text(
-            "select string_agg(i.external_id || ':' || a.external_id, ',') "
-            "from conv_interactions i join conv_accounts a on a.id = i.account_id "
-            f"where i.tenant_id = '{world.ctx.tenant_id}'") == "m1:two"
+        # Two accounts share the address, so the unnamed is nobody's. A filled
+        # name keeps today's rule: one's secret did not sign this.
+        assert (reply.status, reply.taken, reply.dropped) == (200, 0, 2)
+        assert await webhooks._stored(ready, world, "m1") == 0
         assert await world.host.webhook(
             world.ctx, world.accounts["one"].id,
             {"x-made": webhooks._signed("s1", b'[{"id":"m3"}]')["X-Made"]},

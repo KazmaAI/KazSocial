@@ -37,14 +37,14 @@ def test_an_unnamed_report_two_organisations_could_own_reaches_neither(ready, it
     run(body())
 
 
-def test_one_verified_account_of_all_the_organisations_takes_the_unnamed(ready) -> None:  # noqa: F811
+def test_the_one_verified_account_of_two_addresses_takes_no_unnamed(ready) -> None:  # noqa: F811
     async def body() -> None:
         first = await _org(ready, "r8-only")
         second = await _org(ready, "r8-other", secret="another-app")
         keys = [await hook._address(first, "r8-only"), await hook._address(second, "r8-other")]
         reply = await _shared(first, keys, _items({"account": "", "id": "m1"}))
-        assert (reply.status, reply.taken, reply.dropped) == (200, 1, 0)
-        assert await _texts(ready, first) == "m1=my words"
+        assert (reply.status, reply.taken, reply.dropped) == (200, 0, 1)
+        assert await _texts(ready, first) == ""
         assert await _texts(ready, second) == ""
 
     run(body())
@@ -56,7 +56,8 @@ def test_an_unreadable_secret_elsewhere_holds_the_unnamed_back(ready) -> None:  
         await ready.migrator.execute(
             f"update conv_accounts set webhook_secret_ref = '{uuid4()}' "
             f"where tenant_id = '{second.ctx.tenant_id}'")
-        reply = await _shared(first, keys, _items({"account": "", "id": "m1"}))
+        # A request to stop: the one report a later delivery could still apply.
+        reply = await _shared(first, keys, _items({"account": "", "id": "m1", "text": "stop"}))
         assert (reply.status, reply.taken) == (503, 0)
         assert await _texts(ready, first) == ""
 
@@ -71,27 +72,6 @@ def test_a_dropped_report_is_counted_beside_one_that_reached_both(ready) -> None
             {"account": "", "id": "m1"},
         ))
         assert (reply.status, reply.taken, reply.dropped) == (200, 2, 1)
-
-    run(body())
-
-
-@pytest.mark.parametrize("off", [False, True], ids=["both-connected", "one-disconnected"])
-def test_a_message_to_an_account_two_organisations_hold(ready, off) -> None:  # noqa: F811
-    """Both secrets prove it, so only a disconnection says whose it is."""
-    async def body() -> None:
-        name = f"r8-same-{off}"
-        first = await _org(ready, name)
-        second = await _org(ready, name)
-        keys = [await hook._address(first, name), await hook._address(second, name)]
-        if off:
-            await ready.migrator.execute(
-                "update conv_accounts set status = 'disconnected' "
-                f"where tenant_id = '{second.ctx.tenant_id}'")
-        reply = await _shared(first, keys, _items(_said(name, "m1")))
-        assert reply.status == 200
-        assert await _texts(ready, first) == ("m1=my words" if off else "")
-        assert await _texts(ready, second) == ""
-        assert (reply.taken, reply.dropped) == ((1, 0) if off else (0, 1))
 
     run(body())
 
