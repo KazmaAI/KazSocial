@@ -7,6 +7,7 @@ These tests need Docker with compose, and Helm. A missing tool is a failure.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -58,26 +59,27 @@ def _ok(done: subprocess.CompletedProcess) -> str:
     ("backup", "deploy.backup.postgres"), ("restore", "deploy.restore"),
     ("restore-drill", "deploy.restore_drill"), ("all", "all"),
 ])
-def test_every_other_role_refuses_as_not_wired(role, option, capsys) -> None:
+def test_every_other_role_refuses_as_not_wired(role, option, caplog) -> None:
     assert deployment.main([role]) != 0
-    said = capsys.readouterr()
-    assert "not wired" in said.err and option in said.err and _arabic(said.err)
-    assert said.out == ""
+    (record,) = caplog.records
+    said = record.getMessage()
+    assert record.levelno == logging.ERROR
+    assert "not wired" in said and option in said and _arabic(said)
 
 
-def test_an_argument_is_refused_and_not_repeated(capsys) -> None:
+def test_an_argument_is_refused_and_not_repeated(caplog) -> None:
     for argv in (["migrate", "made-up-secret"], ["made-up-secret"], []):
+        caplog.clear()
         assert deployment.main(argv) != 0
-        said = capsys.readouterr()
-        assert "made-up-secret" not in said.out + said.err and _arabic(said.err)
+        assert "made-up-secret" not in caplog.text and _arabic(caplog.text)
 
 
-def test_migrate_without_a_password_file_says_so(monkeypatch, capsys) -> None:
+def test_migrate_without_a_password_file_says_so(monkeypatch, caplog) -> None:
     for name in list(os.environ):
         if name.startswith("KAZSOCIAL_"):
             monkeypatch.delenv(name)
     assert deployment.main(["migrate"]) != 0
-    said = capsys.readouterr().err
+    said = caplog.text
     assert "KAZSOCIAL_DATABASE__PASSWORD_FILE" in said and _arabic(said)
 
 
@@ -210,7 +212,9 @@ def _supported_rights(install: _Install) -> None:
         "where rolname = 'kazsocial_app'") == "t|f|f|f|f"
     assert install.sql("select count(*) from pg_default_acl") == "0"
     assert install.sql("select count(*) from pg_class where relname = 'workspaces'") == "1"
-    _ok(install.as_app("select 1 from workspaces"))
+    # The application reads an organisation's table only once it names the organisation.
+    _ok(install.as_app("set kazsocial.tenant_id = '00000000-0000-0000-0000-000000000000'; "
+                       "select 1 from workspaces"))
     refused = install.as_app("select 1 from users")
     assert refused.returncode != 0 and "permission denied" in refused.stderr
 

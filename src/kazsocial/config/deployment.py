@@ -146,14 +146,14 @@ def _migrate() -> int:
                 app_password_file=os.environ[_PASSWORD_FILES[1]],
             ))
     except ConfigError as exc:
-        print(exc, file=sys.stderr)
+        logger.error("%s", exc)
         return 1
-    print("Migrated, and the application's role is prepared. تم الترحيل، ودور التطبيق جاهز.")
+    logger.info("Migrated, and the application's role is prepared. تم الترحيل، ودور التطبيق جاهز.")
     return 0
 
 
 def _refuse(en: str, ar: str, code: int = 1) -> int:
-    print(f"{en} {ar}", file=sys.stderr)
+    logger.error("%s %s", en, ar)
     return code
 
 
@@ -179,7 +179,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
 
-if __name__ == "__main__":
+def _to_console() -> None:
+    """The process's own lines: what succeeded on stdout, what failed on stderr, the message alone."""
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")
+    done, failed = logging.StreamHandler(sys.stdout), logging.StreamHandler(sys.stderr)
+    done.addFilter(lambda record: record.levelno < logging.ERROR)
+    failed.setLevel(logging.ERROR)
+    logger.addHandler(done)
+    logger.addHandler(failed)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+
+
+if __name__ == "__main__":
+    _to_console()
     sys.exit(main(sys.argv[1:]))
