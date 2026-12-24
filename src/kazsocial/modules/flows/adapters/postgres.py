@@ -51,9 +51,11 @@ class PostgresFlowStore(Adapter, FlowStorePort, ErasurePort):
         return await flow_sql.start_run(self, ctx, run)
 
     async def start_reply(
-        self, ctx: Context, run: FlowRun, answer: FlowAnswer, policy_id=None,
+        self, ctx: Context, run: FlowRun, answer: FlowAnswer, policy_id=None, asked_by=None,
     ) -> FlowRunId:
-        return await flow_sql.start_reply(self, ctx, run, answer, policy_id=policy_id)
+        return await flow_sql.start_reply(
+            self, ctx, run, answer, policy_id=policy_id, asked_by=asked_by,
+        )
 
     async def finish_waiting(
         self, ctx: Context, run_id: FlowRunId, decision_id, status: FlowRunStatus,

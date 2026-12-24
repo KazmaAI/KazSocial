@@ -7,6 +7,7 @@ connections and a lock so the two operations overlap, and exactly one wins.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import os
 import re
@@ -2223,7 +2224,9 @@ async def _approval_resumes(ready: SimpleNamespace) -> None:
         f"where id = '{stale_card['card']}'"
     )
     world.channel.press(f"approve:{stale_card['card']}")
-    await world.desk.receive(world.ctx, {}, b"{}")
+    # The presser is told the card expired (round 6b, send-9): it was silent before.
+    with contextlib.suppress(PolicyRefused):
+        await world.desk.receive(world.ctx, {}, b"{}")
     await _work(world.ctx, world.host, world.flows)
     assert await _card_state(ready, stale_card["card"]) == "expired"
     assert "Card expired wording." not in world.sender.sent

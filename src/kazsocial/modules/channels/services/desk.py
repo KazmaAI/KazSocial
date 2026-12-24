@@ -178,6 +178,13 @@ _MAY_NOT_DECIDE = (
 )
 
 
+_EXPIRED = "the card has expired"
+_CARD_EXPIRED = (
+    "Your decision was not counted: this card has expired. "
+    "لم يُحتسب قرارك: انتهت صلاحية هذه البطاقة."
+)
+
+
 def _require_text(version) -> None:
     """A draft erased with its source has no text: no request and no card for it."""
     if not str(version.text).strip():
@@ -786,7 +793,7 @@ class ApprovalDesk:
                     "and link_id = %s",
                     (card_id, link["id"]),
                 )
-                return
+                return _EXPIRED
             # The rule the database would enforce, asked first: a member who may
             # not decide gets a refusal, not the database's own error.
             blocked = await session.fetch_value(
@@ -803,8 +810,10 @@ class ApprovalDesk:
 
         blocked = await self._database.transaction(ctx, work)
         if blocked is not None:
+            # Raised after the commit, so an expired card stays marked.
             raise PolicyRefused(
-                _NOT_ACTIVE if blocked == "the member is not active" else _MAY_NOT_DECIDE,
+                _CARD_EXPIRED if blocked == _EXPIRED
+                else _NOT_ACTIVE if blocked == "the member is not active" else _MAY_NOT_DECIDE,
                 policy_id="approval.member",
             )
 
@@ -833,8 +842,8 @@ class ApprovalDesk:
         """Store this link's card, or reuse the open one, and return its id.
 
         A card is stored before it is sent, so a try that failed left one. It is
-        reused while nobody has decided it, for the same version, and its day
-        starts again with this send. None when the stored one is closed.
+        reused while nobody has decided it, for the same version. It lasts as
+        long as its request. None when the stored one is closed.
         """
 
         async def work(session):
@@ -850,14 +859,15 @@ class ApprovalDesk:
                 "insert into channel_approval_cards as card "
                 "(id, tenant_id, approval_request_id, link_id, "
                 "member_id, draft_id, draft_version, channel, expires_at) "
-                "values (%s, %s, %s, %s, %s, %s, %s, %s, now() + interval '1 day') "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, "
+                "coalesce(kazsocial_approval_expires_at(%s, %s), now() + interval '1 day')) "
                 "on conflict (tenant_id, approval_request_id, link_id) do update "
                 "set expires_at = excluded.expires_at "
                 "where card.status = 'pending' and card.draft_version = excluded.draft_version "
                 "returning card.id",
                 (
                     card_id, ctx.tenant_id, request_id, link.id, link.member_id,
-                    draft_id, number, channel_id,
+                    draft_id, number, channel_id, ctx.tenant_id, request_id,
                 ),
             )
 

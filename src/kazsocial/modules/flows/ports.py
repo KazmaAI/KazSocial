@@ -178,9 +178,14 @@ class FlowStorePort(Port):
     @abstractmethod
     async def start_reply(
         self, ctx: Context, run: FlowRun, answer: FlowAnswer,
-        policy_id: ApprovalPolicyId | None = None,
+        policy_id: ApprovalPolicyId | None = None, asked_by: UUID | None = None,
     ) -> FlowRunId:
-        """Claim the slot and insert the reply run, in one transaction."""
+        """Claim the slot and insert the reply run, in one transaction.
+
+        A run that waits for approval ends the quiet-hours hold of its
+        interaction. *asked_by* is the member who asked for the send: the
+        governor judges a closed circuit by it when the worker resumes.
+        """
 
     @abstractmethod
     async def release_answer(
@@ -229,8 +234,9 @@ class FlowStorePort(Port):
         """Since when quiet hours have held this reply.
 
         With *until*, note that they hold it until then. A hold keeps its first
-        time until a reply run of the interaction ends. Without *until*, only
-        read: None when no hold is open.
+        time until a reply run of the interaction ends, or one begins to wait
+        for approval (:meth:`start_reply`). Without *until*, only read: None
+        when no hold is open.
         """
 
     @abstractmethod

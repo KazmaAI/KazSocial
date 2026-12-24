@@ -133,13 +133,18 @@ async def circuits(adapter, ctx, account_id) -> tuple[Circuit, ...]:
 
 async def save_circuit(adapter, ctx, circuit: Circuit) -> CircuitId:
     async def work(session):
-        await session.execute(
+        stored = await session.fetch_value(
             "insert into governor_circuits (id, tenant_id, account_id, use, mode, trust, "
             "allowed_person_ids, allowed_lists, allowed_tags, members_allowed, closed_response, "
             "per_person_per_day, archived) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
             "on conflict (tenant_id, account_id, use) do update set "
             "mode = excluded.mode, trust = excluded.trust, "
-            "allowed_person_ids = excluded.allowed_person_ids, archived = excluded.archived",
+            "allowed_person_ids = excluded.allowed_person_ids, "
+            "allowed_lists = excluded.allowed_lists, allowed_tags = excluded.allowed_tags, "
+            "members_allowed = excluded.members_allowed, "
+            "closed_response = excluded.closed_response, "
+            "per_person_per_day = excluded.per_person_per_day, archived = excluded.archived "
+            "returning id",
             (
                 circuit.id, ctx.tenant_id, circuit.account_id, circuit.use.value, circuit.mode.value,
                 circuit.trust.value, list(circuit.allowed_people), list(circuit.allowed_lists),
@@ -147,7 +152,7 @@ async def save_circuit(adapter, ctx, circuit: Circuit) -> CircuitId:
                 circuit.per_person_per_day, circuit.archived,
             ),
         )
-        return circuit.id
+        return CircuitId(stored)
 
     if circuit.per_person_per_day is not None and circuit.per_person_per_day < 1:
         raise ConfigError(

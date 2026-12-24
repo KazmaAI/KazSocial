@@ -342,8 +342,9 @@ def test_a_card_lasts_as_long_as_its_request_and_a_late_press_is_told(ready) -> 
         policy = new_id()
         await ready.migrator.execute(
             "insert into approval_policies (id, tenant_id, action, required_approvals, "
-            f"priority, expires_after_s) values ('{policy}', '{repair._RESUME_TENANT}', "
-            "'conversations.reply', 1, 0, 259200)"
+            "priority, expires_after_s, second_approver) "
+            f"values ('{policy}', '{repair._RESUME_TENANT}', "
+            "'conversations.reply', 1, 0, 259200, false)"
         )
         case = await repair._waiting_card_run(
             ready, world, "three-days", "Three days.", policy=policy,
