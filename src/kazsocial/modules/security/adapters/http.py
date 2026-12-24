@@ -65,6 +65,8 @@ class _Redact(logging.Filter):
     """A log record must not carry a token in a path, including inside an httpx URL."""
 
     def filter(self, record: logging.LogRecord) -> bool:
+        if record.name.startswith("httpcore") and record.levelno < logging.WARNING:
+            return False  # Its details print whole response headers: cookies, redirect targets.
         record.msg = _redact_value(record.msg)
         if isinstance(record.args, tuple):
             record.args = tuple(_redact_value(arg) for arg in record.args)

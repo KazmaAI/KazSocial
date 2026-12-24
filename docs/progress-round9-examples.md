@@ -9,8 +9,16 @@ owner's PC runs no tests and the month's GitHub minutes are used up.
   its libraries, in an exception and in a request's `repr`: 16 characters or more
   with a digit, or 32 of any kind. Long ids are masked with it. A shorter token in
   a path is still logged, and both guides say so.
-- **One LINE event with a time near the year 9999 lost the whole delivery,** a
-  deletion among it. Such a time now counts as no time: a message with it is not
-  read, and a deletion or a block is honoured as of now.
+  An apostrophe in a path no longer ends the search. The details `httpcore` logs
+  below a warning are dropped, because they print whole response headers. The
+  `repr` of a message from a chat app no longer shows what answers a button.
+- **One LINE event with a wrong time could lose the whole delivery,** a deletion
+  among it, and one dated far ahead kept a reply window open for years. A wrong
+  time, one ahead of now included, now counts as now. An event sent again with a
+  wrong time is left out, a deletion excepted: a block would otherwise be set again
+  over what the person did since. A number too long to read costs only its event.
+- **Left, low:** an ordinary path name of 16 characters or more with a digit is
+  masked in the metric too. A LINE block without an event id is dropped; LINE
+  always sends one.
 - **Open: a LINE account in standby** does not pass on a private "stop". It needs a
   report the core only reads for what it withdraws.

@@ -313,7 +313,8 @@ class IncomingMessage:
     command: str | None = None
     args: tuple[str, ...] = ()
     button_payload: str | None = None
-    callback_ref: str | None = None  # what to acknowledge a button press with
+    #: What to acknowledge a button press with. It may hold a token, so no repr shows it.
+    callback_ref: str | None = field(default=None, repr=False)
     form_values: Mapping[str, str] = field(default_factory=dict)
     files: tuple[FileRef, ...] = ()
     receipt_state: DeliveryState | None = None
