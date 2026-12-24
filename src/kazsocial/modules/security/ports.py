@@ -187,14 +187,26 @@ class ClientCertificate:
 _BOT_TOKEN = re.compile(r"/bot[^/?#\s\"']+")
 
 
+#: The path of a URL in a line of text, or a line that is a path itself.
+#: An apostrophe is an ordinary character of a path, so it ends nothing.
+_PATH = re.compile(r"((?:^(?=/))|://[^/?#\s\"<>]*)(/[^?#\s\"<>]*)")
+#: A path segment that may be a token: 16 characters or more with a digit, or 32
+#: of any kind. A long id is masked with it, and nothing is lost by that.
+_TOKEN_LIKE = re.compile(r"/(?:(?=[^/]*\d)[^/]{16,}|[^/]{32,})")
+
+
 def redact_secrets(text: str) -> str:
-    """Replace a bot token in a URL path with ``/bot***``. No length hint remains."""
-    return _BOT_TOKEN.sub("/bot***", text)
+    """Mask what may be a token in a URL's path. No length hint remains.
+
+    A bot token becomes ``/bot***``, any other long segment ``/***``.
+    """
+    text = _BOT_TOKEN.sub("/bot***", text)
+    return _PATH.sub(lambda found: found[1] + _TOKEN_LIKE.sub("/***", found[2]), text)
 
 
 #: A URL in a line of text: its scheme, any user info, host and path, then query and fragment.
 _URL_EXTRAS = re.compile(
-    r"([a-zA-Z][a-zA-Z0-9+.-]*://)(?:[^/?#\s\"'<>]*@)?([^?#\s\"'<>]*)(?:[?#][^\s\"'<>]*)?"
+    r"([a-zA-Z][a-zA-Z0-9+.-]*://)(?:[^/?#\s\"<>]*@)?([^?#\s\"<>]*)(?:[?#][^\s\"<>]*)?"
 )
 
 

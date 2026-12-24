@@ -82,7 +82,11 @@ _EVENTS = {"follow": "line.follow", "unfollow": "line.unfollow"}
 def _events(body: object) -> tuple[str, list[dict]]:
     """The destination and the events of a webhook body, or nothing."""
     try:
-        data = json.loads(bytes(body).decode("utf-8"))  # type: ignore[arg-type]
+        # A number no field can hold is none, and costs no other event.
+        data = json.loads(
+            bytes(body).decode("utf-8"),  # type: ignore[arg-type]
+            parse_int=lambda digits: int(digits) if len(digits) < 20 else None,
+        )
         destination = data["destination"]
         events = [item for item in data["events"] if isinstance(item, dict)]
     except (ValueError, KeyError, TypeError, RecursionError):
@@ -104,14 +108,23 @@ def _text(value: object) -> str:
 
 
 def _when(event: dict) -> datetime | None:
-    """LINE sends milliseconds as a whole number."""
+    """LINE sends milliseconds as a whole number.
+
+    A wrong time, one ahead of now included, counts as now: it costs nobody a
+    message, a "stop" or a deletion, and no reply window outlives LINE's. Only an
+    event sent again with a wrong time is none: now would be later than it was.
+    """
+    now = datetime.now(timezone.utc)
     stamp = event.get("timestamp")
-    if type(stamp) is not int:
-        return None
     try:
-        return datetime.fromtimestamp(stamp / 1000, timezone.utc)
+        at = datetime.fromtimestamp(stamp / 1000, timezone.utc) if type(stamp) is int else None
     except (ValueError, OverflowError, OSError):
-        return None
+        at = None
+    if at is not None and at <= now:
+        return at
+    context = event.get("deliveryContext")
+    again = isinstance(context, dict) and context.get("isRedelivery") is not False
+    return None if again and event.get("type") != "unsend" else now
 
 
 def _standby(mode: object) -> bool:

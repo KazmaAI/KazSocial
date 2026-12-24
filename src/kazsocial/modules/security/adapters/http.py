@@ -62,9 +62,11 @@ _HOPS = 5
 
 
 class _Redact(logging.Filter):
-    """A log record must not carry a bot token, including inside an httpx URL."""
+    """A log record must not carry a token in a path, including inside an httpx URL."""
 
     def filter(self, record: logging.LogRecord) -> bool:
+        if record.name.startswith("httpcore") and record.levelno < logging.WARNING:
+            return False  # Its details print whole response headers: cookies, redirect targets.
         record.msg = _redact_value(record.msg)
         if isinstance(record.args, tuple):
             record.args = tuple(_redact_value(arg) for arg in record.args)
@@ -128,7 +130,7 @@ def _permitted(kind: str, *, allow_private: bool, local_only: bool) -> bool:
 
 
 def _scrub(exc: BaseException) -> None:
-    """Drop a bot token from an exception before it is discarded or chained."""
+    """Drop a token in a path from an exception before it is discarded or chained."""
     request = getattr(exc, "request", None)
     url = getattr(request, "url", None)
     if url is not None:
