@@ -272,9 +272,15 @@ class RateDecision:
 
 class SignatureAlgorithm(StrEnum):
     HMAC_SHA256 = "hmac_sha256"
-    HMAC_SHA1 = "hmac_sha1"
-    HMAC_SHA512 = "hmac_sha512"
     ED25519 = "ed25519"
+
+
+class SignatureDigest(StrEnum):
+    """The hash inside an HMAC signature."""
+
+    SHA256 = "sha256"
+    SHA1 = "sha1"
+    SHA512 = "sha512"
 
 
 class SignatureEncoding(StrEnum):
@@ -336,6 +342,8 @@ class SignatureScheme:
     secret_prefix: str = "whsec_"
     timestamp_unit: TimestampUnit = TimestampUnit.SECONDS
     shared_token: bool = False
+    #: The hash of an HMAC signature; Ed25519 has its own and takes no other.
+    digest: SignatureDigest = SignatureDigest.SHA256
 
     def __post_init__(self) -> None:
         """Refuse a declaration that proves nothing, in English and Arabic."""
@@ -360,12 +368,20 @@ class SignatureScheme:
             (self.signature_encoding, SignatureEncoding),
             (self.secret_encoding, SignatureEncoding),
             (self.timestamp_unit, TimestampUnit),
+            (self.digest, SignatureDigest),
         ):
             if not isinstance(given, known):
                 refuse(
                     f"The scheme names an unknown {known.__name__}.",
                     f"المخطط يسمي {known.__name__} مجهولاً.",
                 )
+        if self.digest is not SignatureDigest.SHA256 and (
+            self.shared_token or self.algorithm is not SignatureAlgorithm.HMAC_SHA256
+        ):
+            refuse(
+                "Only an HMAC signature names another digest.",
+                "توقيع HMAC وحده يسمي خلاصة أخرى.",
+            )
         if self.shared_token:
             if (
                 self.timestamp_header is not None
@@ -639,7 +655,7 @@ def verify_signed_request(
         )
     from kazsocial.modules.security.adapters.signing import mac
 
-    expected = mac(scheme.algorithm, key_bytes, message)
+    expected = mac(scheme.digest, key_bytes, message)
     return _any_candidate(
         presented, scheme, lambda raw: hmac.compare_digest(raw, expected),
     )
@@ -664,7 +680,7 @@ def sign_request_headers(
         raise ValueError("an empty secret cannot sign")
     if scheme.shared_token:
         return {scheme.signature_header: secret}
-    if scheme.algorithm is SignatureAlgorithm.ED25519:
+    if scheme.algorithm is not SignatureAlgorithm.HMAC_SHA256:
         raise ValueError("only HMAC or a shared token can be signed here")
     if "{url}" in scheme.signed and not _ADDRESS.get():
         raise ValueError("a signature over the address needs the address")
@@ -679,7 +695,7 @@ def sign_request_headers(
     from kazsocial.modules.security.adapters.signing import mac
 
     signature = _encode_text(
-        mac(scheme.algorithm, key_bytes, message), scheme.signature_encoding)
+        mac(scheme.digest, key_bytes, message), scheme.signature_encoding)
     headers = {scheme.signature_header: scheme.signature_prefix + signature}
     if scheme.timestamp_header is not None:
         headers[scheme.timestamp_header] = stamp

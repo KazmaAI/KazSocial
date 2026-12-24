@@ -11,9 +11,10 @@ from __future__ import annotations
 class Code:
     """Arabic and the remedy for one diagnostic code."""
 
-    __slots__ = ("ar", "do_en", "do_ar")
+    __slots__ = ("ar", "do_en", "do_ar", "takes_detail")
 
-    def __init__(self, ar: str, do_en: str, do_ar: str) -> None:
+    def __init__(self, ar: str, do_en: str, do_ar: str, takes_detail: bool = False) -> None:
+        self.takes_detail = takes_detail
         self.ar = ar
         self.do_en = do_en
         self.do_ar = do_ar
@@ -218,10 +219,11 @@ CODES: dict[str, Code] = {
         'تحقق من التصريح بـ Permit.allows قبل أي طلب، ولا ترسل شيئا حين يرفض.',
     ),
     'intake_did_not_complete': Code(
-        'لم يكتمل الاستقبال. {detail}',
+        'لم يكتمل الاستقبال.',
         'Run the intake against your simulator and fix what it raises. Name this account and '
         'network, and a declared interaction kind.',
         'شغّل الاستقبال على المحاكي وأصلح ما يرفعه. سمّ هذا الحساب وهذه الشبكة ونوع تفاعل معلنا.',
+        takes_detail=True,
     ),
     'sent_before_refusing': Code(
         'نادى المنصة ثم رفض.',
@@ -229,13 +231,14 @@ CODES: dict[str, Code] = {
         'ارفض قبل أي طلب. الرفض يعني أن شيئا لم يُرسل.',
     ),
     'wired_method_raised': Code(
-        'رفعت طريقة موصولة خطأ: {detail}.',
+        'رفعت طريقة موصولة خطأ.',
         "Open the line named above. The check lends the adapter what the runtime lends: "
         "config['database'], answering from fixtures.ROWS; config['secrets']; config['http'], "
         "answering fixtures.HTTP_ANSWER; and the calls in runtime_needs.",
         "افتح السطر المسمى أعلاه. يعير الفحص المحوّل ما يعيره وقت التشغيل: "
         "config['database'] ويجيب من fixtures.ROWS، و config['secrets']، و config['http'] "
         "ويجيب بـ fixtures.HTTP_ANSWER، والنداءات المعلنة في runtime_needs.",
+        takes_detail=True,
     ),
     'no_sql_trigger': Code(
         'لا محفّز SQL على conv_network_deletions.',
@@ -519,11 +522,12 @@ CODES: dict[str, Code] = {
         'معرّف الشبكة ومعرّف خيار المحول معرّف واحد.',
     ),
     'does_not_complete_against_its_own_simulator': Code(
-        'الإجراء لا يكتمل في الفحص. {detail}',
+        'الإجراء لا يكتمل في الفحص.',
         'With a permit that covers the call, the action returns EffectResult(Outcome.DONE). '
         'When the requests need different answers, give the check your own client in for_check.',
         'بإذن يغطي النداء، يرجع الإجراء EffectResult(Outcome.DONE). '
         'وإن احتاجت الطلبات أجوبة مختلفة فأعط الفحص عميلك في for_check.',
+        takes_detail=True,
     ),
     'outside_packages_only_in_adapters': Code(
         'الوحدة تستورد حزمة خارجية في غير المحوّلات.',
@@ -857,11 +861,12 @@ CODES: dict[str, Code] = {
         'امنح الملف عنوانا إنجليزيا وعنوانا عربيا مختلفا.',
     ),
     'platform_terms': Code(
-        'ملف الشبكة بلا شروط المنصة. {detail}',
+        'ملف الشبكة بلا شروط المنصة.',
         'In one notice, write the date you read the terms in both texts, en and ar, set source to '
         'the https page, and set terms_read to that day. A person confirms the page.',
         'في إشعار واحد اكتب تاريخ قراءتك للشروط في النصين en و ar، واجعل source صفحة https، '
         'واضبط terms_read على ذلك اليوم. شخص يؤكد الصفحة.',
+        takes_detail=True,
     ),
     'platform_terms_unread': Code(
         'الملف لا يسجّل أن شروط المنصة قُرئت، والوحدة تستطيع التصرف خارجيا.',
@@ -921,7 +926,9 @@ def note(code: str, en: str, **fields: str) -> Diagnostic:
     """The problem *en*, with the Arabic and the remedy stored for *code*."""
     spec = CODES[code]
     named = {key: str(value) for key, value in fields.items()}
-    ar = spec.ar.replace("{detail}", named.get("detail", "")).strip()
+    ar = spec.ar
+    if spec.takes_detail and named.get("detail"):
+        ar = f"{ar} {named['detail']}"
     return Diagnostic(
         en, code, ar, spec.do_en, spec.do_ar, named,
     )

@@ -2797,7 +2797,7 @@ reference, it is still not echoed anywhere, and an empty or unproved value is
 **Signatures.** Nobody writes cryptography in a module. In `verify_webhook`,
 declare the platform's `SignatureScheme` and return
 `verify_signed_request(scheme, secret, headers, body, now=…, tolerance_s=…)`
-from `kazsocial.modules.security.ports`; it covers HMAC-SHA256, SHA-1 and SHA-512 and Ed25519 and
+from `kazsocial.modules.security.ports`; it covers HMAC (SHA-256, or SHA-1 or SHA-512 with `digest=SignatureDigest...`) and Ed25519 and
 answers `False` for every failure. `verify_signed_request` compares in
 constant time; do not compare a signature yourself. `RequestSignerPort`
 (`security.signing.ed25519`, `security.signing.hmac_sha256`) is for code that

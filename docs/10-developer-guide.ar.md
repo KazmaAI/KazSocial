@@ -2595,7 +2595,7 @@ deletions(ctx: Context, account_id: ConnectedAccountId, since: datetime) -> tupl
 **التوقيعات.** لا أحد يكتب التشفير في وحدة. في `verify_webhook` صرّح بـ
 `SignatureScheme` الخاص بالمنصة وأرجع
 `verify_signed_request(scheme, secret, headers, body, now=…, tolerance_s=…)`
-من `kazsocial.modules.security.ports`؛ تغطي HMAC-SHA256 و SHA-1 و SHA-512 و Ed25519 وترجع `False`
+من `kazsocial.modules.security.ports`؛ تغطي HMAC (مع SHA-256، أو SHA-1 أو SHA-512 بـ `digest=SignatureDigest...`) و Ed25519 وترجع `False`
 عند كل فشل. `verify_signed_request` يقارن في زمن ثابت؛ لا تقارن التوقيع
 بنفسك. أما `RequestSignerPort` (`security.signing.ed25519`
 و`security.signing.hmac_sha256`) فللشفرة التي تحمل `Context` و `SecretRef`.

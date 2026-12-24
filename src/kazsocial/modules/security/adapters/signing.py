@@ -17,7 +17,7 @@ from kazsocial.kernel.errors import ConfigError
 from kazsocial.modules.security.ports import (
     RequestSignerPort,
     SecretRef,
-    SignatureAlgorithm,
+    SignatureDigest,
     SignatureScheme,
     STANDARD_WEBHOOKS,
     sign_request_headers,
@@ -25,17 +25,17 @@ from kazsocial.modules.security.ports import (
 )
 
 
-def mac(algorithm: SignatureAlgorithm, key: bytes, message: bytes) -> bytes:
-    """The HMAC of *message*. An algorithm that is not an HMAC is a ``KeyError``."""
+def mac(digest: SignatureDigest, key: bytes, message: bytes) -> bytes:
+    """The HMAC of *message*. A digest the core does not have is a ``KeyError``."""
     import hashlib
     import hmac
 
-    digest = {
-        SignatureAlgorithm.HMAC_SHA256: hashlib.sha256,
-        SignatureAlgorithm.HMAC_SHA1: hashlib.sha1,
-        SignatureAlgorithm.HMAC_SHA512: hashlib.sha512,
-    }[algorithm]
-    return hmac.new(key, message, digest).digest()
+    function = {
+        SignatureDigest.SHA256: hashlib.sha256,
+        SignatureDigest.SHA1: hashlib.sha1,
+        SignatureDigest.SHA512: hashlib.sha512,
+    }[digest]
+    return hmac.new(key, message, function).digest()
 
 
 def verify_ed25519(key: bytes, signature: bytes, message: bytes) -> bool:

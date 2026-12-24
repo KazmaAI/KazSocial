@@ -140,9 +140,9 @@ def test_a_connection_error_quotes_nothing_of_the_string(dsn, hidden) -> None:
 # --- modules-11: a signature over the address, and other digests ---------------
 
 
-def _scheme(algorithm, signed="{body}") -> SignatureScheme:
+def _scheme(algorithm, signed="{body}", **more) -> SignatureScheme:
     return SignatureScheme(
-        algorithm=algorithm, signature_header="x-made", timestamp_header=None,
+        algorithm=algorithm, **more, signature_header="x-made", timestamp_header=None,
         message_id_header=None, signed=signed, signature_encoding=SignatureEncoding.BASE64,
         signature_prefix="", secret_encoding=SignatureEncoding.TEXT, secret_prefix="",
     )
@@ -153,10 +153,12 @@ def _mac(digest, secret: str, message: bytes) -> str:
 
 
 @pytest.mark.parametrize(("name", "digest"), [
-    ("HMAC_SHA1", hashlib.sha1), ("HMAC_SHA512", hashlib.sha512),
+    ("SHA1", hashlib.sha1), ("SHA512", hashlib.sha512),
 ])
 def test_the_core_verifies_other_digests(name, digest) -> None:
-    scheme = _scheme(getattr(SignatureAlgorithm, name))
+    from kazsocial.modules.security.ports import SignatureDigest
+
+    scheme = _scheme(SignatureAlgorithm.HMAC_SHA256, digest=getattr(SignatureDigest, name))
     good = {"x-made": _mac(digest, "made", b"body")}
     assert verify_signed_request(scheme, "made", good, b"body", now=0, tolerance_s=0) is True
     assert verify_signed_request(scheme, "made", good, b"bodx", now=0, tolerance_s=0) is False
@@ -165,6 +167,8 @@ def test_the_core_verifies_other_digests(name, digest) -> None:
 def test_an_unknown_declaration_is_refused() -> None:
     with pytest.raises(ConfigError):
         _scheme("md5")
+    with pytest.raises(ConfigError):
+        _scheme(SignatureAlgorithm.HMAC_SHA256, digest="md5")
     with pytest.raises(ConfigError):
         replace(_scheme(SignatureAlgorithm.HMAC_SHA256), signature_encoding="rot13")
 
