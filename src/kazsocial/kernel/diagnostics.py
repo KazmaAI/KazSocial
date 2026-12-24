@@ -218,7 +218,7 @@ CODES: dict[str, Code] = {
         'تحقق من التصريح بـ Permit.allows قبل أي طلب، ولا ترسل شيئا حين يرفض.',
     ),
     'intake_did_not_complete': Code(
-        'لم يكتمل الاستقبال.',
+        'لم يكتمل الاستقبال. {detail}',
         'Run the intake against your simulator and fix what it raises. Name this account and '
         'network, and a declared interaction kind.',
         'شغّل الاستقبال على المحاكي وأصلح ما يرفعه. سمّ هذا الحساب وهذه الشبكة ونوع تفاعل معلنا.',
@@ -519,9 +519,11 @@ CODES: dict[str, Code] = {
         'معرّف الشبكة ومعرّف خيار المحول معرّف واحد.',
     ),
     'does_not_complete_against_its_own_simulator': Code(
-        'الإجراء لا يكتمل مع محاكيه.',
-        'With a permit that covers the call, the action returns EffectResult(Outcome.DONE).',
-        'بإذن يغطي النداء، يرجع الإجراء EffectResult(Outcome.DONE).',
+        'الإجراء لا يكتمل في الفحص. {detail}',
+        'With a permit that covers the call, the action returns EffectResult(Outcome.DONE). '
+        'When the requests need different answers, give the check your own client in for_check.',
+        'بإذن يغطي النداء، يرجع الإجراء EffectResult(Outcome.DONE). '
+        'وإن احتاجت الطلبات أجوبة مختلفة فأعط الفحص عميلك في for_check.',
     ),
     'outside_packages_only_in_adapters': Code(
         'الوحدة تستورد حزمة خارجية في غير المحوّلات.',
@@ -832,9 +834,11 @@ CODES: dict[str, Code] = {
         'امنح الملف عنوانا إنجليزيا وعنوانا عربيا مختلفا.',
     ),
     'platform_terms': Code(
-        'ملف الشبكة بلا شروط المنصة.',
-        'Record the terms in both languages, with a date and an https page. A person confirms the page.',
-        'سجّل الشروط باللغتين، مع تاريخ وصفحة https. شخص يؤكد الصفحة.',
+        'ملف الشبكة بلا شروط المنصة. {detail}',
+        'In one notice, write the date you read the terms in both texts, en and ar, set source to '
+        'the https page, and set terms_read to that day. A person confirms the page.',
+        'في إشعار واحد اكتب تاريخ قراءتك للشروط في النصين en و ar، واجعل source صفحة https، '
+        'واضبط terms_read على ذلك اليوم. شخص يؤكد الصفحة.',
     ),
     'platform_terms_unread': Code(
         'الملف لا يسجّل أن شروط المنصة قُرئت، والوحدة تستطيع التصرف خارجيا.',
@@ -894,7 +898,7 @@ def note(code: str, en: str, **fields: str) -> Diagnostic:
     """The problem *en*, with the Arabic and the remedy stored for *code*."""
     spec = CODES[code]
     named = {key: str(value) for key, value in fields.items()}
-    ar = spec.ar.replace("{detail}", named["detail"]) if "detail" in named else spec.ar
+    ar = spec.ar.replace("{detail}", named.get("detail", "")).strip()
     return Diagnostic(
         en, code, ar, spec.do_en, spec.do_ar, named,
     )

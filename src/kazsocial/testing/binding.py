@@ -10,17 +10,19 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import re
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from kazsocial.kernel.diagnostics import note as coded
 from kazsocial.kernel.loader import ModuleInfo
 from kazsocial.options.gates import (
     UNAVAILABLE_TEMPLATE, StandInSettings, _other_secret, _signed_fixture, _stand_in_person,
     CallLog, counted, lent_stand_ins, raised_at, recorded_answer, stand_in_for_http,
-    unobserved_sentence, wired_failure,
+    unobserved_sentence, wired_failure, _fixtures_of,
 )
 from kazsocial.testing.support import interaction_kinds
 
@@ -542,11 +544,86 @@ def _method_is_wired(adapter: object, name: str, registries: object) -> bool:
     return _method_wired(cls, name, options, class_wired)
 
 
+_UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+#: The value the check's own vault hands out for any reference.
+_MADE_UP = "harbour-made-up-secret"
+
+
+def _shown(adapter: object, text: str) -> str:
+    """One line of *text* fit for a report: no token, query or vault value."""
+    from kazsocial.modules.security.ports import redact_secrets, without_query
+
+    config = getattr(adapter, "config", None)
+    vault = config.get("secrets") if isinstance(config, dict) else None
+    held = getattr(vault, "_held", None)
+    text = without_query(redact_secrets(text))
+    for secret in (_MADE_UP, *(held.values() if isinstance(held, dict) else ())):
+        if secret:
+            text = text.replace(secret, "***")
+    return " ".join(text.split())[:200]
+
+
+def _client(module: ModuleInfo, adapter: object) -> tuple[str, str]:
+    """Whose client answered, in English and Arabic."""
+    config = getattr(adapter, "config", None)
+    if isinstance(config, dict) and not isinstance(config.get("http"), _Http):
+        return "your for_check client", "عميل for_check الخاص بك"
+    declared = hasattr(_fixtures_of(module.package), "HTTP_ANSWER")
+    answer = "your fixtures.HTTP_ANSWER" if declared else "status 200 and a default body"
+    answer_ar = "بـ fixtures.HTTP_ANSWER" if declared else "بالحالة 200 ومتن افتراضي"
+    return (
+        f"the check's stand-in client, which answers every request with {answer}",
+        f"عميل الفحص البديل، وهو يجيب كل طلب {answer_ar}",
+    )
+
+
+def _requests(adapter: object, made: Sequence[object]) -> str:
+    """Method and path of each request. Never a header, a query or a body."""
+    found = []
+    for item in made[:10]:
+        url = getattr(item, "url", None)
+        if not isinstance(url, str):
+            continue
+        method = str(getattr(item, "method", "")).upper()
+        path = _UUID.sub("<id>", urlsplit(url).path or "/")
+        found.append(f"{_shown(adapter, method)} {_shown(adapter, path)}")
+    return ", ".join(found)
+
+
+def _call_report(
+    module: ModuleInfo, adapter: object, made: Sequence[object],
+    code: str = "", detail: str = "",
+) -> tuple[str, str]:
+    """Who answered, what was asked and how it was refused, in both languages."""
+    client, client_ar = _client(module, adapter)
+    asked = _requests(adapter, made)
+    en = f"The call ran against {client}. Requests: {asked or 'none'}."
+    ar = f"جرى النداء على {client_ar}. الطلبات: {asked or 'لا شيء'}."
+    if code or detail:
+        code, detail = _shown(adapter, code), _shown(adapter, detail) or "-"
+        en += f" Refusal: code {code or '-'}, detail: {detail}"
+        ar += f" الرفض: الرمز {code or '-'}، التفصيل: {detail}"
+    return en, ar
+
+
+def _refusal(exc: BaseException) -> tuple[str, str]:
+    """The code and the words of a refusal. Another exception has none to show."""
+    from kazsocial.kernel.errors import PolicyRefused, RefusedBeforeEffect
+
+    if isinstance(exc, RefusedBeforeEffect):
+        return exc.reason, exc.safe_message
+    if isinstance(exc, PolicyRefused):
+        return str(getattr(exc, "policy_id", "")), exc.safe_message
+    return "", ""
+
+
 def _wired_failure(
-    module_id: str, action: str, method: str, exc: BaseException, cls: type,
+    where: str, module: ModuleInfo, adapter: object, made: Sequence[object], exc: BaseException,
 ) -> str:
-    """One line naming the action, the method, the exception and its place."""
-    return wired_failure(f"{module_id}: {action} {method}", cls, exc)
+    """One line naming the call, the exception, its place and what was asked."""
+    found = wired_failure(where, type(adapter), exc)
+    en, ar = _call_report(module, adapter, made, *_refusal(exc))
+    return coded("wired_method_raised", f"{found}. {en}", detail=f"{found.fields['detail']}. {ar}")
 
 
 def _where(module: ModuleInfo, method: object) -> str:
@@ -631,6 +708,7 @@ async def _drive(
     takes = _method_is_wired(adapter, entry, registries)
     for variant in (0, 1):
         conversations.variant = variant
+        asked = len(calls)
         try:
             if mode == "stream":
                 await host.poll(ctx, account.id)
@@ -646,10 +724,12 @@ async def _drive(
             # A wired intake has to finish. At the strictest setting, keeping
             # it may mean refusing to fetch. The actions are still driven.
             if takes and not (strict and isinstance(exc, RefusedBeforeEffect)):
+                en, ar = _call_report(module, adapter, calls[asked:], *_refusal(exc))
                 out.append(coded(
                     "intake_did_not_complete",
                     f"{module.id}: the intake did not complete: {entry} "
-                    f"or what it returned raised {raised_at(type(adapter), exc)[0]}",
+                    f"or what it returned raised {raised_at(type(adapter), exc)[0]}. {en}",
+                    detail=ar,
                 ))
         interaction = Interaction(
             id=InteractionId(new_id()), account_id=account.id, network=NetworkId(network_id),
@@ -692,27 +772,36 @@ async def _drive(
                     said, conversations,
                 )
 
+            def failed(
+                exc: BaseException, *, action: str = action, method: str = method,
+                before: int = before,
+            ) -> str:
+                """This call's problem, with the requests it made."""
+                return _wired_failure(
+                    f"{module.id}: {action} {method}", module, adapter, calls[before:], exc,
+                )
+
             try:
                 covered = await deliver(content)
             except NotWired as exc:
                 if wired:
-                    out.append(_wired_failure(module.id, action, method, exc, type(adapter)))
+                    out.append(failed(exc))
             except RefusedBeforeEffect as exc:
                 refused = True
                 # At the strictest setting, keeping it may mean refusing the sample text.
                 if wired and not strict:
-                    out.append(_wired_failure(module.id, action, method, exc, type(adapter)))
+                    out.append(failed(exc))
             except PolicyRefused as exc:
                 if getattr(exc, "policy_id", "") == "runtime.dispatch":
                     out.append(coded("is_not_on_the_adapter", f"{module.id}: {method} is not on the adapter"))
                 elif wired:
-                    out.append(_wired_failure(module.id, action, method, exc, type(adapter)))
+                    out.append(failed(exc))
             except TypeError as exc:
                 if wired:
-                    out.append(_wired_failure(module.id, action, method, exc, type(adapter)))
+                    out.append(failed(exc))
             except Exception as exc:
                 if wired:
-                    out.append(_wired_failure(module.id, action, method, exc, type(adapter)))
+                    out.append(failed(exc))
             # At the strictest setting a refusal keeps the limit, however it is
             # said, and only while nothing was written to the platform.
             refused = refused or (
@@ -729,14 +818,21 @@ async def _drive(
                 isinstance(covered, EffectResult) and covered.outcome is not Outcome.DONE
                 and not (strict and refused)
             ):
+                en, ar = _call_report(
+                    module, adapter, calls[before:], covered.outcome.value, covered.detail,
+                )
+                client, _ = _client(module, adapter)
                 out.append(coded(
                     "does_not_complete_against_its_own_simulator",
-                    f"{module.id}: {method} does not complete against its own simulator "
-                    f"({covered.outcome.value}): {_where(module, fn)}",
+                    f"{module.id}: {method} does not complete against {client.split(',')[0]} "
+                    f"({covered.outcome.value}): {_where(module, fn)}. {en}",
+                    detail=ar,
                 ))
             needs = getattr(type(adapter), "runtime_needs", None) or {}
             if method == "send_private" and wired and "template_name" in needs.get("store", ()):
-                await _template_sends(module, method, deliver, content, calls, strict, out)
+                await _template_sends(
+                    module, adapter, method, deliver, content, calls, strict, out,
+                )
             bad_permits = (
                 (
                     "wrong action",
@@ -1018,7 +1114,7 @@ async def _signed_intake(
 
 
 async def _template_sends(
-    module: ModuleInfo, method: str, deliver: object, content: object,
+    module: ModuleInfo, adapter: object, method: str, deliver: object, content: object,
     calls: list[object], strict: bool, out: list[str],
 ) -> None:
     """Send an approved template, then one the store no longer has as approved.
@@ -1042,9 +1138,15 @@ async def _template_sends(
             failed = exc
         done = isinstance(result, EffectResult) and result.outcome is Outcome.DONE
         if approved and not done and not (strict and isinstance(failed, RefusedBeforeEffect)):
+            if isinstance(result, EffectResult):
+                said = (result.outcome.value, result.detail)
+            else:
+                said = _refusal(failed) if failed else ("", "")
+            en, ar = _call_report(module, adapter, calls[sent:], *said)
             out.append(coded(
                 "does_not_complete_against_its_own_simulator",
-                f"{module.id}: {method} does not send an approved template",
+                f"{module.id}: {method} does not send an approved template. {en}",
+                detail=ar,
             ))
         if not approved and (done or len(calls) > sent):
             out.append(coded(

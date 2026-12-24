@@ -55,6 +55,12 @@ Worked examples, recorded in [docs/08-modules.md](08-modules.md):
   Messenger as floors". A reply window, an approved template where the
   network requires one, and a path to a person.
 
+A profile file is one for every organisation. Where an organisation may run
+its own server with its own terms, record the software's terms in the profile,
+and ask that organisation for a tenant setting saying it read its server's
+rules, which a floor refuses without ([examples/mastodon](../examples/mastodon)
+does this).
+
 Your module records its own floors the same way, in `kinds.py`, with the
 page and the date in the notes. A staff channel declares no floors (section 5).
 A staff channel declares no network id, no interaction kind and no floor.
@@ -235,19 +241,27 @@ files. Then run `python -m kazsocial.testing river.network` again.
 The entry point name is the module id. For the network starter that id is
 `river.network`. It must match `id` in `module.toml`.
 
-**What the network starter carries that is only a sample.** Replace or delete
-each, and run the check after every deletion:
+**What the network starter carries that is only a sample.** Each line is one
+thing to delete together with what belongs to it. Run your tests and the check
+after each:
 
+- `simulator.py` with `tests/test_simulator.py`: nothing else imports the
+  simulator. The channel starter has the same pair;
+- `http_call.py`: nothing imports it, delete it by itself;
+- `checks.py`: the adapter imports `empty_secret_refused` and `outward_action`.
+  Keep those two, or take them out of the adapter too. The `demo_` functions
+  are the guide's examples and may go. No test imports the file;
 - the profile's notices: they cite `example.com` and a made-up date, and say
   `terms_read = false`. Write the platform's page and the day you read it;
-- `checks.py`, `http_call.py` and `simulator.py`: code the guide quotes. The
-  adapter imports only `checks.py`;
 - `ports.py` (`PlacePort`), `read_note`, `migrations/0001_notes.sql` and the
   option `place.table.notes`: a stored table of your own. A module that stores
   no content needs none of them;
 - `place.private_note` and its option: only for a network with private
   messages. A public-only network removes it here and in its migration;
 - `fixtures.py`: the values the check uses, yours to rewrite.
+
+`tests/test_module.py` tests the adapter and the profile and imports none of
+the samples above.
 
 ### Ids, the manifest, and kinds
 
@@ -367,7 +381,64 @@ lookup_person(ctx, account_id, external_user_id)
 deletions(ctx, account_id, since)
 ```
 
-Their types are in the method block of section 5.
+Their types are in the method block of section 5. `ReceivedInteraction` is
+what intake returns, `OutgoingContent` is what a send is given, and
+`ConnectedAccount` is what you save:
+
+`ReceivedInteraction`
+
+<!-- contract:received -->
+| Field | Type | Default |
+|---|---|---|
+| `network` | `NetworkId` | `-` |
+| `external_account_id` | `str` | `-` |
+| `kind` | `str` | `-` |
+| `external_id` | `str` | `-` |
+| `external_user_id` | `str` | `-` |
+| `occurred_at` | `datetime` | `-` |
+| `visibility` | `Visibility` | `-` |
+| `text` | `str` | `''` |
+| `handle` | `str` | `''` |
+| `display_name` | `str` | `''` |
+| `language` | `str \| None` | `None` |
+| `conversation_external_id` | `str \| None` | `None` |
+| `in_reply_to_external_id` | `str \| None` | `None` |
+| `reply_window_ends_at` | `datetime \| None` | `None` |
+| `reply_token` | `str` | `''` |
+| `reply_token_expires_at` | `datetime \| None` | `None` |
+| `edited_at` | `datetime \| None` | `None` |
+<!-- /contract:received -->
+
+`OutgoingContent`
+
+<!-- contract:outgoing -->
+| Field | Type | Default |
+|---|---|---|
+| `text` | `str` | `-` |
+| `language` | `str` | `-` |
+| `media` | `tuple[UUID, ...]` | `()` |
+| `template_id` | `MessageTemplateId \| None` | `None` |
+| `extras` | `Mapping[str, Any]` | `dict()` |
+| `reply_token` | `ReplyToken` | `ReplyToken()` |
+<!-- /contract:outgoing -->
+
+`ConnectedAccount`
+
+<!-- contract:account -->
+| Field | Type | Default |
+|---|---|---|
+| `id` | `ConnectedAccountId` | `-` |
+| `workspace_id` | `WorkspaceId` | `-` |
+| `network` | `NetworkId` | `-` |
+| `external_id` | `str` | `-` |
+| `handle` | `str` | `-` |
+| `status` | `AccountStatus` | `-` |
+| `connected_at` | `datetime` | `-` |
+| `display_name` | `str` | `''` |
+| `reply_window` | `ReplyWindow` | `ReplyWindow.UNKNOWN` |
+| `webhook_secret_ref` | `UUID \| None` | `None` |
+| `webhook_challenge_ref` | `UUID \| None` | `None` |
+<!-- /contract:account -->
 
 `OutboundRequest` fields: method, url, headers, body, timeout_s, max_bytes,
 allow_http, allow_private, local_only, follow_checked_redirects,
@@ -422,6 +493,37 @@ with a 30 second limit for each call and no database transaction open. So
 platform shows that the send did not happen, and `unknown` when you cannot
 tell. After the last call the run is `unknown`, staff are told through the
 event `flows.run_unknown`, and nothing is sent again.
+
+**Never send it again yourself,** also when the platform's idempotency key
+makes a repeat safe: not later, and not a second time inside the same call. A
+second request leaves without the stop switch, the approval and the person's
+opt-out being asked again, and the safety of the key is the platform's promise,
+not something KazSocial can check. Return `UNKNOWN`, and let `reconcile` find
+out.
+
+`reconcile` is given no conversation. Declare
+`runtime_needs = {"journal": ("get",)}` and call
+`await self.config["journal"].get(ctx, effect_id)`: it returns the record below,
+or `None`. `target` is the account's id, and no field names the conversation. If
+the platform can only be asked per conversation, write it down before you send:
+a table of your own with `id uuid` (the `effect_id`) and `external_id text`
+(the conversation's id). The deletion proof reads both as ids.
+
+<!-- contract:journal-record -->
+| Field | Type | Default |
+|---|---|---|
+| `id` | `EffectId` | `-` |
+| `kind` | `str` | `-` |
+| `target` | `str` | `-` |
+| `status` | `EffectStatus` | `-` |
+| `idempotency_key` | `str` | `-` |
+| `attempt` | `int` | `-` |
+| `created_at` | `datetime` | `-` |
+| `finished_at` | `datetime \| None` | `None` |
+| `external_id` | `str \| None` | `None` |
+| `detail` | `str` | `''` |
+| `started_at` | `datetime \| None` | `None` |
+<!-- /contract:journal-record -->
 
 The first line of a record's docstring names the table in two backtick
 characters on each side, as in a Markdown code span. Every field is a column.
@@ -557,6 +659,27 @@ says when to come back; it is honoured up to 24 hours. A stream is not polled.
 A stream-only network passes the declaration check and receives nothing
 from the runtime. Use polling or a webhook for a path that runs.
 
+**What intake may write.** `fetch_new` sends a write to the platform only when
+the account can receive nothing without it and no person can see it, such as
+registering a subscription or acknowledging what was delivered. It never sends
+anything a person sees, and nothing that changes who is in a conversation.
+Accepting an invitation is seen by its members: do not do it from `fetch_new`. A
+person accepts it in the platform's own app. The reason: KazSocial calls
+`fetch_new` only for a connected account whose module and option are on, but the
+stop switch does not hold polling, a write from intake passes neither the
+journal nor the switch, and your module cannot read the switch. `receive` writes
+nothing.
+
+**The first poll, and a cursor the platform refuses.** Everything you return is
+stored and handed to the flows, however old it is. So on the first poll
+(`cursor` is `None`) return no old message, only the cursor that means "from
+now". It must not be `None`, or the next poll is a first poll again. A poll that
+raises keeps the old cursor, so a cursor the platform refuses would fail for
+ever: catch that one refusal and start again. Where the platform can list from a
+time or a message id, read from the last one you had (a message already stored
+is neither stored nor answered twice). Where it cannot, do as on a first poll:
+what arrived in between is lost, so log a warning with no content.
+
 **Intake, step by step.** `Host.poll` (or `Host.webhook`) is the one path
 from a platform event to a flow run:
 
@@ -624,6 +747,13 @@ kinds that show the person no longer blocks you. The module check refuses an
 `EVENT_EFFECTS` kind that is not under your prefix or is also an interaction
 kind, a value that is not an `EventEffect`, and an `UNBLOCKING_KINDS` entry
 that is not a declared interaction kind, your own or a shared one.
+
+**Someone who is gone.** `BLOCKS` also stops a reply that is already waiting:
+the person is read again before the send, so approving it sends nothing and the
+run ends refused (`conversations.person.blocked`). `UNBLOCKS` lifts it. Use it
+for a person the platform says can no longer be written to. When the platform
+does not report that an account was deactivated or deleted, report nothing: do
+not guess `DELETES_PERSON` from silence or a failed send, because it erases.
 
 **A delivery that failed after you accepted it.** Some platforms accept a send
 and report later that it was not delivered. Declare a kind with
@@ -1173,7 +1303,9 @@ bad value of a fact and allows when the fact is not stored is refused.
 
 When the platform refuses before anything left and names a time, raise
 `RefusedBeforeEffect(message, reason="rate_limited", not_before=when)`. The
-reply waits and every gate is asked again. A reply does not wait more than 24
+reply waits and every gate is asked again. The refused attempt stays on record,
+a row of `conv_publications` in state `failed` with your message, and the later
+attempt writes another. A reply does not wait more than 24
 hours from its first attempt. A module that refuses before anything left
 because a read failed raises `RefusedBeforeEffect("The read failed. تعذّرت القراءة.", reason="could_not_tell")`,
 and the work is kept. Bookkeeping after a confirmed send never raises: the
@@ -1292,8 +1424,17 @@ check cannot prove the day is true.
 `source` says where the rule was read: a page address or a document path. A
 profile may carry several notices. A profile that turns a network on needs at
 least one whose `en` and `ar` differ, each with the date the terms were
-read, and whose `source` is the platform's `https://` page. A document path
-is not enough for that one.
+read written inside it, and whose `source` is the platform's `https://` page. A
+document path is not enough for that one. The check names what each notice
+lacks. This notice is complete:
+
+```toml
+[[notices]]
+en = "The platform's developer terms were read on 17 December 2026."
+ar = "قُرئت شروط المطورين للمنصة في 17 ديسمبر 2026."
+source = "https://example.com/developer-terms"
+terms_read = "2026-12-17"
+```
 
 `PROFILES` lives in `profiles.py`, next to `kinds.py`. Each item is a
 `Declaration`: the id, and a title in English and Arabic. The id is the
@@ -1628,7 +1769,9 @@ check. Each key your `for_check` does not supply is stood in:
 - `store`, `journal`, `flows`: only the calls your `runtime_needs` declares.
   `get_account`, `get_interaction` and `get_person` answer whole records of
   their port types, on your network.
-- `http`: status 200. Declare the answer your platform sends in `fixtures.py`:
+- `http`: status 200. One `HTTP_ANSWER` answers every request the module
+  makes, whatever its method and path, so put in that one body every field any
+  of them reads. Declare it in `fixtures.py`:
 
 ```python
 ROWS = {"place_tokens": {"token_ref": "00000000-0000-7000-8000-0000000000aa"}}
@@ -1640,6 +1783,79 @@ sends: the account is `harbour-account` (handle `harbour`), a person
 `person-harbour`, a conversation `thread-harbour`, a post `post-0` or `post-1`,
 and any other text argument is its own name followed by `-harbour`, for
 example `in_reply_to_external_id-harbour`.
+
+**When the requests need different answers,** such as a read before a send,
+give the check your own client: `for_check` returns it under `http`. The
+network starter has one in `simulator.py`:
+
+```python runnable
+class PlaceAnswers:
+    """An HTTP client with its own answer for each request, for ``for_check`` and tests.
+
+    ``answers`` maps (method, path) to a JSON body. A request with no answer
+    gets 404. It opens no socket.
+    """
+
+    def __init__(self, answers: dict[tuple[str, str], object]) -> None:
+        self.answers = answers
+
+    async def request(self, ctx: object, request: object) -> object:
+        import json
+        from urllib.parse import urlsplit
+
+        from kazsocial.modules.security.ports import OutboundResponse
+
+        del ctx
+        asked = (request.method, urlsplit(request.url).path)  # type: ignore[attr-defined]
+        found = self.answers.get(asked)
+        return OutboundResponse(
+            status=404 if found is None else 200, headers={},
+            body=json.dumps(found).encode("utf-8"),
+        )
+
+
+def demo_answers_by_request() -> None:
+    """A read and a send get different answers."""
+    import asyncio
+
+    from kazsocial.modules.security.ports import OutboundRequest
+
+    client = PlaceAnswers({
+        ("GET", "/rooms/r1/members"): {"member": True},
+        ("PUT", "/rooms/r1/send"): {"id": "made-up-1"},
+    })
+
+    async def run() -> None:
+        read = await client.request(None, OutboundRequest(
+            method="GET", url="https://example.invalid/rooms/r1/members"))
+        sent = await client.request(None, OutboundRequest(
+            method="PUT", url="https://example.invalid/rooms/r1/send", body=b"{}"))
+        missing = await client.request(None, OutboundRequest(
+            method="GET", url="https://example.invalid/other"))
+        assert read.body == b'{"member": true}'
+        assert sent.body == b'{"id": "made-up-1"}'
+        assert missing.status == 404
+
+    asyncio.run(run())
+
+
+if __name__ == "guide_example":
+    demo_answers_by_request()
+```
+
+```python
+@classmethod
+def for_check(cls):
+    return {"http": PlaceAnswers({
+        ("GET", "/rooms/r1/members"): {"member": True},
+        ("PUT", "/rooms/r1/send"): {"id": "made-up"},
+    })}
+```
+
+Copy the class into your adapter's package or keep `simulator.py`. When a call
+does not complete, the check names the method, whose client answered (its
+stand-in, or your `for_check` client), each request's method and path, and the
+refusal's code and detail.
 
 A port of your own is not lent: supply it from `for_check`.
 
@@ -1655,6 +1871,55 @@ the URL path, know what is masked: the pinned client masks a path segment that
 begins `/bot` (`/bot<token>`), and drops the query and any user info from the
 URLs it logs. A token in any other place in a path is logged as it is. Do not
 publish a module that would put one there.
+
+**A value of one account that is not a secret,** such as the address of its
+server. KazSocial has no per-account settings: a setting is for the whole
+organisation, `module_config` for the whole installation, and a free text
+column in your table counts as content that a deletion must clear. Put the
+value in the vault and keep the reference, as for the token. A value from a
+fixed list may be a column with a CHECK of literals.
+
+```python runnable
+def demo_account_value() -> None:
+    """One account's own value that is not a secret, such as its server's address.
+
+    It goes in the vault. Your table keeps the reference, keyed by the account.
+    """
+    import asyncio
+    from uuid import uuid4
+
+    from kazsocial.modules.security.ports import SecretRef, SecretRefId, SecretValue
+
+    class Vault:
+        """Stands in for ``config["secrets"]``: the same two calls."""
+
+        def __init__(self) -> None:
+            self.held: dict[object, SecretValue] = {}
+
+        async def put(self, ctx, name, value, *, purpose):
+            ref = SecretRef(SecretRefId(uuid4()))
+            self.held[ref.id] = value
+            return ref
+
+        async def resolve(self, ctx, ref):
+            return self.held[ref.id]
+
+    async def run() -> None:
+        secrets, account_id = Vault(), uuid4()
+        ref = await secrets.put(
+            None, f"place-server-{account_id}",
+            SecretValue("https://example.invalid"), purpose="network")
+        stored = ref.uri()  # this string goes in your table
+        assert stored.startswith("secret://")
+        value = await secrets.resolve(None, ref)
+        assert value.reveal() == "https://example.invalid"
+
+    asyncio.run(run())
+
+
+if __name__ == "guide_example":
+    demo_account_value()
+```
 
 Three names look alike. `store.resolve(ctx, ref)` is the only way an adapter
 reads a secret; the store has no `reveal`. `value.reveal()` is a method of the
@@ -1907,8 +2172,9 @@ The others say what is wrong and what to change. The usual ones:
 Your own tests live next to the package, not inside it, so the check does
 not import them. The starter's tests are
 `templates/network/tests/test_module.py` and
-`templates/channel/tests/test_module.py`. They use
-the simulator and a fake HTTP client. They do not open a socket.
+`templates/channel/tests/test_module.py`, with
+`tests/test_simulator.py` beside each for the simulator. They do not open a
+socket.
 
 ### From the starter to a working path
 

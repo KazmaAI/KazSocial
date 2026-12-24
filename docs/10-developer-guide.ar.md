@@ -50,6 +50,11 @@ KazSocial إطار. تدير المنظمة وكيلا يقرأ ويرد على 
 - إنستغرام وواتساب وماسنجر، تحت «Instagram, WhatsApp and Messenger as
   floors». نافذة رد، وقالب معتمد حيث تطلبه الشبكة، وطريق إلى شخص.
 
+ملف التعريف واحد لكل الجهات. وحيث يجوز أن تشغّل الجهة خادما خاصا بها بشروطها،
+سجّل في الملف شروط البرنامج، واطلب من تلك الجهة إعدادا يقول إنها قرأت قواعد
+خادمها، وترفض القاعدة من دونه (يفعل ذلك
+[examples/mastodon](../examples/mastodon)).
+
 تسجّل وحدتك قواعدها بالطريقة نفسها، في `kinds.py`، مع الصفحة والتاريخ في
 الملاحظات. قناة الموظفين لا تعلن قواعد (القسم 5).
 قناة الموظفين لا تعلن معرّف شبكة ولا نوع تفاعل ولا قاعدة.
@@ -212,19 +217,26 @@ python -m venv .clean
 اسم المدخل هو معرّف الوحدة. في قالب الشبكة هذا المعرّف `river.network`.
 يجب أن يطابق `id` في `module.toml`.
 
-**ما يحمله قالب الشبكة وهو عينة فقط.** استبدل كلا منها أو احذفه، وشغل الفحص
-بعد كل حذف:
+**ما يحمله قالب الشبكة وهو عينة فقط.** كل سطر شيء واحد يُحذف مع ما يتبعه.
+شغّل اختباراتك والفحص بعد كل حذف:
 
+- `simulator.py` مع `tests/test_simulator.py`: لا يستورد المحاكي شيء آخر. وفي
+  قالب القناة الزوج نفسه؛
+- `http_call.py`: لا يستورده شيء، فاحذفه وحده؛
+- `checks.py`: يستورد المحول `empty_secret_refused` و `outward_action`. أبقهما،
+  أو أخرجهما من المحول أيضا. دوال `demo_` أمثلة الدليل ويجوز حذفها. لا يستورد
+  الملفَّ أيُّ اختبار؛
 - تنبيهات ملف التعريف: تحيل إلى `example.com` وتاريخ مختلق، وتقول
   `terms_read = false`. اكتب صفحة المنصة واليوم الذي قرأتها فيه؛
-- `checks.py` و `http_call.py` و `simulator.py`: شيفرة يقتبسها الدليل. والمحول
-  لا يستورد إلا `checks.py`؛
 - `ports.py` (`PlacePort`) و `read_note` و `migrations/0001_notes.sql` والخيار
   `place.table.notes`: جدول مخزن خاص بك. الوحدة التي لا تخزن محتوى لا تحتاج
   شيئا منها؛
 - `place.private_note` وخياره: لشبكة فيها رسائل خاصة فقط. والشبكة العلنية وحدها
   تزيله هنا وفي ترحيلها؛
 - `fixtures.py`: القيم التي يستعملها الفحص، تعيد كتابتها.
+
+`tests/test_module.py` يختبر المحول وملف التعريف ولا يستورد شيئا من العينات
+أعلاه.
 
 ### المعرّفات والبيان والأنواع
 
@@ -338,7 +350,63 @@ lookup_person(ctx, account_id, external_user_id)
 deletions(ctx, account_id, since)
 ```
 
-أنواعها في كتلة الطرق في القسم 5.
+أنواعها في كتلة الطرق في القسم 5. `ReceivedInteraction` هو ما يرجعه الإدخال،
+و`OutgoingContent` ما يُعطاه الإرسال، و`ConnectedAccount` ما تحفظه:
+
+`ReceivedInteraction`
+
+<!-- contract:received -->
+| الحقل | النوع | الافتراضي |
+|---|---|---|
+| `network` | `NetworkId` | `-` |
+| `external_account_id` | `str` | `-` |
+| `kind` | `str` | `-` |
+| `external_id` | `str` | `-` |
+| `external_user_id` | `str` | `-` |
+| `occurred_at` | `datetime` | `-` |
+| `visibility` | `Visibility` | `-` |
+| `text` | `str` | `''` |
+| `handle` | `str` | `''` |
+| `display_name` | `str` | `''` |
+| `language` | `str \| None` | `None` |
+| `conversation_external_id` | `str \| None` | `None` |
+| `in_reply_to_external_id` | `str \| None` | `None` |
+| `reply_window_ends_at` | `datetime \| None` | `None` |
+| `reply_token` | `str` | `''` |
+| `reply_token_expires_at` | `datetime \| None` | `None` |
+| `edited_at` | `datetime \| None` | `None` |
+<!-- /contract:received -->
+
+`OutgoingContent`
+
+<!-- contract:outgoing -->
+| الحقل | النوع | الافتراضي |
+|---|---|---|
+| `text` | `str` | `-` |
+| `language` | `str` | `-` |
+| `media` | `tuple[UUID, ...]` | `()` |
+| `template_id` | `MessageTemplateId \| None` | `None` |
+| `extras` | `Mapping[str, Any]` | `dict()` |
+| `reply_token` | `ReplyToken` | `ReplyToken()` |
+<!-- /contract:outgoing -->
+
+`ConnectedAccount`
+
+<!-- contract:account -->
+| الحقل | النوع | الافتراضي |
+|---|---|---|
+| `id` | `ConnectedAccountId` | `-` |
+| `workspace_id` | `WorkspaceId` | `-` |
+| `network` | `NetworkId` | `-` |
+| `external_id` | `str` | `-` |
+| `handle` | `str` | `-` |
+| `status` | `AccountStatus` | `-` |
+| `connected_at` | `datetime` | `-` |
+| `display_name` | `str` | `''` |
+| `reply_window` | `ReplyWindow` | `ReplyWindow.UNKNOWN` |
+| `webhook_secret_ref` | `UUID \| None` | `None` |
+| `webhook_challenge_ref` | `UUID \| None` | `None` |
+<!-- /contract:account -->
 
 حقول `OutboundRequest`: method و url و headers و body و timeout_s و
 max_bytes و allow_http و allow_private و local_only و
@@ -387,6 +455,36 @@ effect_id و external_id و detail. `outcome` هو `done` أو `refused` أو
 `refused` فقط عندما تُظهر المنصة أن الإرسال لم يحدث، وبـ `unknown` عندما لا
 تستطيع الجزم. بعد النداء الأخير يصبح التشغيل `unknown`، ويُبلَّغ الموظفون
 بالحدث `flows.run_unknown`، ولا يُرسل شيء مرة أخرى.
+
+**لا تُعد الإرسال بنفسك أبدا،** ولو جعل مفتاحُ منع التكرار في المنصة الإعادةَ
+آمنة: لا لاحقا، ولا مرة ثانية داخل النداء نفسه. الطلب الثاني يخرج دون أن يُسأل
+من جديد مفتاح الإيقاف ولا الاعتماد ولا طلب الشخص إيقاف الرسائل، وأمان المفتاح
+وعد من المنصة لا يستطيع KazSocial التحقق منه. أرجع `UNKNOWN` ودع `reconcile`
+يعرف ما جرى.
+
+لا يُعطى `reconcile` المحادثة. صرّح
+`runtime_needs = {"journal": ("get",)}` وناد
+`await self.config["journal"].get(ctx, effect_id)`: يرجع السجل أدناه أو `None`.
+`target` هو معرّف الحساب، ولا حقل يسمي المحادثة. وإن كانت المنصة لا تُسأل إلا
+عن محادثة بعينها فدوّنها قبل الإرسال: جدول خاص بك فيه `id uuid` (هو
+`effect_id`) و `external_id text` (معرّف المحادثة). إثبات الحذف يقرأ كليهما
+معرّفين.
+
+<!-- contract:journal-record -->
+| الحقل | النوع | الافتراضي |
+|---|---|---|
+| `id` | `EffectId` | `-` |
+| `kind` | `str` | `-` |
+| `target` | `str` | `-` |
+| `status` | `EffectStatus` | `-` |
+| `idempotency_key` | `str` | `-` |
+| `attempt` | `int` | `-` |
+| `created_at` | `datetime` | `-` |
+| `finished_at` | `datetime \| None` | `None` |
+| `external_id` | `str \| None` | `None` |
+| `detail` | `str` | `''` |
+| `started_at` | `datetime \| None` | `None` |
+<!-- /contract:journal-record -->
 
 السطر الأول في توثيق السجل يسمي الجدول بعلامتي backtick على كل جانب، كما
 في امتداد الشفرة في Markdown. كل حقل عمود.
@@ -509,6 +607,24 @@ if __name__ == "guide_example":
 `not_before` حين تقول المنصة متى تعود؛ ويُحترم إلى أربع وعشرين ساعة. والتيار لا
 يُستطلع.
 
+**ما يجوز للإدخال أن يكتبه.** لا يرسل `fetch_new` كتابة إلى المنصة إلا حين
+لا يستقبل الحساب شيئا من دونها ولا يراها أي شخص، مثل تسجيل اشتراك أو الإقرار
+باستلام ما سُلّم. ولا يرسل أبدا شيئا يراه شخص، ولا ما يغيّر من هو في محادثة.
+قبول الدعوة يراه أعضاؤها: لا تفعله من `fetch_new`. يقبلها شخص في تطبيق المنصة
+نفسه. والسبب: لا ينادي KazSocial `fetch_new` إلا لحساب متصل وحدته وخياره
+مشغّلان، لكن مفتاح الإيقاف لا يمنع الاستطلاع، والكتابة من الإدخال لا تمر
+بسجل الأثر ولا بالمفتاح، ووحدتك لا تستطيع قراءة المفتاح. و`receive` لا يكتب
+شيئا.
+
+**الاستطلاع الأول، ومؤشر ترفضه المنصة.** كل ما ترجعه يُخزَّن ويُسلَّم للتدفقات
+مهما كان قديما. ففي الاستطلاع الأول (`cursor` هو `None`) لا ترجع رسالة قديمة،
+بل المؤشر الذي معناه «من الآن» وحده. ويجب ألا يكون `None`، وإلا كان الاستطلاع
+التالي أول استطلاع أيضا. والاستطلاع الذي يرفع استثناء يبقي المؤشر القديم،
+فالمؤشر الذي ترفضه المنصة يفشل إلى الأبد: التقط ذلك الرفض وحده وابدأ من جديد.
+فإن كانت المنصة تسرد من وقت أو من معرّف رسالة فاقرأ من آخر ما وصلك (الرسالة
+المخزنة لا تُخزَّن ولا يُرد عليها مرتين). وإلا فافعل كما في الاستطلاع الأول:
+ما وصل بينهما ضائع، فسجّل تحذيرا بلا محتوى.
+
 **الإدخال خطوة بخطوة.** `Host.poll` (أو `Host.webhook`) هو الطريق الواحد
 من حدث المنصة إلى تشغيل تدفق:
 
@@ -560,6 +676,12 @@ if __name__ == "guide_example":
 `UNBLOCKING_KINDS` أنواع الرسائل التي تدل على أن الشخص لم يعد يحظرك. ويرفض فحص
 الوحدة نوعا في `EVENT_EFFECTS` ليس تحت بادئتك أو هو أيضا نوع تفاعل، وقيمة ليست
 `EventEffect`، وعنصرا في `UNBLOCKING_KINDS` ليس نوع تفاعل معلنا، لك أو مشتركا.
+
+**من رحل.** `BLOCKS` يوقف أيضا ردا ينتظر: يُقرأ الشخص من جديد قبل الإرسال،
+فالاعتماد بعده لا يرسل شيئا وينتهي التشغيل مرفوضا
+(`conversations.person.blocked`). و`UNBLOCKS` يرفعه. استعمله لشخص تقول المنصة
+إنه لم يعد يمكن الكتابة إليه. وحين لا تبلّغ المنصة أن حسابا عُطّل أو حُذف فلا
+تبلّغ شيئا: لا تخمّن `DELETES_PERSON` من الصمت ولا من إرسال فاشل، فهو يمحو.
 
 **تسليم تعذّر بعد قبول الإرسال.** تقبل بعض المنصات الإرسال ثم تبلّغ لاحقا أنه لم
 يُسلَّم. أعلن نوعا قيمته `EventEffect.DELIVERY_FAILED` وأبلغ عنه من `receive` أو
@@ -1071,7 +1193,9 @@ if __name__ == "guide_example":
 
 إذا رفضت المنصة قبل أن يخرج شيء وحدّدت وقتا، فارفع
 `RefusedBeforeEffect(message, reason="rate_limited", not_before=when)`. ينتظر الرد
-وتُسأل كل البوابات من جديد. لا ينتظر الرد أكثر من 24 ساعة من محاولته الأولى.
+وتُسأل كل البوابات من جديد. وتبقى المحاولة المرفوضة مسجّلة، صفا في
+`conv_publications` حالته `failed` ومعه رسالتك، وتكتب المحاولة اللاحقة صفا آخر.
+لا ينتظر الرد أكثر من 24 ساعة من محاولته الأولى.
 والوحدة التي ترفض قبل أن يخرج شيء لأن قراءة فشلت ترفع
 `RefusedBeforeEffect("The read failed. تعذّرت القراءة.", reason="could_not_tell")`، فيبقى العمل. ومسك السجلات بعد
 إرسال مؤكد لا يرفع أبدا: الرسالة خرجت، فسجّل ما تستطيع وأرجع `DONE`.
@@ -1175,8 +1299,17 @@ Declaration("place.floor.one_rule", B("One rule", "قاعدة واحدة"),
 الفحص أن يثبت صدق اليوم. يذكر `source` أين
 قُرئت القاعدة: عنوان صفحة أو مسار مستند. يجوز أن يحمل الملف عدة تنبيهات.
 والملف الذي يشغّل شبكة يحتاج تنبيها واحدا على الأقل يختلف فيه `en` عن `ar`،
-وفي كل منهما تاريخ قراءة الشروط، ويكون `source` فيه صفحة المنصة بعنوان
-`https://`. مسار مستند لا يكفي لهذا التنبيه.
+وفي كل منهما تاريخ قراءة الشروط مكتوبا داخله، ويكون `source` فيه صفحة المنصة
+بعنوان `https://`. مسار مستند لا يكفي لهذا التنبيه. ويسمي الفحص ما ينقص كل
+تنبيه. وهذا تنبيه كامل:
+
+```toml
+[[notices]]
+en = "The platform's developer terms were read on 17 December 2026."
+ar = "قُرئت شروط المطورين للمنصة في 17 ديسمبر 2026."
+source = "https://example.com/developer-terms"
+terms_read = "2026-12-17"
+```
 
 `PROFILES` في `profiles.py`، بجانب `kinds.py`. كل عنصر `Declaration`:
 المعرّف، وعنوان بالإنجليزية والعربية. المعرّف هو الملف `profiles/<id>.toml`.
@@ -1492,7 +1625,9 @@ if __name__ == "guide_example":
 - `store` و `journal` و `flows`: النداءات التي تعلنها `runtime_needs` منك فقط.
   `get_account` و `get_interaction` و `get_person` تجيب بسجلات كاملة من أنواع
   منافذها، على شبكتك.
-- `http`: الحالة 200. صرح في `fixtures.py` بالجواب الذي ترسله منصتك:
+- `http`: الحالة 200. و`HTTP_ANSWER` واحد يجيب كل طلب تطلبه الوحدة، أيا كانت
+  طريقته ومساره، فضع في ذلك الجسم الواحد كل حقل يقرؤه أي منها. صرّح به في
+  `fixtures.py`:
 
 ```python
 ROWS = {"place_tokens": {"token_ref": "00000000-0000-7000-8000-0000000000aa"}}
@@ -1503,6 +1638,77 @@ HTTP_ANSWER = {"status": 200, "body": {"messages": [{"id": "made-up"}]}, "header
 الحساب `harbour-account` (المعرف الظاهر `harbour`)، والشخص `person-harbour`،
 والمحادثة `thread-harbour`، والمنشور `post-0` أو `post-1`، وكل وسيطة نصية أخرى
 هي اسمها متبوعا بـ `-harbour`، مثل `in_reply_to_external_id-harbour`.
+
+**وحين تحتاج الطلبات أجوبة مختلفة،** مثل قراءة قبل إرسال، فأعط الفحص عميلك:
+يرجعه `for_check` تحت `http`. وفي قالب الشبكة عميل كهذا في `simulator.py`:
+
+```python runnable
+class PlaceAnswers:
+    """An HTTP client with its own answer for each request, for ``for_check`` and tests.
+
+    ``answers`` maps (method, path) to a JSON body. A request with no answer
+    gets 404. It opens no socket.
+    """
+
+    def __init__(self, answers: dict[tuple[str, str], object]) -> None:
+        self.answers = answers
+
+    async def request(self, ctx: object, request: object) -> object:
+        import json
+        from urllib.parse import urlsplit
+
+        from kazsocial.modules.security.ports import OutboundResponse
+
+        del ctx
+        asked = (request.method, urlsplit(request.url).path)  # type: ignore[attr-defined]
+        found = self.answers.get(asked)
+        return OutboundResponse(
+            status=404 if found is None else 200, headers={},
+            body=json.dumps(found).encode("utf-8"),
+        )
+
+
+def demo_answers_by_request() -> None:
+    """A read and a send get different answers."""
+    import asyncio
+
+    from kazsocial.modules.security.ports import OutboundRequest
+
+    client = PlaceAnswers({
+        ("GET", "/rooms/r1/members"): {"member": True},
+        ("PUT", "/rooms/r1/send"): {"id": "made-up-1"},
+    })
+
+    async def run() -> None:
+        read = await client.request(None, OutboundRequest(
+            method="GET", url="https://example.invalid/rooms/r1/members"))
+        sent = await client.request(None, OutboundRequest(
+            method="PUT", url="https://example.invalid/rooms/r1/send", body=b"{}"))
+        missing = await client.request(None, OutboundRequest(
+            method="GET", url="https://example.invalid/other"))
+        assert read.body == b'{"member": true}'
+        assert sent.body == b'{"id": "made-up-1"}'
+        assert missing.status == 404
+
+    asyncio.run(run())
+
+
+if __name__ == "guide_example":
+    demo_answers_by_request()
+```
+
+```python
+@classmethod
+def for_check(cls):
+    return {"http": PlaceAnswers({
+        ("GET", "/rooms/r1/members"): {"member": True},
+        ("PUT", "/rooms/r1/send"): {"id": "made-up"},
+    })}
+```
+
+انسخ الصنف إلى حزمة محولك أو أبق `simulator.py`. وحين لا يكتمل نداء يسمي الفحص
+الطريقة، وعميل من أجاب (بديل الفحص أم عميل `for_check` منك)، وطريقة كل طلب
+ومساره، ورمز الرفض وتفصيله.
 
 منفذك الخاص لا يعار: قدمه من `for_check`.
 
@@ -1515,6 +1721,53 @@ HTTP_ANSWER = {"status": 200, "body": {"messages": [{"id": "made-up"}]}, "header
 يحجب: العميل المثبت يحجب مقطع المسار الذي يبدأ بـ `/bot` (`/bot<token>`)،
 ويسقط الاستعلام وبيانات المستخدم من الروابط التي يسجلها. والرمز في أي موضع آخر
 من المسار يسجل كما هو. لا تنشر وحدة تضعه هناك.
+
+**قيمة لحساب واحد ليست سرا،** مثل عنوان خادمه. ليس في KazSocial إعدادات لكل
+حساب: الإعداد للجهة كلها، و`module_config` للتثبيت كله، وعمود النص الحر في
+جدولك يُعد محتوى يجب أن يمحوه الحذف. ضع القيمة في الخزنة واحفظ مرجعها، كما في
+الرمز. والقيمة من قائمة ثابتة يجوز أن تكون عمودا عليه CHECK بقيم حرفية.
+
+```python runnable
+def demo_account_value() -> None:
+    """One account's own value that is not a secret, such as its server's address.
+
+    It goes in the vault. Your table keeps the reference, keyed by the account.
+    """
+    import asyncio
+    from uuid import uuid4
+
+    from kazsocial.modules.security.ports import SecretRef, SecretRefId, SecretValue
+
+    class Vault:
+        """Stands in for ``config["secrets"]``: the same two calls."""
+
+        def __init__(self) -> None:
+            self.held: dict[object, SecretValue] = {}
+
+        async def put(self, ctx, name, value, *, purpose):
+            ref = SecretRef(SecretRefId(uuid4()))
+            self.held[ref.id] = value
+            return ref
+
+        async def resolve(self, ctx, ref):
+            return self.held[ref.id]
+
+    async def run() -> None:
+        secrets, account_id = Vault(), uuid4()
+        ref = await secrets.put(
+            None, f"place-server-{account_id}",
+            SecretValue("https://example.invalid"), purpose="network")
+        stored = ref.uri()  # this string goes in your table
+        assert stored.startswith("secret://")
+        value = await secrets.resolve(None, ref)
+        assert value.reveal() == "https://example.invalid"
+
+    asyncio.run(run())
+
+
+if __name__ == "guide_example":
+    demo_account_value()
+```
 
 ثلاثة أسماء متشابهة. `store.resolve(ctx, ref)` هي الطريقة الوحيدة التي يقرأ
 بها المحول سرا؛ ليس للمخزن `reveal`. و `value.reveal()` طريقة على
@@ -1750,8 +2003,8 @@ python -m kazsocial.testing river.network
 
 اختباراتك تعيش بجانب الحزمة، لا داخلها، حتى لا يستوردها الفحص. اختبارات
 القالب هي `templates/network/tests/test_module.py` و
-`templates/channel/tests/test_module.py`. تستخدم المحاكي وعميلا مزيفا لـ HTTP. لا
-تفتح مقبسا.
+`templates/channel/tests/test_module.py`، وبجانب كل منهما
+`tests/test_simulator.py` للمحاكي. لا تفتح مقبسا.
 
 ### من القالب إلى طريق يعمل
 
