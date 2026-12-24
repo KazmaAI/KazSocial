@@ -1052,7 +1052,9 @@ class ConversationStorePort(Port):
         A stored account that is not connected is connected again, and a stored
         webhook secret reference is replaced, only by a save whose
         ``connected_at`` is later than the stored one. So a copy read earlier
-        undoes neither.
+        undoes neither. A later sign-in of an account whose consent was
+        withdrawn first finishes the erasing still owed, and raises, saving
+        nothing, when it cannot.
         """
 
     @abstractmethod
@@ -1074,7 +1076,7 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def require_sign_in(
         self, ctx: Context, account_id: ConnectedAccountId, connected_at: datetime,
-        *, withdrawn: bool = False,
+        *, withdrawn: bool = False, erase: bool = True,
     ) -> bool:
         """The platform refused the credentials of the sign-in made at *connected_at*.
 
@@ -1082,18 +1084,21 @@ class ConversationStorePort(Port):
         in the same transaction. A later sign-in is left as it is. True when
         this call changed it.
 
-        *withdrawn*: the owner withdrew consent. The account becomes
-        ``disconnected`` and the same transaction records that its people are
-        to be erased; the erasing is tried at once and, when it fails,
-        finished by :meth:`erase_due`.
+        *withdrawn*: the owner withdrew consent. Whatever its status, the
+        account becomes ``disconnected`` and the same transaction records the
+        withdrawn sign-in and that its people are to be erased. No save and no
+        status change reopens it until a sign-in with a later ``connected_at``
+        is saved. The erasing is tried at once and, when it fails, finished by
+        :meth:`erase_due`. *erase* False only records: a send stores the
+        withdrawal before it writes anything else.
         """
 
     @abstractmethod
     async def erase_account(self, ctx: Context, account_id: ConnectedAccountId) -> int:
         """Erase what this account's people wrote and who they are, stored by now.
 
-        Each person goes as one reported deleted, and each message left as one
-        deleted on its network, in batches. A request to stop stays. How many
+        Each person goes as one reported deleted, and every message as one
+        deleted on its network, with a content tombstone, in batches. A request to stop stays. How many
         people and messages were erased. A run cut short is finished by
         :meth:`erase_due`.
         """

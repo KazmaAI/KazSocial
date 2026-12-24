@@ -436,22 +436,33 @@ def test_a_floor_that_wants_a_person_stores_no_private_word(ready) -> None:  # n
 
 
 async def _public_refusal(ready, label: str):  # noqa: F811
+    """A public refusal, with the floor's own words stored as the code of 0030 left them."""
     async def arrange(world) -> None:
         inlet._floor_quoting(world)
 
     world = await inlet._refused(ready, label, is_private=False, arrange=arrange)
     world.ready = ready
+    await world.ready.migrator.execute(
+        "update governor_decisions set reason_en = 'Refused: hello', "
+        "reason_ar = 'مرفوض: hello' "
+        f"where tenant_id = '{world.tenant}' and floor_ids <> '{{}}'")
+    await world.ready.migrator.execute(
+        "update domain_events set payload = payload || jsonb_build_object("
+        "'reason_en', 'Refused: hello', 'reason_ar', 'مرفوض: hello') "
+        f"where tenant_id = '{world.tenant}' and event_type = 'flows.run_refused'")
     assert "hello" in await _stored_reasons(world) and "hello" in await _event_words(world)
     return world
 
 
-def test_a_deletion_clears_a_floors_words_about_a_public_message(ready) -> None:  # noqa: F811
+def test_a_public_floor_refusal_stores_no_word_either(ready) -> None:  # noqa: F811
     async def body() -> None:
-        world = await _public_refusal(ready, "r8-public-gone")
-        await world.flows._conversations.mark_content_deleted(
-            world.ctx, world.account_id, world.interaction.external_id,
-            datetime.now(timezone.utc))
-        assert "hello" not in await _stored_reasons(world)
+        async def arrange(world) -> None:
+            inlet._floor_quoting(world)
+
+        world = await inlet._refused(ready, "r8-public", is_private=False, arrange=arrange)
+        world.ready = ready
+        stored = await _stored_reasons(world)
+        assert "hello" not in stored and stored.strip(), stored
         assert "hello" not in await _event_words(world)
 
     run(body())

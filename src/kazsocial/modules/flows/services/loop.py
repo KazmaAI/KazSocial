@@ -91,6 +91,11 @@ _SIGNED_OUT = (
     "could-not-tell: the account needs signing in again, so nothing was sent. It waits. "
     "يحتاج الحساب إلى تسجيل الدخول من جديد، فلم يُرسل شيء. إنه ينتظر."
 )
+#: The detail of a send refused as withdrawn while that could not be stored.
+_NOT_STORED = (
+    "The platform withdrew consent and it could not be recorded. The send is asked about again. "
+    "سحبت المنصة الموافقة وتعذّر تسجيل ذلك. سيُسأل عن الإرسال من جديد."
+)
 #: The journal's detail for a send quiet hours hold at the handoff.
 _HELD = (
     "could-not-tell: quiet hours began, so nothing was sent. It waits. "
@@ -761,16 +766,9 @@ class FlowService:
             "flows.send_private" if private else "flows.answer", reason,
         )
 
-    def _denial_for_staff(self, record: SendRecord, decision) -> tuple[str, str]:
-        """Why the governor refused. A floor's own words may quote a private message."""
+    def _denial_for_staff(self, decision) -> tuple[str, str]:
+        """Why the governor refused. For a floor it is the floor's declared title."""
         said = decision.reason
-        if record.semantics.private and decision.floor_ids:
-            try:
-                said = self._registries.get(
-                    RegistryKind.FLOORS, decision.floor_ids[0],
-                ).value.title
-            except (AttributeError, KeyError):
-                said = None
         if said is None:
             return ("The governor refused this.", "رفض الضابط هذا.")
         return (said.en, said.ar)
@@ -1243,7 +1241,7 @@ class FlowService:
                     else f"{said.en} {said.ar}",
                     policy_id=floor,
                 )
-            why = self._denial_for_staff(record, decision)
+            why = self._denial_for_staff(decision)
             await flow_sql.start_run(self._store, ctx, FlowRun(
                 id=FlowRunId(new_id()), flow_id=None if record.flow is None else record.flow.id,
                 action_id=record.flow_action, status=FlowRunStatus.REFUSED,
@@ -1252,8 +1250,8 @@ class FlowService:
                 draft_id=record.draft.id, decision_id=decision.id,
             ), reason=(
                 _reason(_HELD_TOO_LONG) if held_too_long
-                else why if since is not None
-                else None if _ordinary_denial(decision)
+                else why if since is not None and not decision.floor_ids
+                else None if since is None and _ordinary_denial(decision)
                 else (f"{why[0]} [{floor}]", f"{why[1]} [{floor}]")
             ))
             await self._release_inbound(ctx, record.interaction.id)
@@ -2894,6 +2892,19 @@ class FlowService:
                     content, self._conversations, target=target,
                 )
             except CredentialsRefused as exc:
+                if isinstance(exc, ConsentWithdrawn):
+                    # Stored before anything that can fail or stop loses it.
+                    try:
+                        await self._conversations.require_sign_in(
+                            ctx, interaction.account_id, record.account.connected_at,
+                            withdrawn=True, erase=False,
+                        )
+                    except Exception as failed:
+                        # Not stored, so the send is not settled as refused:
+                        # the platform is asked about it, and says it again.
+                        logger.warning("A withdrawal was not stored: %s", type(failed).__name__)
+                        await note(PublicationState.OUTCOME_UNKNOWN, None, _NOT_STORED)
+                        return EffectResult(Outcome.UNKNOWN, journal.id, detail=_NOT_STORED)
                 signed_out.append(exc)
                 await note(PublicationState.FAILED, None, _SIGNED_OUT)
                 unread["value"] = True

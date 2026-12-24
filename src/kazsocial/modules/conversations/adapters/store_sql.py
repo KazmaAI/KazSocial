@@ -312,6 +312,20 @@ def _publication(row: dict) -> Publication:
 
 async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAccountId:
     async def work(session):
+        """The account's id, and False when an old erasing must be finished first."""
+        # A sign-in newer than a withdrawn one reopens the account, but not
+        # before what was withdrawn is erased: the erasing would take the words
+        # its people write under the new sign-in. The row stays locked until
+        # the save, so no withdrawal is recorded in between.
+        old = await session.fetch_one(
+            "select id, erase_due_at is not null "
+            "and coalesce(withdrawn_connected_at < %s::timestamptz, false) as unfinished "
+            "from conv_accounts where tenant_id = %s and network = %s and external_id = %s "
+            "for update",
+            (account.connected_at, ctx.tenant_id, str(account.network), account.external_id),
+        )
+        if old is not None and old["unfinished"]:
+            return ConnectedAccountId(old["id"]), False
         row = await session.fetch_one(
             "insert into conv_accounts (id, tenant_id, workspace_id, network, reply_window, "
             "external_id, handle, display_name, status, connected_at, webhook_secret_ref, "
@@ -343,9 +357,14 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
                 account.webhook_secret_ref, account.webhook_challenge_ref,
             ),
         )
-        return ConnectedAccountId(row["id"])
+        return ConnectedAccountId(row["id"]), True
 
-    return await _db(adapter).transaction(ctx, work)
+    while True:
+        account_id, saved = await _db(adapter).transaction(ctx, work)
+        if saved:
+            return account_id
+        # A failure here fails the sign-in: the account stays disconnected.
+        await _finish_erasing(adapter, ctx, account_id)
 
 
 _SIGN_IN_REFUSED = (
@@ -362,15 +381,20 @@ _CONSENT_WITHDRAWN = (
 
 async def require_sign_in(
     adapter, ctx, account_id, connected_at: datetime, *, withdrawn: bool = False,
+    erase: bool = True,
 ) -> bool:
     async def work(session):
         # Only the sign-in that was refused: a later one stands.
         if withdrawn:
+            # Whatever the status is by now. Once for each sign-in: the mark
+            # keeps the account disconnected until a newer one (0045).
             row = await session.fetch_one(
-                "update conv_accounts set status = 'disconnected', erase_due_at = now() "
-                "where tenant_id = %s and id = %s and status <> 'disconnected' "
-                "and connected_at <= %s returning id",
-                (ctx.tenant_id, account_id, connected_at),
+                "update conv_accounts set status = 'disconnected', erase_due_at = now(), "
+                "withdrawn_connected_at = %s "
+                "where tenant_id = %s and id = %s and connected_at <= %s "
+                "and (withdrawn_connected_at is null "
+                "or withdrawn_connected_at < connected_at) returning id",
+                (connected_at, ctx.tenant_id, account_id, connected_at),
             )
         else:
             row = await session.fetch_one(
@@ -399,7 +423,8 @@ async def require_sign_in(
         return True
 
     changed = await _db(adapter).transaction(ctx, work)
-    if changed and withdrawn:
+    # Also when this call recorded nothing: one that only recorded may be first.
+    if withdrawn and erase:
         try:
             await _finish_erasing(adapter, ctx, account_id)
         except Exception as exc:  # recorded: the scheduled run finishes it
@@ -470,7 +495,7 @@ async def _erase_batch(session, ctx, account_id) -> int | None:
     people = await session.fetch_all(
         "select p.external_user_id from conv_people p "
         "where p.tenant_id = %s and p.account_id = %s and p.created_at <= %s "
-        "and p.external_user_id <> '' and left(p.external_user_id, 5) <> 'gone:' "
+        "and p.external_user_id <> '' "
         # One already erased, with nothing since, is not erased again.
         "and (p.deleted_on_network_at is null or exists ("
         "select 1 from conv_interactions i where i.tenant_id = p.tenant_id "
@@ -492,11 +517,17 @@ async def _erase_batch(session, ctx, account_id) -> int | None:
         await _hold_ids(session, ctx, account_id, _held_by(found))
         await _delete_people(session, ctx, account_id, found)
         return len(found)
+    # Every message with no content tombstone, also one already marked deleted
+    # with its person: a module's copy is cleared by the tombstone for its id.
     messages = [
         str(row["external_id"]) for row in await session.fetch_all(
-            "select external_id from conv_interactions "
-            "where tenant_id = %s and account_id = %s and created_at <= %s "
-            "and deleted_on_network_at is null order by external_id limit %s",
+            "select i.external_id from conv_interactions i "
+            "where i.tenant_id = %s and i.account_id = %s and i.created_at <= %s "
+            "and (i.deleted_on_network_at is null or not exists ("
+            "select 1 from conv_network_deletions d where d.tenant_id = i.tenant_id "
+            "and d.account_id = i.account_id and d.external_id = i.external_id "
+            "and d.subject = 'content' and d.kind = 'deleted')) "
+            "order by i.external_id limit %s",
             (ctx.tenant_id, account_id, due, _ERASE_BATCH),
         )
     ]
@@ -513,6 +544,19 @@ async def _erase_batch(session, ctx, account_id) -> int | None:
             (due, ctx.tenant_id, account_id, messages),
         )
         return len(messages)
+    # A name no reported deletion can reach, such as one kept under an empty id.
+    await session.execute(
+        "delete from conv_handles h using conv_people p "
+        "where h.tenant_id = %s and p.tenant_id = h.tenant_id and p.id = h.person_id "
+        "and p.account_id = %s and p.created_at <= %s",
+        (ctx.tenant_id, account_id, due),
+    )
+    await session.execute(
+        "update conv_people set handle = '', display_name = '' "
+        "where tenant_id = %s and account_id = %s and created_at <= %s "
+        "and (handle <> '' or display_name <> '')",
+        (ctx.tenant_id, account_id, due),
+    )
     await session.execute(
         "update conv_accounts set erase_due_at = null "
         "where tenant_id = %s and id = %s and erase_due_at = %s",

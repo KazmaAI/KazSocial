@@ -1111,8 +1111,8 @@ account.id, external_id)`. Keep `since` yourself, and catch
 **A reply refused before anybody was asked.** A floor, a closed reply window, a
 governor rule or a missing approval desk can end a matched flow before anyone is
 asked. It leaves a refused run and one `flows.run_refused` event with the reason.
-For a private message the event carries the floor's declared title, not the words
-of its verdict. No event is made for what is expected: the person opted out, is
+For a floor the event carries its declared title and its id,
+never the words of its verdict. No event is made for what is expected: the person opted out, is
 restricted or blocked the account; the message is unreadable, deleted, edited or
 already waiting for approval; no flow matches; the stop switch or a switched-off
 feature; and a person the circuit does not serve (blocklist, daily limit, outside
@@ -1473,10 +1473,14 @@ core does the erasing and the holding.
 **Withdrawn consent.** Raise `ConsentWithdrawn` only when the platform itself
 says the owner took the consent back. A token that expired, or any answer that
 does not say so, is `CredentialsRefused`, which erases nothing. The erasing is
-recorded in the same transaction that disconnects the account: when it fails or
-the process stops, the worker finishes it on its schedule. A disconnected
-account takes no new message, though a deletion it still delivers is honoured.
-A new sign-in saved with a later `connected_at` connects it again. The account
+recorded in the same transaction that disconnects the account, whatever its
+status was, and a send stores it before anything else it writes: when the
+erasing fails or the process stops, the worker finishes it on its schedule. A
+disconnected account takes no new message, though a deletion it still delivers
+is honoured. No save of an older sign-in opens it again. A new sign-in saved
+with a later `connected_at` connects it again, after the erasing still owed is
+finished; while it cannot be finished, that save raises. Every message of the
+account gets a content tombstone, also one already cleared with its person. The account
 of another sign-in, and every other account of the organisation, is not
 touched. `erase_account` by hand erases and leaves the account connected:
 disconnect it first when nothing new may come in. Your own tables follow
@@ -2305,10 +2309,10 @@ if __name__ == "guide_example":
 ```
 
 **`FloorVerdict.reason`.** It is a `Bilingual` or `None`. A refusal may name
-its floor in both languages. An allowance may leave it `None`. For a private
-action KazSocial does not keep these words: they may quote the message, so the
-floor's declared title is stored and told instead. For a public action they are
-kept until the message is deleted, erased or edited.
+its floor in both languages. An allowance may leave it `None`. KazSocial does not
+keep these words, about a private or a public message: they may quote it. The
+floor's declared title is stored and told instead, and staff are told the
+floor's id. So write what a person should read in the floor's title.
 
 ```python runnable
 def demo_reason() -> None:

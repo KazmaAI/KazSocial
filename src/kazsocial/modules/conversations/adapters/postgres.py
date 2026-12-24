@@ -78,10 +78,10 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
 
     async def require_sign_in(
         self, ctx: Context, account_id: ConnectedAccountId, connected_at: datetime,
-        *, withdrawn: bool = False,
+        *, withdrawn: bool = False, erase: bool = True,
     ) -> bool:
         return await store_sql.require_sign_in(
-            self, ctx, account_id, connected_at, withdrawn=withdrawn)
+            self, ctx, account_id, connected_at, withdrawn=withdrawn, erase=erase)
 
     async def erase_account(self, ctx: Context, account_id: ConnectedAccountId) -> int:
         return await store_sql.erase_account(self, ctx, account_id)

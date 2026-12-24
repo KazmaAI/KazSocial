@@ -64,7 +64,7 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
 
     async def require_sign_in(
         self, ctx: Context, account_id: ConnectedAccountId, connected_at: datetime,
-        *, withdrawn: bool = False,
+        *, withdrawn: bool = False, erase: bool = True,
     ) -> bool:
         self._not_wired()
 

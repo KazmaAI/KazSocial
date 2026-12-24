@@ -434,13 +434,12 @@ class Governor:
                     continue
                 return self._decision(
                     ctx, proposed, None, Outcome.DENY, CheckStep.NETWORK_FLOOR,
-                    self._floor_words(proposed, verdict), (verdict.floor_id,),
+                    self._floor_title(verdict.floor_id), (verdict.floor_id,),
                 )
             if asks:
                 return self._decision(
                     ctx, proposed, None, Outcome.ASK, CheckStep.NETWORK_FLOOR,
-                    self._floor_words(proposed, asks[0])
-                    or _say("A person must approve this first.", "يجب أن يعتمد شخص هذا أولا."),
+                    self._floor_title(asks[0].floor_id),
                     tuple(item.floor_id for item in asks),
                 )
         except Exception as exc:
@@ -452,19 +451,12 @@ class Governor:
             )
         return None
 
-    def _floor_words(self, proposed: ProposedAction, verdict) -> Bilingual | None:
-        """What is stored, told and logged of a floor's reason, to refuse or to ask.
-
-        A floor's own words may quote the message, so for an action that is not
-        public its declared title stands for them.
-        """
-        if verdict.reason is None or (
-            action_visibility(self._registries, proposed.action) == "public"
-        ):
-            return verdict.reason
-        return self._floor_title(verdict.floor_id)
-
     def _floor_title(self, floor_id: str) -> Bilingual:
+        """What is stored, told and logged of a floor, to refuse or to ask.
+
+        Never the verdict's own words: they may quote the message, which can be
+        deleted while the floor is still deciding.
+        """
         try:
             title = self._registries.get(RegistryKind.FLOORS, floor_id).value.title
         except (KeyError, AttributeError, TypeError):
