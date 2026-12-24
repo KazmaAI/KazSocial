@@ -1127,4 +1127,56 @@ def _prove_table(
                 "accepted_text",
                 f"{module.id}: an active tombstone accepted text in {table}.{column}",
             )
+    return _first_insert(run, module, table, columns, tenant, account, control_id,
+                         probe, other_word, types, width)
+
+
+def _first_insert(
+    run: Callable[[str], str], module: ModuleInfo, table: str, columns: tuple[str, ...],
+    tenant: str, account: str, source_id: str, probe: Mapping[str, str],
+    other_word: Mapping[str, str], types: Mapping[str, _Type], width: int | None,
+) -> str:
+    """An id deleted before its first copy: the insert is refused or stores no words.
+
+    The same insert runs first under no tombstone, so that a refusal by a
+    constraint is not taken for the deletion. ``deleted`` is the kind the
+    runtime writes.
+    """
+    unique = _unique_columns(run, table)
+
+    def shaped() -> tuple[str, str, dict[str, str]]:
+        row_id, external = str(uuid.uuid4()), _made_id("new", width)
+        row = {"id": row_id, "external_id": external, **probe}
+        return row_id, external, {**_fresh_unique(run, table, row), **row}
+
+    before_id, _external, row = shaped()
+    try:
+        _clone(run, table, source_id, row)
+    except RuntimeError:
+        return note("could_not_be_written_before",
+                    f"{module.id}: an insert failed before a tombstone")
+    if any(_read(run, table, column, before_id, types[column]) in _cleared(types[column])
+           for column in probe):
+        return note("could_not_be_written_before",
+                    f"{module.id}: an insert failed before a tombstone")
+    # Out of the way of a unique index on the words, so that it cannot refuse
+    # the second insert and pass for the deletion.
+    for column in probe:
+        moved = _assign(run, table, before_id, [f"{column} = {_sql(other_word[column])}"])
+        if not moved and column in unique:
+            return note("could_not_be_written_before",
+                        f"{module.id}: an insert failed before a tombstone")
+    row_id, external, row = shaped()
+    _tombstone(run, str(uuid.uuid4()), tenant, account, external, kind="deleted")
+    try:
+        _clone(run, table, source_id, row)
+    except RuntimeError:
+        return ""  # The same insert went in without the tombstone.
+    for column in columns:
+        if _read(run, table, column, row_id, types[column]) not in _cleared(types[column]):
+            return note(
+                "accepted_text",
+                f"{module.id}: a 'deleted' tombstone accepted an insert with text in "
+                f"{table}.{column}",
+            )
     return ""

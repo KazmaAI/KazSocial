@@ -688,7 +688,9 @@ nothing.
 **The first poll, and a cursor the platform refuses.** Everything you return is
 stored and handed to the flows, however old it is. So on the first poll
 (`cursor` is `None`) return no old message, only the cursor that means "from
-now". It must not be `None`, or the next poll is a first poll again. A poll that
+now". It must not be `None`, or the next poll is a first poll again (only a
+platform that itself keeps your place, and hands each message out once, needs no
+cursor). A poll that
 raises keeps the old cursor, so a cursor the platform refuses would fail for
 ever: catch that one refusal and start again. Where the platform can list from a
 time or a message id, read from the last one you had (a message already stored
@@ -1042,7 +1044,15 @@ reply = await runtime.host.receive_shared_webhook(keys, method, query, headers, 
 
 `keys` are the keys of every address served at that URL. Each organisation proves
 the signature with its own secret and takes only its own items; nothing in the
-answer or in the log tells one about another. The one answer is 503 when any of
+answer or in the log tells one about another. Every address is verified before
+anything is stored. A report that names no account, other than a deletion or a
+block, is stored only when exactly one account of all the organisations verified
+the body; with more, nobody gets it and it is counted as dropped. When a secret
+of any of them cannot be read, such a report waits and the answer is 503. The
+same holds for a message naming a platform account that two organisations hold
+connected: the secret cannot say whose it is, so neither stores it (an opt-out
+in it is still honoured by both). Disconnect it in the organisation that no
+longer has it. The one answer is 503 when any of
 them could not take it now (the platform sends it again, and a repeat changes
 nothing for those that took it), 401 only when all refuse, and otherwise 200. A
 challenge is answered once. `reply.dropped` counts the items none of them took.
@@ -1063,7 +1073,7 @@ async def answer_delivery(self, headers, body) -> DeliveryAnswer | None:
 ```
 
 The core calls it only after the signature was verified and something of the
-delivery was stored. Return None to keep `WEBHOOK_ANSWER`. It reads no account
+delivery was stored, once for a request, also at a shared address. Return None to keep `WEBHOOK_ANSWER`. It reads no account
 secret and writes nothing. Words that carry a sender's id, name or message are
 not sent, and nor are more than 4,096 characters. If it raises, the answer is 503.
 
@@ -1415,7 +1425,10 @@ Clear for every `kind`: do not clear for some kinds only. The kind KazSocial
 writes is `deleted`, as a new tombstone and as a change of `kind` alone on a
 row already there, and the check proves both. It also requires that text is
 refused or cleared under a `deleted` tombstone, and that a person tombstone
-of kind `deleted` leaves your content rows.
+of kind `deleted` leaves your content rows. A deletion can arrive before your
+first copy of the content, so your trigger on insert must refuse or clear it
+too: the check inserts a row for a new id, then the same row for another new id
+under a `deleted` tombstone.
 
 The tombstone columns are `id`, `tenant_id`, `account_id`, `external_id`,
 `subject` (`content` or `person`), `kind` (`deleted`, `withheld`,
@@ -2003,6 +2016,20 @@ certify the adapter (`stand_in_unobserved`). When it runs your methods the check
 prefix. It counts the requests made through them too. `build_runtime` does not call `for_check`: at run time your adapter's
 own keys come from `module_config`, and the runtime services you declare
 come from `runtime_needs` (the supported composition, below).
+
+**The first poll, proved.** For a polling network with a wired `fetch_new`,
+let `for_check` also return `message_arrives`, a function of your simulator:
+
+```text
+def message_arrives(external_account_id: str) -> str:
+    """One new message arrives for this account. Returns its external_id."""
+```
+
+The check polls with no cursor, keeps exactly the cursor you returned, calls
+`message_arrives` and polls again: that message must come. Then it polls once
+with nothing new, calls it again and polls: the second must come too. Without
+`message_arrives` the check says that this was not proved, and does not refuse
+the module.
 
 **What the check lends.** A network or channel adapter needs no code for the
 check. Each key your `for_check` does not supply is stood in:

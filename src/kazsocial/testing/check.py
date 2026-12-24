@@ -129,6 +129,21 @@ def _contract(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[Expla
     return [explain(item) for item in found]
 
 
+def _unproved_polls(module: ModuleInfo) -> list[str]:
+    """What the contract stage could not prove about this module's polling."""
+    from kazsocial.kernel.registry import RegistryKind, declarations
+    from kazsocial.testing.binding import first_poll_note
+
+    if not getattr(module, "path", None):
+        return []
+    found, _problems = declarations(module)
+    notes = (
+        first_poll_note(str(value.id))
+        for kind, value in found if kind is RegistryKind.NETWORKS
+    )
+    return [item for item in notes if item]
+
+
 def ordered_migrations(modules: Sequence[ModuleInfo]) -> list[tuple[str, object]]:
     """Migration files in discover() order. Labels match that order."""
     from pathlib import Path
@@ -1384,6 +1399,8 @@ def _check(wanted: Sequence[str]) -> list[Explained]:
             f"يجري فحص شيفرة {module.id} وتشغيلها أمام بدائل.",
         )
         out.extend(_contract(module, installed))
+        for sentence_of in _unproved_polls(module):
+            print(sentence_of, flush=True)
         sentence = _nothing_wired(module.id, _options_of(module))
         if sentence:
             print(sentence, flush=True)

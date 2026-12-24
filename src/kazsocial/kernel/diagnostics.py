@@ -223,6 +223,13 @@ CODES: dict[str, Code] = {
         'network, and a declared interaction kind.',
         'شغّل الاستقبال على المحاكي وأصلح ما يرفعه. سمّ هذا الحساب وهذه الشبكة ونوع تفاعل معلنا.',
     ),
+    'first_poll_lost_a_message': Code(
+        'ضيّع الاستطلاع رسالة.',
+        'On the first poll (no cursor) return the cursor that means "from now", and keep a cursor '
+        'on every later poll, also when nothing arrived.',
+        'في الاستطلاع الأول (بلا مؤشر) أرجع المؤشر الذي يعني "من الآن"، وأبق مؤشرا في كل '
+        'استطلاع بعده، حتى حين لا يصل شيء.',
+    ),
     'sent_before_refusing': Code(
         'نادى المنصة ثم رفض.',
         'Refuse before any request. A refusal says that nothing was sent.',
