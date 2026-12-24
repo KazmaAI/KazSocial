@@ -627,6 +627,7 @@ rule_sql.subject_policies<decide.check_subject|subject_policies
 store.match_blocklists<decide._blocked|blocklists
 store.policies<decide.check_moderation|moderation_policies
 store_sql._hold_ids<store_sql.advance_intake|?
+store_sql._meet_edit_ids<store_sql.advance_intake|conv_edit_ids
 store_sql._observe_person<store_sql.advance_intake|conv_people
 store_sql._opt_out_words<store_sql._record_opt_outs|conv_opt_out_words
 store_sql._retained_private<store_sql.advance_intake|kazsocial_private_text_max_age
@@ -758,6 +759,7 @@ store.match_blocklists<decide._blocked|blocklists
 store.policies<decide.check_moderation|moderation_policies
 store_postgres.card_recipients<desk._links|channel_links
 store_sql._hold_ids<store_sql.advance_intake|?
+store_sql._meet_edit_ids<store_sql.advance_intake|conv_edit_ids
 store_sql._observe_person<store_sql.advance_intake|conv_people
 store_sql._opt_out_words<store_sql._record_opt_outs|conv_opt_out_words
 store_sql.advance_intake<host._keep|conv_accounts
