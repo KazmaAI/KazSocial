@@ -13,8 +13,7 @@ update domain_events e
     from governor_decisions d
     where e.tenant_id = d.tenant_id and e.event_type = 'flows.run_refused'
       and d.step = 'network_floor' and d.floor_ids <> '{}'
-      and not exists (select 1 from public_actions a
-                      where a.action_id = d.action and a.visibility = 'public')
+      and not kazsocial_action_listed_public(d.action)
       and ((d.reason_en <> '' and position(
                 regexp_replace(d.reason_en, '\s', '', 'g') in regexp_replace(
                     coalesce(e.payload->>'reason_en', '')
@@ -27,8 +26,7 @@ update domain_events e
 update governor_decisions d
     set reason_en = 'A network floor refused this.', reason_ar = 'رفضت قاعدة الشبكة هذا.'
     where d.step = 'network_floor' and d.floor_ids <> '{}'
-      and not exists (select 1 from public_actions a
-                      where a.action_id = d.action and a.visibility = 'public');
+      and not kazsocial_action_listed_public(d.action);
 
 create function kazsocial_clear_floor_words()
     returns trigger

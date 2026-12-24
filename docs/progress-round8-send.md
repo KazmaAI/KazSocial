@@ -43,8 +43,9 @@ requests to stop.
 ## 6. A floor's words about a private message
 
 **Now.** For an action that is not public, the governor stores the floor's
-declared title in the decision, from which staff events and logs are written.
-Governor 0030 clears stored ones and the staff events quoting them. About a
+declared title in the decision, from which staff events and logs are written (a
+floor that gave no words stores none, as before). Governor 0030 (with profiles
+0021, which answers whether an action is listed as public) clears stored ones and the staff events quoting them. About a
 public message the words stay, and triggers clear them when the message is
 deleted, erased, edited or removed.
 
@@ -55,7 +56,7 @@ deleted, erased, edited or removed.
 
 **Now.** No new table. The publication (and the journal row) already record the
 refusal. Every full worker pass asks `kazsocial_gone_not_cleared`
-(conversations 0043) and clears what is left, until the message is marked
+(conversations 0043, with effects 0014 for the journal) and clears what is left, until the message is marked
 deleted. Clearing twice changes nothing.
 
 **Open.** A crash before either record is written leaves the send unsettled;

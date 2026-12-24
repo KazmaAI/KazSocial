@@ -424,7 +424,9 @@ class Governor:
                 if verdict.allowed is True:
                     continue
                 reason = verdict.reason
-                if action_visibility(self._registries, proposed.action) != "public":
+                if reason is not None and (
+                    action_visibility(self._registries, proposed.action) != "public"
+                ):
                     # A floor's own words may quote the message. Its declared
                     # title is what is stored, told and logged.
                     reason = self._floor_title(verdict.floor_id)

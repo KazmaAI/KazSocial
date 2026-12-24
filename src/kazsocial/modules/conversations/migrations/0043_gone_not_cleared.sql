@@ -19,9 +19,7 @@ create function kazsocial_gone_not_cleared(p_tenant uuid, p_detail text)
     join conv_interactions i on i.tenant_id = d.tenant_id and i.id = d.in_reply_to_id
     where p.tenant_id = p_tenant
       and ((p.state = 'failed' and p.detail = p_detail)
-           or exists (select 1 from effect_journal e
-                      where e.tenant_id = p.tenant_id and e.id = p.effect_id
-                        and e.status = 'refused' and e.detail = p_detail))
+           or kazsocial_effect_refused_as(p.tenant_id, p.effect_id, p_detail))
       and i.deleted_on_network_at is null and i.external_id <> ''
       and (i.edited_at is null or i.edited_at <= p.created_at)
     order by random()
