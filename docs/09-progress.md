@@ -1233,6 +1233,11 @@ alone, 25 Dec 2026), rated medium or low, and left for later work:
   reported.** The next poll brings the last saved cursor; only that proves it.
 - **Medium. An invented `value_type` of a setting** passes the module check and
   fails when the module is added.
+- **Medium. A webhook cannot say that consent was withdrawn,** and an account
+  that already needs a new sign-in is not asked again. An operator erases it
+  with `Host.erase_account`.
+- **Medium. A storage limit does not reach** our own posts that answer nothing, a
+  module's own tables, or audience memory under a legal hold.
 - **Medium. The guide does not say** which kind a comment under one's own post is
   (a public "stop" depends on it), who calls `start_connect`, `finish_connect`
   and `disconnect`, or where an application's own secret is kept.
