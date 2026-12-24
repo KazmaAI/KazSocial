@@ -1460,25 +1460,25 @@ def _check_interaction(registries, account_id, account_network: str, item: Inter
     )
 
 
-async def _hold_ids(session, ctx, account_id, external_ids, shared=()) -> None:
+async def _hold_ids(session, ctx, account_id, external_ids, shared=(), deleted=()) -> None:
     """One writer at a time for each message id, until this transaction ends.
 
     A deletion and its message may arrive on two workers. Without this, each
     could miss the other's uncommitted row and the words would stay. Taken in
-    one order, before any row is written; the messages an edit's id stands for
-    are looked up first, so that they are in that order too. A name in *shared*
-    only is held together with the other writers that share it: batches with
-    the same people go on side by side, and a deletion of one of them waits for
-    them.
+    one order, before any row is written. A name in *shared* only is held
+    together with the other writers that share it: batches with the same
+    people go on side by side, and a deletion of one of them waits for them.
+    *deleted* are the ids a deletion names: the messages they stand for, as the
+    ids of their edits, are looked up first, to be in that order too.
     """
     alone = set(external_ids)
-    edits = list(alone)
-    while edits:
-        edits = [
-            found for found in await _messages_of(session, ctx, account_id, edits)
+    named = list(deleted)
+    while named:
+        named = [
+            found for found in await _messages_of(session, ctx, account_id, named)
             if found not in alone
         ]
-        alone.update(edits)
+        alone.update(named)
     for external in sorted(alone | set(shared)):
         lock = "pg_advisory_xact_lock" if external in alone else "pg_advisory_xact_lock_shared"
         await session.execute(
@@ -1618,6 +1618,14 @@ async def _report_undelivered(session, ctx, account_id, events) -> None:
 def _person_key(external_user_id: str) -> str:
     """The name a person is held under, apart from every message id."""
     return f"person:{external_user_id}"
+
+
+def _deleted_by(events) -> list[str]:
+    """The ids the reported deletions name."""
+    return [
+        _identifier(event.external_id)[0] for event in events
+        if event.effect is EventEffect.DELETES
+    ]
 
 
 def _held_by(events) -> list[str]:
@@ -1768,7 +1776,8 @@ async def apply_events(adapter, ctx, account_id, events: tuple[PlatformEvent, ..
         )
         if network is None:
             raise _missing("account")
-        await _hold_ids(session, ctx, account_id, _held_by(events))
+        await _hold_ids(
+            session, ctx, account_id, _held_by(events), deleted=_deleted_by(events))
         await _delete_reported(session, ctx, account_id, events)
         await _delete_people(session, ctx, account_id, events)
         await _report_undelivered(session, ctx, account_id, events)
@@ -1782,7 +1791,7 @@ async def mark_content_deleted(adapter, ctx, account_id, external_id: str, at: d
     external_id = _identifier(external_id)[0]
 
     async def work(session):
-        await _hold_ids(session, ctx, account_id, (external_id,))
+        await _hold_ids(session, ctx, account_id, (external_id,), deleted=(external_id,))
         return await _tombstone(session, ctx, account_id, external_id, at)
 
     return await _db(adapter).transaction(ctx, work)
@@ -1900,7 +1909,7 @@ async def advance_intake(
         ), shared=[
             *(_person_key(_identifier(person.external_user_id)[0]) for person in people),
             *_answered(interactions),
-        ])
+        ], deleted=_deleted_by(events))
         await _delete_reported(session, ctx, cursor.account_id, events)
         await _delete_people(session, ctx, cursor.account_id, events)
         await _report_undelivered(session, ctx, cursor.account_id, events)
