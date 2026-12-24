@@ -403,6 +403,7 @@ def test_an_automatic_reply_waits_out_the_quiet_hours(ready, is_private) -> None
         with pytest.raises(NotYet) as held:
             await repair._route_automatic(world, action)
         assert held.value.not_before > datetime.now(timezone.utc)
+        assert "Quiet hours" in str(held.value) and "ساعات الهدوء" in str(held.value)
         assert world.sender.sent == [] and await _runs(ready, world) == ""
         quiet.end()
         await repair._route_automatic(world, action)

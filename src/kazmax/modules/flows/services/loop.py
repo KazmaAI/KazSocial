@@ -374,6 +374,17 @@ _REVOKED = {
 }
 
 
+class _QuietHold(NotYet):
+    """Quiet hours hold this. It waits like any "not before", and says why."""
+
+    def __init__(self, not_before: datetime) -> None:
+        super().__init__(not_before)
+        self.args = (
+            "Quiet hours hold this. It will be sent after them if it still may. "
+            "ساعات الهدوء تؤجّل هذا. سيُرسل بعدها إن ظلّ مسموحا.",
+        )
+
+
 def _refuse_incomplete_flow(flow: Flow) -> None:
     """What an active flow must have. The database keeps the same rules."""
     if flow.status is not FlowStatus.ACTIVE:
@@ -943,7 +954,7 @@ class FlowService:
             )
             if _may_wait(since, decision.not_before):
                 # Nothing is recorded as ended: the work, or the approval, waits.
-                raise NotYet(decision.not_before)
+                raise _QuietHold(decision.not_before)
             held_too_long = True
         if decision.outcome is not GovernorOutcome.ALLOW:
             floor = decision.floor_ids[0] if decision.floor_ids else (
@@ -2503,7 +2514,7 @@ class FlowService:
         if found.unread:
             raise CouldNotTell("what the governor needs")
         if found.outcome is GovernorOutcome.HOLD and found.not_before is not None:
-            raise NotYet(found.not_before)
+            raise _QuietHold(found.not_before)
         if found.step is CheckStep.STOP_ALL:
             return _STOPPED
         return _CHANGED_MEANWHILE
