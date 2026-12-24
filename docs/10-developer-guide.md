@@ -454,6 +454,7 @@ what intake returns, `OutgoingContent` is what a send is given, and
 | `webhook_secret_ref` | `UUID \| None` | `None` |
 | `webhook_challenge_ref` | `UUID \| None` | `None` |
 | `first_connection_id` | `ConnectedAccountId \| None` | `None` |
+| `closed` | `bool` | `False` |
 <!-- /contract:account -->
 
 `OutboundRequest` fields: method, url, headers, body, timeout_s, max_bytes,
@@ -1481,14 +1482,17 @@ the transaction that notes the answer marks it, it becomes `disconnected`, and
 from then on the database refuses a new message, a new send and any change that
 would open it, a save of an old copy included (`PolicyRefused`,
 `conversations.account.closed`). Which sign-in the answer was given to does not
-matter. Then everything people wrote there is erased, one person or message at a
+matter. Nothing is asked of the platform through it: before code of your own
+calls a platform for an account, such as a poller or `deletions`, call
+`conversations.ports.require_open(account)`. Then everything people wrote there is erased, one person or message at a
 time; what is cut short, or fails, the worker does on its schedule. Every
 message gets a content tombstone.
 
 Connecting the same platform account again makes a new account, with a new id
-(`first_connection_id` names the first one). Only two things carry over: who
-asked to stop, was blocked or is restricted, and which platform messages already
-have an answer or a reserved one; such a message gets no work and no second
+(`first_connection_id` names the first one). What belongs to the platform account
+carries over: who asked to stop, was blocked or is restricted, what the
+platform said is deleted, what was published there, and which platform messages
+already have an answer or a reserved one; such a message gets no work and no second
 answer. So keep what belongs to one connection (a token, a secret, a row of your
 own) by the account id, never by the platform's account id.
 
