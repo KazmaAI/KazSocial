@@ -269,5 +269,17 @@ def test_the_starters_lock_holds_two_writes_apart(tmp_path: Path) -> None:
 
 
 def test_a_guard_that_drops_the_row_is_a_refusal(tmp_path: Path) -> None:
-    found, _unproved = _proof(tmp_path, _table().replace("NEW.body = '';", "return null;"))
-    assert not [item for item in found if item.code == "accepted_text"], found
+    """A before-insert trigger that returns null stores no words: that refuses them."""
+    from kazsocial.kernel.i18n import Bilingual
+    from kazsocial.kernel.loader import ModuleInfo
+    from kazsocial.kernel.manifest import ModuleManifest
+    from kazsocial.testing.deletion import prove_deletion
+
+    _fresh(_SEED, _table().replace(
+        "NEW.body = '';",
+        "if TG_OP = 'INSERT' then return null; end if;\n        NEW.body = '';"))
+    module = ModuleInfo(ModuleManifest(
+        id="sample.network", version="0.0.0", title=Bilingual("Sample", "عينة"),
+        layer=6, kernel="0.1.0",
+    ), "sample_network", tmp_path, builtin=False)
+    assert prove_deletion(_database, module, _TENANT, _ACCOUNT, tables=("kx_copy",)) == []
