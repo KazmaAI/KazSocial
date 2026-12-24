@@ -27,9 +27,9 @@ is not taken as public.
 
 **6. A late message brought back an erased name and handle.** A report dated at
 or before the deletion, or with no time, writes no name, handle or handle
-history, on intake, `observe_person`, `upsert_person`, blocks and opt-outs. A
-row that was deleted takes no name again, so an opted-out person stays nameless
-when they return.
+history, on intake, `observe_person`, `upsert_person`, blocks and opt-outs. An
+opted-out person's deleted row takes no name again, so they stay nameless when
+they return.
 
 ## Tests that changed
 

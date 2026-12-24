@@ -398,16 +398,24 @@ def _stale(ctx, account_id, external_user_id: str, seen: datetime | None):
     )
 
 
+#: A deleted person who had opted out keeps the row and the network id only.
+#: Any other deleted row has given up that id by the time its deletion is lifted.
+_NAMELESS = (
+    "(conv_people.deleted_on_network_at is not null "
+    "and 'never_reply' = any (conv_people.tags))"
+)
+
+
 async def upsert_person(adapter, ctx, person: NetworkPerson) -> NetworkPersonId:
     seen = _time(person.last_seen)
     person = _clean_person(person)[0]
 
     stale, about = _stale(ctx, person.account_id, person.external_user_id, seen)
     # A copy read before the person was last seen does not rename them. Nor does
-    # one no newer than their deletion, and a deleted row takes no name again.
+    # one no newer than their deletion, and an opted-out deleted row takes none.
     renames = (
         "excluded.last_seen >= conv_people.last_seen "
-        f"and conv_people.deleted_on_network_at is null and not {stale}"
+        f"and not {_NAMELESS} and not {stale}"
     )
 
     async def work(session):
@@ -455,7 +463,7 @@ async def _observe_person(
     """
     person = _clean_person(person)[0]
     stale, about = _stale(ctx, person.account_id, person.external_user_id, seen)
-    keeps = f"conv_people.deleted_on_network_at is not null or {stale}"
+    keeps = f"{_NAMELESS} or {stale}"
     row = await session.fetch_one(
         "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
         "handle, display_name, language, verified, suspected_bot, followers, tags, "
