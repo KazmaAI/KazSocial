@@ -6,7 +6,7 @@
 -- it, and so does nothing else of what people wrote.
 --
 -- The order of locks, for every writer of these tables:
---   1. the conv_accounts row (for share to take in, for no key update to close
+--   1. the conv_accounts row (for share to take in, for no key update to save, close
 --      or erase);
 --   2. the advisory locks of message ids and person ids, all of them, sorted;
 --   3. rows.
@@ -53,12 +53,15 @@ create function kazsocial_closed_takes_nothing()
     returns trigger
     language plpgsql
     as $$
+declare
+    closed timestamptz;
 begin
-    if exists (
-        select 1 from conv_accounts
+    -- For share: a close under way commits first, and is then seen. The triggers
+    -- that take the locks of ids run after this one, by their names.
+    select withdrawn_at into closed from conv_accounts
         where tenant_id = NEW.tenant_id and id = NEW.account_id
-          and withdrawn_at is not null
-    ) then
+        for share;
+    if closed is not null then
         raise exception using
             errcode = 'check_violation',
             constraint = 'conv_account_closed',
@@ -171,6 +174,12 @@ create function kazsocial_new_connection()
 declare
     earlier record;
 begin
+    -- The open row first. One that is being closed is waited for, so the search
+    -- below, a new statement, finds it closed.
+    perform 1 from conv_accounts
+        where tenant_id = NEW.tenant_id and network = NEW.network
+          and external_id = NEW.external_id and withdrawn_at is null
+        for no key update;
     select coalesce(first_connection_id, id) as first_id, webhook_path_hash into earlier
         from conv_accounts
         where tenant_id = NEW.tenant_id and network = NEW.network

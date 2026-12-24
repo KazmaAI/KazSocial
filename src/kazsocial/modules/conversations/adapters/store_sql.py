@@ -324,7 +324,7 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
         # row that connected the platform account again.
         if await session.fetch_value(
             "select withdrawn_at from conv_accounts where tenant_id = %s and id = %s "
-            "for share",
+            "for no key update",
             (ctx.tenant_id, account.id),
         ) is not None:
             raise PolicyRefused(_CLOSED, policy_id="conversations.account.closed")
