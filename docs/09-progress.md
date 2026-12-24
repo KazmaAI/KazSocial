@@ -11,7 +11,7 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 24 Dec 2026, on `main`. The full run is on GitHub Actions:
-3,586 tests in 32 independent parts (3,590 on Windows, which has two event
+3,587 tests in 32 independent parts (3,591 on Windows, which has two event
 loops to try). The catalogue is 2,709 options. Finish line: two clean proof rounds in a row, each
 an outside builder with the guide alone and an outside review. The count is
 zero.*
@@ -63,7 +63,8 @@ One exception to "the stop-all switch is checked first": replacing a staff card
 whose words are gone (`REMOVAL_ONLY_ACTIONS`). A switch stops sending, and this
 only takes words away.
 
-Polls use at most a third of the database's connections and hold none while
+A poll whose time ends while it queues for the database is not counted against
+its account. Polls use at most a third of the database's connections and hold none while
 they wait for a platform. At most 64 run at once in one worker, so 64 accounts
 that hang together delay the other polls by up to the poll deadline. An
 organisation claims at most 20 at a time.

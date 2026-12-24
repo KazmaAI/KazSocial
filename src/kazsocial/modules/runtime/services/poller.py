@@ -6,7 +6,9 @@ once and its next time survives a restart. Each poll is its own task with a
 deadline: one that fails or hangs delays no other account or organisation, and
 none of the worker's other work, which never waits for this. Only a few polls
 use the database at once, so most of its connections stay free. Waiting for a
-platform holds none.
+platform holds none. A poll whose time ends while it queues for the database is
+not a failure of its account: it runs again soon, without the longer waits that
+follow a failure.
 
 Receiving is not an outward action, so the stop switch does not hold it, and a
 disabled module or a disconnected account is treated as ``Host.poll`` treats
@@ -38,9 +40,30 @@ _STORE_TIMEOUT_S = 30.0
 MAX_POLLS = 64
 #: Polls use at most one in this many of the database's connections.
 _POOL_SHARE = 3
+#: A poll that never got its turn at the database runs again after this long.
+_BUSY_S = 5.0
 #: The loop looks at what it knows this often. It reads storage only when due.
 _TICK_S = 1.0
 _MIN_TICK_S = 0.05
+
+
+class _Turns:
+    """One poll's use of the shared limit, and whether it is queuing for it now."""
+
+    def __init__(self, database: asyncio.Semaphore) -> None:
+        self._database = database
+        self.waiting = False
+        #: How many turns it was given. The platform is asked after the first.
+        self.taken = 0
+
+    async def __aenter__(self) -> None:
+        self.waiting = True
+        await self._database.acquire()
+        self.waiting = False
+        self.taken += 1
+
+    async def __aexit__(self, *exc: object) -> None:
+        self._database.release()
 
 
 class Poller:
@@ -154,15 +177,24 @@ class Poller:
 
     async def _poll(self, ctx, account_id, token, interval: float, failures: int) -> None:
         """One account's poll, its deadline, and when it runs next."""
-        poll = asyncio.create_task(self._host.poll(ctx, account_id, database=self._database))
+        turns = _Turns(self._database)
+        poll = asyncio.create_task(self._host.poll(ctx, account_id, database=turns))
         delay, failed = interval, False
         try:
             done, _ = await asyncio.wait({poll}, timeout=self._deadline_s)
             if not done:
+                queued = turns.waiting
                 poll.cancel()
                 await asyncio.wait({poll})
-                raise TimeoutError
-            poll.result()
+                if not queued:
+                    raise TimeoutError
+                # This worker was busy, and the account did nothing wrong. One
+                # that was already asked keeps the pace its network allows.
+                if not turns.taken:
+                    delay = min(interval, _BUSY_S)
+                logger.warning("A poll of account %s got no turn at the database", account_id)
+            else:
+                poll.result()
         except asyncio.CancelledError:
             poll.cancel()
             await asyncio.wait({poll})

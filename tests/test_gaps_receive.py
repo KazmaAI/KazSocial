@@ -408,7 +408,7 @@ def test_many_polls_leave_most_database_connections_free(ready) -> None:  # noqa
         adapter = _Polled()
         orgs = [await _polled_org(ready, adapter, f"a-many-{n}") for n in range(12)]
         adapter.behaviour[str(orgs[0].account.id)] = "hang"
-        runtime = _runtime(ready, adapter, poll_deadline_s=4.0)
+        runtime = _runtime(ready, adapter)
         pool = runtime.database.pool_limit
         inside, most = 0, 0
 
@@ -436,6 +436,65 @@ def test_many_polls_leave_most_database_connections_free(ready) -> None:  # noqa
         assert 1 <= most <= max(1, pool // 3)
 
     run(body())
+
+
+def test_a_poll_that_queues_for_the_database_is_not_a_failure_of_its_account() -> None:
+    from kazsocial.modules.runtime.services.poller import _BUSY_S, Poller
+
+    async def polled(host_poll, *, busy_before: bool = False) -> tuple[float, bool]:
+        finished: list[tuple[float, bool]] = []
+
+        async def finish(ctx, account_id, token, delay, failed):
+            finished.append((delay, failed))
+
+        host = SimpleNamespace(finish_poll=finish)
+        poller = Poller(host, tuple, deadline_s=0.2, pool_limit=3)  # one turn at a time
+
+        async def poll(ctx, account_id, *, database):
+            await host_poll(poller, database)
+
+        host.poll = poll
+        if busy_before:
+            await poller._database.acquire()
+        task = asyncio.create_task(poller._poll(SimpleNamespace(), "a", "t", 60.0, 3))
+        await asyncio.sleep(0.6)
+        if poller._database.locked():
+            poller._database.release()
+        await asyncio.wait_for(task, 5)
+        assert not poller._database.locked()
+        return finished[0]
+
+    async def one_turn(poller, database):
+        async with database:
+            pass
+
+    async def busy_after_the_platform(poller, database):
+        async with database:
+            pass
+        await poller._database.acquire()  # someone else has the only turn now
+        async with database:
+            pass
+
+    async def slow_platform(poller, database):
+        async with database:
+            pass
+        await asyncio.sleep(3600)
+
+    async def slow_database(poller, database):
+        async with database:
+            await asyncio.sleep(3600)
+
+    async def body() -> None:
+        assert await polled(one_turn) == (60.0, False)
+        # Never asked: again soon. Asked already: at its network's own pace.
+        assert await polled(one_turn, busy_before=True) == (_BUSY_S, False)
+        assert await polled(busy_after_the_platform) == (60.0, False)
+        # What is slow in the poll itself is still a failure, with a longer wait.
+        for slow in (slow_platform, slow_database):
+            delay, failed = await polled(slow)
+            assert failed and delay == 60.0 * 2 ** 4
+
+    asyncio.run(body())
 
 
 def test_no_more_accounts_are_claimed_while_too_many_polls_run() -> None:
