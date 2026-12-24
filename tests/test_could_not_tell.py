@@ -689,7 +689,6 @@ loop._record_due_executions<loop.look|kazsocial_record_due_executions
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
 """.split())
 _ASK_GATE = frozenset("""
-flow_sql.held_since<loop._wait|flow_holds
 loop._send_key<loop._record|kazsocial_effect_never_left
 ports.tenant_active<loop._active|kazsocial_tenant_active
 ports.tenant_active<composition.draft_reply|kazsocial_tenant_active
