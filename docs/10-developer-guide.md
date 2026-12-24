@@ -236,8 +236,8 @@ The entry point name is the module id. For the network starter that id is
 **What the network starter carries that is only a sample.** Replace or delete
 each, and run the check after every deletion:
 
-- the profile's notices: they cite `example.com` and a made-up date. Write the
-  platform's page and the day you read it;
+- the profile's notices: they cite `example.com` and a made-up date, and say
+  `terms_read = false`. Write the platform's page and the day you read it;
 - `checks.py`, `http_call.py` and `simulator.py`: code the guide quotes. The
   adapter imports only `checks.py`;
 - `ports.py` (`PlacePort`), `read_note`, `migrations/0001_notes.sql` and the
@@ -1201,9 +1201,16 @@ cannot prove the page is the platform's own. A person confirms that.
 
 **When the platform's terms cannot be read** (the page refuses, or needs a
 sign-in you do not have), say so in the profile's notice, in both languages,
-hold every action that depends on them (`HELD`), and do not publish the module.
-Never write them from memory. The check cannot tell a notice that says this
-from one that records a reading.
+set `terms_read = false` on that notice, hold every action that depends on them
+(`HELD`), and do not publish the module. Never write them from memory.
+
+**Quiet hours that hold.** A `HOLD` answer is not a refusal. The reply waits,
+and `Decision.not_before` says when the quiet hours end. It is then decided
+again and sent once, if everything still permits it; an approved reply keeps
+its approval and uses up no attempt. The wait has the bound of a platform's
+"not before" (`kernel.effects.MAX_DEFER_S`), counted from the first hold; past
+it the reply ends refused, and staff are told. Quiet hours set to skip or to
+draft only still refuse.
 
 ### Turning the module on
 
@@ -1254,7 +1261,13 @@ supplies it at install. The general token pattern stays `[A-Za-z0-9_.]+`.
 An email is checked as an email, in Python and in SQL, and is not accepted
 by widening that pattern.
 
-A notice is a `[[notices]]` table with `en`, `ar` and an optional `source`.
+A notice is a `[[notices]]` table with `en`, `ar`, an optional `source` and an
+optional `terms_read`. `terms_read` is the day you read the platform's page
+(`"2026-12-17"`), or `false` when you could not. Once an option of your adapter
+is wired and can send, the module check refuses the profile
+(`platform_terms_unread`) when a notice says `false`, or when a network profile,
+or any profile that cites an `https://` page, records no day on any notice. The
+check cannot prove the day is true.
 `source` says where the rule was read: a page address or a document path. A
 profile may carry several notices. A profile that turns a network on needs at
 least one whose `en` and `ar` differ, each with the date the terms were
@@ -2182,6 +2195,26 @@ KazmaX journals the call. Do not store inbound text as something a member
 said. Notes and comments may be English. Titles and notices are English
 and Arabic. `kernel` is the range `>=0.1,<1`. The package version `0.0.0`
 is not that range.
+
+**A card whose words are gone.** A card in a staff chat shows the drafted
+reply, which may quote a person. When the stored words go (the message is
+deleted or edited, the person is erased or opts out, or the right to keep a
+private text ends) the desk replaces the card, decided or not, with one that
+says so, with no words, no draft and no button. It calls `update_card`, or
+`delete_message` where the app cannot edit. Declare `Capability.EDITS` for
+the first and `Capability.DELETES` for the second in `kinds.py`; a kind that
+declares any capability is read from that list alone. An adapter that can do
+neither raises `NotWired` from both, or declares neither: the card stays,
+the event `channel.card_not_cleared` is written and a warning is logged, and
+**the operator deletes that message in the chat app by hand**. No stop switch
+holds this back, because it only removes words; a suspended organisation and
+a switched-off channel wait. A failed call is tried again at a stored time
+and given up after seven days, with the same event. Both calls must be safe
+to repeat. Under a legal hold that keeps the stored card text, the card is
+left as it is until the hold ends; an edit and a network's deletion are not
+held. What a published reply itself quotes on the public platform is out of
+KazmaX's reach. A card sent just before the process died, and so never
+recorded, cannot be found again.
 
 ### The channel contracts
 

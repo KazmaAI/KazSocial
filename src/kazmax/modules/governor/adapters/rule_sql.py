@@ -8,6 +8,7 @@ from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.ids import new_id
 from kazmax.modules.governor.ports import (
+    REMOVAL_ONLY_ACTIONS,
     BlackoutPeriod,
     BlackoutReason,
     CheckStep,
@@ -61,6 +62,7 @@ def _decision(row: dict) -> Decision:
         draft_version=row["draft_version"],
         content_digest=str(row["content_digest"] or ""),
         unread=bool(row["unread"]),
+        not_before=row["not_before"],
     )
 
 
@@ -72,8 +74,8 @@ async def record_decision(adapter, ctx, decision: Decision) -> DecisionId:
         await session.execute(
             "insert into governor_decisions (id, tenant_id, action, account_id, outcome, "
             "decided_at, step, reason_en, reason_ar, use, interaction_id, person_id, "
-            "approval_request_id, floor_ids, draft_id, draft_version, content_digest, unread) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            "approval_request_id, floor_ids, draft_id, draft_version, content_digest, unread, not_before) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 decision.id, ctx.tenant_id, decision.action, decision.account_id,
                 decision.outcome.value, decision.decided_at,
@@ -81,7 +83,7 @@ async def record_decision(adapter, ctx, decision: Decision) -> DecisionId:
                 decision.use.value if decision.use else None, decision.interaction_id,
                 decision.person_id, decision.approval_request_id, list(decision.floor_ids),
                 decision.draft_id, decision.draft_version, decision.content_digest,
-                decision.unread,
+                decision.unread, decision.not_before,
             ),
         )
         return decision.id
@@ -147,7 +149,16 @@ async def save_circuit(adapter, ctx, circuit: Circuit) -> CircuitId:
         )
         return circuit.id
 
-    return await _db(adapter).transaction(ctx, work)
+    if circuit.per_person_per_day is not None and circuit.per_person_per_day < 1:
+        raise ConfigError(
+            "A limit per person is at least 1, or none. "
+            "الحد لكل شخص 1 على الأقل، أو لا حد.")
+    try:
+        return await _db(adapter).transaction(ctx, work)
+    except Exception as exc:  # the database's own word on a row that is not there
+        if "governor_circuits_tenant_id_account_id_fkey" in str(exc):
+            raise ConfigError("The account is not stored. الحساب غير مسجّل.") from exc
+        raise
 
 
 def _switch(row: dict) -> KillSwitch:
@@ -233,7 +244,12 @@ async def release(adapter, ctx, switch_id, reason: str) -> KillSwitch:
 
 
 async def engaged_for(adapter, ctx, *, workspace_id, account_id, action, autonomous: bool):
-    """The engaged switch that covers this action. The organisation is the row's own."""
+    """The engaged switch that covers this action. The organisation is the row's own.
+
+    An action that only removes words is covered by none.
+    """
+    if str(action) in REMOVAL_ONLY_ACTIONS:
+        return None
 
     async def work(session):
         row = await session.fetch_one(

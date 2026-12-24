@@ -608,9 +608,12 @@ class Governor:
                 "The quiet hours could not be read.", "تعذّر قراءة ساعات الهدوء.",
             )
         if found == "hold":
-            return self._decision(
-                ctx, proposed, None, Outcome.HOLD, CheckStep.QUOTA,
-                _say("Quiet hours hold this.", "ساعات الهدوء تؤجّل هذا."), (),
+            return replace(
+                self._decision(
+                    ctx, proposed, None, Outcome.HOLD, CheckStep.QUOTA,
+                    _say("Quiet hours hold this.", "ساعات الهدوء تؤجّل هذا."), (),
+                ),
+                not_before=_quiet_ends(quiet, proposed.account_id, now),
             )
         if found == "deny":
             return self._deny(
@@ -1220,6 +1223,25 @@ def _quiet(rows, account_id, now: datetime) -> str:
             return "hold"
         return "deny"
     return "allow"
+
+
+def _quiet_ends(rows, account_id, now: datetime) -> datetime:
+    """When the last of the holding quiet hours that cover *now* ends."""
+    ends = []
+    for quiet in rows:
+        if (
+            getattr(quiet, "archived", False) or quiet.action is not QuietAction.HOLD
+            or (quiet.account_id is not None and quiet.account_id != account_id)
+            or _inside(quiet, now) is not True
+        ):
+            continue
+        zone = ZoneInfo(quiet.time_zone)
+        local = now.astimezone(zone)
+        end = datetime.combine(local.date(), quiet.end.replace(tzinfo=None), tzinfo=zone)
+        if end <= local:
+            end += timedelta(days=1)
+        ends.append(end.astimezone(timezone.utc))
+    return max(ends)
 
 
 def _inside(quiet, now: datetime) -> bool | None:

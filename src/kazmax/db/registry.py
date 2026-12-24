@@ -215,6 +215,7 @@ TABLES: dict[str, TableInfo] = {
     "channel_messages": _t("channels", D.CHAT_MESSAGES, True),
     "channel_outbox": _t("channels", D.CHAT_MESSAGES, True),
     "channel_approval_cards": _t("channels", D.APPROVALS, True),
+    "channel_card_cleanups": _t("channels", D.CHAT_MESSAGES),
     "notification_rules": _t("notifications", D.NOTIFICATIONS),
     "notifications": _t("notifications", D.NOTIFICATIONS, True),
     "push_subscriptions": _t("notifications", D.MEMBERS, True),
@@ -244,6 +245,7 @@ TABLES: dict[str, TableInfo] = {
     "flow_runs": _t("flows", D.FLOWS, True),
     "flow_answers": _t("flows", D.FLOWS, True),
     "flow_reconciliations": _t("flows", D.FLOWS),
+    "flow_holds": _t("flows", D.FLOWS),
     "plugin_installations": _t("plugins", D.PLUGINS),
     "backup_runs": _t("operations", D.BACKUPS),
 }

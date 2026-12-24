@@ -18,4 +18,5 @@ from kazmax.modules.channels.ports import Capability, ChannelCapability
 CHANNEL_CAPABILITIES = (
     ChannelCapability("discord.capability.buttons", Bilingual("Buttons", "أزرار"), Capability.BUTTONS),
     ChannelCapability("discord.capability.webhooks", Bilingual("Webhooks", "خطافات الويب"), Capability.WEBHOOKS),
+    ChannelCapability("discord.capability.edits", Bilingual("Message edits", "تعديل الرسائل"), Capability.EDITS),
 )

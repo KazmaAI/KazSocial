@@ -819,6 +819,12 @@ CODES: dict[str, Code] = {
         'Record the terms in both languages, with a date and an https page. A person confirms the page.',
         'سجّل الشروط باللغتين، مع تاريخ وصفحة https. شخص يؤكد الصفحة.',
     ),
+    'platform_terms_unread': Code(
+        'الملف لا يسجّل أن شروط المنصة قُرئت، والوحدة تستطيع التصرف خارجيا.',
+        'Read the terms, then set terms_read to that day. If you could not, '
+        'keep terms_read = false and do not publish.',
+        'اقرأ الشروط ثم اضبط terms_read على ذلك اليوم. وإن لم تستطع فأبقِ terms_read = false ولا تنشر.',
+    ),
     'no_version': Code(
         'ملف التعريف بلا إصدار صالح.',
         'Set version to text such as 0.1.0.',

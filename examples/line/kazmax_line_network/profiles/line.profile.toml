@@ -28,3 +28,4 @@ source = "https://developers.line.biz/en/docs/messaging-api/development-guidelin
 en = "Tell people their messages are stored before you keep them more than 24 hours (LINE User Data Policy 3.2.3, read 23 December 2026)."
 ar = "أخبر الأشخاص بأن رسائلهم تُخزن قبل حفظها أكثر من 24 ساعة (سياسة بيانات مستخدمي لاين 3.2.3، قُرئت في 23 ديسمبر 2026)."
 source = "https://terms2.line.me/LINE_Developers_user_data_policy?lang=en"
+terms_read = "2026-12-23"

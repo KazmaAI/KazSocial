@@ -92,7 +92,26 @@ async def create_flow(adapter, ctx, flow: Flow) -> FlowId:
         )
         return flow.id
 
-    return await _db(adapter).transaction(ctx, work)
+    try:
+        return await _db(adapter).transaction(ctx, work)
+    except Exception as exc:  # the database's own word on a row that is not there
+        said = str(exc)
+        if "flows_pkey" in said:
+            raise ConfigError(
+                "This flow is already stored. هذا التدفق محفوظ بالفعل.") from exc
+        for column, message in _FLOW_ROWS:
+            if f"flows_tenant_id_{column}_fkey" in said:
+                raise ConfigError(message) from exc
+        raise
+
+
+#: The rows a flow names, and what to say when one is not there.
+_FLOW_ROWS = (
+    ("approval_policy_id", "The approval policy is not stored. سياسة الاعتماد غير مسجّلة."),
+    ("person_id", "The person is not stored. الشخص غير مسجّل."),
+    ("circuit_id", "The circuit is not stored. الدائرة غير مسجّلة."),
+    ("workspace_id", "The workspace is not stored. مساحة العمل غير مسجّلة."),
+)
 
 
 async def get_flow(adapter, ctx, flow_id):
@@ -288,6 +307,22 @@ async def waiting_runs_without_cards(
             (now, limit),
         )
         return [_run(row) for row in rows]
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def held_since(adapter, ctx, interaction_id, until) -> datetime:
+    """Keep when this reply was first held. See :meth:`FlowStorePort.held_since`."""
+
+    async def work(session):
+        return await session.fetch_value(
+            "insert into flow_holds as held (tenant_id, interaction_id, held_until) "
+            "values (%s, %s, %s) on conflict (tenant_id, interaction_id) do update set "
+            "held_since = case when now() > held.held_until + interval '1 hour' "
+            "then now() else held.held_since end, held_until = excluded.held_until "
+            "returning held_since",
+            (ctx.tenant_id, interaction_id, until),
+        )
 
     return await _db(adapter).transaction(ctx, work)
 

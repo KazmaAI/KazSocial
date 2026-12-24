@@ -15,6 +15,8 @@ Every id starts with a prefix its module owns, and is declared once.
 
 from __future__ import annotations
 
+from datetime import date, datetime
+
 import importlib
 import re
 from collections.abc import Collection, Mapping, Sequence
@@ -211,6 +213,38 @@ def _prefix_overlaps(modules: Sequence[ModuleInfo]) -> list[str]:
 
 _TERMS_DAY = re.compile(r"(?<!\d)(?:[1-9]|[12]\d|3[01])(?!\d)")
 _TERMS_YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
+
+
+def terms_read_value(raw: object) -> str | None:
+    """A notice's ``terms_read``: "" not said, "no", or the day. None is invalid."""
+    if raw is None:
+        return ""
+    if raw is False:
+        return "no"
+    if isinstance(raw, date) and not isinstance(raw, datetime):
+        return raw.isoformat()
+    if not isinstance(raw, str):
+        return None
+    try:
+        return date.fromisoformat(raw).isoformat()
+    except ValueError:
+        return None
+
+
+def terms_were_read(notices: Sequence[object], *, network: bool) -> bool:
+    """Whether a module with a wired outward action may be called ready.
+
+    No notice may say the terms were not read. A network, and any profile that
+    cites an https page, needs a notice that records the day of a reading.
+    """
+    from urllib.parse import urlparse
+
+    said = [str(getattr(item, "terms_read", "") or "") for item in notices]
+    if "no" in said:
+        return False
+    cites = any(
+        urlparse(str(getattr(item, "source", "") or "")).scheme == "https" for item in notices)
+    return any(said) or not (network or cites)
 
 
 def terms_notice_ready(notices: Sequence[object]) -> bool:

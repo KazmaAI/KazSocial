@@ -18,7 +18,9 @@ from typing import Protocol
 from kazmax.kernel.errors import ConfigError
 from kazmax.kernel.i18n import Bilingual
 from kazmax.kernel.loader import ModuleInfo
-from kazmax.kernel.registry import RegistryKind, Registries, declarations, registries_at_start
+from kazmax.kernel.registry import (
+    Registries, RegistryKind, declarations, registries_at_start, terms_read_value,
+)
 from kazmax.modules.profiles.ports import (
     Notice,
     Profile,
@@ -178,7 +180,12 @@ def load_profile(path: Path) -> Profile:
         if not isinstance(source, str):
             raise ProfileRefused(_problem("unknown_key", _say(
                 "A notice source must be text.", "مصدر التنبيه يجب أن يكون نصا.")))
-        notices.append(Notice(text, source))
+        read = terms_read_value(item.get("terms_read"))
+        if read is None:
+            raise ProfileRefused(_problem("unknown_key", _say(
+                "A notice's terms_read is a date (YYYY-MM-DD) or false.",
+                "قيمة terms_read في التنبيه تاريخ (YYYY-MM-DD) أو false.")))
+        notices.append(Notice(text, source, terms_read=read))
     settings_raw = data.get("settings", {})
     if not isinstance(settings_raw, dict):
         raise ProfileRefused(_problem("unknown_key", _say(

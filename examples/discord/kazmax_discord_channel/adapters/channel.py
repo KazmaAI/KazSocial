@@ -307,8 +307,41 @@ class DiscordChannel(Adapter, ChannelPort):
         self._not_wired()
 
     async def update_card(self, ctx, connection, chat_id, external_id, card):
-        del ctx, connection, chat_id, external_id, card
-        self._not_wired()
+        """Replace one card's text and buttons: a webhook message edit."""
+        del connection, chat_id
+        client = self.config.get("http")
+        if client is None:
+            self._not_wired()
+        title = str(getattr(card, "title", "") or "")
+        body = str(getattr(card, "body", "") or "")
+        buttons = [
+            {
+                "type": 2, "style": 2, "label": getattr(button, "label", ""),
+                "custom_id": getattr(button, "payload", ""),
+            }
+            for button in getattr(card, "buttons", ()) or ()
+        ]
+        payload = {
+            "content": f"{title}\n{body}" if title else body,
+            "components": [{"type": 1, "components": buttons}] if buttons else [],
+            "allowed_mentions": {"parse": []},
+        }
+        headers = {"Content-Type": "application/json"}
+        token_ref = str(self.config.get("token_ref", ""))
+        if token_ref:
+            headers["Authorization"] = f"Bot {await self._resolve(ctx, token_ref)}"
+        url = str(self.config.get("endpoint", DEFAULT_ENDPOINT))
+        response = await post_json(
+            ctx, client, f"{url}/messages/{external_id}",
+            json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers=headers, method="PATCH",
+        )
+        status = getattr(response, "status", None)
+        if not isinstance(status, int) or not 200 <= status < 300:
+            raise RefusedBeforeEffect(
+                "Discord did not take the new card. لم يقبل ديسكورد البطاقة الجديدة.",
+                reason="card_not_updated",
+            )
 
     async def user_info(self, ctx, connection, chat_user_id):
         del ctx, connection, chat_user_id
