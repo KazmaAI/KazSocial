@@ -143,7 +143,7 @@ def test_an_approved_reply_of_an_automatic_flow_outlives_its_hours(ready) -> Non
             )
 
         await private._approve_and_resume(world, hours_over)
-        assert world.sender.sent == ["First wording."]
+        assert world.sender.sent == ["A drafted reply."]
 
     run(scenario())
 
@@ -327,7 +327,7 @@ def test_watch_over_an_approval_nobody_gave_asks_a_person(ready) -> None:  # noq
         ) == "pending 1"
         await repair._matrix_approve(world, state.request_id)
         await world.flows._resume_completed(world.ctx)
-        assert world.sender.sent == ["First wording."]
+        assert world.sender.sent == ["A drafted reply."]
         assert (await private._run_of(world)).status.value == "done"
 
     run(scenario())
@@ -347,8 +347,10 @@ def test_a_card_lasts_as_long_as_its_request_and_a_late_press_is_told(ready) -> 
             "'conversations.reply', 1, 0, 259200, false)"
         )
         case = await repair._waiting_card_run(
-            ready, world, "three-days", "Three days.", policy=policy,
+            ready, world, "three-days", "Three days.", policy=policy, named=False,
         )
+        # The run has no flow, so it names no policy: the request has its own.
+        await world.flows._store.set_waiting_request(world.ctx, case.run, case.request, None)
         await world.flows._resume_completed(world.ctx)
         found = await ready.migrator.fetch_text(
             "select c.id::text || ' ' || (c.expires_at = r.expires_at)::text || ' ' || "
