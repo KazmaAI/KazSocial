@@ -322,8 +322,32 @@ class Governor:
         if await self._value(ctx, "select kazsocial_tenant_active(%s)", (ctx.tenant_id,)) is not True:
             raise KillSwitchEngaged("suspended")
 
+    async def _permit_life(self, ctx: Context, request_id) -> timedelta:
+        """A few seconds, and never past the end of the approval it rests on.
+
+        What is left is counted by the database, whose clock set the end.
+        """
+        life = timedelta(seconds=30)
+        if request_id is None:
+            return life
+        left = await self._value(
+            ctx,
+            "select extract(epoch from "
+            "(kazsocial_approval_expires_at(%s, %s) - clock_timestamp()))",
+            (ctx.tenant_id, request_id),
+        )
+        if left is not None:
+            life = min(life, timedelta(seconds=float(left)))
+        if life <= timedelta(0):
+            raise PolicyRefused(
+                "The approval does not permit this yet. الاعتماد لا يصرّح بهذا بعد.",
+                policy_id="governor.permit",
+            )
+        return life
+
     async def _issue_permit(self, ctx: Context, decision: Decision) -> Permit:
         account = await self._people.get_account(ctx, decision.account_id)
+        life = await self._permit_life(ctx, decision.approval_request_id)
         now = datetime.now(timezone.utc)
         return Permit(
             id=new_id(),
@@ -333,7 +357,7 @@ class Governor:
             account=str(decision.account_id),
             decision_id=decision.id,
             issued_at=now,
-            expires_at=now + timedelta(seconds=30),
+            expires_at=now + life,
             interaction_id="" if decision.interaction_id is None else str(decision.interaction_id),
             draft_id="" if decision.draft_id is None else str(decision.draft_id),
             draft_version=0 if decision.draft_version is None else int(decision.draft_version),
@@ -1061,13 +1085,13 @@ class Governor:
         if person_tags and set(person_tags) & set(tags):
             return None
         if mode == CircuitMode.CLOSED.value and members:
-            if ctx.actor.kind is ActorKind.MEMBER:
-                return None
-            if asked_by is not None:
-                # The member who asked, while they are still an active one.
+            member = ctx.actor.id if ctx.actor.kind is ActorKind.MEMBER else asked_by
+            if member is not None:
+                # The member who sends or asked, while they are still an active
+                # one: a context names who they were, not what they are now.
                 try:
                     active = await self._value(
-                        ctx, "select kazsocial_member_active(%s, %s)", (ctx.tenant_id, asked_by),
+                        ctx, "select kazsocial_member_active(%s, %s)", (ctx.tenant_id, member),
                     )
                 except Exception:
                     return self._unread(

@@ -331,6 +331,8 @@ def _reason(text: str, code: str | None = None) -> tuple[str, str]:
 def _refusal_reason(exc: PolicyRefused) -> tuple[str, str]:
     if exc.policy_id == "approval.withdrawn":
         return flow_sql.WITHDRAWN
+    if exc.policy_id == "approval.expired":
+        return _reason(exc.safe_message)
     return _reason(exc.safe_message, exc.policy_id)
 
 
@@ -1082,6 +1084,13 @@ class FlowService:
         )
         if decision.outcome is GovernorOutcome.ASK and not held_too_long:
             if waiting is not None:
+                asked = (await self._waiting(ctx, waiting)).request_id
+                # A claimed one may have left: its journal is read first.
+                if (
+                    asked is not None and await self._ran_out(ctx, asked)
+                    and not await self._request_claimed(ctx, asked)
+                ):
+                    raise PolicyRefused(_EXPIRED_WHILE_WAITING, policy_id="approval.expired")
                 if await self._ask_a_person(ctx, record, waiting, decision):
                     raise PolicyRefused(
                         "A person is asked to approve this. طُلب من شخص اعتماد هذا.",
@@ -1156,7 +1165,7 @@ class FlowService:
         _require_bound_permit(permit, record)
         answer_id, post_key, result, owned, stored = await self._deliver(
             ctx, record, permit, waiting_run_id=None if waiting is None else waiting.id,
-            approval_request_id=None if waiting is None else decision.approval_request_id,
+            approval_request_id=decision.approval_request_id,
         )
         if stored:
             # Another delivery claimed this slot and journal; its run is the
@@ -1195,13 +1204,15 @@ class FlowService:
                         else _reason(result.detail)
                         if result.detail in (
                             _WAIT_TOO_LONG, _WAITED_TOO_LONG, _CHANGED_MEANWHILE,
-                            _HELD_TOO_LONG,
+                            _HELD_TOO_LONG, _EXPIRED_WHILE_WAITING, _APPROVER_LEFT,
                             *_REVOKED.values(),
                         ) or since is not None
                         else None
                     ),
                 )
                 await self._release_inbound(ctx, record.interaction.id)
+                if result.detail == _APPROVER_LEFT:
+                    await self._close_lapsed(ctx, decision.approval_request_id)
                 return run.id, result
             run = FlowRun(
                 id=run.id, flow_id=run.flow_id, action_id=run.action_id, status=run.status,
@@ -1417,6 +1428,9 @@ class FlowService:
         if latest is not None and str(latest["status"]) in ("pending", "approved") and (
             policy is None
             or (latest["policy_id"] is not None and str(latest["policy_id"]) == str(policy))
+        ) and not (
+            # An approval that ran out is not waited for: it never permits.
+            str(latest["status"]) == "approved" and await self._ran_out(ctx, latest["id"])
         ):
             request_id = latest["id"]
             await self._store.set_waiting_request(
@@ -1876,6 +1890,9 @@ class FlowService:
             await self._refuse_waiting(ctx, interaction_id, payload)
         return True
 
+    async def _ran_out(self, ctx, request_id) -> bool:
+        return await self._sql_true(ctx, "select kazsocial_approval_expired(%s)", (request_id,))
+
     async def _approval_lapsed(self, ctx, request_id) -> bool:
         return await self._sql_true(ctx, "select kazsocial_approval_lapsed(%s)", (request_id,))
 
@@ -2005,6 +2022,11 @@ class FlowService:
             return True
         if not await self._request_claimed(ctx, request_id):
             await self._end_if_lapsed(ctx, run, request_id)
+            return True
+        if await self._ran_out(ctx, request_id):
+            await self._end_waiting(
+                ctx, run, FlowRunStatus.REFUSED, reason=_reason(_EXPIRED_WHILE_WAITING),
+            )
             return True
         interaction = await self._conversations.get_interaction(ctx, interaction_id)
         try:
@@ -2533,9 +2555,7 @@ class FlowService:
             if approval_request_id is not None:
                 # An approval that ran out before this try is not used.
                 try:
-                    expired = await self._sql_true(
-                        ctx, "select kazsocial_approval_expired(%s)", (approval_request_id,),
-                    )
+                    expired = await self._ran_out(ctx, approval_request_id)
                 except Exception as exc:
                     raise nothing_left() from exc
                 if expired:
@@ -2588,9 +2608,17 @@ class FlowService:
             # set is asked again: the stop switch, the governor's steps, the
             # approval this send needs and the flow that sends it.
             try:
+                # A flow's conditions are not asked again only of a send that a
+                # person approved while its run waited.
                 changed = await self._changed_meanwhile(
-                    ctx, record, permit.decision_id, approval_request_id,
+                    ctx, record, permit.decision_id,
+                    None if waiting_run_id is None else approval_request_id,
                 )
+                if (
+                    changed == _CHANGED_MEANWHILE and approval_request_id is not None
+                    and await self._ran_out(ctx, approval_request_id)
+                ):
+                    changed = _EXPIRED_WHILE_WAITING
             except _SignInNeeded as exc:
                 signed_out.append(None)
                 await note(PublicationState.FAILED, None, _SIGNED_OUT)
@@ -2631,6 +2659,13 @@ class FlowService:
                 suspended["value"] = True
                 await note(PublicationState.FAILED, None, _SUSPENDED_SEND)
                 raise nothing_left()
+            if revoked == "stop_pending":
+                # A request to stop waits for another post's outcome: neither a
+                # yes nor a no, so the send is held.
+                if not erased:
+                    await note(PublicationState.FAILED, None, _UNREAD_SEND)
+                    raise nothing_left()
+                revoked = ""
             revoked = revoked or ("erased" if erased else "")
             if revoked:
                 detail = _REVOKED.get(revoked, _SOURCE_ERASED)

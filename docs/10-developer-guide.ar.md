@@ -1603,6 +1603,13 @@ if __name__ == "guide_example":
 `kazsocial.modules.conversations.ports` و `kazsocial.kernel.effects`. لا تعرّف نوع
 نتيجتك الخاص؛ الفحص يرفضه.
 
+**ما يدين به إرسالٌ نتيجته `DONE`.** أرجع في `external_id` المعرّف الذي أعطته
+المنصة لكل منشور ورد عام، وأرجعه كذلك من `reconcile`. فطلب التوقف الذي يرد على
+منشور يُطابَق بذلك المعرّف. وإذا خرج منشور بلا معرّف فلا يستطيع KazSocial أن
+يعرف أي كلمة «توقف» عامة ترد عليه، فيصير من يومها كل رد عام يقول توقف على منشور
+لا يعرفه، في ذلك الحساب، إلغاءً لاشتراك كاتبه. والشبكة التي لا تعطي معرّفات
+أبدا لا تحبس بهذا ردود أحد: من كتبوا الكلمة وحدهم يُلغى اشتراكهم.
+
 ```python runnable
 def demo_results() -> None:
     """fetch_new returns FetchResult. An action returns EffectResult."""

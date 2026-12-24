@@ -188,6 +188,13 @@ async def claim_delivery(
         "where tenant_id = %s and account_id = %s and post_key = %s",
         (ctx.tenant_id, account_id, post_key),
     )
+    if existing is None:
+        # Refused because another attempt may still land: its stored outcome is
+        # this send's answer.
+        existing = await session.fetch_value(
+            "select kazsocial_effect_may_land(%s, %s, split_part(%s, ':', 2), %s)",
+            (ctx.tenant_id, account_id, intent.idempotency_key, intent.idempotency_key),
+        )
     return False, existing
 
 

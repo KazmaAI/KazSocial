@@ -959,10 +959,12 @@ def _answered(reports) -> list[str]:
     Held, shared, so that a publication cannot take one of these ids between
     the look for it and the keeping of a request to stop.
     """
-    return [
+    found = [
         _identifier(report.in_reply_to_external_id)[0] for report in reports
         if report.visibility is not Visibility.PRIVATE and report.in_reply_to_external_id
     ]
+    # The empty id stands for the posts that went out without one.
+    return [*found, ""] if found else found
 
 
 async def _keep_early_stop(session, ctx, account_id, parent: str, external: str) -> None:
@@ -1001,6 +1003,14 @@ async def _record_opt_outs(
     asked, early = await _asked_to_stop(
         session, ctx, account_id, reports, await _opt_out_words(session, ctx), private_kinds,
     )
+    if early and await session.fetch_value(
+        "select 1 from conv_publications where tenant_id = %s and account_id = %s "
+        "and external_id is null and state = 'published' limit 1",
+        (ctx.tenant_id, account_id),
+    ) is not None:
+        # A post of ours went out with no id, so this may answer it. Nothing
+        # will ever say: the request is honoured now.
+        asked, early = asked + early, []
     for report in early:
         external = author(report)
         if external:

@@ -535,7 +535,17 @@ async def _circuits(ready, ctx, governor, circuits, api, mentions, account, acco
     closed = await governor.decide(ctx, proposed, UseKind.MENTION)
     assert closed.step is CheckStep.CIRCUIT
     assert closed.reason is not None and closed.reason.en == "This person is outside the circuit."
-    member = replace(ctx, actor=Actor(ActorKind.MEMBER, uuid4()))
+    # A member of the organisation now: the database is asked, not the context.
+    user, asker = new_id(), new_id()
+    await ready.migrator.execute(
+        "insert into users (id, email, email_folded, display_name) values "
+        f"('{user}', 'asker-{user}@personal.test', 'asker-{user}@personal.test', 'Asker')"
+    )
+    await ready.migrator.execute(
+        "insert into members (id, tenant_id, user_id, status, display_name) values "
+        f"('{asker}', '{ctx.tenant_id}', '{user}', 'active', 'Asker')"
+    )
+    member = replace(ctx, actor=Actor(ActorKind.MEMBER, asker))
     opened = await governor.decide(member, proposed, UseKind.MENTION)
     assert opened.outcome is DecisionOutcome.ALLOW
 
