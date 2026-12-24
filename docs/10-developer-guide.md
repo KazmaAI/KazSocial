@@ -1522,7 +1522,7 @@ receives a permit for whichever ran, so accept each id you bind.
 A permit lasts seconds and never past the approval behind it. An adapter that
 waits for anything after checking it (an access token, a setting, a count of
 requests) checks it again right before the request leaves. If it has ended,
-nothing has left: raise `RefusedBeforeEffect(..., reason="could_not_tell")`, and
+nothing has left: raise `RefusedBeforeEffect` with `reason="could_not_tell"`, and
 the reply is kept and tried again.
 
 An adapter sends the approved text and adds nothing to it: no signature, no

@@ -31,6 +31,11 @@ MESSAGES: dict[str, B] = {
         "The platform refused the account's sign-in. Connect the account again.",
         "رفضت المنصة تسجيل دخول الحساب. اربط الحساب من جديد.",
     ),
+    "error.consent_withdrawn": B(
+        "The account's owner withdrew consent on the platform. The account is disconnected "
+        "and what its people wrote is erased.",
+        "سحب مالك الحساب موافقته على المنصة. فُصل الحساب ويُمحى ما كتبه أصحابه.",
+    ),
     "error.poll_interval": B(
         "The network module's polling interval is not a valid number of seconds.",
         "فترة الاستعلام في وحدة الشبكة ليست عدد ثوان صالحا.",

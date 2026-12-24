@@ -185,6 +185,11 @@ _CAUSES = (
      "لا شيء يستمع على المضيف والمنفذ."),
     ("timeout", "The host did not answer in time. لم يجب المضيف في الوقت."),
     ("does not exist", "The database or role does not exist. قاعدة البيانات أو الدور غير موجود."),
+    ("too many clients", "The database has no free connection. لا اتصال شاغر في قاعدة البيانات."),
+    ("remaining connection slots", "The database has no free connection. "
+     "لا اتصال شاغر في قاعدة البيانات."),
+    ("closed the connection", "The database closed the connection at once. "
+     "أغلقت قاعدة البيانات الاتصال فورا."),
     ("ssl", "The encrypted connection failed. فشل الاتصال المشفر."),
 )
 _UNREADABLE = (
