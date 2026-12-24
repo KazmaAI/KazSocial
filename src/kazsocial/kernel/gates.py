@@ -787,18 +787,41 @@ def testing_import_problems(root: Path) -> list[str]:
     return sorted(out)
 
 
+def network_id_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """Each id a module declares in ``NETWORKS`` ends in ``.network``.
+
+    The installed profile rules tell a network by that ending, so a network named
+    otherwise can be turned on with no circuit and no public approval set.
+    """
+    from kazsocial.kernel.registry import RegistryKind, declarations
+
+    out = []
+    for module in modules:
+        # A declaration that cannot be read is reported when the registries are built.
+        for kind, item in declarations(module)[0]:
+            found = getattr(item, "id", None)
+            if kind is RegistryKind.NETWORKS and not str(found).endswith(".network"):
+                out.append(note(
+                    "network_id_suffix",
+                    f"{module.id}: the network id {found!r} does not end in .network",
+                ))
+    return out
+
+
 def readiness_problems(
     modules: Sequence[ModuleInfo],
     port_methods: Sequence[tuple[str, object, object]] = (),
 ) -> list[str]:
     """What startup and the module check both refuse, without changing anything.
 
-    The request window, the platform layer, the single home of each SDK and the
-    call shape of each port method. *port_methods* is ``(label, implementation, port method)``.
+    The request window, the platform layer, the single home of each SDK, the
+    spelling of each network id and the call shape of each port method.
+    *port_methods* is ``(label, implementation, port method)``.
     """
     out = list(request_window_problems(request_timeout_files(modules)))
     out.extend(platform_layer_problems(modules))
     out.extend(sdk_owner_problems(modules))
+    out.extend(network_id_problems(modules))
     for label, impl, original in port_methods:
         if not same_call_shape(impl, original):
             out.append(note("wrong_port_signature", f"{label} wrong port signature"))

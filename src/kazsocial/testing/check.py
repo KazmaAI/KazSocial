@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
+from kazsocial.kernel.diagnostics import note
 from kazsocial.kernel.loader import ModuleInfo
 from kazsocial.modules.security.adapters.isolate import OutsideSocket, guard
 
@@ -571,8 +572,12 @@ def _cell(name: str, nullable: str, default: str, udt: str, account: str = _ACCO
         return _SKIP
     if udt == "uuid":
         return uuid.uuid4()
-    if udt in {"text", "varchar"}:
+    if udt in {"text", "varchar", "bpchar", "citext", "name"}:
         return "check"
+    if udt.startswith("_"):
+        return "{}"
+    if udt in {"bytea", "xml", "hstore", "tsvector"}:
+        return ""
     if udt in {"int2", "int4", "int8"}:
         return 0
     if udt == "bool":
@@ -594,8 +599,8 @@ def _module_fixtures(
     """The module's declared fixture values, from an optional ``fixtures.py``.
 
     ``ROWS`` maps a table to column values the check uses instead of its
-    synthetic ones. It supplies values and nothing else: a text column named
-    there is still a content copy unless the database limits it to a closed set.
+    synthetic ones. It supplies values and nothing else: a column named
+    there is still proved unless its type holds no words or the database closes it.
     """
     import importlib
 
@@ -670,6 +675,8 @@ def _insert_sql(
             "Name the table with lowercase letters and underscores.",
             "سمّ الجدول بأحرف صغيرة وشرطات سفلية.",
         )
+    from kazsocial.testing.deletion import _types, _unplain, plain_problem
+
     columns = _columns(table)
     if not columns:
         return _item(
@@ -678,9 +685,22 @@ def _insert_sql(
             "Create the table in migrations/.",
             "أنشئ الجدول في migrations/.",
         )
+    for name in _unplain([name for name, *_rest in columns]):
+        return explain(plain_problem(table, name))
+    types = _types(lambda sql: _psql(_DATABASE, sql), table)
     names: list[str] = []
     values: list[str] = []
     for name, nullable, default, udt in columns:
+        if types[name].generated:
+            # The database computes it, so no insert names it.
+            if overrides and name in overrides:
+                return explain(note(
+                    "generated_in_rows",
+                    f"{table}.{name} is generated, and fixtures.ROWS gives it a value. "
+                    "Give the value to the columns it is computed from",
+                    detail=f"{table}.{name}",
+                ))
+            continue
         if overrides and name in overrides:
             names.append(name)
             values.append(_sql_text(overrides[name]))
@@ -688,8 +708,8 @@ def _insert_sql(
         value = _cell(name, nullable, default, udt, account)
         if value is _SKIP:
             continue
-        if not name.isidentifier():
-            continue
+        if value == "check" and udt in {"varchar", "bpchar"}:
+            value = value[:types[name].length]
         names.append(name)
         values.append(_sql_text(value))
     return f"insert into {table} ({', '.join(names)}) values ({', '.join(values)});"
@@ -777,15 +797,19 @@ def _probe_value(udt: str) -> object:
 
 def _probe_row(table: str, fixtures: dict[str, object] | None) -> dict[str, object]:
     """Fixture values, plus a typed value for each unique column the fixture does not set."""
-    from kazsocial.testing.deletion import _foreign_columns
+    from kazsocial.testing.deletion import _foreign_columns, _types
 
     row = dict(fixtures or {})
-    types = {name: udt for name, _nullable, _default, udt in _columns(table)}
+    udts = {name: udt for name, _nullable, _default, udt in _columns(table)}
+    types = _types(lambda sql: _psql(_DATABASE, sql), table)
     foreign = _foreign_columns(lambda sql: _psql(_DATABASE, sql), table)
     for name in sorted(_unique_names(table)):
         if name in row or name in {"tenant_id", "account_id", "id"} or name in foreign:
             continue
-        row[name] = _probe_value(types.get(name, "text"))
+        if types[name].generated:
+            continue
+        value = _probe_value(udts.get(name, "text"))
+        row[name] = value[:types[name].length] if isinstance(value, str) else value
     return row
 
 
@@ -1039,6 +1063,49 @@ def _one_row_keys(table: str) -> str:
     )
 
 
+def _organisation_tables(module: ModuleInfo) -> list[str]:
+    """The created tables that hold an organisation's rows: all but the global ones."""
+    return [name for name in _actual(module) if name not in module.manifest.global_tables]
+
+
+def _shared_tables(module: ModuleInfo) -> list[Explained]:
+    """A global table has no organisation, and the runtime role may only read it.
+
+    The runtime's own preparation takes every write grant on a table with no
+    ``tenant_id`` from the runtime role. It does not take a grant to everyone,
+    and it cannot stop a ``security definer`` function.
+    """
+    out: list[Explained] = []
+    for table in sorted(set(_actual(module)) & set(module.manifest.global_tables)):
+        if any(name == "tenant_id" for name, *_rest in _columns(table)):
+            out.append(explain(note(
+                "global_table_has_tenant",
+                f"{module.id}: {table}: a global table has tenant_id",
+            )))
+            continue
+        # A write in a function's whole definition: any schema, a quoted or
+        # qualified name, and a body written in SQL's own form.
+        written = (
+            r"\m(insert\s+into|update|delete\s+from|merge\s+into)\s+(only\s+)?"
+            r'("?\w+"?\s*\.\s*)?"?' + table + r'(?!\w)|\mtruncate\M[^;]*\m' + table + r"\M"
+        )
+        writable = _psql(_DATABASE, (
+            f"select has_table_privilege('{_ROLE}', 'public.{table}', "
+            "'insert, update, delete, truncate') or "
+            f"has_any_column_privilege('{_ROLE}', 'public.{table}', 'insert, update') or "
+            "exists (select 1 from pg_proc p where case when p.prosecdef "
+            "and p.prokind in ('f', 'p') then pg_get_functiondef(p.oid) ~* "
+            f"'{written}' else false end);"
+        )).strip()
+        if writable != "f":
+            out.append(explain(note(
+                "global_table_writable",
+                f"{module.id}: {table}: a global table can be written at run time, "
+                "by a grant to everyone or a security definer function",
+            )))
+    return out
+
+
 def _prove(
     modules: Sequence[ModuleInfo], fixtures: dict[str, dict[str, object]] | None = None,
 ) -> list[Explained]:
@@ -1056,18 +1123,28 @@ def _prove(
     proved = False
     for module in networks:
         _doing(f"Proving deletion for {module.id}.", f"يجري إثبات الحذف لـ {module.id}.")
+        owned = tuple(_organisation_tables(module))
+        shared = sorted(set(_actual(module)) - set(owned))
+        if shared:
+            names = ", ".join(shared)
+            _done(
+                f"Shared tables of {module.id}, read-only at run time, not proved for "
+                f"deletion: {names}. Put nothing a network sent in them.",
+                f"جداول {module.id} المشتركة للقراءة فقط وقت التشغيل ولم يثبت حذفها: "
+                f"{names}. لا تضع فيها ما أرسلته شبكة.",
+            )
         try:
-            if not content_tables(run, module, tuple(_actual(module))):
+            if not content_tables(run, module, owned):
                 _state["no_copy"].add(module.id)
                 _done(
                     f"No table of {module.id} holds a copy of content; no deletion to prove.",
                     f"لا جدول في {module.id} يحمل نسخة من المحتوى، فلا حذف يُثبت.",
                 )
                 continue
-            for table, _columns_of in content_tables(run, module, tuple(_actual(module))):
+            for table, _columns_of in content_tables(run, module, owned):
                 run(_one_row_keys(table))
             problems = prove_deletion(
-                run, module, _TENANT, _account_for(module.id), tables=tuple(_actual(module)),
+                run, module, _TENANT, _account_for(module.id), tables=owned,
                 rows=fixtures or {},
             )
         except RuntimeError as exc:
@@ -1210,7 +1287,7 @@ def _database_body(
         fixtures.update(declared)
     for module in modules:
         account = _account_for(module.id) if _kind(module) == "network" else _ACCOUNT
-        for table in _actual(module):
+        for table in _organisation_tables(module):
             statement = _insert_sql(table, account, fixtures.get(table))
             if isinstance(statement, Explained):
                 return [statement]
@@ -1223,7 +1300,10 @@ def _database_body(
                     "Make a row insertable with tenant_id and the columns you require.",
                     "اجعل الصف قابلا للإدراج مع tenant_id والأعمدة المطلوبة.",
                 )]
-    secured = _security([table for module in modules for table in _actual(module)], fixtures)
+    secured = _security(
+        [table for module in modules for table in _organisation_tables(module)], fixtures)
+    for module in modules:
+        secured.extend(_shared_tables(module))
     if secured:
         return secured
     _done(
@@ -1291,6 +1371,7 @@ def _check(wanted: Sequence[str]) -> list[Explained]:
             "ثبّت حزمتك. اسم المدخل هو معرّف الوحدة.",
         )]
     from kazsocial.testing.profiles import profile_notice_items, profile_problems
+    from kazsocial.testing.support import others_faults
 
     selected, compared = modules_under_check(plugins, wanted)
     installed = tuple(find_builtin()) + compared
@@ -1314,6 +1395,12 @@ def _check(wanted: Sequence[str]) -> list[Explained]:
             out.extend(explain(item) for item in found)
         else:
             _done("Profiles validated.", "تم التحقق من ملفات التعريف.")
+    for item in others_faults(selected, installed):
+        print(
+            "Notice, not a fault of the checked module: startup will refuse this "
+            "installation. تنبيه وليس خطأ في الوحدة المفحوصة: سيرفض بدء التشغيل هذا التثبيت."
+        )
+        _print(explain(item))
     out.extend(_database(installed, selected))
     return [item for item in out if not _answered_by_the_database(item)]
 

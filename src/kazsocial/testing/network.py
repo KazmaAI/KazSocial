@@ -29,7 +29,10 @@ _DELETION_TRIGGER = re.compile(
 # "update of lifted_at" does not fire when a before trigger clears lifted_at
 # and the statement only sets kind. Kind must be in the column list, or the
 # trigger must fire for every column.
-_COPY_TYPE = re.compile(r"\b(?:text|varchar|jsonb?|bytea)\b", re.IGNORECASE)
+_COPY_TYPE = re.compile(
+    r"\b(?:text|varchar|jsonb?|bytea|citext|bpchar|char|character|xml|hstore|tsvector)\b",
+    re.IGNORECASE,
+)
 #: What can hold no content, by the deletion proof's own reading of the catalogue
 #: (``kazsocial.testing.deletion``): the two ids, and a text column the table
 #: itself limits to a list of literals.
@@ -41,7 +44,8 @@ _CLOSED = (
 )
 _TABLE_CHECK = re.compile(rf"\s*(?:constraint\s+\w+\s+)?{_CLOSED}\s*", re.IGNORECASE)
 _TEXT_COLUMN = re.compile(
-    r"\s*(\w+)\s+(?:text|varchar|character\s+varying)\b(?:\s*\(\s*\d+\s*\))?(?!\s*(?:\[|array\b))",
+    r"\s*(\w+)\s+(?:text|varchar|character\s+varying|citext|bpchar|char|character)\b"
+    r"(?:\s*\(\s*\d+\s*\))?(?!\s*(?:\[|array\b))",
     re.IGNORECASE,
 )
 _TABLE = re.compile(r"create\s+table\s+(?:if\s+not\s+exists\s+)?\w+\s*\(", re.IGNORECASE)

@@ -12,6 +12,7 @@ and the examples installed in the environment that runs the script.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import re
 import subprocess
@@ -39,6 +40,32 @@ def clean_environment() -> dict[str, str]:
     }
 
 
+def _not_collected(ids: list[str]) -> list[str]:
+    """Test files under ``tests/`` that pytest passed over, wholly or in part.
+
+    A file skipped while it is imported lists no id and leaves the collection
+    successful. So each test a file writes must be among the ids.
+    """
+    path = Path(__file__).resolve().parents[1] / "tests" / "example_runs.py"
+    spec = importlib.util.spec_from_file_location("kazsocial_example_runs", path)
+    runs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runs)
+    listed: dict[str, set[str]] = {}
+    for item in ids:
+        file, _, rest = item.partition("::")
+        listed.setdefault(file, set()).add(rest.split("[", 1)[0].split("::")[-1])
+    missing = []
+    for found in runs.test_files(ROOT / "tests"):
+        file = found.relative_to(ROOT).as_posix()
+        if file not in listed:
+            missing.append(file)
+            continue
+        missing.extend(
+            f"{file}::{name}" for name in runs._written(found) if name not in listed[file]
+        )
+    return missing
+
+
 def collect() -> list[str]:
     """Every test id. A collection problem ends the run."""
     done = subprocess.run(
@@ -50,6 +77,10 @@ def collect() -> list[str]:
     ids = [line.strip() for line in done.stdout.splitlines() if "::" in line]
     if done.returncode or not ids or len(ids) != len(set(ids)):
         sys.exit(f"The tests could not be collected.\n{done.stdout[-3000:]}{done.stderr[-1000:]}")
+    missing = _not_collected(ids)
+    if missing:
+        sys.exit("These written tests were not collected, so they would not run: "
+                 + ", ".join(missing))
     return ids
 
 

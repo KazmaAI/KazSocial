@@ -119,9 +119,29 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
     from kazsocial.kernel.gates import readiness_problems
 
     # Shapes are reported by port_method_problems. Startup passes them in.
-    out.extend(readiness_problems(installed))
+    # Another module's fault does not refuse this one: see others_faults.
+    out.extend(item for item in readiness_problems(installed) if _names(item, module))
     # An SDK with two homes is found by both checks above: say it once.
     return list(dict.fromkeys(out))
+
+
+def _names(problem: str, module: ModuleInfo) -> bool:
+    """Whether a readiness problem names *module*, by its id or its package."""
+    package = getattr(module, "package", module.id)
+    names = (f"{module.id}:", f"{module.id}/", f"{package}:")
+    return problem.startswith(names)
+
+
+def others_faults(
+    checked: Sequence[ModuleInfo], installed: Sequence[ModuleInfo],
+) -> list[str]:
+    """What startup refuses that names none of the *checked* modules."""
+    from kazsocial.kernel.gates import readiness_problems
+
+    return [
+        item for item in readiness_problems(installed)
+        if not any(_names(item, module) for module in checked)
+    ]
 
 
 def _field_list(problem: str, name: str) -> list[str]:

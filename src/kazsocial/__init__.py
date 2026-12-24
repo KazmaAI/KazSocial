@@ -43,6 +43,10 @@ _SDK = _say(
     "Two modules claim one vendor SDK, so KazSocial will not serve.",
     "وحدتان تدّعيان حزمة SDK واحدة، ولن يعمل KazSocial.",
 )
+_NETWORK_ID = _say(
+    "A network id does not end in .network, so KazSocial will not serve.",
+    "معرف شبكة لا ينتهي بـ .network، ولن يعمل KazSocial.",
+)
 _SHAPE = _say(
     "A call does not match its port, so KazSocial will not serve.",
     "استدعاء لا يطابق منفذه، ولن يعمل KazSocial.",
@@ -95,6 +99,9 @@ async def start(migrations: object, db: object) -> Started:
         if "sdk_has_two_owners" in codes:
             found = next(p for p in problems if getattr(p, "code", "") == "sdk_has_two_owners")
             raise StartRefused(_SDK) from ConfigError(found)
+        if "network_id_suffix" in codes:
+            found = next(p for p in problems if getattr(p, "code", "") == "network_id_suffix")
+            raise StartRefused(_NETWORK_ID) from ConfigError(found)
         raise StartRefused(_LAYER) from ConfigError(problems[0])
     try:
         registries = registries_at_start(modules)

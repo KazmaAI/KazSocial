@@ -98,7 +98,9 @@ python scripts/new_module.py --taken
 ```
 
 `river` is the platform name. `--title-ar` is required. The command
-refuses a title that has no Arabic letter. A network's prefix defaults to
+refuses a title that has no Arabic letter. Every id in `NETWORKS` ends in
+`.network`: the profile rules tell a network by that ending, so the check and
+startup refuse another spelling. A network's prefix defaults to
 `river.`. A channel copy's prefix defaults to `riverch.`, so the two do not
 overlap. The module id is the prefix and the kind (`riverch.channel`), and
 its tables start with the prefix too (`riverch_chats`); `--prefix` changes
@@ -1186,16 +1188,49 @@ refuses that word. Ship `fixtures.py` beside the package with
 `ROWS = {"<table>": {"<column>": <value>}}`; the check uses those values for
 the insert, the row-security probe and the deletion proof. A value is a `str`,
 `int`, `float`, `Decimal`, `bool`, `date`, `datetime`, `UUID` or `None`. ROWS
-supplies values only: it never exempts a text column from the deletion proof. The
-proof reads the database catalogue, and a text column is not a content copy
-only when the database itself limits it to a closed set: an enum type or a
-CHECK of literals. A foreign key does not. `id` and `external_id` are ids,
-not copies. A module whose tables hold no content copy needs no
-`on_network_deletion` and no deletion trigger. Write the CHECK in the
+supplies values only: it never exempts a column from the deletion proof. The
+proof reads the database catalogue. Every column can hold words, and so is a
+content copy, unless its type holds none (uuid, numbers, bool, dates and times,
+inet, vector, ranges of numbers or dates, and arrays of these) or the database
+itself limits it to a closed set: an enum type, or a CHECK of literals on the
+table or on the column's own domain (not on a domain under it). Arrays,
+`json`, `jsonb`, `bytea`, `xml`, `citext`, `char(n)`, `varchar(n)` and
+`tsvector` are copies. A foreign key does not close a column. `id` and
+`external_id` are ids, not copies. A column name is lower-case letters, digits
+and underscores: the check refuses one that needs quotes. A module whose tables
+hold no content copy
+needs no `on_network_deletion` and no deletion trigger. Write the CHECK in the
 `create table`, as `check (state in ('open', 'closed'))`: the check reads it
-there. A content column with a format
-constraint (a length or a pattern) is proved with the value ROWS gives.
-When in doubt, the column is a content copy, and a tombstone must clear it.
+there.
+
+The proof writes a probe in the column's own type, cut to its declared length.
+A deletion leaves `''` or NULL; `{}`, `[]`, `""` or `null` in `json` and
+`jsonb`; empty `bytea`; an empty array. `external_id` is text: the check's
+made-up ids are cut to its declared length.
+
+A generated column (and an identity column that is always generated) is in no
+insert of the check, and `ROWS` may not give it a value. One computed only from
+columns that can hold no words, such as `coalesce(draft_id::text, '')`, is not
+a copy. Any other is read: the probe written in its sources must fill it, so
+give a source a `ROWS` value that does, and it must be empty once they are.
+
+`ROWS` gives the probe. A second row beside it takes the check's own word where
+the column accepts it, so a unique column named in `ROWS` still works; one that
+accepts only the `ROWS` value cannot be proved, and the check names it.
+
+For a column with a format
+constraint (a length or a pattern), or of a type of your own, give the probe in
+ROWS as the text the database casts, such as `"(back,front)"` for a composite;
+the check names the column it cannot write. When in doubt, the column is a
+content copy, and a tombstone must clear it.
+
+**Global tables.** A table in `global_tables` in `module.toml` belongs to no
+organisation: no `tenant_id`, no row security, and no deletion proof. The
+runtime role may only read it, so fill it from a migration and put nothing a
+network sent in it. The check refuses one that a grant to everyone or a
+`security definer` function, in any schema, could write (`insert`, `update`,
+`delete`, `merge`, `truncate`). It cannot see a write that such a function
+builds as dynamic SQL, or makes by calling another function.
 
 **The signed webhook.** A wired `verify_webhook` also needs `SIGNED_WEBHOOK`
 in that file. The check accepts the fixture, refuses an altered body, and
@@ -1208,7 +1243,9 @@ stale case only then. Omitting the timestamp without that page is a
 problem, not a pass. A shared token that does not sign the body sets
 `no_body_binding` to that kind of page. Without it, an altered body must
 be refused. `external_id`, when set, must come back from `receive` or
-`parse_webhook`. The channel starter shows the shape in
+`parse_webhook`. A staff channel's signed `body` must be one `parse_webhook`
+reads as at least one message or button press, and each item must be an
+`IncomingMessage` with the port's types. The channel starter shows the shape in
 [templates/channel/kazsocial_desk_channel/fixtures.py](../templates/channel/kazsocial_desk_channel/fixtures.py),
 and the network starter in
 [templates/network/kazsocial_place_network/fixtures.py](../templates/network/kazsocial_place_network/fixtures.py).
@@ -1862,6 +1899,12 @@ check. Each key your `for_check` does not supply is stood in:
 - `database`: stores nothing. A statement on a table named in `fixtures.ROWS`
   finds that row; any other finds nothing. Declare every column your statement
   asks for: a row that lacks one is not found, as no real row lacks one.
+  `execute` counts one row for a declared table and none for another;
+  `execute_many` counts each of its rows the same way.
+- `connection`: a channel method gets a whole `ChannelConnection` of your
+  option. `secret_refs` holds `bot_token` and `webhook_secret`, which resolve in
+  the stand-in vault. Name any other reference or setting in `fixtures.py`, as
+  `CONNECTION = {"secret_refs": ["app_token"], "settings": {"team": "made-up"}}`.
 - `secrets`: every reference resolves to one made-up value. `put`, `rotate`,
   `delete`, `destroy_version`, `seal_value` and `open_value` work too, so a
   token renewal runs; a value put or rotated is what resolves afterwards.
@@ -2991,13 +3034,12 @@ wire a send, read the URL from the adapter's config under a key you choose.
 `module_config={"desk.channel": {"base_url": ...}}`, with your channel's id.
 Tests pass a loopback URL.
 
-**A refused card.** A wired method may still raise `NotWired` when it
-refuses an argument it cannot act on, such as a card with no body. The check
-accepts an answer or `NotWired`, not another error. The method's own option
-may still say wired. At run time the effect journal records a `NotWired`
-raised inside a send as an unknown outcome, which is never retried. A real
-send refused before anything left raises `RefusedBeforeEffect`, which the
-journal records as refused.
+**A refused card.** A wired method that refuses an argument before anything
+leaves, such as a card with no body, raises `RefusedBeforeEffect`, which the
+effect journal records as refused. Do not raise `NotWired` for it: the check
+refuses a wired channel method that raises `NotWired`, and at run time one
+raised inside a send is recorded as an unknown outcome, which is never retried.
+The check calls a wired method with a whole card and expects an answer.
 
 **A privacy policy.** A module ships none. The organisation publishes its
 own; the module records the platform's terms and its data duties in
