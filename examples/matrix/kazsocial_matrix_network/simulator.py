@@ -25,6 +25,7 @@ class Homeserver:
         #: faults, each used once: "sync_429", "send_429", "lose_send"
         self.faults: list[str] = []
         self._n = 0
+        self._clock = 0
 
     def _id(self, mark: str) -> str:
         self._n += 1
@@ -34,8 +35,9 @@ class Homeserver:
         self.tokens[token] = user
 
     def _event(self, room: str, kind: str, sender: str, content: dict, **more) -> str:
+        self._clock = max(self._clock + 1, int(time.time() * 1000))
         event = {"type": kind, "sender": sender, "content": content, "event_id": self._id("$"),
-                 "origin_server_ts": int(time.time() * 1000) + self._n % 7, **more}
+                 "origin_server_ts": self._clock, **more}
         self.log.append(("event", room, event))
         return event["event_id"]
 

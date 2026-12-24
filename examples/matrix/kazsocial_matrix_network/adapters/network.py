@@ -109,7 +109,8 @@ class _Session:
 
     async def encrypted(self, room: str) -> bool:
         path = f"/rooms/{quote(room, safe='')}/state/m.room.encryption"
-        return await self.read(path, missing_ok=True) is not None
+        found = await self.read(path, missing_ok=True)
+        return found is not None and "algorithm" in found
 
 
 class MatrixNetwork(Adapter, NetworkPort, MatrixPort):
@@ -205,10 +206,15 @@ class MatrixNetwork(Adapter, NetworkPort, MatrixPort):
                 events = await self._gap(session, room, timeline["prev_batch"], since, state["f"]) + events
             found.extend(await self._read_room(session, account, room, events, state))
         state["s"] = next_batch
-        if state["f"] is None:  # the first sync: everything so far is history
-            now = int(time.time() * 1000)
-            state["f"] = now
-            state["h"] = max(state["h"] or 0, now)
+        if state["f"] is None:  # the first sync: everything in it is history
+            # The homeserver's own times where it showed any, since our clock
+            # and its clock may differ. Otherwise five minutes of allowance.
+            seen = max((
+                event.get("origin_server_ts", 0)
+                for joined in (rooms.get("join") or {}).values()
+                for event in (joined.get("timeline") or {}).get("events") or ()
+            ), default=int(time.time() * 1000) - 300_000)
+            state["f"] = state["h"] = seen
         return FetchResult(interactions=tuple(found), cursor=json.dumps(state))
 
     @staticmethod

@@ -56,3 +56,31 @@ came only from not being able to run anything on the development PC.
 12. **unclear** Section 2 tells me to read the terms but not what to do when an
     organisation runs its own server with its own terms: a profile is one file
     for everyone.
+
+## From the first run (run 51597604173)
+
+13. **unclear** Module check, `platform_terms`. Exact message: "problem:
+    matrix.network: A profile that turns a network on must record the platform
+    terms." / "what to do: Record the terms in both languages, with a date and
+    an https page." My profile had a notice with both languages, an https
+    `source` and `terms_read = "2026-12-24"`. The message does not say what is
+    missing or in which notice. I guessed the date must also be written inside
+    the `en` and `ar` text, and gave every notice a `source`. Wanted: "Write
+    the date inside both texts" in section 3, and the same in the message.
+14. **blocker** (until worked around) Module check,
+    `does_not_complete_against_its_own_simulator`. Exact message: "send_private
+    does not complete against its own simulator (refused)". It was not my
+    simulator: it was the check's stand-in, which answers every request with
+    status 200 and the one `HTTP_ANSWER` body. An adapter that reads before it
+    sends (is the room encrypted? is the person still there?) must make one
+    body satisfy every endpoint, and may not treat "200" as an answer. The
+    message names neither the refusal's `detail` nor the request. Wanted: "The
+    same `HTTP_ANSWER` answers every request of a method; put every field each
+    of them reads in that one body", and the refusal's detail in the message.
+15. **wrong/unclear** A send refused with `rate_limited` and `not_before`
+    leaves a `conv_publications` row in state `failed` with the reason, then a
+    second row `published`. The guide says "The reply waits"; it does not say a
+    failed publication is recorded.
+16. No local checks: three test-side mistakes of mine (a simulator clock that
+    was not strictly increasing, and 13 and 14) each needed a run of several
+    minutes to see.

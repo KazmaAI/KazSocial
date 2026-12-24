@@ -376,6 +376,12 @@ async def main(owner: str, key_file: Path) -> None:
     puts = [c for c in sim.calls[calls:] if c.startswith("PUT")]
     note("the send request was made once", len(puts) == 1, str(len(puts)))
     show("lost answer")
+    with psycopg.connect(owner) as c:
+        newest = c.execute(
+            "select state, external_id from conv_publications order by created_at desc limit 1"
+        ).fetchone()
+    note("reconcile recorded the lost send as published",
+         bool(newest and newest[0] == "published" and newest[1]), str(newest))
 
     await runtime.stop()
     server.shutdown()
