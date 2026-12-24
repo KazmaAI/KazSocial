@@ -241,7 +241,7 @@ def test_a_card_goes_out_inside_the_journal_and_without_a_permit(monkeypatch) ->
         return True
 
     async def stored(ctx, request_id, found, draft_id, number, card_id):
-        return card_id
+        return card_id, None
 
     effects = Effects()
     desk = ApprovalDesk(None, Adapter(), None, nothing, links=Links(), effects=effects)

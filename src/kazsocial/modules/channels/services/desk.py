@@ -585,22 +585,20 @@ class ApprovalDesk:
                 "insert into channel_messages (id, tenant_id, connection_id, direction, "
                 "external_chat_id, external_message_id, member_id, kind, body, "
                 "approval_request_id, effect_id, sent_at) "
-                "select gen_random_uuid(), e.tenant_id, l.connection_id, 'outbound', "
+                "select gen_random_uuid(), c.tenant_id, l.connection_id, 'outbound', "
                 "l.external_chat_id, e.external_id, l.member_id, 'card', "
-                "nullif(v.text, ''), c.approval_request_id, e.id, e.finished_at "
-                "from effect_journal e "
-                "join channel_approval_cards c on c.tenant_id = e.tenant_id "
-                "and e.idempotency_key = 'channel.card:' || c.approval_request_id::text "
+                "kazsocial_draft_version_text(c.tenant_id, c.draft_id, c.draft_version), "
+                "c.approval_request_id, e.id, e.finished_at "
+                "from kazsocial_effects_noted(%s, 'channel.card', %s) e "
+                "join channel_approval_cards c on "
+                "e.idempotency_key = 'channel.card:' || c.approval_request_id::text "
                 "|| ':' || c.link_id::text "
                 "join channel_links l on l.tenant_id = c.tenant_id and l.id = c.link_id "
-                "left join conv_draft_versions v on v.tenant_id = c.tenant_id "
-                "and v.draft_id = c.draft_id and v.number = c.draft_version "
-                "where e.tenant_id = %s and e.kind = 'channel.card' and e.status = 'done' "
-                "and e.detail = %s and l.connection_id = %s "
+                "where c.tenant_id = %s and l.connection_id = %s "
                 "and l.external_chat_id is not null and not exists ("
-                "select 1 from channel_messages m where m.tenant_id = e.tenant_id "
+                "select 1 from channel_messages m where m.tenant_id = c.tenant_id "
                 "and m.effect_id = e.id) on conflict do nothing",
-                (ctx.tenant_id, _NOTE_OWED, connection.id),
+                (ctx.tenant_id, _NOTE_OWED, ctx.tenant_id, connection.id),
             )
             return await session.fetch_all(
                 "update channel_card_cleanups set attempts = attempts + 1, "
@@ -882,9 +880,12 @@ class ApprovalDesk:
             # The rule the database would enforce, asked first: a member who may
             # not decide gets a refusal, not the database's own error.
             blocked = await session.fetch_value(
+                # A decision is only ever made by a card, so the member's own cards
+                # say whether they decided, on whichever link.
                 "select coalesce(kazsocial_approval_block(%s, %s, %s), "
-                "case when exists (select 1 from approval_decisions where tenant_id = %s "
-                "and request_id = %s and decided_by = %s) then 'already decided' end)",
+                "case when exists (select 1 from channel_approval_cards where tenant_id = %s "
+                "and approval_request_id = %s and member_id = %s "
+                "and status in ('accepted', 'rejected')) then 'already decided' end)",
                 (ctx.tenant_id, link["member_id"], card["approval_request_id"],
                  ctx.tenant_id, card["approval_request_id"], link["member_id"]),
             )

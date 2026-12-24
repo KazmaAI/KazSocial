@@ -35,6 +35,9 @@ reproduced: `tests/test_round6b_desk.py` failed on the unrepaired code.
 - **modules-13.** `OutgoingCard.expires_at` is the stored expiry. A late press
   is told that the card expired.
 - The desk also handles a command that carries no `text`.
+- Outside this area, two small migrations let the desk finish a card's record
+  without reading other modules' tables: `effects/0011_effects_noted.sql` and
+  `conversations/0038_version_text.sql`.
 
 ## Choices
 

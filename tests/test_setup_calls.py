@@ -735,8 +735,12 @@ def test_an_approval_that_expired_while_suspended_stays_expired(ready, tmp_path)
             assert await world.request_status() == "pending"  # not even marked yet
             await _suspend(world.s, world.ctx, TenantStatus.ACTIVE)
             await world.turn()
-            with pytest.raises(PolicyRefused, match="you may not decide this request"):
-                await world.press()
+            # The delivery is taken and the presser is told it was not counted.
+            assert await world.press()
+            assert any(
+                "you may not decide this request" in str(sent.get("text", ""))
+                for sent in world.script.Stand.cards if "callback_query_id" in sent
+            )
             await world.turn()
             assert await world.request_status() == "expired"
             assert await world.published() == ()
@@ -998,8 +1002,13 @@ def test_a_reviewer_suspended_after_the_card_cannot_approve(ready, tmp_path, mon
         dsn = await admin.reveal_connection(ready.migrator.config["dsn_ref"])
         await ready.migrator.execute(f"create database {name}")
         try:
-            with pytest.raises(PolicyRefused, match="your membership is not active"):
+            # The script's press is taken and counts for nothing, so no reply leaves.
+            with pytest.raises(AssertionError):
                 await script.main(make_conninfo(dsn, dbname=name), tmp_path / "master.key")
+            assert any(
+                "your membership is not active" in str(sent.get("text", ""))
+                for sent in script.Stand.cards if "callback_query_id" in sent
+            )
 
             async def account(session):
                 return await session.fetch_value("select id from conv_accounts")
