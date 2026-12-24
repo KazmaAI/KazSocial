@@ -1,0 +1,97 @@
+"""What the platform said of the account or the message holds beside an unknown send.
+
+The adapter raises it after a write that may have delivered, so the send ends
+unknown. The account is still closed or marked, and a gone message cleared.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+import test_round7_inlet as inlet
+import test_round8_consent as consent
+import test_round8_send as send
+from kazsocial.kernel import callguard
+from kazsocial.kernel.errors import ContentGone, CredentialsRefused
+from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
+
+#: The write got no definite answer, or was answered with success.
+_WRITES = pytest.mark.parametrize("status", [500, 200], ids=["lost", "answered"])
+
+
+def _says_after_a_write(world, status: int, said: BaseException) -> None:
+    async def reply(*_args):
+        # What the client tells the guard of a request that left.
+        callguard.current().departs(
+            "POST", "https://example.invalid/send", {}, b"made up").answered(status)
+        raise said
+
+    world.sender.reply = reply
+
+
+async def _outcomes(ready, account) -> str:  # noqa: F811
+    """The publication's state and its effect's status."""
+    return await consent._sql(ready, (
+        "select string_agg(p.state || ':' || j.status, ',') from conv_publications p "
+        "join effect_journal j on j.id = p.effect_id "
+        f"where p.account_id = '{account}'"))
+
+
+async def _account(ready, account) -> str:  # noqa: F811
+    return await consent._sql(ready, (
+        "select status || ':' || (withdrawn_at is not null)::text "
+        f"from conv_accounts where id = '{account}'"))
+
+
+@_WRITES
+def test_a_withdrawal_heard_after_a_write_closes_the_account(ready, status) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await consent._asking(ready, "public-reply", f"r9-said-gone-{status}")
+        _says_after_a_write(world, status, consent._withdrawn())
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        assert await _outcomes(ready, world.account_id) == "outcome_unknown:unknown"
+        assert await _account(ready, world.account_id) == "disconnected:true"
+
+    run(body())
+
+
+@_WRITES
+def test_the_withdrawal_is_stored_with_the_note(ready, status) -> None:  # noqa: F811
+    """The worker stops at the journal: the account is closed all the same."""
+    async def body() -> None:
+        world = await consent._asking(ready, "public-reply", f"r9-said-note-{status}")
+        _says_after_a_write(world, status, consent._withdrawn())
+
+        async def dies(*args, **kwargs):
+            raise RuntimeError("the worker stopped")
+
+        world.flows._effects._journal.finish = dies
+        with pytest.raises(RuntimeError):
+            await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        assert await _account(ready, world.account_id) == "disconnected:true"
+
+    run(body())
+
+
+@_WRITES
+def test_a_refused_sign_in_heard_after_a_write_is_marked(ready, status) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await consent._asking(ready, "public-reply", f"r9-said-sign-{status}")
+        _says_after_a_write(world, status, CredentialsRefused("made up"))
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        assert await _outcomes(ready, world.account_id) == "outcome_unknown:unknown"
+        assert await _account(ready, world.account_id) == "needs_reauth:false"
+
+    run(body())
+
+
+@_WRITES
+def test_a_message_said_gone_after_a_write_is_cleared(ready, status) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await send._gone_world(ready, f"r9-said-content-{status}")
+        _says_after_a_write(world, status, ContentGone("made up"))
+        await send.repair._route_automatic(world)
+        assert await _outcomes(ready, world.account_id) == "outcome_unknown:unknown"
+        assert await inlet._interaction(world) == "|true"
+
+    run(body())
