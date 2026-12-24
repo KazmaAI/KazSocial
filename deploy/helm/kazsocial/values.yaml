@@ -31,6 +31,8 @@ database:
   port: 5432
   name: kazsocial
   sslmode: verify-full
+  # The Secret (key: ca.crt) of the authority the migrate job checks the server against.
+  sslRootCertSecret: ""
   # Existing Secrets holding each role's password (key: password).
   ownerPasswordSecret: kazsocial-db-owner
   appPasswordSecret: kazsocial-db-app

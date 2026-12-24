@@ -108,6 +108,8 @@ OPTIONS: tuple[Option, ...] = (
         "deploy.container_image", Area.DEPLOYMENT,
         B("Container image (non-root, Python 3.12)", "صورة حاوية (دون صلاحيات الجذر، Python 3.12)"),
         "py:kazsocial.config.deployment:main",
+        status=Status.WIRED,
+        notes="Installs itself with hash-pinned packages. Each process role is its own option.",
     ),
     Option(
         "deploy.graceful_shutdown", Area.DEPLOYMENT, B("Graceful shutdown", "إيقاف سلس"),
@@ -147,6 +149,8 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "deploy.roles.migrate", Area.DEPLOYMENT, B("Migration step", "خطوة الترحيل"),
         "py:kazsocial.config.deployment:ProcessRole.MIGRATE",
+        status=Status.WIRED,
+        notes="The image's migrate role: the migrations, the rules, then the application's role.",
     ),
     Option(
         "deploy.roles.scheduler", Area.DEPLOYMENT, B("Scheduler process", "عملية المُجدوِل"),

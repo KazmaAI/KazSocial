@@ -33,6 +33,10 @@ class DatabaseSettings:
     replica_max_lag_s: float = 5.0
     #: The dispatcher role's password file: the role may only run the cross-tenant claims.
     dispatcher_password_file: str | None = None
+    #: The migrate step only, which signs in as the owner: the application's role it prepares and the
+    #: file of the password that role gets.
+    app_user: str = "kazsocial_app"
+    app_password_file: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

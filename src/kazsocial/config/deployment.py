@@ -7,14 +7,18 @@ reaper) elect a leader through a lease, so a replica can die without stopping th
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import os
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from importlib.metadata import entry_points
 from pathlib import Path
 
-from kazsocial.kernel.errors import not_wired
+from kazsocial.config.settings import DatabaseSettings
+from kazsocial.kernel.errors import ConfigError, not_wired
 
 logger = logging.getLogger(__name__)
 
@@ -93,10 +97,101 @@ def graceful_shutdown(*, grace_s: float = 30.0) -> None:
     not_wired("deploy.graceful_shutdown")
 
 
+#: The option that says whether a role is wired. ``all`` has none of its own.
+_ROLE_OPTIONS = {
+    ProcessRole.API: "deploy.roles.api",
+    ProcessRole.WORKER: "deploy.roles.worker",
+    ProcessRole.SCHEDULER: "deploy.roles.scheduler",
+    ProcessRole.DISPATCHER: "deploy.roles.dispatcher",
+    ProcessRole.BACKUP: "deploy.backup.postgres",
+    ProcessRole.RESTORE: "deploy.restore",
+    ProcessRole.RESTORE_DRILL: "deploy.restore_drill",
+}
+#: The variable that names the owner's password file, and the application's.
+_PASSWORD_FILES = ("KAZSOCIAL_DATABASE__PASSWORD_FILE", "KAZSOCIAL_DATABASE__APP_PASSWORD_FILE")
+#: Where the composition root declares the step: this package may not import it.
+_STEPS = "kazsocial.deployment"
+
+
+def _migrate() -> int:
+    """The ``migrate`` role: the database's settings, then the one shared step."""
+    missing = [name for name in _PASSWORD_FILES if not os.environ.get(name)]
+    if missing:
+        names = ", ".join(missing)
+        return _refuse(f"The migrate step needs {names}.", f"خطوة الترحيل تحتاج {names}.")
+    found = entry_points(group=_STEPS, name="migrate")
+    if not found:
+        return _refuse(
+            "The migrate step is not installed: install the KazSocial package.",
+            "خطوة الترحيل غير مثبتة: ثبّت حزمة KazSocial.",
+        )
+    defaults = DatabaseSettings()
+
+    def setting(name: str, default: object) -> str:
+        return os.environ.get(f"KAZSOCIAL_DATABASE__{name}") or str(default)
+
+    step = next(iter(found)).load()
+    factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
+    try:
+        with asyncio.Runner(loop_factory=factory) as runner:
+            runner.run(step(
+                host=setting("HOST", defaults.host),
+                port=setting("PORT", defaults.port),
+                dbname=setting("NAME", defaults.name),
+                sslmode=setting("SSLMODE", defaults.sslmode),
+                # This step alone signs in as the owner, so it is its default here.
+                owner=setting("USER", "kazsocial_owner"),
+                owner_password_file=os.environ[_PASSWORD_FILES[0]],
+                app_role=setting("APP_USER", defaults.app_user),
+                app_password_file=os.environ[_PASSWORD_FILES[1]],
+            ))
+    except ConfigError as exc:
+        logger.error("%s", exc)
+        return 1
+    logger.info("Migrated, and the application's role is prepared. تم الترحيل، ودور التطبيق جاهز.")
+    return 0
+
+
+def _refuse(en: str, ar: str, code: int = 1) -> int:
+    logger.error("%s %s", en, ar)
+    return code
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run one process role: ``api``, ``worker``, ``scheduler``, ``dispatcher``, ``migrate`` or ``all``."""
-    not_wired("deploy.container_image")
+    """Run one process role. ``migrate`` is wired; every other role says that it is not.
+
+    The one argument is the role. It is never repeated back, and no password is
+    taken as an argument.
+    """
+    given = list(sys.argv[1:] if argv is None else argv)
+    if len(given) != 1 or given[0] not in {role.value for role in ProcessRole}:
+        roles = ", ".join(role.value for role in ProcessRole)
+        return _refuse(f"Give one role: {roles}.", f"أعطِ دوراً واحداً: {roles}.", 2)
+    role = ProcessRole(given[0])
+    if role is ProcessRole.MIGRATE:
+        return _migrate()
+    option = _ROLE_OPTIONS.get(role)
+    named = f" (option {option})" if option else ""
+    named_ar = f" (الخيار {option})" if option else ""
+    return _refuse(
+        f"The role '{role.value}' is not wired yet{named}. Only migrate runs.",
+        f"الدور '{role.value}' غير موصول بعد{named_ar}. لا يعمل إلا migrate.",
+    )
+
+
+def _to_console() -> None:
+    """The process's own lines: what succeeded on stdout, what failed on stderr, the message alone."""
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    done, failed = logging.StreamHandler(sys.stdout), logging.StreamHandler(sys.stderr)
+    done.addFilter(lambda record: record.levelno < logging.ERROR)
+    failed.setLevel(logging.ERROR)
+    logger.addHandler(done)
+    logger.addHandler(failed)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
 
 
 if __name__ == "__main__":
+    _to_console()
     sys.exit(main(sys.argv[1:]))

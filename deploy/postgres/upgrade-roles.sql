@@ -1,5 +1,6 @@
 -- For a database made by an earlier deploy/postgres/init/01-roles.sh. Run it once, as a superuser,
--- connected to the KazSocial database, then run scripts/migrate_database.py:
+-- connected to the KazSocial database, then run the migrate step (the image's migrate role, or
+-- scripts/migrate_database.py from a checkout):
 --
 --   psql -v ON_ERROR_STOP=1 --username postgres --dbname kazsocial -f upgrade-roles.sql
 --

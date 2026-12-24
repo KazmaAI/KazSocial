@@ -1,7 +1,9 @@
 # KazSocial on Docker Compose: app, worker, scheduler, dispatcher and Postgres with pgvector.
 #
 #   cp .env.example .env            # no secret goes in .env
-#   mkdir -p secrets && ...         # one file per secret, readable by its owner only
+#   mkdir -p secrets && chmod 700 secrets    # one file per secret; the folder keeps others out
+#   chmod 644 secrets/*             # the containers' users (999, 10001) must read the files
+#   docker build -t kazsocial:latest ../..
 #   docker compose up -d                              # the core
 #   docker compose --profile minio up -d              # with MinIO for objects
 #   docker compose --profile scan up -d               # with ClamAV for uploads
@@ -10,6 +12,15 @@
 #
 # Secrets reach containers as files under /run/secrets (the secrets.files option), never as
 # environment variables. Pin every image by digest for production.
+#
+# The migrate service runs first, as the database's owner, on every "up": nothing that serves starts
+# before it has succeeded. Of the image's roles only migrate is wired so far: api, worker, scheduler
+# and dispatcher each say so and stop.
+#
+# A database made by an earlier version of ../postgres/init/01-roles.sh needs this once, before the
+# migrate service can succeed (its message says so):
+#   docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d kazsocial \
+#       < ../postgres/upgrade-roles.sql
 
 name: kazsocial
 
@@ -52,26 +63,28 @@ services:
       - postgres-data:/var/lib/postgresql/data
       - ../postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ${POSTGRES_DB:-kazsocial}"]
+      # Over TCP: while the init script runs, the server answers on its socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d ${POSTGRES_DB:-kazsocial}"]
       interval: 10s
       timeout: 5s
       retries: 10
 
-  # The image's migrate role is not wired yet (option deploy.container_image), so it stops with
-  # NotWired. Until it is, the migrate step is scripts/migrate_database.py, run from a checkout after
-  # every install and upgrade with the database port published to 127.0.0.1 only. It applies the
-  # migrations and gives kazsocial_app its rights; without it the application has none.
+  # Applies the migrations and gives kazsocial_app exactly its rights.
   migrate:
     image: ${KAZSOCIAL_IMAGE:-kazsocial:latest}
     command: ["migrate"]
     restart: "no"
     read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     environment:
       KAZSOCIAL_DATABASE__HOST: postgres
       KAZSOCIAL_DATABASE__NAME: ${POSTGRES_DB:-kazsocial}
       KAZSOCIAL_DATABASE__USER: kazsocial_owner
       KAZSOCIAL_DATABASE__PASSWORD_FILE: /run/secrets/kazsocial_owner_db_password
-    secrets: [kazsocial_owner_db_password]
+      KAZSOCIAL_DATABASE__APP_PASSWORD_FILE: /run/secrets/kazsocial_app_db_password
+      KAZSOCIAL_DATABASE__SSLMODE: ${KAZSOCIAL_DATABASE_SSLMODE:-disable}
+    secrets: [kazsocial_owner_db_password, kazsocial_app_db_password]
     depends_on:
       postgres:
         condition: service_healthy

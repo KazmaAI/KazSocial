@@ -9,8 +9,8 @@
 #                      out (tenant_id, id) pairs; each item then runs as kazsocial_app, bound to its tenant.
 #
 # This script does not make kazsocial_app and grants it no table. After every install and upgrade the
-# migrate step, scripts/migrate_database.py, applies the migrations as the owner and then makes or
-# updates kazsocial_app with exactly the supported rights
+# migrate step (the image's migrate role, or scripts/migrate_database.py) applies the migrations as
+# the owner and then makes or updates kazsocial_app with exactly the supported rights
 # (kazsocial.composition.prepare_runtime_role). A default grant here would reach the shared identity
 # tables, and that step refuses a role that has one.
 #

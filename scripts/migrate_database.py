@@ -1,16 +1,14 @@
-"""The migrate step: apply the migrations as the owner, then prepare the application's role.
+"""The migrate step from a checkout: apply the migrations as the owner, then prepare the application's role.
 
-Run it after every install and upgrade, from a KazSocial checkout that can reach
-the database:
+The image runs the same step as its ``migrate`` role. Use this script where the
+database is run without the image:
 
     python scripts/migrate_database.py --host 127.0.0.1 \
         --owner-password-file secrets/kazsocial_owner_db_password \
         --app-password-file secrets/kazsocial_app_db_password
 
-It applies the pending migrations and the rules, then creates or updates the
-role the runtime connects as (``kazsocial.composition.prepare_runtime_role``).
-Both passwords are read from files. Set ``--sslmode`` for a database on another
-machine.
+The step is ``kazsocial.migrate_database``. Both passwords are read from files.
+Set ``--sslmode`` for a database on another machine.
 """
 
 from __future__ import annotations
@@ -20,31 +18,8 @@ import asyncio
 import sys
 from pathlib import Path
 
-from kazsocial import start
-from kazsocial.composition import prepare_runtime_role
+from kazsocial import migrate_database
 from kazsocial.kernel.errors import ConfigError
-from kazsocial.modules.storage.adapters.postgres import PostgresMigrator
-
-
-class _Owner:
-    """The owner's connection string, kept in memory."""
-
-    def __init__(self, dsn: str) -> None:
-        self._dsn = dsn
-
-    async def reveal_connection(self, ref: str) -> str:
-        del ref
-        return self._dsn
-
-
-def _password(path: Path) -> str:
-    return path.read_text(encoding="utf-8").strip("\r\n")
-
-
-async def migrate(dsn: str, app_role: str, app_password: str) -> None:
-    migrator = PostgresMigrator({"dsn_ref": "secret://owner", "secrets": _Owner(dsn)})
-    await start(migrator, migrator)
-    await prepare_runtime_role(migrator, app_role, app_password)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -58,16 +33,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--app-role", default="kazsocial_app")
     parser.add_argument("--app-password-file", type=Path, required=True)
     args = parser.parse_args(argv)
-    from psycopg.conninfo import make_conninfo
-
-    dsn = make_conninfo(
-        host=args.host, port=args.port, dbname=args.dbname, sslmode=args.sslmode,
-        user=args.owner, password=_password(args.owner_password_file),
-    )
     factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
     try:
         with asyncio.Runner(loop_factory=factory) as runner:
-            runner.run(migrate(dsn, args.app_role, _password(args.app_password_file)))
+            runner.run(migrate_database(**vars(args)))
     except ConfigError as exc:
         print(exc, file=sys.stderr)
         return 1

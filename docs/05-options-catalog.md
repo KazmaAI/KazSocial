@@ -38,7 +38,7 @@ calling it raises `NotWired`.
 | storage | 59 | 11 | 48 |
 | observability | 19 | 1 | 18 |
 | metering | 30 | 0 | 30 |
-| deployment | 35 | 3 | 32 |
+| deployment | 35 | 5 | 30 |
 | plugins | 11 | 4 | 7 |
 | conversations | 71 | 8 | 63 |
 | evals | 41 | 0 | 41 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2709** | **141** | **2568** |
+| **all** | **2709** | **143** | **2566** |
 
 ## core
 
@@ -1915,7 +1915,7 @@ calling it raises `NotWired`.
 | `deploy.backup.records` | Backup and drill records | سجلات النسخ الاحتياطي وتمارين الاستعادة | stub | `table:backup_runs` |
 | `deploy.backup.restic` | Encrypted offsite backups with restic | نسخ احتياطية مشفرة خارج الموقع عبر restic | stub | `py:kazsocial.modules.backups.services.backup:BackupRunner.restic_snapshot` |
 | `deploy.compose` | Docker Compose | التشغيل عبر Docker Compose | stub | `py:kazsocial.config.deployment:DeploymentMode.COMPOSE` |
-| `deploy.container_image` | Container image (non-root, Python 3.12) | صورة حاوية (دون صلاحيات الجذر، Python 3.12) | stub | `py:kazsocial.config.deployment:main` |
+| `deploy.container_image` | Container image (non-root, Python 3.12) | صورة حاوية (دون صلاحيات الجذر، Python 3.12) | wired | `py:kazsocial.config.deployment:main` |
 | `deploy.graceful_shutdown` | Graceful shutdown | إيقاف سلس | stub | `py:kazsocial.config.deployment:graceful_shutdown` |
 | `deploy.ha` | Several app and worker replicas | عدة نسخ من التطبيق والعمّال | stub | `py:kazsocial.config.deployment:HighAvailability` |
 | `deploy.helm` | Kubernetes with Helm | التشغيل على Kubernetes عبر Helm | stub | `py:kazsocial.config.deployment:DeploymentMode.KUBERNETES` |
@@ -1924,7 +1924,7 @@ calling it raises `NotWired`.
 | `deploy.restore_drill` | Restore drill | تمرين الاستعادة | stub | `py:kazsocial.modules.backups.services.backup:BackupRunner.restore_drill` |
 | `deploy.roles.api` | API process | عملية الواجهة البرمجية | stub | `py:kazsocial.config.deployment:ProcessRole.API` |
 | `deploy.roles.dispatcher` | Event dispatcher process | عملية موزّع الأحداث | stub | `py:kazsocial.config.deployment:ProcessRole.DISPATCHER` |
-| `deploy.roles.migrate` | Migration step | خطوة الترحيل | stub | `py:kazsocial.config.deployment:ProcessRole.MIGRATE` |
+| `deploy.roles.migrate` | Migration step | خطوة الترحيل | wired | `py:kazsocial.config.deployment:ProcessRole.MIGRATE` |
 | `deploy.roles.scheduler` | Scheduler process | عملية المُجدوِل | stub | `py:kazsocial.config.deployment:ProcessRole.SCHEDULER` |
 | `deploy.roles.worker` | Worker process | عملية العامل | stub | `py:kazsocial.config.deployment:ProcessRole.WORKER` |
 | `deploy.systemd` | Linux systemd services | خدمات systemd على لينكس | stub | `py:kazsocial.config.deployment:DeploymentMode.SYSTEMD` |
