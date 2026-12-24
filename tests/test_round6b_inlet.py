@@ -428,3 +428,152 @@ def test_an_automatic_reply_waits_for_the_sign_in(ready) -> None:  # noqa: F811
         assert world.sender.sent == ["A drafted reply."]
 
     run(body())
+
+
+# -- review: edits that name each other ----------------------------------------
+
+
+def test_a_deletion_ends_when_two_edits_name_each_other(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await inbound._world(ready)
+        await _deliver_each(
+            world, _edit("B", "A", "first", person="p2"),
+            _edit("A", "B", "second", person="p2"), inbound._unsend("A"),
+        )
+        for external in ("A", "B"):
+            assert await inbound._stored_text(ready, world, external) == "|true"
+
+    run(body())
+
+
+# -- review: an unreadable message that is read later, with no words ------------
+
+
+def test_an_unreadable_message_read_as_empty_is_no_longer_unreadable(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await inbound._world(ready)
+        await inbound._deliver(world, _unreadable("m1"))
+        later = datetime.now(timezone.utc) + timedelta(seconds=1)
+        await inbound._deliver(world, inbound._message("m1", text="", edited_at=later))
+        found = await _stored(world, "m1")
+        assert (found.unreadable, found.text) == (False, "")
+
+    run(body())
+
+
+# -- review: the ids are locked in one order -----------------------------------
+
+
+@pytest.mark.parametrize("report", ["deletion", "edit-while-off"])
+def test_a_message_and_its_edit_are_locked_in_one_order(ready, report) -> None:  # noqa: F811
+    async def body() -> None:
+        import psycopg
+
+        world = await inbound._world(ready)
+        # "a1", the message, sorts before "z1", the id of its edit.
+        await _deliver_each(
+            world, inbound._message("a1", text="first words"),
+            _edit("a1", "z1", "edited words"))
+        if report == "edit-while-off":
+            await ready.migrator.execute(
+                "update conv_accounts set status = 'disconnected' "
+                f"where id = '{world.account.id}'")
+            late = _edit("a1", "z1", "edited again")
+        else:
+            late = inbound._unsend("z1")
+
+        def key(external: str) -> tuple:
+            return (f"kazsocial-intake:{world.ctx.tenant_id}:{world.account.id}:{external}",)
+
+        dsn = ready.vault._values[repair._REF]
+        holder = await psycopg.AsyncConnection.connect(dsn)
+        watcher = await psycopg.AsyncConnection.connect(dsn, autocommit=True)
+        task = None
+        try:
+            await holder.execute(
+                "select pg_advisory_xact_lock(hashtextextended(%s, 0))", key("a1"))
+            task = asyncio.create_task(inbound._deliver(world, late))
+            deadline = asyncio.get_running_loop().time() + 60
+            while True:
+                waiting = await (await watcher.execute(
+                    "select count(*) from pg_locks "
+                    "where locktype = 'advisory' and not granted")).fetchone()
+                if waiting[0]:
+                    break
+                assert not task.done() and asyncio.get_running_loop().time() < deadline
+                await asyncio.sleep(0.05)
+            free = await (await watcher.execute(
+                "select pg_try_advisory_xact_lock(hashtextextended(%s, 0))",
+                key("z1"))).fetchone()
+            assert free[0], "the edit's id is held while its message's id is awaited"
+        finally:
+            await holder.rollback()
+            if task is not None:
+                await task
+            await holder.close()
+            await watcher.close()
+        assert (await _stored(world, "a1")).text == ""
+
+    run(body())
+
+
+# -- review: a refused ask is not one of a send's attempts ---------------------
+
+
+@pytest.mark.parametrize("seen", ["refused", "found-signed-out"])
+def test_an_ask_that_meets_a_refused_sign_in_is_not_counted(ready, seen) -> None:  # noqa: F811
+    from kazsocial.modules.effects.ports import EffectResult, Outcome
+    from kazsocial.modules.runtime.services.host import RECONCILE_ATTEMPTS, Host
+
+    async def body() -> None:
+        world = await private._sending_world(ready, False, f"signin-ask-{seen}")
+
+        async def cut_off(*args):
+            raise ConnectionError("cut off")
+
+        world.sender.reply = cut_off
+        await repair._route_automatic(world)
+        # Every attempt but the last has been made.
+        await ready.migrator.execute(
+            "insert into flow_reconciliations (tenant_id, effect_id, account_id, attempts) "
+            f"select tenant_id, effect_id, account_id, {RECONCILE_ATTEMPTS - 1} "
+            f"from flow_answers where account_id = '{world.account_id}'")
+
+        async def row() -> str:
+            return await ready.migrator.fetch_text(
+                "select attempts::text || '|' || (ended_at is not null)::text "
+                f"from flow_reconciliations where account_id = '{world.account_id}'")
+
+        async def refuses(ctx, account_id, effect_id):
+            raise _refused()
+
+        world.sender.reconcile = refuses
+        host = Host(
+            repair._Registry(world.sender), world.flows._conversations, world.flows,
+            effects=world.flows._effects)
+        lease = world.flows._lease_reconciliations
+        if seen == "found-signed-out":
+            async def lease_then_sign_out(ctx):
+                rows = await lease(ctx)
+                await ready.migrator.execute(
+                    "update conv_accounts set status = 'needs_reauth' "
+                    f"where id = '{world.account_id}'")
+                return rows
+
+            world.flows._lease_reconciliations = lease_then_sign_out
+        assert await host.reconcile_due(world.ctx) == 0
+        assert await _status(world, world.account_id) == "needs_reauth"
+        assert await row() == f"{RECONCILE_ATTEMPTS - 1}|false"
+
+        async def answers(ctx, account_id, effect_id):
+            return EffectResult(Outcome.DONE, effect_id, external_id="found-it")
+
+        world.flows._lease_reconciliations = lease
+        world.sender.reconcile = answers
+        await _sign_in(world, world.account_id)
+        await ready.migrator.execute(
+            "update flow_reconciliations set next_at = now() "
+            f"where account_id = '{world.account_id}'")
+        assert await host.reconcile_due(world.ctx) == 1
+
+    run(body())
