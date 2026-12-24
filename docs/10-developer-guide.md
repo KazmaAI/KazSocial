@@ -2063,13 +2063,16 @@ it raises nothing. It then calls each bound action with permits that do not
 cover the call. No request may leave before the permit is checked, whatever
 the method returns afterwards. A wired method returns what its port says,
 whatever your own return annotation says. A wired `fetch_new` or `receive`
-that raises `NotWired` is a failure.
+that raises `NotWired` is a failure. So is a wired intake that raises
+`CredentialsRefused` or `ConsentWithdrawn` against the check's stand-ins,
+though the runtime returns normally after them.
 
 **What one send may do.** The check calls each wired action again on a freshly
 built adapter and watches the requests through `http` that carry the approved
 text and are not a `GET`, `HEAD` or `OPTIONS`. In one successful send, each of
 them is made once. A preparatory request that carries the text needs a path of
-its own, or field names of its own. One that gets no answer is not made again
+its own, field names of its own, or its own `query`, `operationName`, `method`
+or `action` value. One that gets no answer is not made again
 in the same call. And the check ends the permit while the adapter waits, one
 call for each wait on `database`, `secrets`, `settings`, a `runtime_needs`
 service, a `for_check` object or another request. After that no request with
@@ -2080,7 +2083,9 @@ This does not prove: a wait on anything else (a timer, your own library, a
 method you kept before the check watched it); a send whose text is compressed,
 encrypted or split; a later step that does not carry the text, such as a
 publish by id; two different requests that each deliver; the right recipient;
-or anything about a channel adapter.
+or anything about a channel adapter. The check ends the very permit object the
+method was given: ask `permit.allows`, or read `permit.expires_at`, after the
+wait. A deadline copied before the wait is not seen to end.
 
 **`for_check`.** An optional `@classmethod` on the adapter that returns a
 dict of the config keys only your module needs, such as

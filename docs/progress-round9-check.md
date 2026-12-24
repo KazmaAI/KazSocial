@@ -1,7 +1,7 @@
 # Round 9, the module check
 
 Findings 2, 3, 4, 7, 8 and 9 of `codex19a` and 12 and 13 of `codex19b`, review
-of `36ef485`. Branch `r9-check`. New tests: `tests/test_round9_check.py` (17),
+of `36ef485`. Branch `r9-check`. New tests: `tests/test_round9_check.py` (21),
 committed before the repair. **Nothing was run**: no tests, no database, no
 check command (the owner's order). Compiled, imported, both generators
 `--check` and `pytest --collect-only` pass. All of it was judged by reading.
@@ -21,6 +21,15 @@ check command (the owner's order). Compiled, imported, both generators
 Other paths to the same harm: templates sent by `send_private`
 (`_template_sends`) are not put through the send proof; they use the same
 method, so the same lines. Channel adapters are not covered at all.
+
+## A sign-in refused during intake
+
+`_Conversations.require_sign_in` takes what the host passes (`connected_at`,
+`withdrawn`, `erase`). A wired intake that loses its sign-in in the ordinary
+pass or the first poll is `intake_did_not_complete`; `Host.poll` returns
+normally, so it passed before. The strict pass stays exempt. LINE's intake is a
+webhook and reads no token; Bluesky's poll raises neither against the
+stand-ins; the other examples have no wired intake.
 
 ## The shipped modules, traced by hand
 
@@ -42,8 +51,13 @@ method, so the same lines. Channel adapters are not covered at all.
   adapter kept before it was watched; compressed, encrypted or split text; a
   later step without the text; two different requests that each deliver; the
   recipient; channels.
-- Two sends that differ only in a value (not a field name or path) count as the
-  same. A preparatory request with the text needs its own path or field names.
+- Two sends that differ only in a value count as the same, except the values of
+  `query`, `operationName`, `method` and `action`. A preparatory request with
+  the text needs its own path, field names or operation.
+- The permit lapse changes the permit object the method was given: an adapter
+  that copied the deadline before its wait and compares the copy is refused.
+- A request with the text sent elsewhere after the delivery (a mirror, an
+  archive) is taken for the delivery, so a wait between the two is judged.
 - The two-session proof needs `dblink` and a local connection without a
   password. It covers one insert per table, not an update of an existing row.
   Where it cannot run it says so, and its two tests here would then fail.

@@ -759,6 +759,7 @@ async def _drive(
     for variant in (0, 1):
         conversations.variant = variant
         asked = len(calls)
+        conversations.refused = ""
         try:
             if mode == "stream":
                 await host.poll(ctx, account.id)
@@ -780,6 +781,9 @@ async def _drive(
                     f"or what it returned raised {raised_at(type(adapter), exc)[0]}. {en}",
                     detail=ar,
                 ))
+        else:
+            if takes and not strict and conversations.refused:
+                out.append(_refused_intake(module, entry, conversations.refused))
         interaction = Interaction(
             id=InteractionId(new_id()), account_id=account.id, network=NetworkId(network_id),
             kind="note", external_id=f"post-{variant}", visibility=Visibility.PUBLIC,
@@ -942,6 +946,15 @@ async def _drive(
                     ))
 
 
+def _refused_intake(module: ModuleInfo, entry: str, raised: str) -> str:
+    """The host swallows a refused sign-in: the check must not."""
+    return coded(
+        "intake_did_not_complete",
+        f"{module.id}: the intake did not complete: {entry} raised {raised} against the "
+        "check's stand-ins, which refuse no sign-in",
+    )
+
+
 class _Conversations:
     def __init__(self, account: object, registries: object) -> None:
         from kazsocial.kernel.ids import new_id
@@ -949,6 +962,8 @@ class _Conversations:
         self._account = account
         self._cursor_id = new_id()
         self.variant = 0
+        #: What a refused sign-in was, when the host reported one.
+        self.refused = ""
         self.registries = registries
         self.config = {"database": _Database()}
 
@@ -989,9 +1004,13 @@ class _Conversations:
     async def apply_events(self, ctx: object, account_id: object, events: object) -> None:
         del ctx, account_id, events
 
-    async def require_sign_in(self, ctx: object, account_id: object, seen: object = None) -> bool:
-        """Nothing is stored, so what the adapter raised is what is reported."""
-        del ctx, account_id, seen
+    async def require_sign_in(
+        self, ctx: object, account_id: object, connected_at: object = None, *,
+        withdrawn: bool = False, erase: bool = True,
+    ) -> bool:
+        """Nothing is stored. The refusal is kept: the host returns normally after it."""
+        del ctx, account_id, connected_at, erase
+        self.refused = "ConsentWithdrawn" if withdrawn else "CredentialsRefused"
         return False
 
     async def claim_intake_work(
@@ -1086,6 +1105,9 @@ async def _first_poll(
     )
     try:
         await host.poll(ctx, account.id)
+        if store.refused:
+            out.append(_refused_intake(module, "fetch_new", store.refused))
+            return
         if not callable(arrives):
             _first_poll_notes[network_id] = (
                 f"It was not proved that {network_id} receives a message that arrives after "
@@ -1103,6 +1125,9 @@ async def _first_poll(
             if inspect.isawaitable(sent):
                 sent = await sent
             await host.poll(ctx, account.id)
+            if store.refused:
+                out.append(_refused_intake(module, "fetch_new", store.refused))
+                return
             if sent not in store.stored:
                 when = "after a poll that found nothing" if after_an_empty_poll \
                     else "after the first poll"
@@ -1270,7 +1295,8 @@ async def _signed_intake(
         ))
         return
     wrong = {pair for pair in stored if pair[0] == theirs}
-    named_as = await _named_accounts(adapter, fixture, secret, expected)
+    named, takes_away = await _parsed_accounts(adapter, fixture, secret)
+    named_as = named.get(expected, set())
     unnamed = named_as == {""}
     if unnamed and _body_names(bytes(fixture["body"]), said):
         out.append(coded(
@@ -1289,9 +1315,10 @@ async def _signed_intake(
         )
     stored, (mine, theirs), _reply = await deliver(other, secret)
     # A parser that names no account leaves the item to the account that signed.
+    # So does a report that only takes away and names none.
     wrong |= {
         pair for pair in stored
-        if pair[0] == mine or not unnamed
+        if pair[0] == mine or not (unnamed or pair[1] in takes_away)
     }
     if wrong:
         out.append(coded(
@@ -1301,9 +1328,10 @@ async def _signed_intake(
         ))
 
 
-async def _named_accounts(adapter: object, fixture: dict, secret: str, expected: str) -> set:
-    """The account receive names on each item with the expected id."""
+async def _parsed_accounts(adapter: object, fixture: dict, secret: str) -> tuple[dict, set]:
+    """What receive names on each id, and the ids of takings-away that name none."""
     from kazsocial.modules.conversations.ports import verifying_with
+    from kazsocial.modules.runtime.services.webhooks import _EVERY_ACCOUNT
 
     config = getattr(adapter, "config", {})
     saved = dict(config)
@@ -1314,12 +1342,18 @@ async def _named_accounts(adapter: object, fixture: dict, secret: str, expected:
         with verifying_with(secret):
             found = await adapter.receive(  # type: ignore[attr-defined]
                 dict(fixture["headers"]), bytes(fixture["body"]))
-        return {
-            str(getattr(item, "external_account_id", "") or "") for item in found
-            if getattr(item, "external_id", None) == expected
-        }
+        named: dict = {}
+        takes_away: set = set()
+        effects = getattr(adapter, "EVENT_EFFECTS", {})
+        for item in found:
+            account = str(getattr(item, "external_account_id", "") or "")
+            external = getattr(item, "external_id", None)
+            named.setdefault(external, set()).add(account)
+            if not account and effects.get(getattr(item, "kind", None)) in _EVERY_ACCOUNT:
+                takes_away.add(external)
+        return named, takes_away
     except Exception:  # noqa: BLE001 - the delivery above already judged the parser
-        return set()
+        return {}, set()
     finally:
         config.clear()
         config.update(saved)

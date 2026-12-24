@@ -28,6 +28,8 @@ from kazsocial.kernel.loader import ModuleInfo
 #: How many waits of one call the check ends the permit at, one call each.
 _MOST_WAITS = 25
 _READS = ("GET", "HEAD", "OPTIONS")
+#: A body field whose value says which operation a shared path runs.
+_OPERATIONS = ("query", "operationName", "method", "action")
 
 
 def _field(request: object, name: str) -> object:
@@ -56,22 +58,31 @@ def _strings(value: object) -> list[str]:
 
 
 def _names(value: object) -> list[str]:
-    """The field names of a body, whether it is JSON, a form or a dict."""
+    """The field names of a body, whether it is JSON, a form or a dict.
+
+    With the value of a field that names the operation: one GraphQL or RPC path
+    serves a preparatory call and the send.
+    """
     if isinstance(value, (bytes, bytearray, memoryview)):
         value = bytes(value).decode("utf-8", "replace")
     if isinstance(value, str):
         try:
             value = json.loads(value)
         except (ValueError, RecursionError):
-            return sorted({name for name, _ in parse_qsl(value)})
-    return sorted(str(name) for name in value) if isinstance(value, dict) else []
+            value = dict(parse_qsl(value))
+    if not isinstance(value, dict):
+        return []
+    return sorted(
+        f"{name}={value[name]}" if name in _OPERATIONS else str(name) for name in value
+    )
 
 
 def _sends(request: object, text: str) -> tuple | None:
     """Which delivery this request is, or None when it is not one.
 
-    The method, the path and the names of the query and body fields. Values are
-    left out: a second send with a new nonce is still the same send.
+    The method, the path, the names of the query and body fields and the named
+    operation. Other values are left out: a second send with a new nonce is
+    still the same send.
     """
     method = str(_field(request, "method") or "").upper()
     if not method or method in _READS:

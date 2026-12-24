@@ -1215,7 +1215,7 @@ begin
         from {lib}.dblink('kx_b', 'select pg_backend_pid()') as t(p int);
     perform {lib}.dblink_send_query('kx_b', $kxb${second}$kxb$);
     -- Until the second write ends or waits for the first.
-    while {lib}.dblink_is_busy('kx_b') = 1 and waited < 200 loop
+    while {lib}.dblink_is_busy('kx_b') = 1 and waited < 600 loop
         exit when exists (
             select 1 from pg_locks l where l.pid = other_pid and not l.granted);
         perform pg_sleep(0.05);
