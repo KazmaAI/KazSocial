@@ -272,6 +272,37 @@ def test_a_withdrawal_ends_the_row_whatever_sign_in_it_was_reported_for(
 # -- connecting again ---------------------------------------------------------
 
 
+def test_a_connection_made_while_the_old_one_is_closing_still_knows_of_it(
+    ready,  # noqa: F811
+) -> None:
+    async def body() -> None:
+        from kazsocial.modules.conversations.adapters import store_sql
+
+        world = await consent._filled(ready)
+        copy = await _copy(world)
+        closed, release = asyncio.Event(), asyncio.Event()
+
+        async def closing(session):
+            await store_sql._close(session, world.ctx, copy.id)
+            closed.set()
+            await release.wait()
+
+        first = asyncio.create_task(store_sql._db(world.store).transaction(world.ctx, closing))
+        await asyncio.wait_for(closed.wait(), 60)
+        second = asyncio.create_task(world.store.save_account(world.ctx, _anew(copy)))
+        await _waits(ready, second, "insert into conv_accounts")
+        release.set()
+        await asyncio.wait_for(first, 90)
+        new = await asyncio.wait_for(second, 90)
+        assert new != copy.id
+        assert await _one(ready, (
+            f"select first_connection_id::text from conv_accounts where id = '{new}'")
+        ) == str(copy.id)
+        assert await _tags(ready, new, "p2") == "never_reply"
+
+    run(body())
+
+
 def test_connecting_again_makes_a_new_account_with_the_requests_to_stop_only(
     ready,  # noqa: F811
 ) -> None:
