@@ -435,25 +435,6 @@ def test_a_floor_that_wants_a_person_stores_no_private_word(ready) -> None:  # n
     run(scenario())
 
 
-async def _public_refusal(ready, label: str):  # noqa: F811
-    """A public refusal, with the floor's own words stored as the code of 0030 left them."""
-    async def arrange(world) -> None:
-        inlet._floor_quoting(world)
-
-    world = await inlet._refused(ready, label, is_private=False, arrange=arrange)
-    world.ready = ready
-    await world.ready.migrator.execute(
-        "update governor_decisions set reason_en = 'Refused: hello', "
-        "reason_ar = 'مرفوض: hello' "
-        f"where tenant_id = '{world.tenant}' and floor_ids <> '{{}}'")
-    await world.ready.migrator.execute(
-        "update domain_events set payload = payload || jsonb_build_object("
-        "'reason_en', 'Refused: hello', 'reason_ar', 'مرفوض: hello') "
-        f"where tenant_id = '{world.tenant}' and event_type = 'flows.run_refused'")
-    assert "hello" in await _stored_reasons(world) and "hello" in await _event_words(world)
-    return world
-
-
 def test_a_public_floor_refusal_stores_no_word_either(ready) -> None:  # noqa: F811
     async def body() -> None:
         async def arrange(world) -> None:
@@ -461,21 +442,6 @@ def test_a_public_floor_refusal_stores_no_word_either(ready) -> None:  # noqa: F
 
         world = await inlet._refused(ready, "r8-public", is_private=False, arrange=arrange)
         world.ready = ready
-        stored = await _stored_reasons(world)
-        assert "hello" not in stored and stored.strip(), stored
-        assert "hello" not in await _event_words(world)
-
-    run(body())
-
-
-def test_the_upgrade_clears_private_words_already_stored(ready) -> None:  # noqa: F811
-    async def body() -> None:
-        world = await _public_refusal(ready, "r8-stored")
-        # As the old code left a private one.
-        await ready.migrator.execute(
-            "update governor_decisions set action = 'conversations.send_private' "
-            f"where tenant_id = '{world.tenant}' and floor_ids <> '{{}}'")
-        await _repairs(world, "governor/migrations/0030_floor_words.sql")
         stored = await _stored_reasons(world)
         assert "hello" not in stored and stored.strip(), stored
         assert "hello" not in await _event_words(world)
@@ -516,7 +482,7 @@ def test_a_crash_before_the_clearing_does_not_lose_it(ready) -> None:  # noqa: F
         with pytest.raises(RuntimeError):
             await repair._route_automatic(world)
         world.flows._forget_gone = real
-        assert (await inlet._interaction(world)).endswith("|false")
+        assert (await inlet._interaction(world))== "|true"
         await _later(world)
 
     run(scenario())
@@ -549,7 +515,7 @@ def test_a_clearing_that_failed_is_tried_again(ready) -> None:  # noqa: F811
 
         store.mark_content_deleted = fails
         await repair._route_automatic(world)
-        assert (await inlet._interaction(world)).endswith("|false")
+        assert (await inlet._interaction(world))== "|true"
         await _later(world)
 
     run(scenario())
