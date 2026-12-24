@@ -229,6 +229,7 @@ of that organisation's accounts of it. The reason: a delivery then never has to
 be divided between organisations that cannot see each other, or between
 platforms that read it differently. The cost: two organisations cannot share one
 developer app on a platform that allows one address per app.
+An address that has served two accounts stores no report that names none.
 
 | Group | Tables |
 |---|---|

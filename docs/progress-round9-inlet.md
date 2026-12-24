@@ -51,22 +51,51 @@ allows one address per app.
   `dispatcher_transaction` now set it, unless the role or database sets one.
 - **Housekeeping** as before: 30 seconds for each clearing and each network.
 
-## Known limits
+## After the attack on this design
 
-- A message dated after A's first connection, redelivered after the account
-  moved to B, is still answered by both if B connected before it.
-- A platform that dates a message to the whole second may date one sent in the
-  second of the connection before it: it gets no automatic work.
-- A first poll that returns history now stores it without work.
-- A suspended organisation whose only withdrawal is a request to stop in the
-  organisation's own words answers 401, though the stop is applied.
-- A cancelled account task that is stuck outside the database is not bounded;
-  inside the database the statement deadline ends it. An idle transaction has no
-  deadline (`idle_in_transaction_timeout_ms` is still not applied).
-- The statement deadline now reaches every transaction of the product: a job
-  whose one statement needs more than 30 seconds must pass `timeout_s`.
+- **An unnamed edit** where the address serves, or has served, several accounts
+  takes the old words and pending reply from the message of that id and author on
+  each account that verified. The new words are not passed to storage.
+- **An edit before its message** is kept in `conv_edit_ids` with its time
+  (`0048_withdrawn_before_stored.sql`); the message or an older edit is then
+  stored empty, with no work. Edits with unchanged words count too: their words
+  cannot be compared with a message that is not there.
+- **A once-shared address** is marked on its accounts
+  (`0047_shared_address.sql`, `ConnectedAccount.address_shared`); a new address
+  clears the mark.
+- **Suspended:** storage says how many reports it applied
+  (`honour_reports` returns it), and a failed-delivery report is not taken.
+- **The statement limit** is the shorter of the configured one and the
+  database's; the configured one is now read.
+- **First connection** is stamped when the account is first `connected`, and a
+  later row of the same platform account takes that time.
+- The guides tell a first poll to return everything since the connection.
+
+## Still open
+
+- A suspension that commits while a message is being stored lets it be stored.
+- A request to stop from a person with a very long history can exceed the
+  account's time on every delivery and never be recorded.
+- Nothing is stored until every account of the address has finished verifying.
+- The migrator's own connection has no statement limit.
+- The tenant-wide expiry and release sweeps each run in one transaction.
+- The runtime role may write the holder table directly, past the trigger.
+- An identifier with a NUL is stored as if it had none, and a platform id that
+  begins with `gone:` is skipped by account erasure.
+- A save of an old `needs_reauth` copy can reopen a disconnected account (being
+  repaired on `r9-erase`).
+- A message dated after A's first connection, redelivered after the account moved
+  to B, is answered by both if B connected before it.
+- A platform that dates to the whole second may date a message of the connection
+  second before it, so it gets no work.
+- The Bluesky example dates a message when it reads it, so the date rule cannot
+  see that it is old.
+- A cancelled task stuck outside the database, and an idle transaction, have no
+  deadline.
+- The statement limit reaches every transaction: a statement over 30 seconds
+  needs `timeout_s`.
 - A save from an older copy of a disconnected account can disconnect the current
-  one (`store_sql.save_account`; older than this round).
+  one.
 - A refused connect may leave what the adapter stored before `save_account`.
 
 ## Left for other branches
@@ -77,3 +106,6 @@ allows one address per app.
   `async def resolve_state(kind, key)` returning `(tenant, True)` or `None`,
   in place of `resolve`.
 - `r9-erase`: `erase_due` still erases accounts one after another.
+- When merging with `r9-erase`: take its `_hold_ids(..., people=...)` call in
+  `honour_reports` and drop the `_person_key` line; keep both new fields of
+  `ConnectedAccount`; renumber one of the two `0045` migrations.
