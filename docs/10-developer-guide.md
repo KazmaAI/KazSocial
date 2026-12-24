@@ -1358,6 +1358,9 @@ its approval and uses up no attempt. The wait has the bound of a platform's
 "not before" (`kernel.effects.MAX_DEFER_S`), counted from the first hold and
 asked before every later attempt, whatever the decision then is; past it the
 reply ends refused. Staff are told on every path that gives a held reply up.
+A hold ends where the reply begins to wait for a person's approval: the time a
+person takes is not counted, and a later hold starts a new bound. An approval
+that runs out while its approved reply is waiting to be sent does not send it.
 A refusal wins over a hold: quiet hours set to skip or to draft only, a
 blackout and an active crisis refuse, whichever rule comes first. A rule of
 one workspace applies to that workspace only. A night that runs past midnight
@@ -1384,12 +1387,15 @@ send action, `governor.private_approval`. The sample uses `open` and
 circuit says who may use the agent:
 
 - `open`: anyone who wrote, except a person on the blocklist. A circuit row
-  may add a limit per person per day.
+  may add a limit per person per day. It counts the person's messages that
+  were allowed, each once however often its reply was tried.
 - `allowlist`: only the people and person tags that a circuit row names.
   With no row it admits nobody.
 - `closed`: the same, and a member of the organisation may also use it when
   the row allows members. A person who wrote on the network is not a member,
-  so with no row it answers nobody who wrote.
+  so with no row it answers nobody who wrote. A member who asks for a reply
+  is judged as that member when the approved reply is sent later, while they
+  are still an active member.
 
 A profile file cannot list people, so a new organisation that applies an
 `allowlist` or `closed` profile could never answer. The module check refuses
@@ -1399,7 +1405,8 @@ organisation that wants a smaller circle stores a `Circuit` with
 `runtime.governor.save_circuit(ctx, circuit)`
 (`kazsocial.modules.governor.ports`: `Circuit`, `CircuitId`, `CircuitMode`,
 `UseKind`; one row for each connected account and each use), then sets the
-mode. Adding a module never changes a circuit setting the organisation
+mode. Saving again replaces every field of that row and returns the stored
+row's id, which stays the first one. Adding a module never changes a circuit setting the organisation
 already has. `governor.private_approval` is `none` or `required`. It is the
 same rule for a private reply that `governor.public_approval` is for a public
 one. When it is not set, a private send is refused. A flow may require approval
@@ -2679,6 +2686,10 @@ stores them with the card (`channel_approval_cards.draft_id`,
 | `style` | `ButtonStyle` | `ButtonStyle.DEFAULT` |
 | `url` | `str \| None` | `None` |
 <!-- /contract:card -->
+
+A card lasts as long as its approval request. The core does not fill
+`expires_at`; a press after the card ran out is refused with a message
+(`PolicyRefused`, policy `approval.member`).
 
 **The parsed message.** `parse_webhook` returns `IncomingMessage` items; it
 does not return a record of your own. `button_payload` is what the button
