@@ -426,7 +426,7 @@ def test_the_discord_example_links_sends_and_decides_through_the_desk(ready) -> 
         )
         code = await desk.issue_code(world.ctx, world.member)
         assert await desk.receive(world.ctx, *signed({
-            "id": "i-1", "token": "tok-1", "type": 2, "channel_id": "dm-1",
+            "id": "i-1", "token": "tok-1", "type": 2, "channel_id": "dm-1", "channel": {"id": "dm-1", "type": 1},
             "user": {"id": "d-user"},
             "data": {"name": "link", "options": [{"name": "code", "value": code}]},
         })) is True
@@ -441,7 +441,7 @@ def test_the_discord_example_links_sends_and_decides_through_the_desk(ready) -> 
             f"where approval_request_id = '{world.request}' and channel = 'discord.channel'")
         assert [b["custom_id"] for b in buttons] == [f"approve:{card}", f"reject:{card}"]
         press = signed({
-            "id": "i-2", "token": "tok-2", "type": 3, "channel_id": "dm-1",
+            "id": "i-2", "token": "tok-2", "type": 3, "channel_id": "dm-1", "channel": {"id": "dm-1", "type": 1},
             "user": {"id": "d-user"},
             "data": {"component_type": 2, "custom_id": f"approve:{card}"},
         })
@@ -487,3 +487,142 @@ def test_the_slack_example_calls_only_a_direct_message_direct(channel_id, direct
     }).encode()
     (message,) = asyncio.run(SlackChannel({}).parse_webhook({}, body))
     assert (message.chat_type is ChatType.DIRECT) is direct
+
+
+# -- what the second review found ----------------------------------------------
+
+
+def test_a_suspended_organisation_accepts_no_link_command_without_text(ready) -> None:
+    async def scenario() -> None:
+        from datetime import datetime, timezone
+
+        world = await _world(ready, "suspended-command")
+        code = await world.real_desk.issue_code(world.ctx, world.member)
+        await ready.migrator.execute(
+            f"update tenants set status = 'suspended' where id = '{world.tenant}'")
+        command = IncomingMessage(
+            kind=MessageKind.COMMAND, chat_id="u9", chat_type=ChatType.DIRECT,
+            sender_id="u9", external_id="c-1", received_at=datetime.now(timezone.utc),
+            command="link", args=(code,),
+        )
+        assert await _receive(world, command) is False
+        assert await ready.migrator.fetch_text(
+            "select count(*)::text from channel_links "
+            f"where tenant_id = '{world.tenant}' and external_user_id = 'u9'") == "0"
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("action, en, ar", [
+    ("approve", "approval is already recorded", "موافقتك مسجّلة"),
+    ("reject", "rejection is already recorded", "رفضك مسجّل"),
+])
+def test_a_second_press_is_told_the_decision_stands(ready, action, en, ar) -> None:
+    async def scenario() -> None:
+        world = await _world(ready, f"twice-{action}")
+        await round4._offer(world)
+        card = await _card_id(ready, world)
+        assert await _receive(world, _press("u1", f"{action}:{card}", "cb-1")) is True
+        assert await _receive(world, _press("u1", f"{action}:{card}", "cb-2")) is True
+        said = dict(world.app.answers)["cb-2"]
+        assert en in said and ar in said, said
+
+    run(scenario())
+
+
+def test_a_press_on_a_card_already_marked_expired_says_so(ready) -> None:
+    async def scenario() -> None:
+        world = await _world(ready, "marked-expired")
+        await round4._offer(world)
+        card = await _card_id(ready, world)
+        await ready.migrator.execute(
+            f"update channel_approval_cards set status = 'expired' where id = '{card}'")
+        assert await _receive(world, _press("u1", f"approve:{card}", "cb")) is True
+        ((_, said),) = world.app.answers
+        assert "expired" in said, said
+
+    run(scenario())
+
+
+def test_the_owed_records_are_found_by_an_index_of_their_own(ready) -> None:
+    async def scenario() -> None:
+        index = await ready.migrator.fetch_text(
+            "select coalesce(string_agg(indexdef, ' '), '') from pg_indexes "
+            "where tablename = 'effect_journal' and indexdef like '% WHERE %detail%'")
+        assert "(tenant_id, kind)" in index and "'done'" in index, index
+        function = await ready.migrator.fetch_text(
+            "select pg_get_functiondef('kazsocial_effects_noted(uuid,text,text)'::regprocedure)")
+        assert "detail <> ''" in function, function
+
+    run(scenario())
+
+
+class _Longest:
+    async def value(self, ctx, key):
+        return 2000
+
+
+def _slack(http, base: str = "http://127.0.0.1:9"):
+    from kazsocial_slack_channel.adapters.channel import SlackChannel
+
+    return SlackChannel({"http": http, "base_url": base, "settings": _Longest()})
+
+
+async def _slack_card(channel):
+    return await channel.send_card(None, None, "D1", approval_card("Made-up words.", uuid4()))
+
+
+@pytest.mark.parametrize("error, kind", [
+    ("channel_not_found", "settled"), ("is_archived", "settled"),
+    ("ratelimited", "retryable"), ("invalid_auth", "retryable"),
+    ("token_revoked", "retryable"), ("internal_error", "unknown"),
+    ("fatal_error", "unknown"),
+])
+def test_the_slack_example_reads_a_refusal_answered_with_200(error, kind) -> None:
+    from kazsocial.modules.channels.ports import RefusedByApp
+
+    channel = _slack(_Http(200, json.dumps({"ok": False, "error": error}).encode()))
+    with pytest.raises(Exception) as caught:
+        run(_slack_card(channel))
+    if kind == "unknown":
+        assert not isinstance(caught.value, RefusedBeforeEffect)
+        return
+    assert isinstance(caught.value, RefusedBeforeEffect), caught.value
+    assert isinstance(caught.value, RefusedByApp) is (kind == "settled")
+
+
+@pytest.mark.parametrize("status, base", [
+    (401, "http://127.0.0.1:9"), (404, "http://127.0.0.1:9"), (200, ""),
+], ids=["bad-token", "wrong-address", "no-address"])
+def test_the_slack_example_retries_what_an_administrator_can_put_right(status, base) -> None:
+    with pytest.raises(RefusedBeforeEffect) as refused:
+        run(_slack_card(_slack(_Http(status, b"{}"), base)))
+    assert type(refused.value) is RefusedBeforeEffect
+
+
+@pytest.mark.parametrize("extra, direct", [
+    ({}, False),
+    ({"channel": {"id": "c", "type": 3}}, False),
+    ({"channel": {"id": "c", "type": 1}, "context": 2}, False),
+    ({"channel": {"id": "c", "type": 1}}, True),
+    ({"channel": {"id": "c", "type": 1}, "context": 1}, True),
+], ids=["no-channel", "group-dm", "private-channel-context", "dm", "bot-dm"])
+def test_the_discord_example_links_only_a_chat_it_knows_is_direct(extra, direct) -> None:
+    from kazsocial_discord_channel.adapters.channel import DiscordChannel
+
+    body = {
+        "id": "i", "type": 2, "channel_id": "c", "user": {"id": "u"},
+        "data": {"name": "link", "options": [{"name": "code", "value": "ab12cd34"}]}, **extra,
+    }
+    (message,) = run(DiscordChannel({}).parse_webhook({}, json.dumps(body).encode()))
+    assert (message.chat_type is ChatType.DIRECT) is direct
+
+
+@pytest.mark.parametrize("body", [b"<html>", b"{}", b'{"id":""}', b"[]"])
+def test_the_discord_example_calls_an_answer_with_no_message_id_unknown(body) -> None:
+    from kazsocial_discord_channel.adapters.channel import DiscordChannel
+
+    channel = DiscordChannel({"http": _Http(200, body), "settings": _Longest()})
+    with pytest.raises(Exception) as caught:
+        run(channel.send_card(None, None, "dm", approval_card("Made-up words.", uuid4())))
+    assert not isinstance(caught.value, RefusedBeforeEffect)

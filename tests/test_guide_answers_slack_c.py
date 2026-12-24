@@ -493,11 +493,11 @@ def test_a_notice_is_what_the_guides_say(tmp_path: Path) -> None:
     not_a_page = Notice(dated, "docs/terms.md")
 
     def refused(*notices) -> bool:
-        return bool(_terms_sentences(notices, {"place.network"}, registries))
+        return bool(_terms_sentences("made.up", notices, {"place.network"}, registries))
 
     assert refused() and refused(no_source) and refused(no_date) and refused(not_a_page)
     assert not refused(good) and not refused(no_source, good)
-    assert not _terms_sentences((), set(), registries)  # no network, no rule
+    assert not _terms_sentences("made.up", (), set(), registries)  # no network, no rule
     with pytest.raises(ValueError):
         B("Read", "Read")  # both languages are required of every notice
 
