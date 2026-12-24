@@ -42,7 +42,6 @@ class BlueskyNote:
     tenant_id: str
     account_id: str
     external_id: str
-    body: str
     cleared_at: str | None = None
 
 

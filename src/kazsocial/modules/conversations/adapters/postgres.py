@@ -301,9 +301,9 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
         return await store_sql.due_intake_accounts(self, ctx)
 
     async def claim_due_polls(
-        self, ctx: Context, networks: tuple[str, ...], lease_s: float,
+        self, ctx: Context, intervals: Mapping[str, float], lease_s: float, limit: int,
     ) -> tuple[tuple, float | None]:
-        return await store_sql.claim_due_polls(self, ctx, networks, lease_s)
+        return await store_sql.claim_due_polls(self, ctx, intervals, lease_s, limit)
 
     async def finish_poll(
         self, ctx: Context, account_id: ConnectedAccountId, token, delay_s: float, failed: bool,

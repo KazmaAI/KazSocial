@@ -540,8 +540,14 @@ account of a polled network, in every organisation the worker serves. The wait
 between two polls of an account is `RuntimeNeeds.poll_s`
 (`runtime.poll.interval_s`, 60 seconds, never under 10). When your platform
 needs longer, declare it on the adapter: `POLL_INTERVAL_S = 900`. The runtime
-uses the longer of the two. One account is never polled twice at once, also by
-two workers, and its next time survives a restart. Each poll has a deadline of
+uses the longer of the two. It is a number of seconds from 0 to 86400: the
+module check and the start refuse anything else. One account is never polled
+twice at once, also by two workers, and its next time survives a restart. The
+next time is stored before your platform is asked, so a worker that dies does
+not have it asked again sooner. Database work your `fetch_new` does through
+`config["database"]` shares the poller's limit of a third of the connection
+pool; you write nothing for that. Keep no transaction open while you ask the
+platform. Each poll has a deadline of
 60 seconds: let `asyncio.CancelledError` through. A failure doubles the wait, to
 an hour at most. Raise `RefusedBeforeEffect` with `not_before` when the platform
 says when to come back; it is honoured up to 24 hours. A stream is not polled.
@@ -1865,6 +1871,7 @@ The others say what is wrong and what to change. The usual ones:
 | `did not return a FloorVerdict` | `check` returns one `FloorVerdict` per id in `FLOORS`. `floors` returns `NetworkFloor`. |
 | `did not return NetworkCapabilities` | Return `NetworkCapabilities` from `capabilities`. |
 | `intake must be` | Set `INTAKE` in `kinds.py` to `polling`, `stream`, or `webhook`. |
+| `POLL_INTERVAL_S is not` | Make `POLL_INTERVAL_S` a number of seconds from 0 to 86400, or leave it out. |
 | `private kind uuid` | Use a new uuid. The copy command generates one. |
 | `wrong port signature` | Use the port's parameter names. |
 | `no 'tenant_id uuid not null'` | Add that column. |

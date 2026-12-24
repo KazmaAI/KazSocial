@@ -85,7 +85,8 @@ class Host:
 
         Nothing is handed here: the batch is stored, the worker is woken, and
         this returns 0. *database* is held around the reads and the writes, and
-        never while the platform is asked.
+        never while the platform is asked. The adapter's own transactions take
+        it too when the caller limits them (``storage.ports.connections_limited``).
         """
         held = nullcontext() if database is None else database
         async with held:
@@ -591,15 +592,19 @@ class Host:
             return ()
         return await due(ctx)
 
-    async def claim_polls(self, ctx, networks, lease_s: float) -> tuple[tuple, float | None]:
+    async def claim_polls(
+        self, ctx, intervals, lease_s: float, limit: int,
+    ) -> tuple[tuple, float | None]:
         """This organisation's accounts due for a poll, claimed, and when the next is due.
 
-        Each claim is ``(account_id, network, token, failures)``.
+        *intervals* is each polled network's seconds between polls, and *limit*
+        the most accounts to claim. Each claim is
+        ``(account_id, network, token, failures)``.
         """
         claim = getattr(self._conversations, "claim_due_polls", None)
         if claim is None:
             return (), None
-        return await claim(ctx, networks, lease_s)
+        return await claim(ctx, intervals, lease_s, limit)
 
     async def finish_poll(self, ctx, account_id, token, delay_s: float, failed: bool) -> None:
         """Give a poll's claim back and set when the account is read next."""

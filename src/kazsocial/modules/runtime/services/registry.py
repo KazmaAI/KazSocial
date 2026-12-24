@@ -15,15 +15,42 @@ from __future__ import annotations
 
 import importlib
 import inspect
+import logging
 from collections.abc import Mapping
 
 from kazsocial.kernel.base import Adapter
+from kazsocial.kernel.effects import MAX_DEFER_S
 from kazsocial.kernel.errors import ConfigError, PolicyRefused
 from kazsocial.kernel.registry import RegistryKind
 from kazsocial.modules.channels.ports import ChannelPort
 from kazsocial.modules.conversations.ports import NetworkPort
 
 _INTAKE = frozenset({"polling", "stream", "webhook"})
+
+logger = logging.getLogger(__name__)
+
+
+class PollIntervalError(ConfigError):
+    """A network adapter's ``POLL_INTERVAL_S`` is not a number of seconds."""
+
+    code = "poll_interval"
+
+
+def poll_interval(adapter) -> float:
+    """The adapter's own shortest seconds between polls, 0 when it declares none."""
+    value = getattr(adapter, "POLL_INTERVAL_S", None)
+    if value is None:
+        return 0.0
+    # Not-a-number and infinity fail the range test too.
+    if isinstance(value, bool) or not isinstance(value, int | float) or not (
+        0 <= value <= MAX_DEFER_S
+    ):
+        name = str(getattr(adapter, "option_id", "") or type(adapter).__name__)
+        raise PollIntervalError(
+            f"{name}: POLL_INTERVAL_S must be a number of seconds from 0 to {MAX_DEFER_S:.0f}. "
+            f"{name}: يجب أن يكون POLL_INTERVAL_S عدد ثوان من 0 إلى {MAX_DEFER_S:.0f}."
+        )
+    return float(value)
 
 
 class AdapterRegistry:
@@ -41,14 +68,28 @@ class AdapterRegistry:
         self._channels = channels
         self._methods = methods
         self._intake = intake
+        #: Networks left out for a bad interval, each said once.
+        self._unpolled: set[str] = set()
 
     def polled(self) -> dict[str, float]:
-        """Each polled network's own shortest seconds between polls, 0 when it has none."""
-        return {
-            network: float(getattr(adapter, "POLL_INTERVAL_S", 0) or 0)
-            for network, adapter in self._networks.items()
-            if self.intake(network) == "polling" and callable(getattr(adapter, "fetch_new", None))
-        }
+        """Each polled network's own shortest seconds between polls, 0 when it has none.
+
+        A network whose interval cannot be read is not polled, and the others are.
+        """
+        found: dict[str, float] = {}
+        for network, adapter in self._networks.items():
+            if self.intake(network) != "polling":
+                continue
+            try:
+                if callable(getattr(adapter, "fetch_new", None)):
+                    found[network] = poll_interval(adapter)
+            except Exception as exc:  # one adapter never stops the rest
+                if network not in self._unpolled:
+                    self._unpolled.add(network)
+                    logger.warning(
+                        "The network %s is not polled: %s", network, type(exc).__name__,
+                    )
+        return found
 
     def network(self, network_id: str):
         """The adapter for a connected account's network."""
@@ -141,6 +182,8 @@ def build_registry(
         declared, mode = _declared(by_id.get(entry.module))
         methods[entry.id] = declared
         intake[entry.id] = mode
+        if mode == "polling" and entry.id in networks:
+            poll_interval(networks[entry.id])
     return AdapterRegistry(networks, channels, methods, intake)
 
 

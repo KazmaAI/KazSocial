@@ -1964,17 +1964,20 @@ async def release_interaction_text(adapter, ctx, interaction_id: InteractionId) 
     await _db(adapter).transaction(ctx, work)
 
 
-#: The most accounts of one organisation claimed at once.
-_POLL_BATCH = 20
+async def claim_due_polls(
+    store, ctx, intervals, lease_s: float, limit: int,
+) -> tuple[tuple, float | None]:
+    """Claim up to *limit* connected accounts whose poll is due, by the database's clock.
 
-
-async def claim_due_polls(store, ctx, networks, lease_s: float) -> tuple[tuple, float | None]:
-    """Claim the connected accounts whose poll is due, by the database's clock.
+    *intervals* maps each polled network to its seconds between polls. A claim
+    sets the next poll that far off before the platform is asked, so a worker
+    that dies, or whose last write fails, does not have it asked sooner.
+    ``finish_poll`` sets the real time.
 
     Returns ``(account_id, network, token, failures)`` for each, and the seconds
     until the next one is due, or None when the organisation has none.
     """
-    wanted = [str(network) for network in networks]
+    wanted = [str(network) for network in intervals]
 
     async def work(session):
         unscheduled = await session.fetch_all(
@@ -1998,16 +2001,17 @@ async def claim_due_polls(store, ctx, networks, lease_s: float) -> tuple[tuple, 
             "and s.next_poll_at <= clock_timestamp() "
             "and (s.claim_expires_at is null or s.claim_expires_at <= clock_timestamp()) "
             "order by s.next_poll_at, s.account_id limit %s for update of s skip locked",
-            (ctx.tenant_id, wanted, _POLL_BATCH),
+            (ctx.tenant_id, wanted, int(limit)),
         )
         claimed = []
         for row in due:
             token = new_id()
             await session.execute(
                 "update conv_poll_schedule set claim_id = %s, "
-                "claim_expires_at = clock_timestamp() + %s * interval '1 second' "
+                "claim_expires_at = clock_timestamp() + %s * interval '1 second', "
+                "next_poll_at = clock_timestamp() + %s * interval '1 second' "
                 "where tenant_id = %s and id = %s",
-                (token, float(lease_s), ctx.tenant_id, row["id"]),
+                (token, float(lease_s), float(intervals[row["network"]]), ctx.tenant_id, row["id"]),
             )
             claimed.append((row["account_id"], row["network"], token, row["failures"]))
         due_in = await session.fetch_value(

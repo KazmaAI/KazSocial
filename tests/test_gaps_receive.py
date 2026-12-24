@@ -506,7 +506,7 @@ def test_no_more_accounts_are_claimed_while_too_many_polls_run() -> None:
         async def active(ctx):
             return True
 
-        async def claim(ctx, networks, lease_s):
+        async def claim(ctx, networks, lease_s, limit):
             host.claimed += 1
             return (), None
 

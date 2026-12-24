@@ -497,8 +497,12 @@ if __name__ == "guide_example":
 مستطلعة، في كل جهة يخدمها العامل. والفترة بين استطلاعين لحساب هي
 `RuntimeNeeds.poll_s` (`runtime.poll.interval_s`، ستون ثانية، ولا تقل عن عشر).
 وإن احتاجت منصتك أطول منها فأعلنه على المحوّل: `POLL_INTERVAL_S = 900`، ويؤخذ
-الأطول منهما. ولا يُستطلع حساب مرتين معا، ولو من عاملين، ويبقى موعده التالي بعد
-إعادة التشغيل. ولكل استطلاع مهلة ستين ثانية: دع `asyncio.CancelledError` يمر.
+الأطول منهما. وهو عدد ثوان من 0 إلى 86400: فحص الوحدة وبدء التشغيل يرفضان
+غير ذلك. ولا يُستطلع حساب مرتين معا، ولو من عاملين، ويبقى موعده التالي بعد
+إعادة التشغيل. ويُحفظ الموعد التالي قبل أن تُسأل منصتك، فلا يجعلها عامل توقف
+تُسأل أبكر منه. وما يعمله `fetch_new` في القاعدة عبر `config["database"]` يدخل
+في حد المستطلع، وهو ثلث مجمع الاتصالات، ولا تكتب له شيئا. ولا تترك معاملة
+مفتوحة وأنت تسأل المنصة. ولكل استطلاع مهلة ستين ثانية: دع `asyncio.CancelledError` يمر.
 والفشل يضاعف الانتظار، إلى ساعة على الأكثر. وارفع `RefusedBeforeEffect` مع
 `not_before` حين تقول المنصة متى تعود؛ ويُحترم إلى أربع وعشرين ساعة. والتيار لا
 يُستطلع.
@@ -1716,6 +1720,7 @@ python -m kazsocial.testing river.network
 | `did not return a FloorVerdict` | `check` يرجع `FloorVerdict` واحدا لكل معرّف في `FLOORS`. `floors` يرجع `NetworkFloor`. |
 | `did not return NetworkCapabilities` | أرجع `NetworkCapabilities` من `capabilities`. |
 | `intake must be` | اجعل `INTAKE` في `kinds.py` أحد `polling` أو `stream` أو `webhook`. |
+| `POLL_INTERVAL_S is not` | اجعل `POLL_INTERVAL_S` عدد ثوان من 0 إلى 86400 أو احذفه. |
 | `private kind uuid` | استخدم uuid جديدا. أمر النسخ يولّد واحدا. |
 | `wrong port signature` | استخدم أسماء معاملات المنفذ. |
 | `no 'tenant_id uuid not null'` | أضف هذا العمود. |
