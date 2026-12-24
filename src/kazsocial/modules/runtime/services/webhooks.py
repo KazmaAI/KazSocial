@@ -603,12 +603,14 @@ async def _record_stops(host, proofs, tally: _Tally) -> None:
 async def _hand_out(
     host, proofs: list[_Proof], headers, body: bytes, lost: bool, single: bool, gate,
 ) -> NetworkWebhookReply:
-    # An organisation with no proof and a secret that could not be read is asked
-    # for again, whatever the others took.
-    again = lost or any(proof.unread and not proof.signed for proof in proofs)
     proofs = [proof for proof in proofs if proof.signed or proof.unread]
-    if not any(proof.signed for proof in proofs):
-        if again:
+    heard = {proof.way.network for proof in proofs if proof.signed}
+    # A platform none of whose organisations proved the body has its items unread
+    # here, so they cannot be told apart. Elsewhere each report says for itself
+    # whether what could not be read may be its holder.
+    again = any(proof.way.network not in heard for proof in proofs)
+    if not heard:
+        if again or lost:
             raise CouldNotTell("the webhook secret")
         return _REFUSED
     received: dict[str, tuple] = {}

@@ -16,10 +16,8 @@ create table conv_account_holders (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
-create unique index conv_account_holders_own_idx
-    on conv_account_holders (tenant_id, account_key);
-create unique index conv_account_holders_one_idx
-    on conv_account_holders (account_key) where not contested;
+create unique index conv_account_holders_own_idx on conv_account_holders (tenant_id, account_key);
+create unique index conv_account_holders_one_idx on conv_account_holders (account_key) where not contested;
 alter table conv_account_holders enable row level security;
 alter table conv_account_holders force row level security;
 create policy conv_account_holders_tenant on conv_account_holders using (tenant_id = current_setting('kazsocial.tenant_id')::uuid) with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
