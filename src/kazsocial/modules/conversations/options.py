@@ -68,6 +68,8 @@ OPTIONS: tuple[Option, ...] = (
              "كلمات تضيفها الجهة إلى كلمات الإيقاف"),
            f"{_P}.ports:ConversationStorePort.add_opt_out_words", status=Status.WIRED,
            notes="The built-in words cannot be removed."),
+    _table("conversations.table.account_holders", "conv_account_holders",
+           "who holds each platform account", "من يملك كل حساب منصة"),
     _table("conversations.table.message_templates", "conv_message_templates",
            "message templates", "قوالب الرسائل"),
     _table("conversations.table.private_kinds", "conv_private_kinds", "private interaction kinds",

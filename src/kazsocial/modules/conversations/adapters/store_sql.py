@@ -214,6 +214,7 @@ def _account(row: dict) -> ConnectedAccount:
         reply_window=ReplyWindow(str(row["reply_window"])),
         webhook_secret_ref=row["webhook_secret_ref"],
         webhook_challenge_ref=row["webhook_challenge_ref"],
+        address_shared=bool(row["webhook_shared"]),
     )
 
 
@@ -1176,7 +1177,8 @@ async def _record_opt_outs(
                 _identifier(report.in_reply_to_external_id)[0], external,
             )
     people = set()
-    for report in asked:
+    # By author, so that two batches lock the same people in one order.
+    for report in sorted(asked, key=lambda item: str(author(item))):
         people.add(await person_of(report))
     for person in sorted(people - {None}, key=str):
         await session.execute(
@@ -1353,8 +1355,48 @@ def _edit_ids(reports) -> list[str]:
     ]
 
 
-async def _retract(session, ctx, account_id, report) -> None:
-    """An edit that is not taken in: the old words go, and their answer with them."""
+async def _note_withdrawn(session, ctx, account_id, external: str, report) -> bool:
+    """An edit whose message is not stored: when it was made and by whom. No word.
+
+    The message, or an older edit, that comes later is stored without its words
+    (0048). False when the report does not say who or when.
+    """
+    reporter = _identifier(report.external_user_id)[0]
+    edited_at = _time(report.edited_at)
+    if not external or not reporter or edited_at is None:
+        return False
+    edit = _identifier(report.edit_external_id or "")[0]
+    await session.execute(
+        "insert into conv_edit_ids "
+        "(tenant_id, account_id, edit_external_id, external_id, external_user_id, edited_at) "
+        "values (%s, %s, %s, %s, %s, %s) on conflict "
+        "(tenant_id, account_id, edit_external_id, external_id, external_user_id) do update set "
+        "edited_at = greatest(conv_edit_ids.edited_at, excluded.edited_at), created_at = now()",
+        (ctx.tenant_id, account_id, "" if edit == external else edit, external, reporter,
+         edited_at),
+    )
+    return True
+
+
+async def _applied(session, ctx, account_id, reports, private_kinds, retracted) -> int:
+    """How many *reports* changed something: asked to stop, or withdrew words."""
+    said = [report for report in reports if report.text]
+    applied = set(retracted)
+    if said:
+        asked, early = await _asked_to_stop(
+            session, ctx, account_id, said, await _opt_out_words(session, ctx), private_kinds,
+        )
+        applied.update(
+            id(report) for report in (*asked, *early)
+            if _identifier(report.external_user_id)[0])
+    return len(applied)
+
+
+async def _retract(session, ctx, account_id, report) -> bool:
+    """An edit that is not taken in: the old words go, and their answer with them.
+
+    True when the edit is now in force here.
+    """
     external = _identifier(report.external_id)[0]
     await _hold_ids(session, ctx, account_id, (external,))
     await _note_edit_id(
@@ -1363,19 +1405,23 @@ async def _retract(session, ctx, account_id, report) -> None:
     )
     row = await _stored_message(session, ctx, account_id, external)
     edited_at = _time(report.edited_at)
-    if row is None or edited_at is None or not _newer_edit(row, edited_at):
-        return
+    if row is None:
+        return await _note_withdrawn(session, ctx, account_id, external, report)
+    if edited_at is None:
+        return False
     author = await session.fetch_value(
         "select external_user_id from conv_people where tenant_id = %s and id = %s",
         (ctx.tenant_id, row["person_id"]),
     )
     if author is not None and author != _identifier(report.external_user_id)[0]:
-        return
+        return False
+    if not _newer_edit(row, edited_at):
+        return True
     text, bad = _message(report.text)
     if report.unreadable:
         await _withdraw(session, ctx, row["id"], edited_at)
         await _mark_unreadable(session, ctx, row["id"])
-        return
+        return True
     if (
         not bad and text and report.kind == row["kind"]
         and getattr(report.visibility, "value", None) == row["visibility"]
@@ -1385,11 +1431,12 @@ async def _retract(session, ctx, account_id, report) -> None:
             "update conv_interactions set edited_at = %s where tenant_id = %s and id = %s",
             (edited_at, ctx.tenant_id, row["id"]),
         )
-        return
+        return True
     await _withdraw(session, ctx, row["id"], edited_at)
+    return True
 
 
-async def honour_reports(adapter, ctx, account_id, reports) -> None:
+async def honour_reports(adapter, ctx, account_id, reports) -> int:
     async def work(session):
         network = await session.fetch_value(
             "select network from conv_accounts where tenant_id = %s and id = %s for share",
@@ -1398,10 +1445,14 @@ async def honour_reports(adapter, ctx, account_id, reports) -> None:
         if network is None:
             raise _missing("account")
         now = datetime.now(timezone.utc)
-        await _hold_ids(session, ctx, account_id, _edit_ids(reports), shared=_answered(reports))
 
         def author(report):
             return _identifier(report.external_user_id)[0]
+
+        # The people too, as intake holds them: a deletion of one of them waits.
+        await _hold_ids(
+            session, ctx, account_id, _edit_ids(reports),
+            shared=[*(_person_key(author(report)) for report in reports), *_answered(reports)])
 
         async def person_of(report):
             external = author(report)
@@ -1409,21 +1460,19 @@ async def honour_reports(adapter, ctx, account_id, reports) -> None:
                 return None
             # A person not seen before is stored, so the opt-out is not lost.
             stale, about = _stale(ctx, account_id, external, _time(report.occurred_at))
-            await session.execute(
+            return await session.fetch_value(
                 "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
                 "handle, display_name, first_seen, last_seen) "
                 "values (%s, %s, %s, %s, %s, "
                 f"case when {stale} then '' else %s end, case when {stale} then '' else %s end, "
                 "%s, %s) "
-                "on conflict (tenant_id, account_id, external_user_id) do nothing",
+                # One statement, which locks the row: nothing moves or removes the
+                # person between here and the tag.
+                "on conflict (tenant_id, account_id, external_user_id) do update "
+                "set last_seen = conv_people.last_seen returning id",
                 (new_id(), ctx.tenant_id, account_id, str(network), external,
                  *about, _label(report.handle) or external,
                  *about, _label(report.display_name), now, now),
-            )
-            return await session.fetch_value(
-                "select id from conv_people where tenant_id = %s and account_id = %s "
-                "and external_user_id = %s",
-                (ctx.tenant_id, account_id, external),
             )
 
         private_kinds = {
@@ -1434,13 +1483,17 @@ async def honour_reports(adapter, ctx, account_id, reports) -> None:
         await _record_opt_outs(
             session, ctx, account_id, reports, private_kinds, author, person_of,
         )
+        retracted = []
         for report in sorted(
             (item for item in reports if item.edited_at is not None),
             key=lambda item: str(item.external_id),
         ):
-            await _retract(session, ctx, account_id, report)
+            if await _retract(session, ctx, account_id, report):
+                retracted.append(id(report))
+        return await _applied(
+            session, ctx, account_id, reports, private_kinds, retracted)
 
-    await _db(adapter).transaction(ctx, work)
+    return await _db(adapter).transaction(ctx, work)
 
 
 async def opt_out_words(adapter, ctx) -> tuple[str, ...]:
@@ -1785,12 +1838,13 @@ async def _meet_edit_ids(session, ctx, account_id, external: str, person_id) -> 
     )
     await session.execute(
         "delete from conv_edit_ids where tenant_id = %s and account_id = %s "
-        "and external_id = %s and external_user_id <> ''",
+        # One that says when the words were withdrawn stays until it expires.
+        "and external_id = %s and external_user_id <> '' and edited_at is null",
         (ctx.tenant_id, account_id, external),
     )
     edits = sorted({
         str(row["edit_external_id"]) for row in rows
-        if row["fresh"] and (author is None or str(row["external_user_id"]) == str(author))
+        if row["edit_external_id"] and row["fresh"] and (author is None or str(row["external_user_id"]) == str(author))
     })
     for edit in edits:
         await _keep_edit_id(session, ctx, account_id, edit, external, "")

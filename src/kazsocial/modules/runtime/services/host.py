@@ -46,6 +46,9 @@ RECONCILE_ATTEMPTS = 8
 #: The longest one question to a platform may take.
 RECONCILE_TIMEOUT_S = 30.0
 
+#: The longest one scheduled clearing, or one network's content limit, may take.
+CLEARING_TIMEOUT_S = 30.0
+
 #: The longest one item may run before its claim goes back with a retry. It is
 #: longer than a real send takes: a model call, then a network call whose own
 #: timeout is far shorter. A caller may set it, up to the maximum.
@@ -59,6 +62,10 @@ _HONOURED = (
     EventEffect.DELETES, EventEffect.DELETES_PERSON, EventEffect.BLOCKS,
     EventEffect.DELIVERY_FAILED,
 )
+
+#: What a suspended organisation still takes of events: what a person withdraws.
+#: Requests to stop and edits that withdraw words are honoured beside these.
+_WHILE_SUSPENDED = (EventEffect.DELETES, EventEffect.DELETES_PERSON, EventEffect.BLOCKS)
 
 
 class _Closed(Exception):
@@ -173,25 +180,13 @@ class Host:
         """Take a raw webhook from any web framework and say what to answer.
 
         The key routes to the organisation, and the accounts of that address
-        name the platform. A GET or an empty body is the platform's challenge,
-        answered through ``accept_challenge``. A delivery is verified with each
-        account's own secret, then each item goes to the account it names.
+        name the platform: one address serves one organisation and one platform,
+        with any number of that organisation's accounts of it. A GET or an empty
+        body is the platform's challenge, answered through ``accept_challenge``.
+        A delivery is verified with each account's own secret, then each item
+        goes to the account it names.
         """
         return await webhooks.receive(self, key, method, query, headers, body)
-
-    async def receive_shared_webhook(
-        self, keys, method: str, query, headers, body: bytes,
-    ) -> NetworkWebhookReply:
-        """One public address that serves several organisations.
-
-        *keys* are the keys of every address the operator serves at that URL.
-        Each gets the same request: its organisation proves the signature with
-        its own secret and takes only its own items. The one answer says to send
-        again when any could not take it now, and refuses only when all refuse.
-        A challenge is answered once. It does not serve a platform that signs
-        the address it posts to.
-        """
-        return await webhooks.receive_shared(self, keys, method, query, headers, body)
 
     async def erase_person(self, ctx, account_id, external_user_id: str) -> None:
         """Erase what this account holds of a person, by the platform's user id.
@@ -228,12 +223,24 @@ class Host:
     async def apply_content_limits(self, ctx) -> int:
         """Clear what is older than its platform allows. How many messages.
 
-        Whether or not the account or the module is switched on.
+        Whether or not the account or the module is switched on. Each network has
+        its own time, and one that fails or hangs does not stop the next: what it
+        cleared stays cleared, and the failure is raised at the end.
         """
         limits = getattr(self._registry, "content_limits", None)
         total = 0
+        failed = None
         for network, age in (limits() if limits is not None else {}).items():
-            total += await self._conversations.clear_content_older_than(ctx, network, age)
+            try:
+                total += await asyncio.wait_for(
+                    self._conversations.clear_content_older_than(ctx, network, age),
+                    CLEARING_TIMEOUT_S,
+                )
+            except Exception as exc:  # a timeout included
+                logger.warning("A network's content limit was not applied: %s", type(exc).__name__)
+                failed = exc
+        if failed is not None:
+            raise failed
         return total
 
     async def _take(
@@ -273,7 +280,11 @@ class Host:
         # Nothing is taken in and no cursor moves, but a withdrawal is still
         # honoured: a webhook is told the delivery arrived, so it is not sent
         # again, and a poll may not run before a waiting reply does.
-        await self._forget(ctx, account, adapter, received)
+        applied = await self._forget(ctx, account, adapter, received)
+        # A webhook's answer counts what storage applied, requests to stop and
+        # withdrawn words included. A poll counts its events, as before.
+        if polled is None:
+            return applied
         return sum(self._effect(adapter, item) in _HONOURED for item in received)
 
     async def _verified(self, ctx, account, adapter, headers, body: bytes) -> bool:
@@ -571,16 +582,27 @@ class Host:
             detail=item.text if effect is EventEffect.DELIVERY_FAILED else "",
         )
 
-    async def _forget(self, ctx, account, adapter, received) -> None:
-        """What is honoured of a delivery that is otherwise not taken in.
+    async def _forget(self, ctx, account, adapter, received) -> int:
+        """What is honoured of a delivery that is otherwise not taken in. How many.
 
         Deletions, blocks, failed sends, the opt-out words of this account's
-        private messages, and that a message of this account was edited.
+        private messages, and that a message of this account was edited. A
+        suspended organisation takes only what people withdraw: not the report
+        that a send failed.
         """
+        honoured = _HONOURED
+        database = self._database()
+        if (
+            database is not None
+            and any(self._effect(adapter, item) is EventEffect.DELIVERY_FAILED
+                    for item in received)
+            and not await tenant_active(database, ctx)
+        ):
+            honoured = _WHILE_SUSPENDED
         kept, said = [], []
         for item in received:
             effect = self._effect(adapter, item)
-            if effect in _HONOURED:
+            if effect in honoured:
                 self._check_names(account, item)
                 kept.append(self._event(effect, item))
             elif (
@@ -589,10 +611,13 @@ class Host:
                 and str(item.network) == str(account.network)
             ):
                 said.append(item)
+        applied = 0
         if said:
-            await self._conversations.honour_reports(ctx, account.id, tuple(said))
+            applied = await self._conversations.honour_reports(
+                ctx, account.id, tuple(said)) or 0
         if kept:
             await self._conversations.apply_events(ctx, account.id, tuple(kept))
+        return applied + len(kept)
 
     async def _withdrawals(self, ctx, account, adapter, refused) -> None:
         """What is honoured of this account's items that were refused.

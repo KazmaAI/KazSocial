@@ -10,6 +10,7 @@ option ids do not collide with any built-in id.
 
 from __future__ import annotations
 
+import itertools
 import asyncio
 import json
 import os
@@ -42,6 +43,9 @@ from kazsocial.modules.security.adapters.http import PinnedHttpClient
 from test_personal_path import _Rules
 from test_runtime import example_names_in_the_core, example_option_collisions
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
+
+#: This file's own range of simulator ids: no two of its simulators share one.
+_SIMULATOR_IDS = itertools.count(12_000_000, 10_000)
 
 _CONTAINER = f"kazsocial-pg18-proof-{uuid4().hex[:10]}"
 _REF = "secret://00000000-0000-7000-8000-0000000000e3"
@@ -202,9 +206,12 @@ async def _paths(
     registry = build_registry(ready.started.modules, ready.started.registries, {
         "database": ready.app, "http": http, "secrets": ready.vault, "allow_private": True,
     })
-    from kazsocial.modules.networks.x.adapters.simulator import FakeX
+    from kazsocial.modules.networks.x.adapters.simulator import FakeX, _box
 
     api = FakeX()
+    # One organisation holds a platform account: no two simulators of this
+    # module may hand out the same ids.
+    _box(api)["n"] = next(_SIMULATOR_IDS)
     network = registry.network("x.network")
     registry.network("bluesky.network").config["base_url"] = f"http://127.0.0.1:{bsky_port}"
     registry.channel("slack.channel").config["base_url"] = f"http://127.0.0.1:{slack_port}"
@@ -851,7 +858,7 @@ async def _built_in_rule_stores(ready) -> None:
 
 async def _one_settle(ready) -> None:
     from kazsocial.composition import RuntimeNeeds, build_runtime
-    from kazsocial.modules.networks.x.adapters.simulator import FakeX
+    from kazsocial.modules.networks.x.adapters.simulator import FakeX, _box
 
     tenant, workspace = new_id(), new_id()
     await ready.migrator.execute(
@@ -873,6 +880,9 @@ async def _one_settle(ready) -> None:
     ))
     ctx = _ctx(str(tenant), str(workspace), "settle")
     api = FakeX()
+    # One organisation holds a platform account: no two simulators of this
+    # module may hand out the same ids.
+    _box(api)["n"] = next(_SIMULATOR_IDS)
     network = registry.network("x.network")
     network.config.update({
         "store": runtime.store, "api": api, "journal": runtime.journal,

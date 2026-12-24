@@ -44,6 +44,17 @@ class PostgresTenantRoutes(Adapter, TenantRoutesPort):
 
         return await self._db().dispatcher_transaction(work)
 
+    async def resolve_state(self, kind: RouteKind, key: str) -> tuple[TenantId, bool] | None:
+        async def work(session):
+            row = await session.fetch_one(
+                "select o_tenant, o_active from kazsocial_route_state(%s, %s)", (str(kind), key),
+            )
+            if row is None or row["o_tenant"] is None:
+                return None
+            return TenantId(row["o_tenant"]), bool(row["o_active"])
+
+        return await self._db().dispatcher_transaction(work)
+
     async def add(self, ctx: Context, kind: RouteKind, key: str) -> TenantRoute:
         async def work(session):
             await session.execute(

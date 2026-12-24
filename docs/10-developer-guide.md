@@ -453,6 +453,7 @@ what intake returns, `OutgoingContent` is what a send is given, and
 | `reply_window` | `ReplyWindow` | `ReplyWindow.UNKNOWN` |
 | `webhook_secret_ref` | `UUID \| None` | `None` |
 | `webhook_challenge_ref` | `UUID \| None` | `None` |
+| `address_shared` | `bool` | `False` |
 <!-- /contract:account -->
 
 `OutboundRequest` fields: method, url, headers, body, timeout_s, max_bytes,
@@ -686,11 +687,17 @@ journal nor the switch, and your module cannot read the switch. `receive` writes
 nothing.
 
 **The first poll, and a cursor the platform refuses.** Everything you return is
-stored and handed to the flows, however old it is. So on the first poll
-(`cursor` is `None`) return no old message, only the cursor that means "from
-now". It must not be `None`, or the next poll is a first poll again (only a
-platform that itself keeps your place, and hands each message out once, needs no
-cursor). A poll that
+stored, however old it is, and handed to the flows unless the platform dates it
+before this organisation first connected the account. So on the first poll
+(`cursor` is `None`) return everything since the account was connected, or take
+the cursor when you connect and read from it. Never return only the cursor that
+means "from now": what arrived between the connection and the first poll, a
+request to stop included, would be lost. The cursor you return must not be
+`None`, or the next poll is a first poll again (only a platform that itself
+keeps your place, and hands each message out once, needs no cursor). The core
+keeps what is older than the connection without work, so you need not filter it
+out, and a withdrawal in it is still honoured.
+A poll that
 raises keeps the old cursor, so a cursor the platform refuses would fail for
 ever: catch that one refusal and start again. Where the platform can list from a
 time or a message id, read from the last one you had (a message already stored
@@ -917,6 +924,13 @@ async def network_webhook(runtime, key, method, query, headers, body):
     return reply.status, dict(reply.headers), reply.body
 ```
 
+**One address, one organisation, one platform.** An organisation may put any
+number of its own accounts of one platform on one address. A second
+organisation, or a second platform, is refused when it asks to join
+(`PolicyRefused`), so a delivery never has to be divided between organisations
+that do not see each other. The cost: two organisations cannot share one
+developer app on a platform that allows one callback address for an app.
+
 **The key.** `runtime.host.open_webhook(ctx, account_id)` makes it, once; only
 its digest is stored. `runtime.host.join_webhook(ctx, account_id, key)` serves
 another account of the same organisation and platform from the same address,
@@ -958,10 +972,11 @@ async def connect_and_receive(
         reply_window=ReplyWindow.TIMED,   # NONE when the platform has no window
         webhook_secret_ref=secret.id,     # the vault id, never the secret
     )
-    await runtime.store.save_account(ctx, account)
-    key = await runtime.host.open_webhook(ctx, account.id)  # give the platform the URL with it
+    # Connecting an account that exists keeps its id: use the one returned.
+    account_id = await runtime.store.save_account(ctx, account)
+    key = await runtime.host.open_webhook(ctx, account_id)  # give the platform the URL with it
     reply = await runtime.host.receive_webhook(key, "POST", {}, headers, body)
-    return account.id, reply.status
+    return account_id, reply.status
 ```
 
 **What it answers.** 200: taken, or a challenge answered. 401: an unknown key, a
@@ -974,15 +989,10 @@ account of the address, and `receive` once. Each item goes to the account its
 `external_account_id` names, when that account's secret signed the body. A
 platform that puts several accounts in one body needs nothing more from you.
 When the body does not name the account at all, leave `external_account_id`
-empty: the item goes to the one account whose secret verified the delivery.
-When more than one account's secret verified it (they share a secret), a
-message is dropped and counted, never guessed. Give each account its own secret
-where the platform allows it; where one application signs for all, see "A report
-that names no account". An
-item naming any other account, or one that is switched off, is dropped and
-counted in `reply.dropped`; it never costs the others. Header names reach your
-adapter in lower case through this call. An organisation that is suspended is
-answered 401, as for a staff channel.
+empty: see "A report that names no account". An item naming any other account is
+dropped and counted in `reply.dropped`; it never costs the others. Header names
+reach your adapter in lower case through this call. What a suspended
+organisation still takes is under "A suspended organisation".
 
 **The challenge's secret.** A platform that sends a verify token with its
 challenge is compared with a secret of the account: put it in the vault and save
@@ -1016,54 +1026,68 @@ that was taken (plain text, JSON or XML). A staff channel declares the same
 `WEBHOOK_ANSWER`; its challenges go to `handshake`. A declaration of another
 type refuses every webhook, and the module check says so.
 
-**A report that names no account.** Some platforms sign every account of an
-application with one secret and send a report that names none, such as a request
-to delete a person's data. Leave `external_account_id` empty. What the core does,
-when several accounts of the address verified the body, depends on the kind's
-declared effect:
+**One account, one organisation.** On one installation a platform account (the
+network and the platform's account id) is held by one organisation at a time,
+and the database keeps it. Saving a connected account that another organisation
+holds is refused (`PolicyRefused`, `conversations.account.held`), and the
+message does not say who holds it. An account that needs signing in, or whose
+organisation is suspended, is still held. Disconnecting releases it. An account
+with an empty platform id is refused too, so set `external_id` in
+`finish_connect`, and let both refusals through.
+
+**What was written before the connection.** A message the platform dates before
+this organisation first connected the account is stored for people to read and
+gets no automatic work, nor does a later edit of it: a platform may deliver
+again, to the next holder, a message the last one already answered. So give
+`occurred_at` the platform's own time of the message, never the time you
+received it.
+
+**Always name the account.** Fill `external_account_id` wherever the platform
+says which account a report is for. A platform that never says needs one
+address for each account.
+
+**A report that names an account** goes to that account, and only when its own
+secret verified the body. If that secret cannot be read or checked, a message,
+an edit and everything withdrawn are answered 503, so they come again. A
+disconnected account takes no message in, and still honours what is withdrawn
+from what it kept.
+
+**A report that names no account.** Leave `external_account_id` empty. On an
+address that has only ever served one account, the report is that account's. On
+an address that serves, or has served, several, a late report could be for any
+of them, so what the core does follows the kind's declared effect. A new address
+for the account (`open_webhook`) ends this.
 
 | Effect | What happens |
 | --- | --- |
 | `DELETES_PERSON`, `DELETES` | Goes to every account whose secret verified: a deletion only takes away, and an account that holds nothing is unchanged. |
 | `BLOCKS` | Goes to every one of them, with no handle or name: it only stops sending. A newer unblock or an `UNBLOCKING_KINDS` message lifts it on that account. |
-| `UNBLOCKS` | Dropped: a guess would allow a send. |
-| `DELIVERY_FAILED` | Dropped: it changes one particular send. |
-| `NOTHING`, and every message and edit | Dropped. Nothing is guessed. |
+| Every other effect, and every message | Not stored, counted in `reply.dropped`, and a warning says that the platform needs an address per account. |
 
-If one account's secret cannot be read, the others get the report and the answer
-is 503, so it comes again. Where several organisations share one address, each
-does this for its own accounts.
+A request to stop in such a message is still recorded by every account that
+verified: the common opt-out words only, never an organisation's own words, and
+no name, handle, edit id or row about a message. A public message counts only
+when it is addressed to the account, as everywhere. An edit takes the old words
+and the pending reply from the message with that id by that author, on each
+account that verified; its new words are not stored. If a secret cannot be read,
+a deletion, a block, an edit and a request to stop answer 503.
 
-**One address, many organisations.** A platform application has one callback
-URL, and one delivery may carry entries of accounts of several organisations.
-Each organisation opens its own address (`open_webhook`, then `join_webhook`),
-stores the application's secret in its own vault, and the operator keeps the
-keys. Then the one route of that URL calls:
+**An edit that comes before its message** is remembered without its words (the
+account, the message id, the author and the time, for 30 days): the message, or
+an older edit of it, is then stored empty and gets no work.
 
-```text
-reply = await runtime.host.receive_shared_webhook(keys, method, query, headers, body)
-```
+**A suspended organisation** takes only what people withdraw: a request to
+stop, a deletion of content or of a person, a block, and the words an edit takes
+back. Those are applied and counted in `reply.taken`. No message is taken in,
+nothing is sent, and a report that a send failed is not taken. A delivery with
+nothing applied is answered 401, and a challenge is never answered.
 
-`keys` are the keys of every address served at that URL. Each organisation proves
-the signature with its own secret and takes only its own items; nothing in the
-answer or in the log tells one about another. Every address is verified before
-anything is stored. A report that names no account, other than a deletion or a
-block, is stored only when exactly one account of all the organisations verified
-the body; with more, nobody gets it and it is counted as dropped. When a secret
-of any of them cannot be read, such a report waits and the answer is 503. The
-same holds for a message naming a platform account that two organisations hold
-connected: the secret cannot say whose it is, so neither stores it (an opt-out
-in it is still honoured by both). Disconnect it in the organisation that no
-longer has it. The one answer is 503 when any of
-them could not take it now (the platform sends it again, and a repeat changes
-nothing for those that took it), 401 only when all refuse, and otherwise 200. A
-challenge is answered once. `reply.dropped` counts the items none of them took.
-Each key is returned once, by `open_webhook`: write it where you keep your
-server's secrets, with the organisation it belongs to, and add or remove it when
-an organisation joins or leaves. A key that is lost is replaced by a new
-`open_webhook` for that organisation. An organisation whose secret cannot be
-read keeps the whole delivery coming back, so take out the key of one that left.
-This does not serve a platform that signs the address it posts to.
+**Time.** Each account has its own 10 seconds to verify and its own 20 seconds
+for all its work, side by side, four at a time, so one that waits takes nobody
+else's time. `receive` and `answer_delivery` have 10 seconds each. What was cut
+off makes the answer 503, and what was stored is still counted. A proved
+challenge is answered at once. A database statement is also bounded by the
+shorter of the pool's `statement_timeout_ms` and a limit the database sets.
 
 **An answer made for this request.** When the platform wants words computed from
 the request, such as a confirmation code, define this on your adapter:
@@ -1075,7 +1099,7 @@ async def answer_delivery(self, headers, body) -> DeliveryAnswer | None:
 ```
 
 The core calls it only after the signature was verified and something of the
-delivery was stored, once for a request, also at a shared address. Return None to keep `WEBHOOK_ANSWER`. It reads no account
+delivery was stored, once for a request. Return None to keep `WEBHOOK_ANSWER`. It reads no account
 secret and writes nothing. Words that carry a sender's id, name or message are
 not sent, and nor are more than 4,096 characters. If it raises, the answer is 503.
 
@@ -1488,7 +1512,9 @@ touched. `erase_account` by hand erases and leaves the account connected:
 disconnect it first when nothing new may come in. Your own tables follow
 `conv_network_deletions` as for any deletion.
 
-**A storage limit.** `CONTENT_MAX_AGE` is a positive `timedelta`, or the module
+**A storage limit.** Each network's limit is applied in its own time (30
+seconds a run); one that fails or does not finish never holds back the next, and
+the rest is cleared on a later run. `CONTENT_MAX_AGE` is a positive `timedelta`, or the module
 check and `build_runtime` refuse it. The age is counted from when the message
 was stored. The worker applies it on the schedule that clears expired private
 text, also while the account or the module is switched off. It clears the

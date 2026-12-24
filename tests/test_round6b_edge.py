@@ -221,6 +221,7 @@ async def _world(ready, adapter_class, public: str | None = None):
     world = await hooks._platform(ready, ("one", "made-secret"))
     adapter = adapter_class()
     adapter.config = world.adapter.config
+    adapter.names = world.adapter.names
     world.adapter = world.host._registry.adapter = adapter
     if public is not None:
         world.host._webhook_url = public

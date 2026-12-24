@@ -18,7 +18,7 @@ import re
 import secrets
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -218,7 +218,9 @@ class World:
             account = ConnectedAccount(
                 id=ConnectedAccountId(new_id()), workspace_id=workspace.id,
                 network=NetworkId("line.network"), external_id=destination, handle=name,
-                status=AccountStatus.CONNECTED, connected_at=datetime.now(timezone.utc),
+                status=AccountStatus.CONNECTED,
+                # Before the messages a test dates a few minutes back.
+                connected_at=datetime.now(timezone.utc) - timedelta(hours=1),
                 reply_window=ReplyWindow.TIMED, webhook_secret_ref=secret_ref.id,
             )
             await self.runtime.store.save_account(ctx, account)

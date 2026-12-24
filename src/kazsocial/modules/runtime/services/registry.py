@@ -59,7 +59,7 @@ def content_max_age(adapter) -> timedelta | None:
     value = getattr(adapter, "CONTENT_MAX_AGE", None)
     if value is None:
         return None
-    if not isinstance(value, timedelta) or value < timedelta(seconds=1):
+    if not isinstance(value, timedelta) or value <= timedelta(0):
         name = str(getattr(adapter, "option_id", "") or type(adapter).__name__)
         raise ConfigError(
             f"{name}: CONTENT_MAX_AGE must be a positive timedelta. "

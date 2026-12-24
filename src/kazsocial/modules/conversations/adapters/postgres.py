@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
+from kazsocial.kernel.errors import PolicyRefused
 from kazsocial.kernel.ids import MemberId, WorkspaceId
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.modules.conversations.ports import (
@@ -61,7 +62,23 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     option_id = "conversations.store.postgres"
 
     async def save_account(self, ctx: Context, account: ConnectedAccount) -> ConnectedAccountId:
-        return await store_sql.save_account(self, ctx, account)
+        try:
+            return await store_sql.save_account(self, ctx, account)
+        except Exception as exc:
+            # The database's trigger keeps one platform account to one organisation.
+            constraint = getattr(getattr(exc, "diag", None), "constraint_name", None)
+            if constraint == "conv_account_holders_one_idx":
+                raise PolicyRefused(
+                    "This platform account is already connected on this installation. "
+                    "هذا الحساب على المنصة متصل بالفعل في هذا التثبيت.",
+                    policy_id="conversations.account.held",
+                ) from None
+            if constraint == "conv_accounts_named":
+                raise PolicyRefused(
+                    "An account needs the platform's id. يحتاج الحساب إلى معرّفه على المنصة.",
+                    policy_id="conversations.account.unnamed",
+                ) from None
+            raise
 
     async def get_account(self, ctx: Context, account_id: ConnectedAccountId) -> ConnectedAccount:
         return await store_sql.get_account(self, ctx, account_id)
@@ -194,8 +211,8 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     async def honour_reports(
         self, ctx: Context, account_id: ConnectedAccountId,
         reports: tuple[ReceivedInteraction, ...],
-    ) -> None:
-        await store_sql.honour_reports(self, ctx, account_id, reports)
+    ) -> int:
+        return await store_sql.honour_reports(self, ctx, account_id, reports)
 
     async def opt_out_words(self, ctx: Context) -> tuple[str, ...]:
         return await store_sql.opt_out_words(self, ctx)

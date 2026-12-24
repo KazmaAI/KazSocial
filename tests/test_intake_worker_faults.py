@@ -48,9 +48,16 @@ from test_runtime_worker import _Journal, _Leased, _NoSwitch, _OpenProfile, _Sen
 # -- the database world -----------------------------------------------------------
 
 
+#: The platform id of the latest organisation's account. One organisation holds
+#: a platform account, and the tests of this module share a database.
+_ACCOUNT = "acct-1"
+
+
 async def _org(ready: SimpleNamespace, database=None):
     """A new organisation with the personal profile and one connected account."""
+    global _ACCOUNT
     tenant, workspace = uuid4(), uuid4()
+    _ACCOUNT = f"acct-{tenant.hex[-12:]}"
     await ready.migrator.execute(
         "insert into tenants (id, slug, name_en, name_ar, kind) values "
         f"('{tenant}', 'f-{tenant.hex[:12]}', 'Faults', 'أعطال', 'individual')"
@@ -75,15 +82,17 @@ async def _org(ready: SimpleNamespace, database=None):
     )
     account = await store.save_account(ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=workspace,
-        network=NetworkId("x.network"), external_id="acct-1", handle="madeup",
-        status=AccountStatus.CONNECTED, connected_at=datetime.now(timezone.utc),
+        network=NetworkId("x.network"), external_id=_ACCOUNT, handle="madeup",
+        status=AccountStatus.CONNECTED,
+        # Long ago: a time a test makes up is still after the account was connected.
+        connected_at=datetime(2020, 1, 1, tzinfo=timezone.utc),
     ))
     return ctx, store, account
 
 
 def _item(external_id, text="a made-up private question", *, private=True, **changes):
     values = dict(
-        network=NetworkId("x.network"), external_account_id="acct-1",
+        network=NetworkId("x.network"), external_account_id=_ACCOUNT,
         kind="conversations.private_message" if private else "conversations.mention",
         external_id=external_id, external_user_id=f"p-{external_id}",
         occurred_at=datetime.now(timezone.utc),

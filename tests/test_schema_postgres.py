@@ -2312,7 +2312,7 @@ def test_a_network_deletion_clears_one_copy_and_never_restores_it(loaded_schema:
         insert into conv_accounts (id, tenant_id, workspace_id, network, external_id, handle,
                                    connected_at)
             values ('00000000-0000-7000-8000-000000000279', '{other_tenant}',
-                    '00000000-0000-7000-8000-000000000278', 'x.network', 'acct', 'repair', now());
+                    '00000000-0000-7000-8000-000000000278', 'x.network', 'acct-other', 'repair', now());
         insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id,
                                        visibility, occurred_at, received_at, text)
             values ('00000000-0000-7000-8000-00000000027a', '{other_tenant}',
@@ -2458,7 +2458,7 @@ def test_a_person_deleted_on_the_network_is_not_stored_again(loaded_schema: None
         insert into conv_accounts (id, tenant_id, workspace_id, network, external_id, handle,
                                    connected_at)
             values ('00000000-0000-7000-8000-00000000029b', '{other_tenant}',
-                    '00000000-0000-7000-8000-00000000029a', 'x.network', 'acct', 'repair', now());
+                    '00000000-0000-7000-8000-00000000029a', 'x.network', 'acct-other', 'repair', now());
         insert into conv_people (id, tenant_id, account_id, network, external_user_id, handle,
                                  display_name, first_seen, last_seen)
             values ('00000000-0000-7000-8000-00000000029c', '{other_tenant}',

@@ -62,6 +62,7 @@ task, and ``stop`` ends it. A start that fails leaves nothing running.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -94,6 +95,7 @@ from kazsocial.modules.governor.adapters.postgres import (
 )
 from kazsocial.modules.governor.services.decide import Governor
 from kazsocial.modules.moderation.adapters.store import PostgresModerationStore
+from kazsocial.modules.runtime.services import host as intake
 from kazsocial.modules.runtime.services.host import Host
 from kazsocial.modules.runtime.services.registry import build_registry
 from kazsocial.modules.runtime.services.worker import RuntimeWorker
@@ -670,18 +672,28 @@ class Runtime:
         await self.worker.stop()
 
 
-class _Clearings:
-    """Every due clearing of one organisation. One that fails does not stop the others."""
+#: Added to a clearing's time: a cancelled statement may need it to end.
+_CANCEL_GRACE_S = 15.0
 
-    def __init__(self, *jobs) -> None:
+
+class _Clearings:
+    """Every due clearing of one organisation, each in its own time.
+
+    One that fails or hangs does not stop the others. A job in *self_timed*
+    bounds its own parts and is not cut off here.
+    """
+
+    def __init__(self, *jobs, self_timed=()) -> None:
         self.jobs = jobs
+        self.self_timed = self_timed
 
     async def __call__(self, ctx) -> None:
         failed = None
         for job in self.jobs:
             try:
-                await job(ctx)
-            except Exception as exc:
+                await asyncio.wait_for(
+                    job(ctx), None if job in self.self_timed else intake.CLEARING_TIMEOUT_S)
+            except Exception as exc:  # a timeout included
                 failed = exc
         if failed is not None:
             raise failed
@@ -771,12 +783,17 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     maintenance = PrivateTextService(store)
     housekeeping = _Clearings(
         maintenance.clear_expired_private_text, host.erase_due, host.apply_content_limits,
+        self_timed=(host.apply_content_limits,),
     )
+    # The worker's limit on one run leaves every clearing and every network its time.
+    limited = getattr(registry, "content_limits", None)
+    parts = len(housekeeping.jobs) + (0 if limited is None else len(limited()))
     worker = RuntimeWorker(
         host, flow, clock=needs.clock, lease_s=needs.lease_s,
         tenants=getattr(needs.database, "tenant_ids", None), idle_s=needs.idle_s,
         max_units=_unit_bound(needs), maintenance=housekeeping,
         maintenance_s=needs.maintenance_s, poll_s=needs.poll_s,
+        maintenance_timeout_s=parts * (intake.CLEARING_TIMEOUT_S + _CANCEL_GRACE_S),
         poll_deadline_s=needs.poll_deadline_s,
         pool_limit=getattr(needs.database, "pool_limit", None),
     )

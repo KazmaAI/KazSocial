@@ -2,14 +2,15 @@
 
 An address is a secret path. Its key is made once and only its digest is kept,
 on the accounts it serves and in the tenant routes, which name the organisation
-before anything else is known. One address may serve several accounts of one
-organisation on one platform, because a platform may put several of them in one
-body. Each item goes to the account it names, and only to an account whose own
-secret signed the body.
+before anything else is known. One address serves one organisation and one
+platform, with any number of that organisation's accounts of it: a platform may
+put several of them in one body. Each item goes to the account it names, and
+only when that account's own secret signed the body.
 """
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import hashlib
 import hmac
@@ -17,15 +18,15 @@ import itertools
 import logging
 import secrets
 from collections.abc import Mapping
-from dataclasses import dataclass, field, replace
-from uuid import UUID
+from dataclasses import dataclass, replace
 
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import ConfigError, PolicyRefused, RefusedBeforeEffect
 from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.webhooks import BodyChallenge, DeliveryAnswer, address_of
 from kazsocial.modules.conversations.ports import (
-    AccountStatus, EventEffect, answering_with, verifying_with,
+    AccountStatus, EventEffect, answering_with, is_opt_out_request, verifying_with,
+    without_leading_mentions,
 )
 from kazsocial.modules.runtime.ports import NetworkWebhookReply
 from kazsocial.modules.security.ports import addressed_as
@@ -46,6 +47,17 @@ _EVERY_ACCOUNT = frozenset(
 
 #: The longest answer a network may make for one delivery.
 _MAX_ANSWER = 4_096
+
+#: The longest one account's signature or challenge may take, the longest all
+#: the work of one account's items may take, the longest a network's adapter may
+#: take to read a delivery or answer it, and how many accounts are at work at once.
+_VERIFY_WAIT_S = 10.0
+_ACCOUNT_WAIT_S = 20.0
+_ADAPTER_WAIT_S = 10.0
+_AT_ONCE = 4
+
+#: Challenge work still ending after its answer was given, held until it ends.
+_LEFT: set = set()
 
 
 def _digest(key: str) -> bytes:
@@ -108,74 +120,23 @@ async def close_address(host, ctx, account_id) -> bool:
 class _Way:
     """One address, read: its organisation, platform and accounts."""
 
-    key: str
     ctx: Context
     adapter: object
     accounts: tuple
     network: str
+    #: False for a suspended organisation: only what people withdraw is taken.
+    active: bool
 
 
 @dataclass(slots=True)
-class _Proof:
-    """What one address's accounts proved of one body, and what is theirs of it."""
+class _Tally:
+    """What the accounts' tasks have done so far, so that a late failure keeps it."""
 
-    way: _Way
-    #: The accounts whose own secret signed the body, by the platform's id.
-    signed: dict[str, object]
-    #: The accounts whose secret could not be read.
-    unread: dict[str, object]
-    #: Each item handed to an account, with its place in the delivery.
-    reports: list = field(default_factory=list)
-    #: Messages given to no account: only what they withdraw is honoured.
-    said: list = field(default_factory=list)
-
-
-async def receive_shared(
-    host, keys, method: str, query: Mapping[str, str],
-    headers: Mapping[str, str], body: bytes,
-) -> NetworkWebhookReply:
-    """One request for every address served at one URL, and one combined answer."""
-    try:
-        return await _receive_shared(
-            host, tuple(dict.fromkeys(keys)), method, query, headers, body)
-    except Exception as exc:
-        logger.warning("A network webhook was not handled: %s", type(exc).__name__)
-        return _AGAIN
-
-
-async def _receive_shared(host, keys, method, query, headers, body) -> NetworkWebhookReply:
-    if str(method).upper() in ("GET", "HEAD") or not body:
-        again = False
-        for key in keys:
-            reply = await receive(host, key, method, query, headers, body)
-            if reply.challenge and reply.status == 200:
-                return reply
-            again = again or reply.status == 503
-        return _AGAIN if again else _REFUSED
-    lowered = _lowered(headers)
-    if lowered is None:
-        return _REFUSED
-    # Every address is verified before anything is stored: whose an item is
-    # depends on all of them.
-    proofs: list[_Proof] = []
-    lost = False
-    for key in keys:
-        try:
-            way = await _open(host, key)
-            if way is None:
-                continue
-            with addressed_as(address_of(host._webhook_url, key)):
-                fields = _challenge_fields(way, lowered, body)
-                if fields is not None:
-                    reply = await _body_challenge(host, way, lowered, body, fields)
-                    if reply.status == 200:
-                        return reply
-                    continue
-                proofs.append(await _verify(host, way, lowered, body))
-        except Exception as exc:  # it is not known what this address holds
-            logger.warning("A network webhook was not handled: %s", type(exc).__name__)
-            lost = True
-    return await _hand_out(host, proofs, lowered, body, lost)
+    taken: int = 0
+    short: int = 0
+    again: bool = False
+    #: A message or event was taken for an active organisation.
+    took: bool = False
 
 
 async def receive(
@@ -201,9 +162,10 @@ async def _open(host, key) -> _Way | None:
     if not isinstance(key, str) or not key:
         return None
     digest = _digest(key)
-    tenant_id = await _routes(host).resolve(RouteKind.NETWORK_WEBHOOK, digest.hex())
-    if tenant_id is None:
+    found = await _routes(host).resolve_state(RouteKind.NETWORK_WEBHOOK, digest.hex())
+    if found is None:
         return None
+    tenant_id, active = found
     ctx = Context(
         tenant_id=tenant_id, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="network-webhook",
     )
@@ -220,61 +182,91 @@ async def _open(host, key) -> _Way | None:
     ) or not isinstance(getattr(adapter, "WEBHOOK_ANSWER", None), DeliveryAnswer | None):
         logger.warning("A network declares a webhook need the core does not know.")
         return None
-    return _Way(key, ctx, adapter, accounts, network)
-
-
-def _challenge_fields(way: _Way, headers, body):
-    challenge = getattr(way.adapter, "WEBHOOK_CHALLENGE", None)
-    return None if challenge is None else challenge.read(body, headers)
+    return _Way(ctx, adapter, accounts, network, active)
 
 
 async def _receive(host, key, method, query, headers, body) -> NetworkWebhookReply:
     way = await _open(host, key)
     if way is None:
         return _REFUSED
+    gate = asyncio.Semaphore(_AT_ONCE)
     with addressed_as(address_of(host._webhook_url, key)):
         if str(method).upper() in ("GET", "HEAD") or not body:
-            return await _challenge(host, way.ctx, way.adapter, way.accounts, query)
+            return await _challenge(host, way, query, gate) if way.active else _REFUSED
         headers = _lowered(headers)
         if headers is None:
             return _REFUSED
-        fields = _challenge_fields(way, headers, body)
+        challenge = getattr(way.adapter, "WEBHOOK_CHALLENGE", None)
+        fields = None if challenge is None else challenge.read(body, headers)
         if fields is not None:
-            return await _body_challenge(host, way, headers, body, fields)
-        proof = await _verify(host, way, headers, body)
-        return await _hand_out(host, [proof], headers, body, False)
+            if not way.active:
+                return _REFUSED
+            return await _body_challenge(host, way, headers, body, fields, gate)
+        return await _deliver(host, way, headers, body, gate)
 
 
-async def _body_challenge(host, way, headers, body, fields) -> NetworkWebhookReply:
+async def _proved_by_one(accounts, ask, gate) -> NetworkWebhookReply:
+    """The reply of the first account *ask* answers for, without waiting for the rest.
+
+    One that could not be asked, with no answer from any, means: send again.
+    """
+    async def one(account):
+        async with gate:
+            return await asyncio.wait_for(ask(account), _VERIFY_WAIT_S)
+
+    def ended(task) -> None:
+        _LEFT.discard(task)
+        if not task.cancelled():
+            task.exception()
+
+    tasks = [asyncio.create_task(one(account)) for account in accounts]
+    unread = False
+    try:
+        for done in asyncio.as_completed(tasks):
+            try:
+                reply = await done
+            except Exception as exc:  # one account never costs the others
+                if not isinstance(exc, CouldNotTell):
+                    logger.warning(
+                        "A network webhook's challenge was not checked: %s", type(exc).__name__)
+                unread = True
+                continue
+            if reply is not None:
+                return reply
+    finally:
+        # Cancelled and not awaited: one slow to end holds no answer back.
+        for task in tasks:
+            task.cancel()
+            _LEFT.add(task)
+            task.add_done_callback(ended)
+    if unread:
+        raise CouldNotTell("the challenge's secret")
+    return _REFUSED
+
+
+async def _body_challenge(host, way, headers, body, fields, gate) -> NetworkWebhookReply:
     """Answered only for an open account, after the platform's proof was verified.
 
     The proof is the body's signature, or the account's own token in the body.
     """
-    ctx, adapter, accounts = way.ctx, way.adapter, way.accounts
+    ctx, adapter = way.ctx, way.adapter
     challenge = adapter.WEBHOOK_CHALLENGE
-    unread = False
-    for account in accounts:
+
+    async def ask(account):
         if not await host._operational(ctx, account):
-            continue
-        try:
-            if challenge.token_field:
-                proved = await _token_proves(
-                    host, ctx, adapter, account, fields.get(challenge.token_field))
-            else:
-                proved = await host._verified(ctx, account, adapter, headers, body)
-        except CouldNotTell:
-            unread = True
-            continue
-        if not proved:
-            continue
-        said = challenge.answer(fields)
+            return None
+        if challenge.token_field:
+            proved = await _token_proves(
+                host, ctx, adapter, account, fields.get(challenge.token_field))
+        else:
+            proved = await host._verified(ctx, account, adapter, headers, body)
+        said = challenge.answer(fields) if proved else None
         if said is None:
-            return _REFUSED
+            return None
         return NetworkWebhookReply(
             status=200, body=said[0], headers={"content-type": said[1]}, challenge=True)
-    if unread:
-        raise CouldNotTell("the challenge's secret")
-    return _REFUSED
+
+    return await _proved_by_one(way.accounts, ask, gate)
 
 
 async def _token_proves(host, ctx, adapter, account, sent) -> bool:
@@ -287,19 +279,16 @@ async def _token_proves(host, ctx, adapter, account, sent) -> bool:
     return found
 
 
-async def _challenge(host, ctx, adapter, accounts, query) -> NetworkWebhookReply:
-    unread = False
-    for account in accounts:
+async def _challenge(host, way, query, gate) -> NetworkWebhookReply:
+    ctx, adapter = way.ctx, way.adapter
+
+    async def ask(account):
         if not await host._operational(ctx, account, delivery=True):
-            continue
-        try:
-            signing = (None,) if account.webhook_secret_ref is None else (
-                await host._webhook_secrets(ctx, account.webhook_secret_ref, adapter))
-            asked = ("",) if account.webhook_challenge_ref is None else (
-                await host._webhook_secrets(ctx, account.webhook_challenge_ref, adapter))
-        except CouldNotTell:
-            unread = True
-            continue
+            return None
+        signing = (None,) if account.webhook_secret_ref is None else (
+            await host._webhook_secrets(ctx, account.webhook_secret_ref, adapter))
+        asked = ("",) if account.webhook_challenge_ref is None else (
+            await host._webhook_secrets(ctx, account.webhook_challenge_ref, adapter))
         for secret, token in itertools.product(signing, asked):
             signed = contextlib.nullcontext() if secret is None else verifying_with(secret)
             with signed, answering_with(token):
@@ -310,9 +299,9 @@ async def _challenge(host, ctx, adapter, accounts, query) -> NetworkWebhookReply
                     headers={"content-type": "text/plain; charset=utf-8"},
                     challenge=True,
                 )
-    if unread:
-        raise CouldNotTell("the challenge's secret")
-    return _REFUSED
+        return None
+
+    return await _proved_by_one(way.accounts, ask, gate)
 
 
 def _names_someone(words: str, items) -> bool:
@@ -324,189 +313,186 @@ def _names_someone(words: str, items) -> bool:
     )
 
 
-async def _verify(host, way: _Way, headers, body) -> _Proof:
-    proof = _Proof(way, {}, {})
-    for account in way.accounts:
+async def _verify(host, way: _Way, headers, body, gate) -> tuple[dict, set]:
+    """The accounts whose secret signed the body, and those that could not be checked.
+
+    Both by the platform's id.
+    """
+    signed: dict[str, object] = {}
+    unread: set[str] = set()
+
+    async def one(account) -> None:
         try:
-            if await host._verified(way.ctx, account, way.adapter, headers, body):
-                proof.signed[account.external_id] = account
-        except CouldNotTell:
-            proof.unread[account.external_id] = account
-    return proof
+            async with gate:
+                proved = await asyncio.wait_for(
+                    host._verified(way.ctx, account, way.adapter, headers, body), _VERIFY_WAIT_S)
+        except Exception as exc:  # not checked is as unknown as not readable
+            if not isinstance(exc, CouldNotTell):
+                logger.warning(
+                    "A network webhook's signature was not checked: %s", type(exc).__name__)
+            unread.add(account.external_id)
+            return
+        if proved:
+            signed[account.external_id] = account
+
+    await asyncio.gather(*map(one, way.accounts))
+    return signed, unread
 
 
 def _live(account) -> bool:
     return account.status is not AccountStatus.DISCONNECTED
 
 
-def _unnamed(item):
-    return replace(item, handle="", display_name="")
+def _asks_to_stop(item) -> bool:
+    """By the common words alone, which are no organisation's."""
+    return isinstance(item.text, str) and any(
+        is_opt_out_request(said)
+        for said in (item.text, without_leading_mentions(item.text)))
 
 
-def _decide(host, proofs, received, lost: bool, dropped: set) -> bool:
-    """Put each item on the accounts it is for. True when it must be sent again.
+def _decide(host, way, signed, unread, received):
+    """Which account each item is for.
 
-    *lost* says that an address could not be looked at.
+    Returns the items to take in and the requests to stop to record, each by
+    account and place in the delivery, the places nobody takes, and whether the
+    platform must send again.
     """
-    again = False
-    total = sum(len(proof.signed) for proof in proofs)
-    unread_any = lost or any(proof.unread for proof in proofs)
-    for network, items in received.items():
-        here = [proof for proof in proofs if proof.way.network == network]
-        for position, item in enumerate(items):
-            mark = (network, position)
-            effect = host._effect(here[0].way.adapter, item)
-            name = item.external_account_id
-            if not name:
-                # The platform named no account. What only takes away reaches
-                # every account that signed. Anything else is the one that
-                # signed at this address, and with more than one, in one
-                # organisation or in several, it is never guessed.
-                if effect in _EVERY_ACCOUNT:
-                    again = again or unread_any
-                    if effect is EventEffect.BLOCKS:
-                        # No name is copied to an account the person may never have met.
-                        item = _unnamed(item)
-                    for proof in here:
-                        proof.reports.extend(
-                            (mark, replace(item, external_account_id=each))
-                            for each in proof.signed)
-                elif unread_any:
-                    again = True
-                elif total != 1:
-                    dropped.add(mark)
-                else:
-                    for proof in here:
-                        proof.reports.extend(
-                            (mark, replace(item, external_account_id=each))
-                            for each in proof.signed)
-                continue
-            found = [proof for proof in here if name in proof.signed]
-            # An account whose secret could not be read is asked for again.
-            unread = [proof.unread[name] for proof in here if name in proof.unread]
-            if effect in _EVERY_ACCOUNT:
-                again = again or bool(unread)
-                chosen = found
-            elif lost or any(_live(account) for account in unread):
+    given: dict[str, list] = {name: [] for name in signed}
+    #: What is only honoured: requests to stop and edits that withdraw words.
+    withdrawn: dict[str, list] = {name: [] for name in signed}
+    dropped: set[int] = set()
+    again = guessed = False
+    # A report that names no account can be only for an address's one account.
+    alone = len(way.accounts) == 1 and not way.accounts[0].address_shared
+    for mark, item in enumerate(received):
+        name = item.external_account_id
+        if name:
+            if name in signed:
+                given[name].append((mark, item))
+            elif name in unread:
                 again = True
-                continue
-            else:
-                holders = [proof for proof in found if _live(proof.signed[name])]
-                if len(holders) > 1:
-                    # Two organisations hold this account and one secret proves
-                    # both: nothing says whose the message is.
-                    dropped.add(mark)
-                    logger.warning(
-                        "Two organisations hold one platform account at a shared webhook "
-                        "address, so its messages go to neither. Disconnect it in one.")
-                    for proof in holders:
-                        proof.said.append(_unnamed(item))
-                    continue
-                chosen = holders or found
-            for proof in chosen:
-                proof.reports.append((mark, item))
-            if not found:
-                # Any other name is nobody's here, and costs the others nothing.
-                if unread:
-                    again = True
-                else:
-                    dropped.add(mark)
-    return again
+            else:  # nobody's here
+                dropped.add(mark)
+            continue
+        effect = host._effect(way.adapter, item)
+        if alone or effect in _EVERY_ACCOUNT:
+            again = again or bool(unread)
+            if not alone and effect is EventEffect.BLOCKS:
+                # No name is copied to an account the person may never have met.
+                item = replace(item, handle="", display_name="")
+            for each in signed:
+                given[each].append((mark, replace(item, external_account_id=each)))
+            continue
+        dropped.add(mark)
+        guessed = True
+        if effect is not None:
+            continue
+        bare = replace(item, handle="", display_name="")
+        stop, edit = _asks_to_stop(item), item.edited_at is not None
+        again = again or ((stop or edit) and bool(unread))
+        for each in signed:
+            if stop:
+                # The request alone: no edit, so no row about a message.
+                withdrawn[each].append(replace(bare, external_account_id=each, edited_at=None))
+            if edit:
+                # The message of that id and author loses its words. The new
+                # ones are not passed on.
+                withdrawn[each].append(replace(bare, external_account_id=each, text=""))
+    if guessed:
+        logger.warning(
+            "A report names no account and this webhook address has served several, so it "
+            "was not stored. This platform needs an address per account: open a new one.")
+    return given, withdrawn, dropped, again
 
 
-async def _store(host, proof: _Proof, dropped: set, kept: set) -> tuple[int, int, bool]:
-    """One organisation's items. How many were taken, how many not, and send again."""
-    ctx, adapter = proof.way.ctx, proof.way.adapter
-    again = False
-    taken = short = 0
-    groups: dict[str, list] = {}
-    refused: dict[str, list] = {}
-    for mark, item in proof.reports:
-        account = proof.signed[item.external_account_id]
+async def _take_in(host, way, account, given, withdrawn, tally: _Tally, dropped, kept) -> None:
+    """One account's items: what takes away first, then what is stored, then what was refused."""
+    ctx, adapter = way.ctx, way.adapter
+    if withdrawn:
+        applied = await host._conversations.honour_reports(
+            ctx, account.id, tuple(withdrawn)) or 0
+        if not way.active:
+            # Nothing else would say that a suspended organisation took it.
+            tally.taken += applied
+    items, refused = [], []
+    for mark, item in given:
         try:
             host._check_item(account, adapter, item)
         except (PolicyRefused, ConfigError, RefusedBeforeEffect) as exc:
             if could_not_tell(exc):
-                again = True
+                tally.again = True
                 kept.add(mark)
                 continue
             if isinstance(exc, RefusedBeforeEffect) and exc.reason != "unregistered_interaction":
                 raise
             dropped.add(mark)
-            refused.setdefault(account.external_id, []).append(item)
+            refused.append(item)
             continue
         kept.add(mark)
-        groups.setdefault(account.external_id, []).append(item)
-    for external_id, items in groups.items():
+        items.append(item)
+    if items:
         try:
-            count = await host._take(ctx, proof.signed[external_id], adapter, tuple(items), True)
-        except Exception as exc:  # one account never costs the others
+            count = await host._take(ctx, account, adapter, tuple(items), way.active)
+        except Exception as exc:  # what was refused still withdraws
             logger.warning("A webhook's items were not stored: %s", type(exc).__name__)
-            again = True
-            continue
-        taken += count
-        short += len(items) - count
-    for item in proof.said:
-        refused.setdefault(item.external_account_id, []).append(item)
-    for external_id, items in refused.items():
-        try:
-            await host._withdrawals(ctx, proof.signed[external_id], adapter, items)
-        except Exception as exc:  # asked again, so that no opt-out is lost
-            logger.warning("A refused item's withdrawal was not kept: %s", type(exc).__name__)
-            again = True
-    return taken, short, again
+            tally.again = True
+        else:
+            tally.taken += count
+            tally.short += max(len(items) - count, 0)
+            tally.took = tally.took or bool(count and way.active)
+    # After the storing: the other way round, the words just withdrawn would be stored again.
+    if refused:
+        await host._withdrawals(ctx, account, adapter, refused)
 
 
-async def _hand_out(
-    host, proofs: list[_Proof], headers, body: bytes, lost: bool,
-) -> NetworkWebhookReply:
-    # An organisation with no proof and a secret that could not be read is asked
-    # for again, whatever the others took.
-    again = lost or any(proof.unread and not proof.signed for proof in proofs)
-    proofs = [proof for proof in proofs if proof.signed or proof.unread]
-    if not any(proof.signed for proof in proofs):
-        if again:
+async def _deliver(host, way, headers, body, gate) -> NetworkWebhookReply:
+    signed, unread = await _verify(host, way, headers, body, gate)
+    if not signed:
+        if unread:
             raise CouldNotTell("the webhook secret")
         return _REFUSED
-    received: dict[str, tuple] = {}
-    for proof in proofs:
-        if proof.signed and proof.way.network not in received:
-            received[proof.way.network] = tuple(
-                await proof.way.adapter.receive(headers, body))
-    dropped: set = set()
-    kept: set = set()
-    again = _decide(host, proofs, received, lost, dropped) or again
-    taken = short = 0
-    took = None
-    for proof in proofs:
+    received = tuple(await asyncio.wait_for(
+        way.adapter.receive(headers, body), _ADAPTER_WAIT_S))
+    given, withdrawn, dropped, again = _decide(host, way, signed, unread, received)
+    tally = _Tally(again=again)
+    kept: set[int] = set()
+
+    async def one(name: str) -> None:
         try:
-            count, missed, later = await _store(host, proof, dropped, kept)
-        except Exception as exc:  # one organisation never costs the others
-            logger.warning("A network webhook was not handled: %s", type(exc).__name__)
-            again = True
-            continue
-        taken += count
-        short += missed
-        again = again or later
-        if count and took is None:
-            took = proof.way
+            async with gate:
+                await asyncio.wait_for(_take_in(
+                    host, way, signed[name], given[name], withdrawn[name], tally, dropped, kept,
+                ), _ACCOUNT_WAIT_S)
+        except Exception as exc:  # one account never costs the others
+            logger.warning("A webhook's items were not handled: %s", type(exc).__name__)
+            tally.again = True
+
+    await asyncio.gather(*(one(name) for name in signed if given[name] or withdrawn[name]))
     # One that any account kept was not dropped.
-    lost_items = len(dropped - kept) + short
-    if lost_items:
-        logger.warning("%d webhook items were dropped.", lost_items)
+    lost = len(dropped - kept) + tally.short
+    if lost:
+        logger.warning("%d webhook items were dropped.", lost)
     reply = NetworkWebhookReply(
-        status=503 if again else 200, body=b"try again" if again else b"",
-        taken=taken, dropped=lost_items,
+        status=503 if tally.again else 200, body=b"try again" if tally.again else b"",
+        taken=tally.taken, dropped=lost,
     )
-    if again:
+    if tally.again:
         return reply
-    way = took or next(proof.way for proof in proofs if proof.signed)
-    make = None if took is None else getattr(way.adapter, "answer_delivery", None)
-    made = None if make is None else await make(headers, body)
+    # A suspended organisation and nothing of it withdrawn: refused, so that a
+    # message is not taken for delivered.
+    if not way.active and not tally.taken:
+        return _REFUSED
+    try:
+        make = getattr(way.adapter, "answer_delivery", None) if tally.took else None
+        made = None if make is None else await asyncio.wait_for(
+            make(headers, body), _ADAPTER_WAIT_S)
+    except Exception as exc:  # what was stored is still counted
+        logger.warning("A network's answer to a delivery was not made: %s", type(exc).__name__)
+        return replace(reply, status=503, body=b"try again")
     if made is not None:
         if (
             isinstance(made, DeliveryAnswer) and len(made.words) <= _MAX_ANSWER
-            and not _names_someone(made.words, received[way.network])
+            and not _names_someone(made.words, received)
         ):
             return replace(
                 reply, body=made.words.encode(), headers={"content-type": made.content_type})

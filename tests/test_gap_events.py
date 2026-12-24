@@ -45,7 +45,9 @@ class _Net(inbound._Net):
 
 async def _world(ready, mode: str = "webhook"):
     world = await inbound._world(ready, mode)
-    world.adapter = world.host._registry.adapter = _Net()
+    adapter = _Net()
+    adapter.names = world.adapter.names
+    world.adapter = world.host._registry.adapter = adapter
     return world
 
 

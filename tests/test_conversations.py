@@ -27,7 +27,7 @@ def test_conversations_catalogue_counts() -> None:
     # conv_delivery_reports the seventeenth, conv_opt_out_words the eighteenth,
     # conv_opt_out_reports the nineteenth.
     assert py == 53
-    assert tables == 19
+    assert tables == 20
 
 
 def test_the_inbox_service_is_not_wired() -> None:

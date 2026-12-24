@@ -109,7 +109,7 @@ async def _state(ready, case) -> dict[str, str]:
 async def _tombstone(ready, subject: str, external: str) -> None:
     account = await ready.migrator.fetch_text(
         "select id::text from conv_accounts "
-        f"where tenant_id = '{repair._RESUME_TENANT}' and external_id = 'acct-erase'")
+        f"where tenant_id = '{repair._RESUME_TENANT}' and external_id = 'acct-erase-{repair._RESUME_TENANT[-12:]}'")
     await ready.migrator.execute(
         "insert into conv_network_deletions (id, tenant_id, account_id, external_id, subject, "
         f"kind, network_at) values ('{new_id()}', '{repair._RESUME_TENANT}', '{account}', "

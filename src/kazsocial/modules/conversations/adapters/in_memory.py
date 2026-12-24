@@ -188,7 +188,7 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
 
     async def honour_reports(
         self, ctx: Context, account_id: ConnectedAccountId, reports: tuple,
-    ) -> None:
+    ) -> int:
         self._not_wired()
 
     async def opt_out_words(self, ctx: Context) -> tuple[str, ...]:
