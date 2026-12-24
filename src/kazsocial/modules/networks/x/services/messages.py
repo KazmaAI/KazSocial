@@ -19,6 +19,7 @@ from kazsocial.modules.conversations.ports import (
     NetworkPerson,
     PublicationId,
     Visibility,
+    require_open,
 )
 from kazsocial.modules.governor.ports import KillSwitchPort
 from kazsocial.modules.effects.ports import EffectJournalPort
@@ -54,6 +55,7 @@ class XDirectMessageService:
         """Read new DM events; the number new."""
         store = self._conversations
         account = await store.get_account(ctx, account_id)
+        require_open(account)
         current = await store.intake_cursor(ctx, account.id, "direct_messages")
         since = None if current is None or not current.cursor else XPostRef(current.cursor)
         page = await self._api.dm_events(ctx, account_id, opts=XReadOptions(since_id=since))

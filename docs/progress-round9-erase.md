@@ -46,6 +46,27 @@ The migrations of this branch's earlier passes (0045 to 0047 of conversations,
 0018 of flows) were never on `main` and are replaced. Nothing is installed
 anywhere, so there is no repair of rows written by an older version.
 
+## The third review (attack9-erase3)
+
+The remaining cause was one: facts of the platform account and facts of one
+connection were not divided in one place. The division is written in
+conversations 0045 and docs/06, and reached through `kazsocial_connections`.
+
+- Deletions the platform said carry `platform_at` and are copied to every
+  connection by a trigger; an erasing's tombstones are not.
+- Claims and approvals are refused while another connection's attempt may land
+  (flows 0018); one advisory lock per post key.
+- A lock on the platform account is taken before a connection is made, closed
+  or renewed.
+- A run removed while waiting, nothing sent, releases its reservation; a
+  released reservation makes the work it held back due again.
+- A closed connection is never used to ask a platform: `require_open`.
+- A scheduled erasing turn gives people and messages half each and goes on
+  after the last one tried.
+- An older copy of an account changes no status, and renames nothing.
+- The separate time of the content limits job is left to r9-inlet, which gives
+  each clearing its own.
+
 ## Still open
 
 - An edit with no author that arrives before its original loses the mapping of
@@ -61,11 +82,21 @@ anywhere, so there is no repair of rows written by an older version.
   and secrets, and `require_sign_in` without withdrawal still refuses only the
   sign-in it names.
 - `kazsocial_effect_refused_as` (effects 0014) has no caller left.
+- Work of a new connection, made due by a released reservation while an old
+  attempt may still land, ends refused; a person's later finding that the
+  attempt never landed does not wake it again.
+- An edit id learned by one connection after another was made is not copied to
+  it.
 - `networks.x` `finish_connect` inserts `x_account_details` under the saved
   account's id: connecting an account that is still open again would meet that
   key (this predates the round).
 
 ## Tests changed
+
+- `tests/test_round5_intake.py`: an older copy no longer renames the account;
+  the test renames with the account as it is.
+- `tests/test_could_not_tell.py`: `record_publication` now takes the account
+  row first, a read added on both send paths.
 
 - `tests/test_round7_inlet.py`,
   `test_a_floor_refusal_before_approval_is_told_to_staff_once`: staff are told

@@ -3204,7 +3204,7 @@ class FlowService:
         account = await self._conversations.get_account(ctx, interaction.account_id)
         adapter = self._adapter_for(str(account.network))
         reconcile = getattr(adapter, "reconcile", None)
-        if reconcile is None:
+        if reconcile is None or getattr(account, "closed", False):
             return
         try:
             found = await reconcile(ctx, account.id, stored.id)

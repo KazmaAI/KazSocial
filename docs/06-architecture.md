@@ -258,12 +258,25 @@ of its organisation, only when that organisation is active.
 **A connection and its end.** A `conv_accounts` row is one connection of a
 platform account. Renewing its sign-in keeps the row. When the owner withdraws
 consent the row is marked `withdrawn_at` in the transaction that notes what the
-platform said, never opens again, takes no message and no send, and what people
-wrote in it is erased. Connecting again makes a new row
-(`first_connection_id`). Requests to stop, blocks and restrictions are copied
-to it, and one platform message still gets one answer: `flow_answers.post_key`
-is made from the first connection's id and is unique in the organisation. The
-order of locks is written in conversations 0045.
+platform said, never opens again, takes no message and no send, nothing is asked
+of the platform through it, and what people wrote in it is erased. Connecting
+again makes a new row (`first_connection_id`).
+
+Facts are of the **platform account** (all its connections in the organisation)
+or of **one connection**:
+
+| Of the platform account | Of one connection |
+|---|---|
+| requests to stop, blocks, restrictions | words |
+| deletions the platform said, of a message or a person | people's names |
+| what was published there, what still has no id or outcome, its delivery reports and the requests to stop that wait | cursors |
+| answer reservations, and attempts that may still land | credentials |
+| | work |
+
+The first kind is reached through `kazsocial_connections` (conversations 0045),
+or copied by triggers to every connection. A tombstone written only to erase an
+account has no `platform_at` and is not copied: the same message delivered to a
+new connection may be stored. The order of locks is written in that migration.
 
 ## Events
 

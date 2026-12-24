@@ -30,6 +30,7 @@ from kazsocial.modules.conversations.ports import (
     IntakeReceive,
     Interaction, InteractionId, NetworkId, NetworkPerson, NetworkPersonId, PlatformEvent,
     SealedReplyToken, Visibility, reply_token_aad, verifying_with,
+    require_open,
 )
 
 _STREAM = "intake"
@@ -328,6 +329,7 @@ class Host:
                 policy_id="effects.reconcile",
             )
         account = await self._conversations.get_account(ctx, account_id)
+        require_open(account)
         if str(account.network) != str(network_id):
             raise PolicyRefused(
                 "This effect belongs to another network. هذا الإجراء يخص شبكة أخرى.",
@@ -394,6 +396,12 @@ class Host:
                 if str(getattr(account, "status", "")) == "needs_reauth":
                     # Asked after the new sign-in: nothing was asked, so none is counted.
                     await self._flows._return_reconciliation(ctx, effect_id)
+                    return False
+                if getattr(account, "closed", False):
+                    # Nothing is asked through a closed connection: a person looks.
+                    await self._flows._give_up_reconciling(
+                        ctx, effect_id, account.id, str(account.network),
+                    )
                     return False
                 if row["attempts"] <= RECONCILE_ATTEMPTS:
                     try:

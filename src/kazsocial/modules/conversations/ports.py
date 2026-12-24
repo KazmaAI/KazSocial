@@ -36,7 +36,7 @@ from uuid import UUID
 
 from kazsocial.kernel.webhooks import BodyChallenge, DeliveryAnswer
 from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import ConfigError
+from kazsocial.kernel.errors import ConfigError, PolicyRefused
 from kazsocial.kernel.registry import RegistryKind
 from kazsocial.kernel.effects import EffectResult
 from kazsocial.kernel.i18n import Bilingual
@@ -414,6 +414,19 @@ class ConnectedAccount:
     #: The first connection of this platform account, when an earlier one was
     #: closed. Set by the database: a save does not choose it.
     first_connection_id: ConnectedAccountId | None = None
+    #: Consent was withdrawn: the connection is over. Nothing is asked of the
+    #: platform through it (:func:`require_open`). Set by the database.
+    closed: bool = False
+
+
+def require_open(account: ConnectedAccount) -> None:
+    """The one check before a platform is asked anything through *account*."""
+    if account.closed:
+        raise PolicyRefused(
+            "The consent of this account was withdrawn: its platform is not asked. "
+            "سُحبت موافقة هذا الحساب: لا تُسأل منصته.",
+            policy_id="conversations.account.closed",
+        )
 
 
 @dataclass(frozen=True, slots=True)

@@ -216,6 +216,7 @@ def _account(row: dict) -> ConnectedAccount:
         webhook_secret_ref=row["webhook_secret_ref"],
         webhook_challenge_ref=row["webhook_challenge_ref"],
         first_connection_id=row["first_connection_id"],
+        closed=row["withdrawn_at"] is not None,
     )
 
 
@@ -320,6 +321,12 @@ _CLOSED = (
 
 async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAccountId:
     async def work(session):
+        # First of all (0045): one connection of a platform account is made,
+        # closed or renewed at a time.
+        await session.execute(
+            "select kazsocial_hold_platform(%s, %s, %s)",
+            (ctx.tenant_id, str(account.network), account.external_id),
+        )
         # A copy of a closed row saves nothing: not over it, and not over the
         # row that connected the platform account again.
         if await session.fetch_value(
@@ -343,11 +350,11 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
             "then excluded.display_name else conv_accounts.display_name end, "
             "reply_window = case when conv_accounts.reply_window = 'timed' "
             "then 'timed' else excluded.reply_window end, "
-            # A copy read earlier carries no later connection time: it cannot
-            # connect the account again or bring an old secret back.
-            "status = case when excluded.status = 'connected' "
-            "and conv_accounts.status <> 'connected' "
-            "and excluded.connected_at <= conv_accounts.connected_at "
+            # A copy read earlier changes no status, and one of the same
+            # connection time cannot connect the account again.
+            "status = case when excluded.connected_at < conv_accounts.connected_at "
+            "or (excluded.status = 'connected' and conv_accounts.status <> 'connected' "
+            "and excluded.connected_at = conv_accounts.connected_at) "
             "then conv_accounts.status else excluded.status end, "
             "webhook_secret_ref = case when conv_accounts.webhook_secret_ref is null "
             "or excluded.connected_at > conv_accounts.connected_at "
@@ -404,6 +411,7 @@ async def require_sign_in(
         return await _db(adapter).transaction(ctx, work)
 
     async def close(session):
+        await _hold_platform(session, ctx, account_id)
         await _lock_account(session, ctx, account_id)
         return await _close(session, ctx, account_id)
 
@@ -415,6 +423,12 @@ async def require_sign_in(
     except Exception as exc:  # recorded: the scheduled run finishes it
         logger.warning("An account is not erased yet: %s", type(exc).__name__)
     return changed
+
+
+async def _hold_platform(session, ctx, account_id) -> None:
+    """The platform account's lock, taken before the account row to close it."""
+    await session.execute(
+        "select kazsocial_hold_platform_of(%s, %s)", (ctx.tenant_id, account_id))
 
 
 async def _status_event(session, ctx, account_id, status, said) -> None:
@@ -504,12 +518,13 @@ async def erase_due(adapter, ctx) -> int:
             )
 
         await _db(adapter).transaction(ctx, touch)
-        return await _finish_erasing(adapter, ctx, account_id)
+        return await _finish_erasing(adapter, ctx, account_id, _ERASE_TURN_S)
 
     done, failed = 0, None
     for account_id in await _db(adapter).transaction(ctx, work):
         try:
-            done += await asyncio.wait_for(turn(account_id), _ERASE_TURN_S)
+            # The turn bounds itself; this is for a database that does not answer.
+            done += await asyncio.wait_for(turn(account_id), 2 * _ERASE_TURN_S)
         except Exception as exc:  # one account never holds up the others
             failed = exc
     if failed is not None:
@@ -560,6 +575,14 @@ async def _left(session, ctx, account_id, due, sql, after=None, one=None) -> lis
     return [str(row["name"]) for row in rows]
 
 
+async def _erase_after(session, ctx, account_id, column: str, name: str | None) -> None:
+    """Where the next turn goes on from. *column* is one of the two cursors."""
+    await session.execute(
+        f"update conv_accounts set {column} = %s where tenant_id = %s and id = %s",
+        (name, ctx.tenant_id, account_id),
+    )
+
+
 async def _erase_due_at(session, ctx, account_id):
     return await session.fetch_value(
         "select erase_due_at from conv_accounts where tenant_id = %s and id = %s "
@@ -591,7 +614,7 @@ async def _erase_message_one(session, ctx, account_id, external: str) -> bool:
     await _hold_ids(session, ctx, account_id, (external,), deleted=(external,))
     if not await _left(session, ctx, account_id, due, _MESSAGES_LEFT, one=external):
         return False
-    await _tombstone(session, ctx, account_id, external, due)
+    await _tombstone(session, ctx, account_id, external, due, erasure=True)
     # An older tombstone for the id changes nothing: the row is marked too.
     await session.execute(
         "update conv_interactions set text = '', deleted_on_network_at = %s "
@@ -602,28 +625,47 @@ async def _erase_message_one(session, ctx, account_id, external: str) -> bool:
     return True
 
 
-async def _finish_erasing(adapter, ctx, account_id) -> int:
+async def _finish_erasing(adapter, ctx, account_id, budget: float | None = None) -> int:
     """People, then messages, each committed by itself: a run that is cut short
     keeps what it did, and one that fails does not stop the next.
 
-    The account stays due until nothing stored by ``erase_due_at`` holds
-    anything.
+    With a *budget* each of the two has half of it, and the next run goes on
+    after the last one tried, so no slow one takes every turn. The account stays
+    due until nothing stored by ``erase_due_at`` holds anything.
     """
     database = _db(adapter)
     due = await database.transaction(
         ctx, lambda session: _erase_due_at(session, ctx, account_id))
     if due is None:
         return 0
-    total, failed = 0, None
-    for sql, erase in ((_PEOPLE_LEFT, _erase_person_one), (_MESSAGES_LEFT, _erase_message_one)):
-        after = None
-        while True:
+    total, failed, whole = 0, None, True
+    for column, sql, erase in (
+        ("erase_after_person", _PEOPLE_LEFT, _erase_person_one),
+        ("erase_after_message", _MESSAGES_LEFT, _erase_message_one),
+    ):
+        loop = asyncio.get_running_loop()
+        deadline = None if budget is None else loop.time() + budget / 2
+        start = await database.transaction(
+            ctx, lambda session: session.fetch_value(
+                f"select {column} from conv_accounts where tenant_id = %s and id = %s",
+                (ctx.tenant_id, account_id),
+            ))
+        after, wrapped, stopped = start, start is None, False
+        while not stopped:
             names = await database.transaction(
                 ctx, lambda session: _left(session, ctx, account_id, due, sql, after))
             if not names:
-                break
+                if wrapped:
+                    break
+                after, wrapped = None, True  # round again, up to where it began
+                continue
             for name in names:
+                if wrapped and start is not None and name > start:
+                    stopped = True
+                    break
                 after = name
+                await database.transaction(
+                    ctx, lambda session: _erase_after(session, ctx, account_id, column, name))
                 try:
                     total += await asyncio.wait_for(database.transaction(
                         ctx, lambda session: erase(session, ctx, account_id, name),
@@ -631,6 +673,17 @@ async def _finish_erasing(adapter, ctx, account_id) -> int:
                 except Exception as exc:  # the next one is still erased
                     logger.warning("One item was not erased: %s", type(exc).__name__)
                     failed = exc
+                if deadline is not None and loop.time() >= deadline:
+                    stopped, whole = True, False
+                    break
+        if whole:
+            await database.transaction(
+                ctx, lambda session: _erase_after(session, ctx, account_id, column, None))
+    if not whole:
+        # The rest has the next turn: the account is still due.
+        if failed is not None:
+            raise failed
+        return total
 
     async def finish(session):
         await _lock_account(session, ctx, account_id)
@@ -641,17 +694,28 @@ async def _finish_erasing(adapter, ctx, account_id) -> int:
             return False
         if failed is not None:
             return True
-        # A name no reported deletion can reach, such as one kept under an empty id.
+        # A name no reported deletion can reach, such as one kept under an empty
+        # id. One who wrote after the cutoff keeps what was seen of them since.
         await session.execute(
             "delete from conv_handles h using conv_people p "
             "where h.tenant_id = %s and p.tenant_id = h.tenant_id and p.id = h.person_id "
-            "and p.account_id = %s and p.created_at <= %s",
-            (ctx.tenant_id, account_id, due),
+            "and p.account_id = %s and p.created_at <= %s and not exists ("
+            "select 1 from conv_interactions n where n.tenant_id = p.tenant_id "
+            "and n.person_id = p.id and n.created_at > %s)",
+            (ctx.tenant_id, account_id, due, due),
         )
         await session.execute(
-            "update conv_people set handle = '', display_name = '' "
-            "where tenant_id = %s and account_id = %s and created_at <= %s "
-            "and (handle <> '' or display_name <> '')",
+            "update conv_people p set handle = '', display_name = '' "
+            "where p.tenant_id = %s and p.account_id = %s and p.created_at <= %s "
+            "and (p.handle <> '' or p.display_name <> '') and not exists ("
+            "select 1 from conv_interactions n where n.tenant_id = p.tenant_id "
+            "and n.person_id = p.id and n.created_at > %s)",
+            (ctx.tenant_id, account_id, due, due),
+        )
+        # A platform's words about a send it could not deliver.
+        await session.execute(
+            "update conv_delivery_reports set reason = '' "
+            "where tenant_id = %s and account_id = %s and created_at <= %s and reason <> ''",
             (ctx.tenant_id, account_id, due),
         )
         await session.execute(
@@ -857,10 +921,12 @@ async def stop_pending(adapter, ctx, person_id: NetworkPersonId) -> bool:
     async def work(session):
         return bool(await session.fetch_value(
             "select exists (select 1 from conv_opt_out_reports r join conv_people p "
-            "on p.tenant_id = r.tenant_id and p.account_id = r.account_id "
+            "on p.tenant_id = r.tenant_id "
+            "and p.account_id in (select kazsocial_connections(r.tenant_id, r.account_id)) "
             "and p.external_user_id = r.external_user_id "
             "join conv_publications o on o.tenant_id = r.tenant_id "
-            "and o.account_id = r.account_id and o.id = any (r.candidates) "
+            "and o.account_id in (select kazsocial_connections(r.tenant_id, r.account_id)) "
+            "and o.id = any (r.candidates) "
             "where p.tenant_id = %s and p.id = %s "
             "and r.reported_at >= now() - %s::interval "
             "and o.external_id is null and o.state in " + _UNSETTLED + ")",
@@ -1041,6 +1107,8 @@ async def record_publication(adapter, ctx, publication: Publication) -> Publicat
     require_stored_action(adapter.registries, publication)
 
     async def work(session):
+        # The account before the draft, as an erasing takes them.
+        await _lock_account(session, ctx, publication.account_id, "share")
         # The last step before a network call: a draft whose source is gone is
         # not sent, whatever route brought it here.
         if publication.draft_id is not None and await session.fetch_value(
@@ -1091,6 +1159,8 @@ async def set_publication_state(
             )
             if account_id is None:
                 raise _missing("publication")
+            if withdrawn:
+                await _hold_platform(session, ctx, account_id)
             await _lock_account(
                 session, ctx, account_id, "no key update" if withdrawn else "share")
             if gone is not None:
@@ -1217,9 +1287,11 @@ async def publication_by_external_id(adapter, ctx, account_id, external_id: str)
 
     async def work(session):
         row = await session.fetch_one(
-            "select * from conv_publications where tenant_id = %s and account_id = %s "
-            "and external_id = %s",
-            (ctx.tenant_id, account_id, external_id),
+            # Of any connection of the platform account, this one's first.
+            "select * from conv_publications where tenant_id = %s "
+            "and account_id in (select kazsocial_connections(%s, %s)) "
+            "and external_id = %s order by (account_id = %s) desc, created_at desc limit 1",
+            (ctx.tenant_id, ctx.tenant_id, account_id, external_id, account_id),
         )
         return None if row is None else _publication(row)
 
@@ -1275,9 +1347,10 @@ async def _asked_to_stop(session, ctx, account_id, reports, words, private_kinds
             addressed = names_handle(report.text, handle)
         if not addressed and report.in_reply_to_external_id:
             addressed = await session.fetch_value(
-                "select 1 from conv_publications where tenant_id = %s and account_id = %s "
+                "select 1 from conv_publications where tenant_id = %s "
+                "and account_id in (select kazsocial_connections(%s, %s)) "
                 "and external_id = %s limit 1",
-                (ctx.tenant_id, account_id,
+                (ctx.tenant_id, ctx.tenant_id, account_id,
                  _identifier(report.in_reply_to_external_id)[0]),
             ) is not None
         if addressed:
@@ -1316,10 +1389,11 @@ async def _keep_early_stop(session, ctx, account_id, parent: str, external: str)
         "insert into conv_opt_out_reports "
         "(id, tenant_id, account_id, external_id, external_user_id, candidates) "
         "values (%s, %s, %s, %s, %s, array(select id from conv_publications "
-        "where tenant_id = %s and account_id = %s and external_id is null "
-        "and state in " + _UNSETTLED + ")) "
+        "where tenant_id = %s and account_id in (select kazsocial_connections(%s, %s)) "
+        "and external_id is null and state in " + _UNSETTLED + ")) "
         "on conflict (tenant_id, account_id, external_id, external_user_id) do nothing",
-        (new_id(), ctx.tenant_id, account_id, parent, external, ctx.tenant_id, account_id),
+        (new_id(), ctx.tenant_id, account_id, parent, external,
+         ctx.tenant_id, ctx.tenant_id, account_id),
     )
 
 
@@ -1340,9 +1414,10 @@ async def _record_opt_outs(
         session, ctx, account_id, reports, await _opt_out_words(session, ctx), private_kinds,
     )
     if early and await session.fetch_value(
-        "select 1 from conv_publications where tenant_id = %s and account_id = %s "
+        "select 1 from conv_publications where tenant_id = %s "
+        "and account_id in (select kazsocial_connections(%s, %s)) "
         "and external_id is null and state = 'published' limit 1",
-        (ctx.tenant_id, account_id),
+        (ctx.tenant_id, ctx.tenant_id, account_id),
     ) is not None:
         # A post of ours went out with no id, so this may answer it. Nothing
         # will ever say: the request is honoured now.
@@ -1872,13 +1947,18 @@ async def _messages_of(session, ctx, account_id, edit_ids, waiting=False) -> lis
     return sorted(str(row["external_id"]) for row in rows)
 
 
-async def _tombstone(session, ctx, account_id, external_id: str, at: datetime | None) -> int:
+async def _tombstone(
+    session, ctx, account_id, external_id: str, at: datetime | None, erasure: bool = False,
+) -> int:
     """Record one content deletion; how many stored messages it cleared now.
 
     The database's triggers clear the words and close what quotes them. The
     time is the platform's, never later than the database's clock. The id of an
     edit stands for the message it changed. Each id is taken once: a sender who
     chooses ids can make two edits name each other.
+
+    *erasure* marks this core's erasing of the account: it stays with this
+    connection, where a deletion the platform said follows to the others.
     """
     seen, waiting, cleared = {external_id}, [external_id], 0
     while waiting:
@@ -1893,12 +1973,18 @@ async def _tombstone(session, ctx, account_id, external_id: str, at: datetime | 
         ) or 0)
         await session.execute(
             "insert into conv_network_deletions "
-            "(id, tenant_id, account_id, external_id, subject, kind, network_at) "
-            "values (%s, %s, %s, %s, 'content', 'deleted', least(%s::timestamptz, now())) "
+            "(id, tenant_id, account_id, external_id, subject, kind, network_at, platform_at) "
+            "values (%s, %s, %s, %s, 'content', 'deleted', least(%s::timestamptz, now()), "
+            "case when %s then null else least(%s::timestamptz, now()) end) "
             "on conflict (tenant_id, account_id, external_id, subject) do update "
-            "set kind = 'deleted' where conv_network_deletions.kind <> 'deleted'",
+            "set kind = 'deleted', platform_at = "
+            "greatest(conv_network_deletions.platform_at, excluded.platform_at) "
+            "where conv_network_deletions.kind <> 'deleted' "
+            "or (conv_network_deletions.platform_at is null "
+            "and excluded.platform_at is not null)",
             (new_id(), ctx.tenant_id, account_id, current,
-             _time(at) or datetime.now(timezone.utc)),
+             _time(at) or datetime.now(timezone.utc),
+             erasure, _time(at) or datetime.now(timezone.utc)),
         )
         for found in await _messages_of(session, ctx, account_id, (current,)):
             if found not in seen:
@@ -2071,10 +2157,11 @@ def _held_by(events) -> list[str]:
 
 
 def _people_deleted(events) -> list[str]:
-    """The people the reported deletions name."""
+    """The people whose row a report changes: held alone."""
+    changes = (EventEffect.DELETES_PERSON, EventEffect.BLOCKS, EventEffect.UNBLOCKS)
     return [
         _identifier(event.external_user_id)[0] for event in events
-        if event.effect is EventEffect.DELETES_PERSON
+        if event.effect in changes
     ]
 
 
@@ -2090,14 +2177,18 @@ async def _delete_people(session, ctx, account_id, events) -> None:
         if event.effect is not EventEffect.DELETES_PERSON:
             continue
         external = event.external_user_id
+        # Only an erasing hands over a stored id: its tombstone is its own.
+        erasure = isinstance(external, _StoredId)
         external = (
             str(external) if isinstance(external, _StoredId) else _identifier(external)[0]
         )
         if not external:
             logger.warning("A %s event named nobody.", event.effect.value)
             continue
-        people.append((external, _time(event.occurred_at) or datetime.now(timezone.utc)))
-    for external, at in sorted(people):
+        people.append(
+            (external, _time(event.occurred_at) or datetime.now(timezone.utc), erasure))
+    for external, at, erasure in sorted(people, key=lambda item: item[:2]):
+        said = None if erasure else at
         # Looked up first: the database erases on an insert that then conflicts.
         found = await session.fetch_one(
             "select id from conv_network_deletions where tenant_id = %s and account_id = %s "
@@ -2107,17 +2198,22 @@ async def _delete_people(session, ctx, account_id, events) -> None:
         if found is None:
             await session.execute(
                 "insert into conv_network_deletions "
-                "(id, tenant_id, account_id, external_id, subject, kind, network_at) "
-                "values (%s, %s, %s, %s, 'person', 'deleted', %s)",
-                (new_id(), ctx.tenant_id, account_id, external, at),
+                "(id, tenant_id, account_id, external_id, subject, kind, network_at, "
+                "platform_at) values (%s, %s, %s, %s, 'person', 'deleted', %s, %s)",
+                (new_id(), ctx.tenant_id, account_id, external, at, said),
             )
             continue
         await session.execute(
-            "update conv_network_deletions set kind = 'deleted', lifted_at = null, "
-            "network_at = greatest(network_at, %s::timestamptz) "
+            # An erasing's tombstone takes the platform's time when it says so.
+            "update conv_network_deletions set kind = 'deleted', "
+            "lifted_at = case when kind <> 'deleted' or %s::timestamptz > network_at "
+            "then null else lifted_at end, "
+            "network_at = greatest(network_at, %s::timestamptz), "
+            "platform_at = greatest(platform_at, %s::timestamptz) "
             "where tenant_id = %s and id = %s "
-            "and (kind <> 'deleted' or %s::timestamptz > network_at)",
-            (at, ctx.tenant_id, found["id"], at),
+            "and (kind <> 'deleted' or %s::timestamptz > network_at "
+            "or (platform_at is null and %s::timestamptz is not null))",
+            (at, at, said, ctx.tenant_id, found["id"], at, said),
         )
 
 
@@ -2464,8 +2560,12 @@ async def advance_intake(
                             "claimed_at = null, claim_token = null, claim_expires_at = null, "
                             "next_attempt_at = null, last_error = %s "
                             "where tenant_id = %s and interaction_id = %s "
-                            "and status <> 'done'",
-                            (_UNNAMED_STOP, ctx.tenant_id, edited),
+                            "and status <> 'done' "
+                            # Not where the edit itself was not taken.
+                            "and exists (select 1 from conv_interactions "
+                            "where tenant_id = %s and id = %s and edited_at = %s)",
+                            (_UNNAMED_STOP, ctx.tenant_id, edited,
+                             ctx.tenant_id, edited, item.edited_at),
                         )
                     continue
             # The database would refuse the whole batch for it, every time.
