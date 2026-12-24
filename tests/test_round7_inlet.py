@@ -356,7 +356,7 @@ def test_a_floor_refusal_before_approval_is_told_to_staff_once(ready, is_private
         english, arabic = told.split(" | ")
         assert world.sender._floors[0] in english
         assert any("\u0600" <= letter <= "\u06ff" for letter in arabic)
-        assert ("hello" in told) is not is_private
+        assert "hello" not in told
 
     run(body())
 

@@ -91,6 +91,11 @@ _SIGNED_OUT = (
     "could-not-tell: the account needs signing in again, so nothing was sent. It waits. "
     "يحتاج الحساب إلى تسجيل الدخول من جديد، فلم يُرسل شيء. إنه ينتظر."
 )
+#: The detail of a send whose platform answer could not be stored with its note.
+_NOT_STORED = (
+    "The platform's answer could not be recorded. The send is asked about again. "
+    "تعذّر تسجيل رد المنصة. سيُسأل عن الإرسال من جديد."
+)
 #: The journal's detail for a send quiet hours hold at the handoff.
 _HELD = (
     "could-not-tell: quiet hours began, so nothing was sent. It waits. "
@@ -445,6 +450,9 @@ _EDITED = "The message was edited after this reply was written. عُدّلت ا�
 _REVOKED = {
     "deleted": "The interaction was deleted on its network. حُذف التفاعل على شبكته.",
     "erased": _SOURCE_ERASED,
+    "closed": (
+        "The owner withdrew consent for this account. سحب المالك موافقته على هذا الحساب."
+    ),
     "edited": _EDITED,
     "restricted": _CLOSED_PERSON,
     "blocked": _PRIVATE_REFUSAL[_BLOCKED],
@@ -560,7 +568,6 @@ class FlowService:
 
     async def _lease_reconciliations(self, ctx) -> list:
         """The unsettled sends due to be asked about, leased for their next wait."""
-        await self._forget_gone_due(ctx)
         await self._conversations.settle_publications(ctx, self._effects.get)
         return await flow_sql.lease_reconciliations(self._store, ctx)
 
@@ -761,16 +768,9 @@ class FlowService:
             "flows.send_private" if private else "flows.answer", reason,
         )
 
-    def _denial_for_staff(self, record: SendRecord, decision) -> tuple[str, str]:
-        """Why the governor refused. A floor's own words may quote a private message."""
+    def _denial_for_staff(self, decision) -> tuple[str, str]:
+        """Why the governor refused. For a floor it is the floor's declared title."""
         said = decision.reason
-        if record.semantics.private and decision.floor_ids:
-            try:
-                said = self._registries.get(
-                    RegistryKind.FLOORS, decision.floor_ids[0],
-                ).value.title
-            except (AttributeError, KeyError):
-                said = None
         if said is None:
             return ("The governor refused this.", "رفض الضابط هذا.")
         return (said.en, said.ar)
@@ -1135,21 +1135,6 @@ class FlowService:
         """Clear a message the platform says is gone, as a reported deletion does."""
         await self._clear_gone(ctx, interaction.account_id, interaction.external_id)
 
-    async def _forget_gone_due(self, ctx) -> None:
-        """Clear what a crash or a failed clearing left behind.
-
-        The send's stored outcome says the message is gone, so it is asked for
-        until the words are gone. Clearing twice changes nothing.
-        """
-        try:
-            found = await flow_sql.gone_not_cleared(self._store, ctx, _CONTENT_GONE)
-        except Exception as exc:  # asked again on the next pass
-            logger.warning("Messages gone from their platform were not read: %s",
-                           type(exc).__name__)
-            return
-        for account_id, external_id in found:
-            await self._clear_gone(ctx, account_id, external_id)
-
     async def _clear_gone(self, ctx, account_id, external_id: str) -> None:
         try:
             await self._conversations.mark_content_deleted(
@@ -1243,7 +1228,7 @@ class FlowService:
                     else f"{said.en} {said.ar}",
                     policy_id=floor,
                 )
-            why = self._denial_for_staff(record, decision)
+            why = self._denial_for_staff(decision)
             await flow_sql.start_run(self._store, ctx, FlowRun(
                 id=FlowRunId(new_id()), flow_id=None if record.flow is None else record.flow.id,
                 action_id=record.flow_action, status=FlowRunStatus.REFUSED,
@@ -1252,8 +1237,8 @@ class FlowService:
                 draft_id=record.draft.id, decision_id=decision.id,
             ), reason=(
                 _reason(_HELD_TOO_LONG) if held_too_long
-                else why if since is not None
-                else None if _ordinary_denial(decision)
+                else why if since is not None and not decision.floor_ids
+                else None if since is None and _ordinary_denial(decision)
                 else (f"{why[0]} [{floor}]", f"{why[1]} [{floor}]")
             ))
             await self._release_inbound(ctx, record.interaction.id)
@@ -1421,7 +1406,7 @@ class FlowService:
         if effect is None or effect.status in (EffectStatus.PENDING, EffectStatus.RUNNING):
             raise unsettled
         interaction = record.interaction
-        post_key = _delivery_key(interaction)
+        post_key = _delivery_key(interaction, record.account)
         runs = await self._store.runs_for_interaction(ctx, interaction.id)
         if any(run.status is FlowRunStatus.WAITING_FOR_APPROVAL for run in runs):
             raise unsettled
@@ -2541,7 +2526,7 @@ class FlowService:
         run_id = FlowRunId(new_id())
         answer = FlowAnswer(
             id=new_id(), account_id=record.interaction.account_id,
-            post_key=_delivery_key(record.interaction),
+            post_key=_delivery_key(record.interaction, record.account),
         )
         try:
             await self._store.start_reply(ctx, FlowRun(
@@ -2644,7 +2629,7 @@ class FlowService:
         _require_bound_permit(permit, record)
         interaction, draft, version = record.interaction, record.draft, record.version
         closed = await self._final_gate(ctx, record, approval_request_id)
-        post_key = _delivery_key(interaction)
+        post_key = _delivery_key(interaction, record.account)
         if closed:
             return (
                 new_id(), post_key, EffectResult(Outcome.REFUSED, new_id(), detail=closed),
@@ -2706,7 +2691,7 @@ class FlowService:
 
         unwritten: list[tuple] = []
 
-        async def note(state, external_id, detail) -> None:
+        async def note(state, external_id, detail, **told) -> bool:
             """Write what became of this send on its own record. It never raises.
 
             What the network did is already known here. A record that could not
@@ -2714,11 +2699,25 @@ class FlowService:
             """
             try:
                 await self._conversations.set_publication_state(
-                    ctx, publication_id, state, external_id, detail,
+                    ctx, publication_id, state, external_id, detail, **told,
                 )
             except Exception as exc:
                 logger.warning("A publication was not updated: %s", type(exc).__name__)
-                unwritten.append((state, external_id, detail))
+                unwritten.append((state, external_id, detail, told))
+                return False
+            return True
+
+        async def note_said(journal, detail: str, **told) -> EffectResult | None:
+            """Note a send with what the platform said of it, both or neither.
+
+            When neither is stored the send must not be settled as refused: it
+            ends unknown, and the write is tried twice more.
+            """
+            if await note(PublicationState.FAILED, None, detail, **told):
+                return None
+            unwritten.clear()
+            await note(PublicationState.OUTCOME_UNKNOWN, None, _NOT_STORED, **told)
+            return EffectResult(Outcome.UNKNOWN, journal.id, detail=_NOT_STORED)
 
         async def record_attempt(journal) -> None:
             await self._conversations.record_publication(ctx, Publication(
@@ -2894,12 +2893,20 @@ class FlowService:
                     content, self._conversations, target=target,
                 )
             except CredentialsRefused as exc:
+                if isinstance(exc, ConsentWithdrawn):
+                    # The note closes the account. It is erased after the journal.
+                    unsaid = await note_said(journal, _SIGNED_OUT, withdrawn=True)
+                    if unsaid is not None:
+                        return unsaid
+                else:
+                    await note(PublicationState.FAILED, None, _SIGNED_OUT)
                 signed_out.append(exc)
-                await note(PublicationState.FAILED, None, _SIGNED_OUT)
                 unread["value"] = True
                 raise RefusedBeforeEffect(_SIGNED_OUT, reason="could_not_tell") from exc
             except ContentGone:
-                await note(PublicationState.FAILED, None, _CONTENT_GONE)
+                unsaid = await note_said(journal, _CONTENT_GONE, gone_id=interaction.external_id)
+                if unsaid is not None:
+                    return unsaid
                 return EffectResult(Outcome.REFUSED, journal.id, detail=_CONTENT_GONE)
             except (RefusedBeforeEffect, DeliveryNotStarted) as exc:
                 await note(
@@ -2949,7 +2956,9 @@ class FlowService:
                 raise CouldNotTell("the permit in time") from exc
             raise
         if unwritten:
-            await note(*unwritten[0])  # once more, now that the journal has the outcome
+            state, external_id, detail, told = unwritten[0]
+            # once more, now that the journal has the outcome
+            await note(state, external_id, detail, **told)
         if unread["value"]:
             # The journal row is refused and reusable. An automatic send holds
             # no slot; a waiting run keeps its own.
@@ -3173,7 +3182,7 @@ class FlowService:
         account = await self._conversations.get_account(ctx, interaction.account_id)
         adapter = self._adapter_for(str(account.network))
         reconcile = getattr(adapter, "reconcile", None)
-        if reconcile is None:
+        if reconcile is None or getattr(account, "closed", False):
             return
         try:
             found = await reconcile(ctx, account.id, stored.id)
@@ -3573,11 +3582,15 @@ def _effect_key(
     return f"{key}:e{revision}" if revision else key
 
 
-def _delivery_key(interaction) -> str:
-    """The answer slot for this account and the interaction's external id."""
-    return hashlib.sha256(
-        f"{interaction.account_id}:{interaction.external_id}".encode(),
-    ).hexdigest()
+def _delivery_key(interaction, account) -> str:
+    """The answer slot of one platform message.
+
+    The same on every connection of the platform account: a message answered
+    before consent was withdrawn is not answered again after. The database
+    computes the same digest (``kazsocial_answer_key``).
+    """
+    first = getattr(account, "first_connection_id", None) or interaction.account_id
+    return hashlib.sha256(f"{first}:{interaction.external_id}".encode()).hexdigest()
 
 
 def _is_declared_stub(method) -> bool:

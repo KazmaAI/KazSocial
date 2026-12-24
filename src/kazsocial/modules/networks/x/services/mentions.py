@@ -23,6 +23,7 @@ from kazsocial.modules.conversations.ports import (
     InteractionId,
     NetworkPerson,
     Visibility,
+    require_open,
 )
 from kazsocial.modules.events.ports import OutboxPort
 from kazsocial.modules.networks.x.ports import (
@@ -65,6 +66,7 @@ class XMentionService:
         """
         store = self._conversations
         account = await store.get_account(ctx, account_id)
+        require_open(account)
         current = await store.intake_cursor(ctx, account.id, "mentions")
         since = None if current is None or not current.cursor else XPostRef(current.cursor)
         page = await self._api.mentions(

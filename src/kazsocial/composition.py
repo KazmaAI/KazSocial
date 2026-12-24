@@ -782,7 +782,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     flow.item_deadline_s = host.item_deadline_s
     maintenance = PrivateTextService(store)
     housekeeping = _Clearings(
-        maintenance.clear_expired_private_text, host.erase_due, host.apply_content_limits,
+        maintenance.clear_expired_private_text, host.apply_content_limits, host.erase_due,
         self_timed=(host.apply_content_limits,),
     )
     # The worker's limit on one run leaves every clearing and every network its time.

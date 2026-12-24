@@ -92,7 +92,11 @@ def test_a_stale_account_save_does_not_connect_again_or_restore_a_secret(ready) 
         found = await store.get_account(ctx, stale.id)
         assert found.status is AccountStatus.DISCONNECTED
         assert (found.webhook_secret_ref, found.webhook_challenge_ref) == (second, second)
-        assert found.display_name == "Desk"
+        # An older copy renames nothing. A rename of the account as it is does.
+        assert found.display_name == stale.display_name
+        await store.save_account(ctx, replace(found, display_name="Desk"))
+        found = await store.get_account(ctx, stale.id)
+        assert (found.status, found.display_name) == (AccountStatus.DISCONNECTED, "Desk")
         # Connecting again is a later connection, as a platform's connect call makes it.
         await store.save_account(ctx, replace(
             stale, webhook_secret_ref=third,

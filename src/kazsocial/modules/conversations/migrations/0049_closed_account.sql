@@ -1,0 +1,744 @@
+-- 0049_closed_account: a connection whose consent was withdrawn is closed for good.
+--
+-- The account row is the connection. withdrawn_at is set in the transaction that
+-- notes what the platform said, and the row never opens again. Connecting the
+-- same platform account later makes a new row. Requests to stop carry over to
+-- it, and so does nothing else of what people wrote.
+--
+-- What belongs to the PLATFORM ACCOUNT, all its connections in this
+-- organisation, and what to ONE connection. Every query that reads the first
+-- kind reaches the other rows through kazsocial_connections, or reads copies
+-- that the triggers below keep on each row. No query has a test of its own.
+--
+--   Of the platform account: requests to stop, blocks and restrictions; the
+--   deletions the platform said (of a message or a person) and the ids of
+--   edits they may name; what was published there, which of it still has no id
+--   or outcome, the delivery reports and the requests to stop that wait for
+--   one; answer reservations and the attempts that may still land.
+--
+--   Of one connection: words, people's names, cursors, credentials, work.
+--
+-- A tombstone this core wrote only to erase an account has no platform_at: it
+-- is of the connection, and the same message delivered to a new one may be
+-- stored. platform_at is when the platform said the deletion, and only that
+-- follows to the other connections.
+--
+-- The order of locks, for every writer of these tables:
+--   0. to make, close or renew a connection: the platform account
+--      (kazsocial_hold_platform), before the first lookup;
+--   1. the conv_accounts row (for share to take in, for no key update to save,
+--      close or erase);
+--   2. the advisory locks of message ids and person ids, all of them, sorted;
+--   3. rows.
+
+alter table conv_accounts add column withdrawn_at timestamptz;
+-- The first connection of this platform account in the organisation. Null on it.
+alter table conv_accounts add column first_connection_id uuid;
+alter table conv_accounts add constraint conv_accounts_closed_is_off
+    check (withdrawn_at is null or status = 'disconnected');
+alter table conv_accounts add foreign key (tenant_id, first_connection_id)
+    references conv_accounts (tenant_id, id) on delete set null (first_connection_id);
+-- When the platform said it is deleted. Null where only this core erased.
+alter table conv_network_deletions add column platform_at timestamptz;
+-- Where a scheduled erasing goes on from: the last person and message tried.
+alter table conv_accounts add column erase_after_person text;
+alter table conv_accounts add column erase_after_message text;
+
+-- One connection's rows, the others of its platform account with it.
+create function kazsocial_connections(p_tenant uuid, p_account uuid)
+    returns setof uuid
+    language sql
+    stable
+    as $$
+    select o.id from conv_accounts a
+    join conv_accounts o on o.tenant_id = a.tenant_id
+        and coalesce(o.first_connection_id, o.id) = coalesce(a.first_connection_id, a.id)
+    where a.tenant_id = p_tenant and a.id = p_account
+    order by o.id
+$$;
+
+-- One platform message, as each connection stored it.
+create function kazsocial_message_copies(p_tenant uuid, p_interaction uuid)
+    returns table (account_id uuid, interaction_id uuid)
+    language sql
+    stable
+    as $$
+    select o.account_id, o.id from conv_interactions i
+    join conv_interactions o on o.tenant_id = i.tenant_id and o.external_id = i.external_id
+        and o.account_id in (select kazsocial_connections(i.tenant_id, i.account_id))
+    where i.tenant_id = p_tenant and i.id = p_interaction
+$$;
+
+create function kazsocial_hold_platform(p_tenant uuid, p_network text, p_external text)
+    returns void
+    language sql
+    as $$
+    select pg_advisory_xact_lock(hashtextextended(
+        'kazsocial-platform:' || p_tenant || ':' || p_network || ':' || p_external, 0))
+$$;
+
+create function kazsocial_hold_platform_of(p_tenant uuid, p_account uuid)
+    returns void
+    language plpgsql
+    as $$
+declare
+    found_row record;
+begin
+    select network, external_id into found_row from conv_accounts
+        where tenant_id = p_tenant and id = p_account;
+    if found then
+        perform kazsocial_hold_platform(p_tenant, found_row.network, found_row.external_id);
+    end if;
+end;
+$$;
+
+-- One open row for a platform account, beside any number of closed ones.
+alter table conv_accounts
+    drop constraint conv_accounts_tenant_id_network_external_id_key;
+create unique index conv_accounts_open_idx
+    on conv_accounts (tenant_id, network, external_id) where withdrawn_at is null;
+create index conv_accounts_platform_idx
+    on conv_accounts (tenant_id, network, external_id);
+
+create function kazsocial_closed_refused()
+    returns trigger
+    language plpgsql
+    as $$
+begin
+    raise exception using
+        errcode = 'check_violation',
+        constraint = 'conv_account_closed',
+        message = 'The consent of this account was withdrawn. It is closed for good. '
+                  'سُحبت موافقة هذا الحساب وأُغلق نهائيا.';
+end;
+$$;
+
+create trigger conv_accounts_closed
+    before update on conv_accounts
+    for each row when (OLD.withdrawn_at is not null and (
+        NEW.withdrawn_at is distinct from OLD.withdrawn_at
+        or NEW.status <> 'disconnected'
+        or NEW.external_id is distinct from OLD.external_id
+        or NEW.network is distinct from OLD.network))
+    execute function kazsocial_closed_refused();
+
+-- No message and no send is written for a closed account.
+create function kazsocial_closed_takes_nothing()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    closed timestamptz;
+begin
+    -- For share: a close under way commits first, and is then seen. The triggers
+    -- that take the locks of ids run after this one, by their names.
+    select withdrawn_at into closed from conv_accounts
+        where tenant_id = NEW.tenant_id and id = NEW.account_id
+        for share;
+    if closed is not null then
+        raise exception using
+            errcode = 'check_violation',
+            constraint = 'conv_account_closed',
+            message = 'The consent of this account was withdrawn. It is closed for good. '
+                      'سُحبت موافقة هذا الحساب وأُغلق نهائيا.';
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger conv_interactions_closed before insert on conv_interactions
+    for each row execute function kazsocial_closed_takes_nothing();
+create trigger conv_publications_closed before insert on conv_publications
+    for each row execute function kazsocial_closed_takes_nothing();
+
+-- What still reaches a closed or disconnected account is kept as identifiers:
+-- no name, and no platform's words.
+create function kazsocial_disconnected_keeps_no_name()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    held text;
+begin
+    -- For share, for every writer of people: an erasing does not pass a person
+    -- it cannot see yet, and a close under way commits first.
+    select status into held from conv_accounts
+        where tenant_id = NEW.tenant_id and id = NEW.account_id
+        for share;
+    if held is distinct from 'disconnected' then
+        return NEW;
+    end if;
+    if TG_OP = 'INSERT' then
+        NEW.handle := '';
+        NEW.display_name := '';
+        return NEW;
+    end if;
+    -- Nothing new comes in. What was there may still be cleared.
+    if NEW.handle <> '' then
+        NEW.handle := OLD.handle;
+    end if;
+    if NEW.display_name <> '' then
+        NEW.display_name := OLD.display_name;
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger conv_people_disconnected_names
+    before insert or update of handle, display_name on conv_people
+    for each row execute function kazsocial_disconnected_keeps_no_name();
+
+create function kazsocial_disconnected_keeps_no_reason()
+    returns trigger
+    language plpgsql
+    as $$
+begin
+    if NEW.reason <> '' and exists (
+        select 1 from conv_accounts
+        where tenant_id = NEW.tenant_id and id = NEW.account_id
+          and status = 'disconnected'
+    ) then
+        NEW.reason := '';
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger conv_delivery_reports_disconnected
+    before insert or update of reason on conv_delivery_reports
+    for each row execute function kazsocial_disconnected_keeps_no_reason();
+
+-- Copies who asked to stop, was blocked or is restricted from one row of a
+-- platform account to another: the platform's id of the person and the marks.
+create function kazsocial_carry_stops(
+    p_tenant uuid, p_from uuid, p_to uuid, p_external text)
+    returns void
+    language sql
+    as $$
+    insert into conv_people (
+        id, tenant_id, account_id, network, external_user_id, handle, display_name,
+        tags, restricted, blocked_us, block_changed_at, first_seen, last_seen)
+    select gen_random_uuid(), p.tenant_id, p_to, p.network, p.external_user_id, '', '',
+        case when 'never_reply' = any (p.tags)
+             then array['never_reply'] else '{}'::text[] end,
+        p.restricted, p.blocked_us, p.block_changed_at, p.first_seen, p.last_seen
+    from conv_people p
+    where p.tenant_id = p_tenant and p.account_id = p_from
+      and (p_external is null or p.external_user_id = p_external)
+      -- A blocked person who came back was moved aside: the new row has the block.
+      and p.external_user_id <> 'gone:' || p.id::text
+      and ('never_reply' = any (p.tags) or p.restricted or p.block_changed_at is not null)
+    order by p.external_user_id
+    on conflict (tenant_id, account_id, external_user_id) do update set
+        tags = case
+            when 'never_reply' = any (excluded.tags)
+                 and not ('never_reply' = any (conv_people.tags))
+            then array_append(conv_people.tags, 'never_reply')
+            else conv_people.tags end,
+        restricted = conv_people.restricted or excluded.restricted,
+        blocked_us = case
+            when excluded.block_changed_at is null then conv_people.blocked_us
+            when conv_people.block_changed_at is null
+                or excluded.block_changed_at > conv_people.block_changed_at
+            then excluded.blocked_us
+            when excluded.block_changed_at = conv_people.block_changed_at
+            then conv_people.blocked_us or excluded.blocked_us
+            else conv_people.blocked_us end,
+        block_changed_at = greatest(conv_people.block_changed_at, excluded.block_changed_at)
+$$;
+
+-- Copies what the platform said is deleted from one row of a platform account to
+-- another. Ids only. The other row's triggers clear what it holds of them.
+create function kazsocial_carry_deletions(
+    p_tenant uuid, p_from uuid, p_to uuid, p_external text, p_subject text)
+    returns void
+    language plpgsql
+    as $$
+declare
+    said record;
+begin
+    for said in
+        select external_id, subject, kind, platform_at, lifted_at from conv_network_deletions
+        where tenant_id = p_tenant and account_id = p_from and platform_at is not null
+          and (p_external is null or (external_id = p_external and subject = p_subject))
+        order by subject, external_id
+    loop
+        -- The lock intake takes for this id on that row.
+        perform pg_advisory_xact_lock(hashtextextended(
+            case when said.subject = 'person' then 'kazsocial-person:' else 'kazsocial-intake:' end
+            || p_tenant || ':' || p_to || ':' || said.external_id, 0));
+        insert into conv_network_deletions as held (
+            id, tenant_id, account_id, external_id, subject, kind, network_at, platform_at)
+            values (gen_random_uuid(), p_tenant, p_to, said.external_id, said.subject,
+                    said.kind, said.platform_at, said.platform_at)
+            on conflict (tenant_id, account_id, external_id, subject) do update set
+                kind = case when held.subject = 'content' and held.kind = 'deleted'
+                    then held.kind else excluded.kind end,
+                network_at = greatest(held.network_at, excluded.network_at),
+                platform_at = greatest(held.platform_at, excluded.platform_at),
+                lifted_at = case when excluded.network_at > held.network_at then null
+                    else held.lifted_at end
+            where held.platform_at is null or excluded.platform_at > held.platform_at
+                or (held.kind <> excluded.kind
+                    and not (held.subject = 'content' and held.kind = 'deleted'));
+        if said.lifted_at is not null then
+            update conv_network_deletions set lifted_at = greatest(said.lifted_at, network_at)
+                where tenant_id = p_tenant and account_id = p_to
+                  and external_id = said.external_id and subject = said.subject
+                  and lifted_at is null;
+        end if;
+    end loop;
+end;
+$$;
+
+create function kazsocial_deletion_follows()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    other uuid;
+begin
+    for other in
+        select sibling from kazsocial_connections(NEW.tenant_id, NEW.account_id) as sibling
+        where sibling <> NEW.account_id
+    loop
+        perform kazsocial_carry_deletions(
+            NEW.tenant_id, NEW.account_id, other, NEW.external_id, NEW.subject);
+    end loop;
+    return NEW;
+end;
+$$;
+
+create trigger conv_network_deletions_follow
+    after insert or update of kind, lifted_at, platform_at on conv_network_deletions
+    for each row when (NEW.platform_at is not null)
+    execute function kazsocial_deletion_follows();
+
+create function kazsocial_new_connection()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    earlier record;
+begin
+    -- Before the first lookup: two connections of one platform account are not
+    -- made at once, nor one while another is closed.
+    perform kazsocial_hold_platform(NEW.tenant_id, NEW.network, NEW.external_id);
+    -- The open row first. One that is being closed is waited for, so the search
+    -- below, a new statement, finds it closed.
+    perform 1 from conv_accounts
+        where tenant_id = NEW.tenant_id and network = NEW.network
+          and external_id = NEW.external_id and withdrawn_at is null
+        for no key update;
+    select coalesce(first_connection_id, id) as first_id, webhook_path_hash into earlier
+        from conv_accounts
+        where tenant_id = NEW.tenant_id and network = NEW.network
+          and external_id = NEW.external_id and withdrawn_at is not null
+        order by withdrawn_at desc, id
+        limit 1;
+    if found then
+        NEW.first_connection_id := earlier.first_id;
+        -- The address the platform already sends to. Not history.
+        NEW.webhook_path_hash := coalesce(NEW.webhook_path_hash, earlier.webhook_path_hash);
+    else
+        NEW.first_connection_id := null;
+    end if;
+    return NEW;
+end;
+$$;
+
+create trigger conv_accounts_new_connection before insert on conv_accounts
+    for each row execute function kazsocial_new_connection();
+
+create function kazsocial_carry_to_new_connection()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    earlier uuid;
+begin
+    -- For update: a writer of one of these rows' people finishes first, or
+    -- starts after this and sees the new row.
+    for earlier in
+        select id from conv_accounts
+        where tenant_id = NEW.tenant_id and network = NEW.network
+          and external_id = NEW.external_id and withdrawn_at is not null
+        order by withdrawn_at, id
+        for update
+    loop
+        -- The deletions first: a person carried next is guarded by them.
+        perform kazsocial_carry_deletions(NEW.tenant_id, earlier, NEW.id, null, null);
+        perform kazsocial_carry_stops(NEW.tenant_id, earlier, NEW.id, null);
+        insert into conv_edit_ids
+            (tenant_id, account_id, edit_external_id, external_id, external_user_id,
+             edited_at, created_at)
+            -- An edit still waiting for its message too, with its author and time
+            -- (0048): the words it took back are not stored by the new connection.
+            select tenant_id, NEW.id, edit_external_id, external_id, external_user_id,
+                edited_at, created_at
+            from conv_edit_ids
+            where tenant_id = NEW.tenant_id and account_id = earlier
+            on conflict (tenant_id, account_id, edit_external_id, external_id, external_user_id)
+            do nothing;
+    end loop;
+    return NEW;
+end;
+$$;
+
+create trigger conv_accounts_carry after insert on conv_accounts
+    for each row when (NEW.first_connection_id is not null)
+    execute function kazsocial_carry_to_new_connection();
+
+-- A request to stop that reaches a closed row later follows to the open one.
+create function kazsocial_stop_follows()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    closed timestamptz;
+    other uuid;
+begin
+    select withdrawn_at into closed from conv_accounts
+        where tenant_id = NEW.tenant_id and id = NEW.account_id
+        for key share;
+    if closed is null then
+        return NEW;
+    end if;
+    for other in
+        select a.id from conv_accounts a
+        where a.tenant_id = NEW.tenant_id and a.withdrawn_at is null
+          and a.id in (select kazsocial_connections(NEW.tenant_id, NEW.account_id))
+    loop
+        perform kazsocial_carry_stops(
+            NEW.tenant_id, NEW.account_id, other, NEW.external_user_id);
+    end loop;
+    return NEW;
+end;
+$$;
+
+create trigger conv_people_stop_follows
+    after insert or update of tags, restricted, blocked_us, block_changed_at on conv_people
+    for each row when (
+        'never_reply' = any (NEW.tags) or NEW.restricted or NEW.block_changed_at is not null)
+    execute function kazsocial_stop_follows();
+
+-- The key of one platform message's answer, the same on every connection of the
+-- account. The same digest the application computes (flows).
+create function kazsocial_answer_key(p_tenant uuid, p_interaction uuid)
+    returns text
+    language sql
+    stable
+    as $$
+    select encode(sha256(convert_to(
+        coalesce(a.first_connection_id, a.id)::text || ':' || i.external_id, 'UTF8')), 'hex')
+    from conv_interactions i
+    join conv_accounts a on a.tenant_id = i.tenant_id and a.id = i.account_id
+    where i.tenant_id = p_tenant and i.id = p_interaction
+$$;
+
+-- The handoff also refuses a closed account. Otherwise as 0040.
+create or replace function kazsocial_dispatch_revoked(
+    p_tenant uuid, p_interaction uuid, p_draft uuid, p_people uuid[]
+) returns text
+language sql
+stable
+as $$
+    select case
+        when not kazsocial_tenant_active(p_tenant) then 'suspended'
+        when i.id is null or i.deleted_on_network_at is not null then 'deleted'
+        when exists (
+            select 1 from conv_accounts a
+                where a.tenant_id = p_tenant and a.id = i.account_id
+                  and a.withdrawn_at is not null
+        ) then 'closed'
+        when exists (
+            select 1 from conv_people p
+                where p.tenant_id = p_tenant and p.id = any (p_people) and p.restricted
+        ) then 'restricted'
+        when exists (
+            select 1 from conv_people p
+                where p.tenant_id = p_tenant and p.id = any (p_people) and p.blocked_us
+        ) then 'blocked'
+        when exists (
+            select 1 from conv_people p
+                where p.tenant_id = p_tenant and p.id = any (p_people)
+                  and 'never_reply' = any (p.tags)
+        ) then 'opted_out'
+        when exists (
+            select 1 from conv_drafts d
+                where d.tenant_id = p_tenant and d.id = p_draft
+                  and d.superseded_at is not null
+        ) then 'edited'
+        when i.source_erased_at is not null or exists (
+            select 1 from conv_drafts d
+                where d.tenant_id = p_tenant and d.id = p_draft
+                  and d.source_erased_at is not null
+        ) then 'erased'
+        when exists (
+            select 1 from conv_threads t
+                where t.tenant_id = p_tenant and t.id = i.conversation_id
+                  and t.status = 'blocked'
+        ) then 'thread'
+        -- Not an end: the send waits for that post's outcome.
+        when exists (
+            select 1 from conv_opt_out_reports r
+                join conv_people p on p.tenant_id = r.tenant_id
+                    and p.account_id in (
+                        select kazsocial_connections(r.tenant_id, r.account_id))
+                    and p.external_user_id = r.external_user_id
+                join conv_publications o on o.tenant_id = r.tenant_id
+                    and o.account_id in (
+                        select kazsocial_connections(r.tenant_id, r.account_id))
+                    and o.id = any (r.candidates)
+                where p.tenant_id = p_tenant and p.id = any (p_people)
+                  and r.reported_at >= now() - interval '30 days'
+                  and o.external_id is null
+                  and o.state in ('pending', 'outcome_unknown')
+        ) then 'stop_pending'
+        else ''
+    end
+    from (select 1) as here
+    left join conv_interactions i on i.tenant_id = p_tenant and i.id = p_interaction;
+$$;
+
+-- Taken in the WHERE of an update of a publication, so that the locks of the ids
+-- its triggers take are held before its row is.
+create function kazsocial_hold_publication(
+    p_tenant uuid, p_account uuid, p_external text, p_published boolean)
+    returns boolean
+    language plpgsql
+    volatile
+    as $$
+begin
+    -- The empty id first, as intake sorts it: the posts that went out without one.
+    if p_published then
+        perform kazsocial_hold_external(p_tenant, p_account, '');
+    end if;
+    if p_external !~ '^\s*$' then
+        perform kazsocial_hold_external(p_tenant, p_account, p_external);
+    end if;
+    return true;
+end;
+$$;
+
+-- As 0020, with those locks taken before the row.
+create or replace function kazsocial_settle_effect_publication(
+    p_tenant uuid, p_effect uuid, p_account uuid, p_state text, p_external text, p_detail text
+) returns void
+language plpgsql
+as $$
+declare
+    v_target uuid;
+    v_external text := p_external;
+begin
+    select id into v_target from conv_publications
+        where tenant_id = p_tenant and effect_id = p_effect and account_id = p_account
+          and state <> 'deleted'
+          and kazsocial_hold_publication(
+              p_tenant, p_account, p_external, p_state = 'published')
+        order by created_at desc, id desc
+        limit 1
+        for update;
+    if v_target is null then
+        return;
+    end if;
+    update conv_publications
+        set state = 'failed'
+        where tenant_id = p_tenant and effect_id = p_effect and account_id = p_account
+          and id <> v_target and state in ('pending', 'outcome_unknown');
+    if exists (
+        select 1 from conv_publications
+            where tenant_id = p_tenant and account_id = p_account
+              and external_id = p_external and id <> v_target
+    ) then
+        v_external := null;
+    end if;
+    update conv_publications
+        set state = p_state,
+            external_id = coalesce(v_external, external_id),
+            detail = p_detail,
+            published_at = case
+                when p_state = 'published' then coalesce(published_at, now())
+                else published_at
+            end
+        where tenant_id = p_tenant and id = v_target
+          and (p_state = 'published' or state in ('pending', 'outcome_unknown'));
+end;
+$$;
+
+-- 0044 asked every worker pass what was gone and not cleared. The note of a send
+-- now writes the deletion itself.
+drop function kazsocial_gone_not_cleared(uuid, text);
+drop index conv_publications_failed_idx;
+
+-- As 0037 and 0040, for a post of any connection of the platform account: the
+-- request is kept on the row that heard it, and applied there.
+create or replace function kazsocial_apply_early_opt_out()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    asked record;
+    other uuid;
+begin
+    for other in select kazsocial_connections(NEW.tenant_id, NEW.account_id) loop
+        perform kazsocial_hold_external(NEW.tenant_id, other, NEW.external_id);
+    end loop;
+    for asked in
+        delete from conv_opt_out_reports
+            where tenant_id = NEW.tenant_id
+              and account_id in (
+                  select kazsocial_connections(NEW.tenant_id, NEW.account_id))
+              and external_id = NEW.external_id
+            returning account_id, external_user_id, reported_at
+    loop
+        continue when asked.reported_at < now() - interval '30 days';
+        insert into conv_people (id, tenant_id, account_id, network, external_user_id,
+                                 handle, display_name, tags, first_seen, last_seen)
+            select gen_random_uuid(), NEW.tenant_id, asked.account_id, a.network,
+                   asked.external_user_id, '', '', array['never_reply'],
+                   asked.reported_at, asked.reported_at
+            from conv_accounts a
+            where a.tenant_id = NEW.tenant_id and a.id = asked.account_id
+            on conflict (tenant_id, account_id, external_user_id) do update
+                set tags = array_append(conv_people.tags, 'never_reply')
+                where not ('never_reply' = any (conv_people.tags));
+    end loop;
+    return NEW;
+end;
+$$;
+
+create or replace function kazsocial_apply_opt_out_without_id()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    asked record;
+    other uuid;
+begin
+    for other in select kazsocial_connections(NEW.tenant_id, NEW.account_id) loop
+        perform kazsocial_hold_external(NEW.tenant_id, other, '');
+    end loop;
+    for asked in
+        delete from conv_opt_out_reports
+            where tenant_id = NEW.tenant_id
+              and account_id in (
+                  select kazsocial_connections(NEW.tenant_id, NEW.account_id))
+              and NEW.id = any (candidates)
+            returning account_id, external_user_id, reported_at
+    loop
+        continue when asked.reported_at < now() - interval '30 days';
+        insert into conv_people (id, tenant_id, account_id, network, external_user_id,
+                                 handle, display_name, tags, first_seen, last_seen)
+            select gen_random_uuid(), NEW.tenant_id, asked.account_id, a.network,
+                   asked.external_user_id, '', '', array['never_reply'],
+                   asked.reported_at, asked.reported_at
+            from conv_accounts a
+            where a.tenant_id = NEW.tenant_id and a.id = asked.account_id
+            on conflict (tenant_id, account_id, external_user_id) do update
+                set tags = array_append(conv_people.tags, 'never_reply')
+                where not ('never_reply' = any (conv_people.tags));
+    end loop;
+    return NEW;
+end;
+$$;
+
+-- As 0032, with the report of any connection.
+create or replace function kazsocial_publication_reports()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    told text;
+begin
+    if TG_OP = 'UPDATE' then
+        if OLD.state = 'deleted' then
+            NEW.state := 'deleted';
+        end if;
+        if OLD.delivery_failed_at is not null then
+            NEW.delivery_failed_at := OLD.delivery_failed_at;
+            if NEW.state not in ('failed', 'deleted') then
+                NEW.state := 'failed';
+                NEW.detail := OLD.detail;
+                NEW.published_at := OLD.published_at;
+            end if;
+            return NEW;
+        end if;
+        if NEW.external_id is not distinct from OLD.external_id then
+            return NEW;
+        end if;
+    end if;
+    if NEW.external_id is null or NEW.state = 'deleted' then
+        return NEW;
+    end if;
+    perform kazsocial_hold_external(NEW.tenant_id, NEW.account_id, NEW.external_id);
+    if exists (
+        select 1 from conv_network_deletions
+            where tenant_id = NEW.tenant_id and account_id = NEW.account_id
+              and external_id = NEW.external_id and subject = 'content' and kind = 'deleted'
+    ) then
+        NEW.state := 'deleted';
+        return NEW;
+    end if;
+    select reason into told from conv_delivery_reports
+        where tenant_id = NEW.tenant_id
+          and account_id in (select kazsocial_connections(NEW.tenant_id, NEW.account_id))
+          and external_id = NEW.external_id
+          and reported_at >= now() - interval '30 days'
+        order by reported_at desc
+        limit 1;
+    if found then
+        NEW.state := 'failed';
+        NEW.delivery_failed_at := now();
+        NEW.detail := kazsocial_delivery_reason(NEW.tenant_id, NEW.draft_id, told);
+        update conv_delivery_reports set reason = ''
+            where tenant_id = NEW.tenant_id
+              and account_id in (select kazsocial_connections(NEW.tenant_id, NEW.account_id))
+              and external_id = NEW.external_id;
+    end if;
+    return NEW;
+end;
+$$;
+
+-- As 0022.
+create or replace function kazsocial_apply_delivery_report()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    other uuid;
+begin
+    for other in select kazsocial_connections(NEW.tenant_id, NEW.account_id) loop
+        perform kazsocial_hold_external(NEW.tenant_id, other, NEW.external_id);
+    end loop;
+    update conv_publications
+        set state = 'failed', delivery_failed_at = now(),
+            detail = kazsocial_delivery_reason(tenant_id, draft_id, NEW.reason)
+        where tenant_id = NEW.tenant_id
+          and account_id in (select kazsocial_connections(NEW.tenant_id, NEW.account_id))
+          and external_id = NEW.external_id and delivery_failed_at is null
+          and state in ('pending', 'published', 'outcome_unknown');
+    if found then
+        update conv_delivery_reports set reason = ''
+            where tenant_id = NEW.tenant_id and id = NEW.id;
+    end if;
+    return NEW;
+end;
+$$;
+
+-- Work cancelled because a reservation held its message (flows) becomes due
+-- again when that reservation is released.
+create function kazsocial_requeue_answered(p_tenant uuid, p_post_key text)
+    returns void
+    language sql
+    as $$
+    update conv_intake_work w
+        set status = 'pending', next_attempt_at = null, last_error = null, attempts = 0
+        from conv_interactions i
+        join conv_accounts a on a.tenant_id = i.tenant_id and a.id = i.account_id
+        where w.tenant_id = p_tenant and w.status = 'cancelled'
+          and w.last_error = 'answered on an earlier connection'
+          and i.tenant_id = w.tenant_id and i.id = w.interaction_id
+          and i.deleted_on_network_at is null and a.withdrawn_at is null
+          and kazsocial_answer_key(w.tenant_id, w.interaction_id) = p_post_key
+$$;
