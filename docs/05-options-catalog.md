@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 588 | 5 | 583 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2711** | **143** | **2568** |
+| **all** | **2712** | **143** | **2569** |
 
 ## core
 
