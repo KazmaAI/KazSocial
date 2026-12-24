@@ -666,6 +666,7 @@ store_sql.get_person<decide._stored|conv_people
 store_sql.get_person<dispatch.network_target|conv_people
 store_sql.get_person<host._hand|conv_people
 store_sql.get_person<loop._person_closed|conv_people
+store_sql.stop_pending<loop._person_closed|conv_opt_out_reports
 store_sql.get_person<loop._private_problem|conv_people
 store_sql.get_person<loop._record|conv_people
 store_sql.get_person<network._check|conv_people
@@ -754,7 +755,7 @@ store.policies<decide.check_moderation|moderation_policies
 store_postgres.card_recipients<desk._links|channel_links
 store_sql._hold_ids<store_sql.advance_intake|?
 store_sql._observe_person<store_sql.advance_intake|conv_people
-store_sql._opt_out_words<store_sql.advance_intake|conv_opt_out_words
+store_sql._opt_out_words<store_sql._record_opt_outs|conv_opt_out_words
 store_sql.advance_intake<host._keep|conv_accounts
 store_sql.advance_intake<host._keep|conv_interactions
 store_sql.advance_intake<host._keep|conv_private_kinds
@@ -793,6 +794,7 @@ store_sql.get_person<decide._blocked|conv_people
 store_sql.get_person<decide._stored|conv_people
 store_sql.get_person<host._hand|conv_people
 store_sql.get_person<loop._person_closed|conv_people
+store_sql.stop_pending<loop._person_closed|conv_opt_out_reports
 store_sql.get_person<loop._record|conv_people
 store_sql.get_person<network._check|conv_people
 store_sql.intake_cursor<host.poll|conv_intake_cursors
@@ -885,6 +887,7 @@ store_sql.get_interaction<network._check|kazsocial_read_interaction_text
 store_sql.get_person<decide._blocked|conv_people
 store_sql.get_person<decide._stored|conv_people
 store_sql.get_person<loop._person_closed|conv_people
+store_sql.stop_pending<loop._person_closed|conv_opt_out_reports
 store_sql.get_person<loop._record|conv_people
 store_sql.get_person<network._check|conv_people
 store_sql.next_intake_work_at<host.next_work_at|conv_intake_work

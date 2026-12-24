@@ -4858,9 +4858,14 @@ async def _deleted_person_handle(ready: SimpleNamespace) -> None:
     await ready.migrator.execute(
         "update conv_network_deletions set lifted_at = now() where external_id = 'gone-person'"
     )
+    # Only an observation dated after the deletion writes a name again.
+    after = datetime.fromisoformat(await ready.migrator.fetch_text(
+        "select (network_at + interval '1 second')::text from conv_network_deletions "
+        "where external_id = 'gone-person'"
+    ))
     await world.store.observe_person(world.ctx, NetworkPerson(
         id=NetworkPersonId(new_id()), account_id=account_id, network=NetworkId("x.network"),
-        external_user_id="gone-person", handle="new-name", first_seen=now, last_seen=now,
+        external_user_id="gone-person", handle="new-name", first_seen=after, last_seen=after,
     ))
     assert await _handle_history(ready, world, person_id) == ["new-name"]
 

@@ -647,9 +647,12 @@ of that person on this account: the words and derived drafts of every message,
 waiting replies, reply tokens, the handle, the name and the handle history.
 Nothing that waited for them is sent. A message dated no later than the report
 keeps no word, even if it arrives afterwards. A later message is from a new
-person, with no tag or memory of the old one. An opt-out stands: an opted-out
+person, with no tag or memory of the old one. A block stands: the new person is
+still blocked until a newer unblock. An opt-out stands: an opted-out
 person's row is kept, with their network id and no name, so they are still not
-answered. It is honoured while the account or module is off.
+answered, and it takes no name again. No report dated at or before the deletion,
+or with no time, writes a name or a handle. It is honoured while the account or
+module is off.
 
 **Opt-out words.** On every network with private messages, the core records
 the opt-out. A private message marks its sender `never_reply`, in the same
@@ -675,7 +678,11 @@ is addressed to the account and, after the handles it opens with, asks it to
 stop by the rules above ("@account stop", "stop replying to me", "توقف عن الرد
 علي"). Addressed means the kind `conversations.mention`, a text that names the
 account's handle, or a reply to one of its publications. So set
-`in_reply_to_external_id`, and keep the mention in the text.
+`in_reply_to_external_id`, and keep the mention in the text. A reply may arrive
+before the post it answers has its id: the core keeps who asked and the id, no
+words, for 30 days, and applies it when a publication takes that id. Until the
+posts that were then on their way have an id or a result, nothing is sent to
+that person (`ConversationStorePort.stop_pending`).
 
 **An edited message.** When the platform reports that a person changed a
 message, report it as the message itself, with its usual kind and the same

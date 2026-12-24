@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 5 | 30 |
 | plugins | 11 | 4 | 7 |
-| conversations | 71 | 8 | 63 |
+| conversations | 72 | 8 | 64 |
 | evals | 41 | 0 | 41 |
 | flows | 22 | 7 | 15 |
 | governor | 162 | 16 | 146 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 587 | 5 | 582 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2709** | **143** | **2566** |
+| **all** | **2710** | **143** | **2567** |
 
 ## core
 
@@ -2011,6 +2011,7 @@ calling it raises `NotWired`.
 | `conversations.table.interactions` | Table: interactions | جدول: التفاعلات | stub | `table:conv_interactions` |
 | `conversations.table.message_templates` | Table: message templates | جدول: قوالب الرسائل | stub | `table:conv_message_templates` |
 | `conversations.table.network_deletions` | Table: network deletions | جدول: عمليات الحذف على المنصة | stub | `table:conv_network_deletions` |
+| `conversations.table.opt_out_reports` | Table: early requests to stop | جدول: طلبات الإيقاف المبكرة | stub | `table:conv_opt_out_reports` |
 | `conversations.table.opt_out_words` | Table: added opt-out words | جدول: كلمات الإيقاف المضافة | stub | `table:conv_opt_out_words` |
 | `conversations.table.people` | Table: people on networks | جدول: الأشخاص على المنصات | stub | `table:conv_people` |
 | `conversations.table.private_kinds` | Table: private interaction kinds | جدول: أنواع التفاعل الخاص | stub | `table:conv_private_kinds` |

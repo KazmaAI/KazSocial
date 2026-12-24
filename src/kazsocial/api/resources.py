@@ -2741,6 +2741,7 @@ INTERNAL_TABLES: dict[str, str] = {
     "conv_reply_tokens": "A platform's sealed reply token. Never exposed.",
     "conv_delivery_reports": "A platform's report that a send was not delivered. Not exposed.",
     "conv_opt_out_words": "Opt-out words an organisation added. Not exposed yet.",
+    "conv_opt_out_reports": "A request to stop that waits for the id of the post. Not exposed.",
     "conv_network_deletions": "Tombstone of a network deletion. No content. Not exposed.",
     "conv_message_templates": "A template a network approved. Not exposed yet.",
     "instagram_account_details": "What Instagram alone stores for a connected account. Not exposed yet.",

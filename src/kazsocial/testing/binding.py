@@ -852,6 +852,10 @@ class _Conversations:
     async def get_person(self, ctx: object, person_id: object) -> object:
         return await _stand_in_person(ctx, person_id, str(self._account.network))
 
+    async def stop_pending(self, ctx: object, person_id: object) -> bool:
+        del ctx, person_id
+        return False
+
     async def get_conversation(self, ctx: object, conversation_id: object) -> object:
         from kazsocial.modules.conversations.ports import Conversation, Visibility
 

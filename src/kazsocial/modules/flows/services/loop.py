@@ -2558,6 +2558,10 @@ class FlowService:
 
         A read that did not happen raises: it is neither a yes nor a no.
         """
+        # A request to stop that may answer a post still on its way arrived
+        # meanwhile: this raises, and the send waits.
+        for person_id in _person_ids(record.audience, record.interaction.person_id):
+            await self._person_closed(ctx, person_id)
         needs_person = record.approval_required
         flow = record.flow
         if flow is not None:
@@ -2965,6 +2969,7 @@ class FlowService:
             return None
         try:
             person = await self._conversations.get_person(ctx, person_id)
+            pending = await self._conversations.stop_pending(ctx, person_id)
         except Exception as exc:
             raise CouldNotTell("the person") from exc
         if getattr(person, "restricted", False):
@@ -2973,6 +2978,9 @@ class FlowService:
             return _BLOCKED
         if "never_reply" in tuple(getattr(person, "tags", ()) or ()):
             return "conversations.floor.private_opt_out"
+        if pending:
+            # Neither a yes nor a no yet: the work waits for the send's outcome.
+            raise CouldNotTell("whether the person asked to stop")
         return None
 
     @staticmethod

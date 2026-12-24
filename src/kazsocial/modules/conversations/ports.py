@@ -1122,6 +1122,14 @@ class ConversationStorePort(Port):
         """One person."""
 
     @abstractmethod
+    async def stop_pending(self, ctx: Context, person_id: NetworkPersonId) -> bool:
+        """Whether a request to stop from this person still waits for an outcome.
+
+        It answered a post that was on its way, and it is not yet known whether
+        that post was the account's. Nothing is sent to the person until it is.
+        """
+
+    @abstractmethod
     async def people(
         self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest,
     ) -> PageOf[NetworkPerson]:
