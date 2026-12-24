@@ -18,7 +18,7 @@ from kazsocial.kernel.errors import ConfigError
 from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.loader import ModuleInfo
 from kazsocial.kernel.registry import (
-    terms_read_value, terms_were_read,
+    terms_read_value, terms_were_read, _dated,
     RegistryKind,
     Registries,
     build_registries,
@@ -142,8 +142,27 @@ def _unbound_sentences(
     return unbound_action_sentences(option_ids, modules, registries)
 
 
+def _lacking(notice: object) -> tuple[list[str], list[str]]:
+    """What one notice has not got to be a terms record, in English and Arabic."""
+    from urllib.parse import urlparse
+
+    text = getattr(notice, "text", None)
+    en, ar = str(getattr(text, "en", "") or ""), str(getattr(text, "ar", "") or "")
+    page = urlparse(str(getattr(notice, "source", "") or "").strip())
+    found = []
+    if not _dated(en):
+        found.append(("a date in the English text", "تاريخ في النص الإنجليزي"))
+    if not _dated(ar):
+        found.append(("a date in the Arabic text", "تاريخ في النص العربي"))
+    if en == ar:
+        found.append(("an Arabic text that differs from the English", "نص عربي غير الإنجليزي"))
+    if page.scheme != "https" or not page.hostname:
+        found.append(("an https page in source", "صفحة https في source"))
+    return [item[0] for item in found], [item[1] for item in found]
+
+
 def _terms_sentences(
-    notices: Sequence[object], present: set[str], registries: Registries,
+    profile_id: str, notices: Sequence[object], present: set[str], registries: Registries,
 ) -> list[str]:
     uses = any(
         entry.kind is RegistryKind.NETWORKS and entry.module in present
@@ -155,8 +174,21 @@ def _terms_sentences(
 
     if terms_notice_ready(notices):
         return []
-    return [note("platform_terms",
-                 "A profile that turns a network on must record the platform terms.")]
+    said, said_ar = [], []
+    for number, notice in enumerate(notices, start=1):
+        en, ar = _lacking(notice)
+        if not getattr(notice, "terms_read", None):
+            en.append("a terms_read day (needed once an action is wired)")
+            ar.append("يوم terms_read (يلزم حين يوصل إجراء)")
+        said.append(f"notice {number} lacks: {', '.join(en)}")
+        said_ar.append(f"الإشعار {number} ينقصه: {'، '.join(ar)}")
+    missing = "; ".join(said) or "it has no notice"
+    return [note(
+        "platform_terms",
+        "A profile that turns a network on must record the platform terms. "
+        f"Profile '{profile_id}': {missing}.",
+        detail=f"الملف '{profile_id}': {'؛ '.join(said_ar) or 'لا إشعار فيه'}.",
+    )]
 
 
 def _verdict(
@@ -233,7 +265,7 @@ def _verdict(
     found.extend(_network_action(named, on, registries))
     found.extend(_network_option_sentences(present, on, registries))
     found.extend(_unbound_sentences(on, tuple(modules), registries))
-    found.extend(_terms_sentences(notices, present, registries))
+    found.extend(_terms_sentences(profile.id, notices, present, registries))
     if not named and not on:
         found.append(note("turns_nothing_on", "A profile that turns nothing on is refused."))
     return found, on

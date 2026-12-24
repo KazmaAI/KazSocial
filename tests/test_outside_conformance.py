@@ -1579,7 +1579,8 @@ def test_an_action_that_never_completes_is_refused(
     _bodies(tmp_path, package, _PORT_FETCH, reply)
     module, installed = _load(tmp_path, package, "sample.network")
     found = network_problems(module, installed)
-    assert any("does not complete against its own simulator" in item for item in found), found
+    assert any("does not complete against the check's stand-in client" in item
+               for item in found), found
     accepted = any("accepted a permit" in item for item in found)
     if value == "REFUSED":
         assert not accepted, found

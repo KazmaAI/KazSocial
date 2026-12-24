@@ -1,4 +1,4 @@
-"""Write the channel contract tables the developer guide prints, from the code.
+"""Write the contract tables the developer guide prints, from the code.
 
 Both guides carry the same markers, for example ``<!-- contract:connection -->``
 opening and ``<!-- /contract:connection -->`` closing. The rows are the code's
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import inspect
 import sys
-from dataclasses import MISSING, fields
+from dataclasses import MISSING, fields, is_dataclass
 from enum import StrEnum
 from pathlib import Path
 
@@ -25,7 +25,13 @@ from kazsocial.modules.channels.ports import (
     IncomingMessage,
     OutgoingCard,
 )
-from kazsocial.modules.conversations.ports import NetworkPort
+from kazsocial.modules.conversations.ports import (
+    ConnectedAccount,
+    NetworkPort,
+    OutgoingContent,
+    ReceivedInteraction,
+)
+from kazsocial.modules.effects.ports import EffectRecord
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDES = {
@@ -58,9 +64,13 @@ def _default(item) -> str:
         value = item.default
         if isinstance(value, StrEnum):
             return f"{type(value).__name__}.{value.name}"
+        if is_dataclass(value):
+            return f"{type(value).__name__}()"
         return repr(value)
     if item.default_factory is not MISSING:  # type: ignore[comparison-overlap]
-        return f"{item.default_factory.__name__}()"
+        name = item.default_factory.__name__
+        # A lambda has no name to call: show what it makes.
+        return repr(item.default_factory()) if name == "<lambda>" else f"{name}()"
     return "-"
 
 
@@ -157,6 +167,10 @@ def _blocks(lang: str) -> dict[str, list[str]]:
         "parsed-message": _field_table(IncomingMessage, lang),
         "acknowledge": _parameter_table(ChannelPort.acknowledge, lang),
         "methods": _method_blocks(),
+        "received": _field_table(ReceivedInteraction, lang),
+        "outgoing": _field_table(OutgoingContent, lang),
+        "account": _field_table(ConnectedAccount, lang),
+        "journal-record": _field_table(EffectRecord, lang),
     }
 
 

@@ -277,3 +277,44 @@ def demo_setting_limit() -> None:
 
 if __name__ == "guide_example":
     demo_setting_limit()
+
+
+def demo_account_value() -> None:
+    """One account's own value that is not a secret, such as its server's address.
+
+    It goes in the vault. Your table keeps the reference, keyed by the account.
+    """
+    import asyncio
+    from uuid import uuid4
+
+    from kazsocial.modules.security.ports import SecretRef, SecretRefId, SecretValue
+
+    class Vault:
+        """Stands in for ``config["secrets"]``: the same two calls."""
+
+        def __init__(self) -> None:
+            self.held: dict[object, SecretValue] = {}
+
+        async def put(self, ctx, name, value, *, purpose):
+            ref = SecretRef(SecretRefId(uuid4()))
+            self.held[ref.id] = value
+            return ref
+
+        async def resolve(self, ctx, ref):
+            return self.held[ref.id]
+
+    async def run() -> None:
+        secrets, account_id = Vault(), uuid4()
+        ref = await secrets.put(
+            None, f"place-server-{account_id}",
+            SecretValue("https://example.invalid"), purpose="network")
+        stored = ref.uri()  # this string goes in your table
+        assert stored.startswith("secret://")
+        value = await secrets.resolve(None, ref)
+        assert value.reveal() == "https://example.invalid"
+
+    asyncio.run(run())
+
+
+if __name__ == "guide_example":
+    demo_account_value()

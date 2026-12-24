@@ -1,4 +1,7 @@
-"""Outbound HTTP. The only way out is HttpClientPort.request."""
+"""Outbound HTTP. The only way out is HttpClientPort.request.
+
+A sample: nothing imports it, so it may be deleted by itself.
+"""
 
 from __future__ import annotations
 
