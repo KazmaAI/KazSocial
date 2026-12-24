@@ -1314,6 +1314,12 @@ two writes cannot pass each other. Clearing sets the text to empty. It
 does not delete the tombstone. The tombstone stays until the account is
 deleted.
 
+Clear for every `kind`: do not clear for some kinds only. The kind KazSocial
+writes is `deleted`, as a new tombstone and as a change of `kind` alone on a
+row already there, and the check proves both. It also requires that text is
+refused or cleared under a `deleted` tombstone, and that a person tombstone
+of kind `deleted` leaves your content rows.
+
 The tombstone columns are `id`, `tenant_id`, `account_id`, `external_id`,
 `subject` (`content` or `person`), `kind` (`deleted`, `withheld`,
 `protected`, or `suspended`), `network_at`, `received_at`, `handled_at`,

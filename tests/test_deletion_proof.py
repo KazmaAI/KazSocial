@@ -159,7 +159,10 @@ class _Db:
             name, value = part.split("=", 1)
             raw = value.strip().strip("'")
             row[name.strip()] = "" if raw.lower() == "null" else raw
-        if "kind" in text and self.clear_on_kind and not row["lifted_at"]:
+        if row["kind"] == "deleted":
+            row["lifted_at"] = ""  # as conv_network_deletions' own trigger does
+        content = row["subject"] == "content" or self.clear_person
+        if "kind" in text and content and self.clear_on_kind and not row["lifted_at"]:
             self._clear(row["external_id"])
 
     def _clear(self, external_id: str) -> None:

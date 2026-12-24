@@ -6,7 +6,8 @@ before the tombstone, so a constraint that rejects one word is not protection.
 The insert must clear by itself. A later kind change must clear a row the
 insert did not touch. Writing the text back while the tombstone is active
 must be refused. A lift must not write it back. Tombstone ids are new on
-every run.
+every run. The kind the runtime writes, ``deleted``, is proved twice: as a
+change of kind alone on a row that holds words, and as a new tombstone.
 
 A module that stores no copy has nothing to prove. The proof does not
 require a column named ``body``. It reads the database catalogue, and every
@@ -651,6 +652,12 @@ def _typed_token(udt: str) -> str:
     return "u-" + uuid.uuid4().hex
 
 
+def _made_id(tag: str, width: int | None) -> str:
+    """A new external id. The random part comes first: a narrow column that cuts
+    it still gets another one for each table and each row."""
+    return f"{uuid.uuid4().hex}-{tag}"[:width]
+
+
 def _fresh_unique(
     run: Callable[[str], str], table: str, reserved: Mapping[str, str],
 ) -> dict[str, str]:
@@ -694,13 +701,13 @@ def _clone(
 
 def _tombstone(
     run: Callable[[str], str], row_id: str, tenant: str, account: str, external: str,
-    subject: str = "content",
+    subject: str = "content", kind: str = "suspended",
 ) -> None:
     run(
         "insert into conv_network_deletions "
         "(id, tenant_id, account_id, external_id, subject, kind, network_at) values "
         f"({_sql(row_id)}, {_sql(tenant)}, {_sql(account)}, {_sql(external)}, {_sql(subject)}, "
-        "'suspended', now() - interval '1 minute');"
+        f"{_sql(kind)}, now() - interval '1 minute');"
     )
 
 
@@ -871,8 +878,8 @@ def _prove_table(
         return note("found_no_row", f"{module.id}: the deletion proof found no row")
     # A made-up id is cut to the length the column declares.
     width = types["external_id"].length if "external_id" in names else None
-    external = ("obj-" + uuid.uuid4().hex)[:width]
-    control_external = ("ctl-" + uuid.uuid4().hex)[:width]
+    external = _made_id("obj", width)
+    control_external = _made_id("ctl", width)
     control_id = str(uuid.uuid4())
     words = _words(columns, types, rows.get(table, {}))
     if isinstance(words, str):
@@ -960,7 +967,7 @@ def _prove_table(
         "insert into conv_accounts (id, tenant_id, workspace_id, network, "
         "external_id, handle, connected_at) "
         f"select {_sql(other_account)}, tenant_id, workspace_id, network, "
-        f"'other-' || id::text, 'other', now() from conv_accounts "
+        f"{_sql('other-' + other_account)}, 'other', now() from conv_accounts "
         f"where id = {_sql(account)};"
     )
     other = {"id": other_id, "account_id": other_account, **probe}
@@ -979,7 +986,9 @@ def _prove_table(
                     f"{module.id}: a kind-only deletion cleared another account")
     # A person tombstone names the same external id. It must not clear a
     # content row, and an insert while it is active must be refused or clear.
-    _tombstone(run, str(uuid.uuid4()), tenant, account, control_external, subject="person")
+    person_id = str(uuid.uuid4())
+    _tombstone(run, person_id, tenant, account, control_external, subject="person")
+    run(f"update conv_network_deletions set kind = 'deleted' where id = {_sql(person_id)};")
     if not _kept(run, table, columns, control_id, types, beside):
         return note("cleared_a_content_row",
                     f"{module.id}: a person deletion cleared a content row")
@@ -1011,7 +1020,7 @@ def _prove_table(
         try:
             _insert_copy(run, table, control_id, {
                 "id": rehearsal,
-                "external_id": ("reh-" + uuid.uuid4().hex)[:width],
+                "external_id": _made_id("reh", width),
                 **probe,
             })
         except RuntimeError:
@@ -1064,4 +1073,58 @@ def _prove_table(
     if not _kept(run, table, columns, control_id, types, beside):
         return note("other_than_the_deleted",
                     f"{module.id}: a deletion cleared a row other than the deleted one")
+
+    # The runtime writes 'deleted', as a new tombstone and as a change of kind.
+    # The change of kind alone, on a row that holds words: they are written
+    # while the tombstone is lifted. The database drops the lift itself, so a
+    # trigger that does not listen for kind does not run.
+    run(f"update conv_network_deletions set lifted_at = now() where id = {_sql(tombstone_id)};")
+    if not _write_probe(run, table, target_id, probe) or _holds(
+        types, _stored(run, table, columns, target_id, types), probe
+    ):
+        return note("did_not_clear_the_copy",
+                    f"{module.id}: a kind-only deletion did not clear the copy")
+    other_words = _stored(run, table, columns, other_id, types)
+    run(f"update conv_network_deletions set kind = 'deleted' where id = {_sql(tombstone_id)};")
+    for column in columns:
+        if read(column, target_id) not in _cleared(types[column]):
+            return not_cleared(column, "a kind-only change to 'deleted'")
+    if not _kept(run, table, columns, control_id, types, beside):
+        return note("other_than_the_deleted",
+                    f"{module.id}: a deletion cleared a row other than the deleted one")
+    if not _kept(run, table, columns, other_id, types, other_words):
+        return note("cleared_another_account",
+                    f"{module.id}: a kind-only deletion cleared another account")
+
+    # A new 'deleted' tombstone, on a new row that holds words.
+    if "external_id" not in names:
+        return ""
+    fresh, fresh_id = _made_id("del", width), str(uuid.uuid4())
+    try:
+        _insert_copy(run, table, control_id, {"id": fresh_id, "external_id": fresh, **probe})
+    except RuntimeError:
+        return note("could_not_be_written_before",
+                    f"{module.id}: an insert failed before a tombstone")
+    held = _stored(run, table, columns, fresh_id, types)
+    if _holds(types, held, probe):
+        return note("could_not_be_written_before",
+                    f"{module.id}: an insert failed before a tombstone")
+    _tombstone(run, str(uuid.uuid4()), tenant, account, fresh, subject="person", kind="deleted")
+    if not _kept(run, table, columns, fresh_id, types, held):
+        return note("cleared_a_content_row",
+                    f"{module.id}: a person deletion cleared a content row")
+    _tombstone(run, str(uuid.uuid4()), tenant, account, fresh, kind="deleted")
+    for column in columns:
+        if read(column, fresh_id) not in _cleared(types[column]):
+            return not_cleared(column, "an inserted 'deleted' tombstone")
+    if not _kept(run, table, columns, control_id, types, beside):
+        return note("other_than_the_deleted",
+                    f"{module.id}: a deletion cleared a row other than the deleted one")
+    for column in probe:
+        _assign(run, table, fresh_id, [f"{column} = {_sql(probe[column])}"])
+        if read(column, fresh_id) not in _cleared(types[column]):
+            return note(
+                "accepted_text",
+                f"{module.id}: an active tombstone accepted text in {table}.{column}",
+            )
     return ""
