@@ -332,7 +332,9 @@ class Host:
             try:
                 account = await self._conversations.get_account(ctx, account_id)
                 if str(getattr(account, "status", "")) == "needs_reauth":
-                    return False  # asked after the new sign-in, not given up
+                    # Asked after the new sign-in: nothing was asked, so none is counted.
+                    await self._flows._return_reconciliation(ctx, effect_id)
+                    return False
                 if row["attempts"] <= RECONCILE_ATTEMPTS:
                     try:
                         await asyncio.wait_for(
@@ -340,6 +342,7 @@ class Host:
                             RECONCILE_TIMEOUT_S,
                         )
                     except CredentialsRefused:
+                        await self._flows._return_reconciliation(ctx, effect_id)
                         return False
                     except Exception as exc:  # not wired, down or slow: no answer
                         logger.warning("A send could not be reconciled: %s", type(exc).__name__)

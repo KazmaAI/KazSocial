@@ -607,6 +607,19 @@ async def lease_reconciliations(adapter, ctx, *, limit: int = 10) -> list[dict]:
     return await _db(adapter).transaction(ctx, work)
 
 
+async def return_reconciliation(adapter, ctx, effect_id) -> None:
+    """Give back the attempt a lease counted, when nothing could be asked."""
+
+    async def work(session):
+        await session.execute(
+            "update flow_reconciliations set attempts = greatest(attempts - 1, 0) "
+            "where tenant_id = %s and effect_id = %s and ended_at is null",
+            (ctx.tenant_id, effect_id),
+        )
+
+    await _db(adapter).transaction(ctx, work)
+
+
 async def next_reconciliation_at(adapter, ctx) -> datetime | None:
     """When the next unsettled send may be asked about, or None."""
 

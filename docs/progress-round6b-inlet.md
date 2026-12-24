@@ -31,6 +31,25 @@ is the guard that a message which only names the account opts nobody out.
 
 Both developer guides describe the last three.
 
+## After the review
+
+The six new tests failed on the code above (run 51615443023: 6 failed, 27
+passed).
+
+- Two edits that name each other, then a deletion, recursed until the whole
+  batch rolled back, on every later read. Each id is now deleted once.
+- An ask that met a refused sign-in was counted. On the last attempt the send
+  was given up after the new sign-in without being asked. The attempt is given
+  back (`flow_reconciliations.attempts`), also when the account is found waiting
+  for a sign-in. The wait already set for the next ask stays, at most an hour.
+- An unreadable message later read with no words stayed unreadable.
+- A deletion by an edit's id, and an edit of a message that is not taken in,
+  locked the edit's id before the message's. The messages are now looked up
+  first and all the ids locked in one order. A row written between the lookup
+  and the lock is still locked late; the database then ends one of the two
+  writers and it is repeated.
+- The comment on the held-send detail describes its own constant again.
+
 ## Choices
 
 - Deleting an older, replaced edit clears the whole message as well; the words

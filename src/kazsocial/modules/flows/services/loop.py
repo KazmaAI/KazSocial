@@ -85,11 +85,12 @@ _WAIT_TOO_LONG = (
     "The platform asks to wait longer than a reply may wait. "
     "تطلب المنصة انتظارا أطول مما يجوز أن ينتظره رد."
 )
-#: The journal's detail for a send quiet hours hold at the handoff.
+#: The journal's detail for a send whose account needs signing in again.
 _SIGNED_OUT = (
     "could-not-tell: the account needs signing in again, so nothing was sent. It waits. "
     "يحتاج الحساب إلى تسجيل الدخول من جديد، فلم يُرسل شيء. إنه ينتظر."
 )
+#: The journal's detail for a send quiet hours hold at the handoff.
 _HELD = (
     "could-not-tell: quiet hours began, so nothing was sent. It waits. "
     "بدأت ساعات الهدوء، فلم يُرسل شيء. إنه ينتظر."
@@ -508,6 +509,10 @@ class FlowService:
         """The unsettled sends due to be asked about, leased for their next wait."""
         await self._conversations.settle_publications(ctx, self._effects.get)
         return await flow_sql.lease_reconciliations(self._store, ctx)
+
+    async def _return_reconciliation(self, ctx, effect_id) -> None:
+        """The platform refused the sign-in: that lease was not an attempt."""
+        await flow_sql.return_reconciliation(self._store, ctx, effect_id)
 
     async def _give_up_reconciling(self, ctx, effect_id, account_id, network_id) -> None:
         """No answer within the bound: unknown, and a person must look."""
