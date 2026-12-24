@@ -232,6 +232,11 @@ class OutboundRequest:
     #: Redirects are never followed blindly; each hop is checked when this is set.
     follow_checked_redirects: bool = False
     client_certificate: ClientCertificate | None = None
+    #: This request posts, sends and changes nothing anyone sees, so it may leave
+    #: again: a token renewal, or a query or status poll sent by POST. Never set
+    #: it on a request that delivers. It matters only during a permitted call
+    #: (``kazsocial.kernel.callguard``).
+    delivers_nothing: bool = False
 
     def __repr__(self) -> str:
         url = without_query(redact_secrets(self.url))

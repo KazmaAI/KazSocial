@@ -460,7 +460,7 @@ what intake returns, `OutgoingContent` is what a send is given, and
 
 `OutboundRequest` fields: method, url, headers, body, timeout_s, max_bytes,
 allow_http, allow_private, local_only, follow_checked_redirects,
-client_certificate. `headers`, `body`, and the fields after `body` have
+client_certificate, delivers_nothing. `headers`, `body`, and the fields after `body` have
 defaults. `body` defaults to `None`. The
 class is in
 [src/kazsocial/modules/security/ports.py](../src/kazsocial/modules/security/ports.py).
@@ -1428,6 +1428,48 @@ A tenant table has `tenant_id uuid not null`, row-level security enabled
 and forced, and one policy on the setting kazsocial.tenant_id. The sample is
 [templates/network/kazsocial_place_network/migrations/0001_notes.sql](../templates/network/kazsocial_place_network/migrations/0001_notes.sql).
 
+**The triggers in one call.** A table that keeps a copy of a message's words
+needs no hand-written trigger. Give it `tenant_id uuid`, `account_id uuid` and
+`external_id text`, all not null, `external_id` being the message's id on the
+network, and call the conversations module's function in your migration:
+
+```sql
+select kazsocial_keep_copy('river_notes', array['body']);
+```
+
+It installs both triggers, with the lock. The columns are cleared (to NULL
+where they take it, else to an empty value) when the message is deleted or its
+author erased, `cleared_at` is stamped when the table has that column, and text
+written after the deletion is refused. An earlier message of an erased author
+gets no copy either, also when they have come back. It names only the columns you give it,
+so name every column that holds words. Call it once per table, after the table
+is created. Before a later migration renames or drops that table or one of
+those columns, drop the trigger `kazsocial_copy_<table>` from
+`conv_network_deletions` and from the table, then call it again. Where that name
+would pass 63 bytes it is `kazsocial_copy_` and the md5 of `schema.table`. It does not
+clear a copy when a message is edited or its retention time passes. The
+network starter's `0001_notes.sql` shows it. Writing the triggers by hand,
+as below, stays allowed.
+
+**Store the message first.** A copy with words is taken only for a message
+already stored, on an account that is not closed; otherwise the write is
+refused. Without the stored message no erasure would find the copy. So copies
+are written after intake has stored the message, and a module that needs one
+before that must do without. An id the core had to replace (longer than 1,024
+bytes, or one the database cannot hold, stored as `unreadable:` and a hash) is
+not the id the network sent: copy under the id the stored message has, not the
+network's.
+
+A write of a copy takes a share lock on the account's row and the message's and
+its author's locks until its transaction ends. Write copies one message to a transaction, at the default
+read committed isolation: a stricter one reads a state from before the
+deletion it waited for. Before you change a stored copy, run
+`select kazsocial_copy_hold(tenant_id, account_id, external_id)` first in the
+same transaction: without it a deletion can meet your row lock, and the
+database ends one of the two, which must be run again. Do not put a unique
+index on a column you name, unless it takes NULL: two cleared rows would
+collide and stop the deletion.
+
 A deletion on the network is a tombstone in `conv_network_deletions`. It
 stores no content. Your trigger is:
 
@@ -1590,6 +1632,64 @@ the reply is kept and tried again.
 An adapter sends the approved text and adds nothing to it: no signature, no
 disclosure line, no link. What a platform requires in every message belongs in
 the draft, where the reviewer sees it before approving.
+
+**What the core stops while your adapter sends.** Send every request through
+`config["http"]`, the client the core gives. While a call that carries a
+permit runs, that client refuses, before anything leaves:
+
+- any request once the permit has ended, by the real clock;
+- any further request that can write after one got no definite answer (a
+  timeout, a connection lost or a cancel before the whole answer was read, a
+  5xx);
+- a request that can write, identical to one already answered with success
+  (2xx) or a redirect in this call. Identical means the method, URL and body,
+  a `Bearer`, `Bot`, `Basic` or `token` credential, and the headers that name an
+  operation or a part (`Content-Range`, `Upload-Offset`, `SOAPAction`,
+  `X-Amz-Target`, `X-HTTP-Method-Override`). After a 4xx the same request may
+  go again, so renewing an expired token and repeating works.
+
+A request can write unless its method is GET, HEAD or OPTIONS. A POST that
+posts, sends and changes nothing anyone sees, such as an upload, another
+preparation, a token renewal or a status query, says so with
+`OutboundRequest(..., delivers_nothing=True)`. It is then held to the permit
+only. Set it on every part of an upload, on every step that only prepares the
+send, and when a platform answers an error with status 200. Without it a second
+identical request is refused (two parts of a file may hold the same bytes), a
+lost answer stops the rest of the call, and an answered success means the call
+can no longer be refused. Never set it on a request that delivers.
+
+The refusal is `RefusedBeforeEffect` when no request that can write may have
+done anything (none left, or each got a 4xx), and `DeliveryUnknown` otherwise.
+Let it pass. If you catch it and report success, the core does not believe you:
+the call is recorded as refused or unknown. After a write with no answer, a
+refusal you report or raise is recorded as unknown too, so that nothing is sent
+twice.
+
+**Once any request that can write was answered with success, nothing is a
+refusal.** Return `DONE`, or the result is recorded as unknown, also when a
+later request got a 4xx. A redirect answer (301, 302, 303, 307, 308) counts as
+such a success: the platform may have written before pointing elsewhere. Only
+when the client itself follows a 307 or 308 with the same request and the
+target refuses it with a 4xx is it a refusal.
+
+**After the call, nothing is written.** A task you start inside a send keeps the
+send's guard. Once the send has returned it may read, and every request of it
+that can write is refused, also while the permit still runs. Start a long-lived
+task, such as a token renewal loop, outside a send.
+
+**A send leaves in the call itself.** Do not hand it to a queue or a worker of
+your own: the core cannot see what that sends, or when. A call reported `DONE`
+with no write through `config["http"]` is only logged.
+
+**What the core cannot stop.** A request made with any other client, or with
+`config["http"]` outside the permitted call. A send by GET. A repeat whose
+body or URL differs, such as a new idempotency key or a new multipart
+boundary each time. A second send that is not identical. A careless reading
+of a 4xx or of a 200 that reports an error. A harmful module: it runs in the
+same process as the core and can do what the core can. Modules from strangers
+need a process of their own, which does not exist yet.
+
+**Before a module is used, a person other than its author reviews it.**
 
 A wired `reconcile` may answer `unknown` every time: that is the right answer
 for a platform with no way to look a send up. Never guess from the time passed.
@@ -3933,3 +4033,4 @@ knowledge, the HTTP API, and the UI.
 11. Run `python -m kazsocial.testing` and your own tests. Both must be clean.
 12. Ship the package. Leave the contract `draft` until a working path runs
     through it.
+13. A person other than the author reviews the module before it is used.

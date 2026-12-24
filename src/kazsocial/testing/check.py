@@ -746,6 +746,31 @@ def _insert_sql(
     return f"insert into {table} ({', '.join(names)}) values ({', '.join(values)});"
 
 
+def _message_sql(table: str, account: str, overrides: dict[str, object] | None) -> str:
+    """The stored message the placed row of *table* is a copy of, or ``""``.
+
+    ``kazsocial_keep_copy`` takes words only for a stored message.
+    """
+    for name, nullable, default, udt in _columns(table):
+        if name != "external_id":
+            continue
+        value = (overrides or {}).get(name)
+        if value is None:
+            value = _cell(name, nullable, default, udt, account)
+        if value is _SKIP:
+            return ""
+        held = (overrides or {}).get("account_id", account)
+        return (
+            "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
+            "external_id, visibility, occurred_at, received_at) "
+            f"select gen_random_uuid(), '{_TENANT}', id, 'check', 'check', {_sql_text(value)}, "
+            "'public', now(), now() from conv_accounts "
+            f"where id = {_sql_text(held)} and tenant_id = '{_TENANT}' "
+            "on conflict (tenant_id, account_id, external_id) do nothing;"
+        )
+    return ""
+
+
 def _account_for(module_id: str) -> str:
     """One account id for this module. A second network does not reuse it."""
     return str(uuid.uuid5(uuid.UUID(_ACCOUNT), module_id))
@@ -1344,6 +1369,9 @@ def _database_body(
             if isinstance(statement, Explained):
                 return [statement]
             try:
+                message = _message_sql(table, account, fixtures.get(table))
+                if message:
+                    _psql(_DATABASE, message)
                 _psql(_DATABASE, statement)
             except RuntimeError as exc:
                 return [_item(

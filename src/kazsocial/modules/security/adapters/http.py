@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 from dataclasses import replace
 from urllib.parse import SplitResult, urljoin, urlsplit
 
+from kazsocial.kernel import callguard
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.base import Adapter
 from kazsocial.kernel.effects import request_exceeds_delivery
@@ -228,12 +229,32 @@ async def _exchange(
     log.info("metric http_request target=%s", redact_secrets(target))
     timeout = httpx.Timeout(request.timeout_s)
     started = time.perf_counter()
+    # During a permitted call the guard is asked before anything leaves, and is
+    # told how the request ended. Without a permit there is none.
+    guard = callguard.current()
+    departure = None if guard is None else guard.departs(
+        request.method, request.url, request.headers, request.body, request.delivers_nothing,
+    )
+    gone = False  # this hop's request left
+    blocked = False  # the guard stopped it at the last moment
+    status: int | None = None
+    unclear = False
+    whole = False  # the answer's body was read to its end
+    if departure is not None and departure.write:
+        left.append(departure)
 
     async def trace(event: str, info: object) -> None:
+        nonlocal gone, blocked
         del info
         # From here on the other side may have the request.
         if event.endswith("send_request_headers.started"):
-            left[0] = True
+            if departure is not None:
+                try:
+                    departure.recheck()
+                except BaseException:
+                    blocked = True
+                    raise
+            left[0] = gone = True
 
     class _Pin(httpx.AsyncBaseTransport):
         def __init__(self) -> None:
@@ -254,6 +275,7 @@ async def _exchange(
             async with client.stream(
                 request.method, request.url, headers=dict(request.headers), content=request.body,
             ) as response:
+                status = response.status_code
                 declared = response.headers.get("content-length")
                 if declared and declared.isdigit() and int(declared) > request.max_bytes:
                     raise DeliveryUnknown("The response is too large. الاستجابة أكبر من الحد.")
@@ -264,21 +286,40 @@ async def _exchange(
                     if size > request.max_bytes:
                         raise DeliveryUnknown("The response is too large. الاستجابة أكبر من الحد.")
                     chunks.append(chunk)
+                whole = True
                 headers = {key.lower(): value for key, value in response.headers.items()}
                 return OutboundResponse(
                     status=response.status_code, headers=headers, body=b"".join(chunks),
                     peer_ip=address, elapsed_ms=(time.perf_counter() - started) * 1000,
                 )
-    except (DeliveryUnknown, DeliveryNotStarted):
+    except DeliveryUnknown:
+        unclear = True
+        raise
+    except (DeliveryNotStarted, RefusedBeforeEffect):
         raise
     except Exception as exc:
         _scrub(exc)
         name = type(exc).__name__
         if "ConnectError" in name or "ConnectTimeout" in name:
             raise DeliveryNotStarted("The connection failed. فشل الاتصال.") from None
+        unclear = True
         if "Timeout" in name:
             raise DeliveryUnknown("The request timed out. انتهت مهلة الطلب.") from None
         raise DeliveryUnknown("The connection failed. فشل الاتصال.") from None
+    except BaseException:
+        # A cancel: a status whose answer was not read whole says nothing.
+        if not whole:
+            status = None
+        raise
+    finally:
+        # Also on a cancel: a request that left and was not answered is lost.
+        if departure is not None:
+            if status is not None and (status < 500 and not (unclear and status < 400)):
+                departure.answered(status)
+            elif status is not None or gone or (unclear and not blocked):
+                departure.lost()
+            else:
+                departure.withdrawn()
 
 
 class PinnedHttpClient(Adapter, HttpClientPort):
@@ -331,7 +372,8 @@ class PinnedHttpClient(Adapter, HttpClientPort):
             )
         if request.max_bytes <= 0:
             raise DeliveryNotStarted("The response limit is not set. حد الاستجابة غير محدد.")
-        # Set once any hop's request may have reached the other side.
+        # First: set once any hop's request may have reached the other side.
+        # After it: the guard's departures of the write being redirected.
         left = [False]
         try:
             async with asyncio.timeout(request.timeout_s):
@@ -370,6 +412,10 @@ class PinnedHttpClient(Adapter, HttpClientPort):
             response = await _exchange(current, verdict.addresses[0], left)
             # An answer proves the request left, whatever the transport reported.
             left[0] = True
+            if 400 <= response.status < 500:
+                # Refused where 307 or 308 sent it: the redirects wrote nothing.
+                for departure in left[1:]:
+                    departure.passed_on()
             followed = current.follow_checked_redirects and response.status in _REDIRECTS
             location = response.headers.get("location", "")
             if not followed or not location or hop == _HOPS:
@@ -378,6 +424,8 @@ class PinnedHttpClient(Adapter, HttpClientPort):
                 return response
             method, body, headers = current.method, current.body, dict(current.headers)
             if response.status in {301, 302, 303}:
+                # Not the same write any more: what was redirected stays accepted.
+                del left[1:]
                 method, body = "GET", None
                 headers = {
                     key: value for key, value in headers.items()

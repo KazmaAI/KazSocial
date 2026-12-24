@@ -2930,9 +2930,22 @@ class FlowService:
                         exc, (DeliveryUnknown, ConfigError, PolicyRefused, NotWired),
                     ) else "The outcome is unknown. النتيجة غير معروفة."
                 )
-                await note(
-                    PublicationState.OUTCOME_UNKNOWN, None, detail,
-                )
+                # What the platform said of the account or the message holds,
+                # whatever became of this send (``perform_network``).
+                said = exc.__cause__ if isinstance(exc, DeliveryUnknown) else None
+                told = {}
+                if isinstance(said, ConsentWithdrawn):
+                    told["withdrawn"] = True
+                elif isinstance(said, ContentGone):
+                    told["gone_id"] = interaction.external_id
+                if isinstance(said, CredentialsRefused):
+                    signed_out.append(said)
+                if not await note(
+                    PublicationState.OUTCOME_UNKNOWN, None, detail, **told,
+                ) and told:
+                    # As note_said: tried twice more.
+                    unwritten.clear()
+                    await note(PublicationState.OUTCOME_UNKNOWN, None, detail, **told)
                 return EffectResult(Outcome.UNKNOWN, journal.id, detail=detail)
             if result.outcome is Outcome.DONE:
                 state = PublicationState.PUBLISHED
@@ -2981,6 +2994,15 @@ class FlowService:
             if later:
                 raise NotYet(later[0])
             raise CouldNotTell("what the send needs")
+        if signed_out:
+            # The send ended unknown, and the sign-in was refused all the same.
+            try:
+                await self._conversations.require_sign_in(
+                    ctx, interaction.account_id, record.account.connected_at,
+                    withdrawn=isinstance(signed_out[0], ConsentWithdrawn),
+                )
+            except Exception as exc:  # the send is over: its outcome still stands
+                logger.warning("A sign-in was not marked: %s", type(exc).__name__)
         if result.detail == STALE_EFFECT:
             await self._reconcile_stale(ctx, interaction, result.effect_id, post_key)
         elif (

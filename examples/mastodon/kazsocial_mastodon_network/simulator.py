@@ -40,15 +40,6 @@ class MastodonPage:
     outcome: str
 
 
-@dataclass(frozen=True, slots=True)
-class MastodonCall:
-    """The outcome of one wired send. This is not a table."""
-
-    outcome: str
-    external_id: str = ""
-    detail: str = ""
-
-
 class MastodonSimulator:
     """Posts and incoming texts for tests. Content here is made up.
 

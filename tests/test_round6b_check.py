@@ -19,6 +19,7 @@ from types import SimpleNamespace
 import pytest
 from conftest import SampleTree
 
+from by_hand_copy import by_hand
 from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.loader import ModuleInfo, find_builtin
 from kazsocial.kernel.manifest import ModuleManifest
@@ -335,6 +336,8 @@ def _wharf(tmp_path: Path, extra_sql: str) -> subprocess.CompletedProcess:
         check=True, capture_output=True, cwd=ROOT,
     )
     package = copy / "kazsocial_wharf_network"
+    # The columns are added to triggers written by hand.
+    by_hand(copy)
     sql = package / "migrations" / "0001_notes.sql"
     text = sql.read_text(encoding="utf-8")
     assert "    body text not null default '',\n" in text and "NEW.body <> ''" in text
