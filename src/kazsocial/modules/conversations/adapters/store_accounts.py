@@ -64,8 +64,14 @@ async def set_webhook_address(
 async def accounts_at_webhook(adapter, ctx: Context, digest: bytes) -> tuple[ConnectedAccount, ...]:
     async def work(session):
         rows = await session.fetch_all(
-            "select * from conv_accounts where tenant_id = %s and webhook_path_hash = %s "
-            "order by connected_at, id",
+            # One row for a platform account: a closed one only while nothing
+            # later is connected, for the deletions and stops it still honours.
+            "select * from conv_accounts a where a.tenant_id = %s "
+            "and a.webhook_path_hash = %s and (a.withdrawn_at is null or not exists ("
+            "select 1 from conv_accounts o where o.tenant_id = a.tenant_id "
+            "and o.network = a.network and o.external_id = a.external_id "
+            "and (o.withdrawn_at is null or o.withdrawn_at > a.withdrawn_at))) "
+            "order by a.connected_at, a.id",
             (ctx.tenant_id, digest),
         )
         return tuple(store_sql._account(row) for row in rows)

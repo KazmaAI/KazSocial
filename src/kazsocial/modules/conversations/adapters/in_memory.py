@@ -233,7 +233,7 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
 
     async def set_publication_state(
         self, ctx: Context, publication_id: PublicationId, state: PublicationState, external_id: str | None,
-        detail: str,
+        detail: str, *, withdrawn: bool = False, gone_id: str | None = None,
     ) -> None:
         self._not_wired()
 

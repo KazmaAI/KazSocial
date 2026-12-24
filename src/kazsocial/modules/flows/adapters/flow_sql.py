@@ -154,6 +154,21 @@ WAITING_HOLDS = (
 )
 
 
+#: Why a second answer to one platform message is refused.
+ANSWERED_BEFORE = (
+    "This message was already answered on an earlier connection of the account. "
+    "سبق الرد على هذه الرسالة في ربط سابق للحساب."
+)
+
+
+def _answered_before(exc: Exception) -> PolicyRefused | None:
+    """The refusal for the database's one answer to a message (flows 0018)."""
+    constraint = getattr(getattr(exc, "diag", None), "constraint_name", None)
+    if constraint != "flow_answers_message_idx":
+        return None
+    return PolicyRefused(ANSWERED_BEFORE, policy_id="flows.answered")
+
+
 async def claim_delivery(
     session, ctx, answer_id, account_id, post_key, effect_id, intent, *, waiting_run_id=None,
 ):
@@ -163,15 +178,21 @@ async def claim_delivery(
     it did not. The slot read stays in this module. The journal insert is the
     function ``kazsocial_claim_delivery``.
     """
-    won = await session.fetch_value(
-        "select kazsocial_claim_delivery(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-        (
-            ctx.tenant_id, answer_id, account_id, post_key, effect_id,
-            intent.workspace_id or ctx.workspace_id, intent.kind, intent.target,
-            intent.idempotency_key, intent.request_digest, intent.summary,
-            ctx.actor.kind.value, ctx.actor.id,
-        ),
-    )
+    try:
+        won = await session.fetch_value(
+            "select kazsocial_claim_delivery(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (
+                ctx.tenant_id, answer_id, account_id, post_key, effect_id,
+                intent.workspace_id or ctx.workspace_id, intent.kind, intent.target,
+                intent.idempotency_key, intent.request_digest, intent.summary,
+                ctx.actor.kind.value, ctx.actor.id,
+            ),
+        )
+    except Exception as exc:
+        refused = _answered_before(exc)
+        if refused is None:
+            raise
+        raise refused from None
     if won is True:
         # Read after the slot is held: a waiting run stored meanwhile is seen.
         # Raising rolls the claim and the journal row back together.
@@ -220,7 +241,13 @@ async def start_reply(
         )
         return run.id
 
-    return await _db(adapter).transaction(ctx, work)
+    try:
+        return await _db(adapter).transaction(ctx, work)
+    except Exception as exc:
+        refused = _answered_before(exc)
+        if refused is None:
+            raise
+        raise refused from None
 
 
 async def _insert_run(session, ctx, run: FlowRun, policy_id=None, asked_by=None) -> None:
@@ -686,19 +713,6 @@ async def slot_of(adapter, ctx, account_id, post_key: str) -> tuple | None:
     return await _db(adapter).transaction(ctx, work)
 
 
-async def gone_not_cleared(adapter, ctx, detail: str) -> list[tuple]:
-    """Messages a send found gone whose words are still stored."""
-
-    async def work(session):
-        rows = await session.fetch_all(
-            "select account_id, external_id from kazsocial_gone_not_cleared(%s, %s)",
-            (ctx.tenant_id, detail),
-        )
-        return [(row["account_id"], str(row["external_id"])) for row in rows]
-
-    return await _db(adapter).transaction(ctx, work)
-
-
 async def restore_slot(
     adapter, ctx, answer_id, account_id, post_key: str, effect_id, waiting_run_id,
 ):
@@ -711,8 +725,7 @@ async def restore_slot(
     async def work(session):
         await session.execute(
             "insert into flow_answers (id, tenant_id, account_id, post_key, effect_id) "
-            "values (%s, %s, %s, %s, %s) on conflict (tenant_id, account_id, post_key) "
-            "do nothing",
+            "values (%s, %s, %s, %s, %s) on conflict do nothing",
             (answer_id, ctx.tenant_id, account_id, post_key, effect_id),
         )
         held = await session.fetch_value(
