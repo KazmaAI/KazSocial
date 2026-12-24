@@ -1217,6 +1217,24 @@ for later work by the owner's rule:
   their walkthrough puts a message before the first poll, which their own rule
   says is not read.
 
+Found by the eighth outside builder (a YouTube comments module from the guide
+alone, 25 Dec 2026), rated medium or low, and left for later work:
+
+- **Medium. A quota that all organisations share cannot be counted** across two
+  processes or a restart: a global table is read-only at run time. The platform's
+  own refusal, with the time it ends, still makes every reply wait.
+- **Medium. The guide does not say when an adapter may record what it
+  reported.** The next poll brings the last saved cursor; only that proves it.
+- **Medium. An invented `value_type` of a setting** passes the module check and
+  fails when the module is added.
+- **Medium. The guide does not say** which kind a comment under one's own post is
+  (a public "stop" depends on it), who calls `start_connect`, `finish_connect`
+  and `disconnect`, or where an application's own secret is kept.
+- **Low.** The check reports a `TypeError` without its message, does not explain
+  which made-up post it answers, disconnects the simulator it still sends with,
+  and prints a "problem" line above "No problems". The copy script writes
+  "Youtube".
+
 Found by the seventh outside review (24 Dec 2026), rated medium or low, and left
 for later work by the owner's rule:
 
