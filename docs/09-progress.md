@@ -17,8 +17,9 @@ loops to try). The catalogue is 2,710 options. Finish line (the owner,
 builder with the guide alone and an outside review. Serious means a message sent
 twice or without approval, a lost message, one organisation seeing another's
 data, deleted words kept, or a platform that cannot be added without changing
-the core. Smaller problems are repaired or recorded and do not restart the
-count. The count is zero.*
+the core. Critical and high problems are repaired. Medium and low ones are
+written under "Known debts" for later work and do not restart the count. The
+count is zero.*
 
 What is merged, each with its own record:
 
