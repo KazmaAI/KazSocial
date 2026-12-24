@@ -5908,6 +5908,7 @@ def _advisory_session(sql: str) -> subprocess.Popen[bytes]:
     assert proc.stdin is not None
     proc.stdin.write(sql.encode("utf-8"))
     proc.stdin.close()
+    proc.stdin = None  # closed: communicate() on Linux would flush it again
     return proc
 
 

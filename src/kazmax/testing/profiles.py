@@ -604,7 +604,8 @@ def _wired_outward(module: object, channel: bool) -> bool:
         kinds = importlib.import_module(f"{getattr(module, 'package', '')}.kinds")
     except ImportError:
         return False
-    return bool(getattr(kinds, "ACTION_METHODS", ()))
+    bound = getattr(kinds, "ACTION_METHODS", ())
+    return bool(bound)
 
 
 def terms_unread(
