@@ -1,102 +1,81 @@
 # Round nine: erase
 
-Findings 3 to 9 of the review of `36ef485`, and the second review of that
-repair (of `e49acb4`). Tests: `tests/test_round9_erase.py`. **Nothing here has
-been run**: the owner forbids test runs on the PC and the month's minutes on
-GitHub are used. In both passes the tests were committed before the repair.
+Findings 3 to 9 of the review of `36ef485`, two reviews of the repair, and the
+owner's design of 2026-12-25. Tests: `tests/test_round9_erase.py`. **Nothing
+here has been run**: the owner forbids test runs on the PC and the month's
+minutes on GitHub are used.
 
-## One durable fact
+## The rule
 
-What a platform said and must be acted on is a row of `conv_platform_facts`
-(conversations 0047): consent withdrawn for an account and its `connected_at`,
-or a message gone, by account and external id.
+A connection whose consent was withdrawn is closed for good and erased.
+Connecting the platform account again makes a new account without the old
+history. Renewing an expired sign-in keeps the account.
 
-- A send writes it in the transaction of its publication's note: both or
-  neither. `require_sign_in(withdrawn=True)` writes it before anything else,
-  for every other caller.
-- It is acted on at once. The row goes in the transaction that disconnects the
-  account (the erasing is then owed on the account itself), or that writes the
-  content tombstone. What is cut short `erase_due` does, whatever became of the
-  publication, its detail or the journal.
-- It replaces the search through refused publications
-  (`kazsocial_gone_not_cleared`, dropped).
-- **When the write fails**, the send ends unknown, not refused, and the write
-  is tried twice more (once at once, once after the journal). If the database
-  is away for all three, nothing is stored: the adapter's `reconcile` may not
-  say it again, so it is heard at the next call that meets it (a poll or a send
-  with the withdrawn sign-in; a deletion report or another send for a gone
-  message). An account that only receives webhooks and never sends stays
-  connected until then.
+## Where it is kept
 
-## The lock and the time
+- `conv_accounts.withdrawn_at` (conversations 0045) is set in the transaction
+  that notes what the platform said: a send's publication note, or
+  `require_sign_in(withdrawn=True)`. A trigger refuses any later change that
+  opens the row, and any new message or publication for it. The hand-off of a
+  send refuses it too. No sign-in time is compared to decide any of this.
+- A new row for the same platform account is made by the database: it names the
+  first connection (`first_connection_id`), copies who asked to stop, was
+  blocked or is restricted (platform id and marks, no name), and keeps the
+  webhook address. A stop that reaches a closed row later follows to the open
+  one.
+- One platform message gets one answer: `flow_answers.post_key` uses the first
+  connection's id and is unique per organisation (flows 0018). Intake work for
+  a message answered before is cancelled. No answered ids are copied.
+- A send holds its account id from start to end. Adapters are given only that
+  id, and no vault name is made from a platform's account id, so an old send
+  cannot use the new connection's token.
+- A gone message is closed by the note itself: the publication's transaction
+  writes its content tombstone.
+- Erasing goes one person or message at a time, each committed, with its own
+  time limit. One that fails does not stop the next. The content limits job
+  runs before `erase_due`.
+- The order of locks: account row, then the advisory locks of message and
+  person ids (all, sorted), then rows.
+- A delivery to a closed or disconnected account stores identifiers only.
+- A request to stop with no author tags nobody, and its message gets no work.
 
-A withdrawal and `erase_account` take the account row first and read
-`clock_timestamp()` after it, so everything stored before the lock is older
-than the cutoff. Every batch takes the same lock (`for no key update`: it
-excludes other erasers and intake, and lets a row naming the account be added).
-`save_account` is one statement whose conflict update refuses to write over a
-withdrawal not acted on, or a newer sign-in over words still to be erased.
+A manual disconnect erases nothing, as before: it can be undone by a new
+sign-in. `erase_account` erases what was stored before it began.
 
-`erase_due` gives each account 10 seconds (`_ERASE_TURN_S`) and starts at the
-next account each run. A bound around the whole of it must stay well above 10
-seconds; 30 seconds gives three turns, and a cut run goes on with the rest.
-
-## Which sign-in
-
-The intake cursor carries the `connected_at` its content was fetched or
-verified under (`signed_in_at`), compared under the account's lock. Older
-content is refused; deletions, blocks, edits and requests to stop in it are
-honoured, with no name or handle, and the platform is not told to send it
-again. A save of an older sign-in never changes the status. One of the same
-sign-in cannot reconnect, or move a disconnected account anywhere.
-
-## Ids
-
-An empty person id is no person: intake stores no person, name or handle, and
-the message has no `person_id`. An erasure uses a stored id as it is, and a
-batch that takes the same rows as the one before ends with an error.
-`honour_reports` holds the writers' person locks alone, so a returning person
-is not moved aside between the look and the tag.
-
-## Floor words
-
-The declared title is stored, told and logged for every floor. Governor 0031
-replaces stored reasons of a floor's decision; flows 0018 replaces the reason
-of a staff event found by its `run_id` and that run's decision.
-
-**Nothing is installed anywhere** (no installation of this project exists).
-That is why stored rows of an older version get no further repair: no matching
-of a floor's words in event text; an event with no such run, or whose run holds
-another decision, is left; an account withdrawn before 0045 gets no mark and no
-content tombstones. Were there an installation, each of these would need one.
+The migrations of this branch's earlier passes (0045 to 0047 of conversations,
+0018 of flows) were never on `main` and are replaced. Nothing is installed
+anywhere, so there is no repair of rows written by an older version.
 
 ## Still open
 
-- A message with no author that asks to stop is recorded against nobody, and a
-  reply to it is not held for that.
-- A sign-in saved with a later `connected_at` for any reason, a renewed one
-  included, drops the content of a webhook delivery already being handled; the
-  platform is answered as served. A poll fetches it again.
-- Content of an older sign-in delivered again by the platform as a new webhook,
-  verified under the new sign-in, is taken in as this sign-in's.
-- A request to stop or a block delivered to a disconnected account of the same
-  sign-in still makes a person row with the name it carries.
-- The send path stores a withdrawal and a gone message together with the note;
-  a stop between the platform's answer and that write loses the answer.
+- An edit with no author that arrives before its original loses the mapping of
+  the edit's id to the message.
+- A person moved aside as `gone:<uuid>` collides with a platform id of that
+  shape.
+- Staff can still send directly to a message that asked to stop without an
+  author: it gets no work, but the send itself is not refused.
+- The core does not destroy a closed account's vault secrets or its
+  `conv_accounts` row.
+- `_tombstone` takes the locks of an edit's chained ids after rows.
+- A save of an open account with an older `connected_at` keeps the newer handle
+  and secrets, and `require_sign_in` without withdrawal still refuses only the
+  sign-in it names.
 - `kazsocial_effect_refused_as` (effects 0014) has no caller left.
-- A save with an older `connected_at` cannot disconnect. A disconnect reads the
-  account and saves it with its own `connected_at`.
+- `networks.x` `finish_connect` inserts `x_account_details` under the saved
+  account's id: connecting an account that is still open again would meet that
+  key (this predates the round).
 
 ## Tests changed
 
 - `tests/test_round7_inlet.py`,
   `test_a_floor_refusal_before_approval_is_told_to_staff_once`: staff are told
   no word of the message, public too.
-- `tests/test_round8_send.py`: `_public_refusal` writes the old floor words
-  itself; `test_a_deletion_clears_a_floors_words_about_a_public_message` became
-  `test_a_public_floor_refusal_stores_no_word_either`; `_later` asks the
-  scheduled upkeep (`erase_due`), which now does what reconciliation did.
+- `tests/test_round8_send.py`: `test_a_deletion_clears_a_floors_words_about_a_
+  public_message` became `test_a_public_floor_refusal_stores_no_word_either`.
+  The test of the upgrade that cleared stored floor words is removed with that
+  code. `_later` asks `erase_due`. In the two tests of a clearing that did not
+  happen (`..._does_not_lose_it` before the clearing,
+  `test_a_clearing_that_failed_is_tried_again`) the message is now already
+  closed by the note.
 - `tests/test_could_not_tell.py`: the three lines of the read
-  `flow_sql.gone_not_cleared` are removed with the read. No other read on its
-  paths was added or moved.
-- `tests/text_columns.toml`: the new table.
+  `flow_sql.gone_not_cleared` are removed with the read.

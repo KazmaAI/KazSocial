@@ -78,10 +78,10 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
 
     async def require_sign_in(
         self, ctx: Context, account_id: ConnectedAccountId, connected_at: datetime,
-        *, withdrawn: bool = False, erase: bool = True,
+        *, withdrawn: bool = False,
     ) -> bool:
         return await store_sql.require_sign_in(
-            self, ctx, account_id, connected_at, withdrawn=withdrawn, erase=erase)
+            self, ctx, account_id, connected_at, withdrawn=withdrawn)
 
     async def erase_account(self, ctx: Context, account_id: ConnectedAccountId) -> int:
         return await store_sql.erase_account(self, ctx, account_id)
@@ -237,11 +237,11 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
 
     async def set_publication_state(
         self, ctx: Context, publication_id: PublicationId, state: PublicationState, external_id: str | None,
-        detail: str, *, withdrawn_since: datetime | None = None, gone_id: str | None = None,
+        detail: str, *, withdrawn: bool = False, gone_id: str | None = None,
     ) -> None:
         await store_sql.set_publication_state(
             self, ctx, publication_id, state, external_id, detail,
-            withdrawn_since=withdrawn_since, gone_id=gone_id,
+            withdrawn=withdrawn, gone_id=gone_id,
         )
 
     async def get_publication(self, ctx: Context, publication_id: PublicationId) -> Publication:

@@ -450,6 +450,9 @@ _EDITED = "The message was edited after this reply was written. عُدّلت ا�
 _REVOKED = {
     "deleted": "The interaction was deleted on its network. حُذف التفاعل على شبكته.",
     "erased": _SOURCE_ERASED,
+    "closed": (
+        "The owner withdrew consent for this account. سحب المالك موافقته على هذا الحساب."
+    ),
     "edited": _EDITED,
     "restricted": _CLOSED_PERSON,
     "blocked": _PRIVATE_REFUSAL[_BLOCKED],
@@ -1403,7 +1406,7 @@ class FlowService:
         if effect is None or effect.status in (EffectStatus.PENDING, EffectStatus.RUNNING):
             raise unsettled
         interaction = record.interaction
-        post_key = _delivery_key(interaction)
+        post_key = _delivery_key(interaction, record.account)
         runs = await self._store.runs_for_interaction(ctx, interaction.id)
         if any(run.status is FlowRunStatus.WAITING_FOR_APPROVAL for run in runs):
             raise unsettled
@@ -2523,7 +2526,7 @@ class FlowService:
         run_id = FlowRunId(new_id())
         answer = FlowAnswer(
             id=new_id(), account_id=record.interaction.account_id,
-            post_key=_delivery_key(record.interaction),
+            post_key=_delivery_key(record.interaction, record.account),
         )
         try:
             await self._store.start_reply(ctx, FlowRun(
@@ -2626,7 +2629,7 @@ class FlowService:
         _require_bound_permit(permit, record)
         interaction, draft, version = record.interaction, record.draft, record.version
         closed = await self._final_gate(ctx, record, approval_request_id)
-        post_key = _delivery_key(interaction)
+        post_key = _delivery_key(interaction, record.account)
         if closed:
             return (
                 new_id(), post_key, EffectResult(Outcome.REFUSED, new_id(), detail=closed),
@@ -2891,19 +2894,10 @@ class FlowService:
                 )
             except CredentialsRefused as exc:
                 if isinstance(exc, ConsentWithdrawn):
-                    unsaid = await note_said(
-                        journal, _SIGNED_OUT, withdrawn_since=record.account.connected_at)
+                    # The note closes the account. It is erased after the journal.
+                    unsaid = await note_said(journal, _SIGNED_OUT, withdrawn=True)
                     if unsaid is not None:
                         return unsaid
-                    try:
-                        # Disconnect now. The erasing waits for the journal.
-                        await self._conversations.require_sign_in(
-                            ctx, interaction.account_id, record.account.connected_at,
-                            withdrawn=True, erase=False,
-                        )
-                    except Exception as failed:  # stored: the upkeep acts on it
-                        logger.warning("An account is not disconnected yet: %s",
-                                       type(failed).__name__)
                 else:
                     await note(PublicationState.FAILED, None, _SIGNED_OUT)
                 signed_out.append(exc)
@@ -3588,11 +3582,15 @@ def _effect_key(
     return f"{key}:e{revision}" if revision else key
 
 
-def _delivery_key(interaction) -> str:
-    """The answer slot for this account and the interaction's external id."""
-    return hashlib.sha256(
-        f"{interaction.account_id}:{interaction.external_id}".encode(),
-    ).hexdigest()
+def _delivery_key(interaction, account) -> str:
+    """The answer slot of one platform message.
+
+    The same on every connection of the platform account: a message answered
+    before consent was withdrawn is not answered again after. The database
+    computes the same digest (``kazsocial_answer_key``).
+    """
+    first = getattr(account, "first_connection_id", None) or interaction.account_id
+    return hashlib.sha256(f"{first}:{interaction.external_id}".encode()).hexdigest()
 
 
 def _is_declared_stub(method) -> bool:

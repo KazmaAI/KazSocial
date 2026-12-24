@@ -64,7 +64,7 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
 
     async def require_sign_in(
         self, ctx: Context, account_id: ConnectedAccountId, connected_at: datetime,
-        *, withdrawn: bool = False, erase: bool = True,
+        *, withdrawn: bool = False,
     ) -> bool:
         self._not_wired()
 
@@ -233,7 +233,7 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
 
     async def set_publication_state(
         self, ctx: Context, publication_id: PublicationId, state: PublicationState, external_id: str | None,
-        detail: str, *, withdrawn_since: datetime | None = None, gone_id: str | None = None,
+        detail: str, *, withdrawn: bool = False, gone_id: str | None = None,
     ) -> None:
         self._not_wired()
 

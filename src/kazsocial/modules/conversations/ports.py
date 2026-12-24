@@ -411,6 +411,9 @@ class ConnectedAccount:
     #: The vault reference of the secret this account's webhook challenge is
     #: compared with (a verify token). Saving without one keeps the stored one.
     webhook_challenge_ref: UUID | None = None
+    #: The first connection of this platform account, when an earlier one was
+    #: closed. Set by the database: a save does not choose it.
+    first_connection_id: ConnectedAccountId | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -628,9 +631,6 @@ class IntakeCursor:
     cursor: str | None = None
     last_polled_at: datetime | None = None
     last_error_code: str = ""
-    #: The ``connected_at`` of the sign-in this was read under. ``advance_intake``
-    #: refuses content read under an older sign-in than the account has.
-    signed_in_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1050,14 +1050,19 @@ class ConversationStorePort(Port):
 
     @abstractmethod
     async def save_account(self, ctx: Context, account: ConnectedAccount) -> ConnectedAccountId:
-        """Add or change a connected account.
+        """Add or change a connected account. The stored id is returned.
 
-        A stored account that is not connected is connected again, and a stored
-        webhook secret reference is replaced, only by a save whose
-        ``connected_at`` is later than the stored one. So a copy read earlier
-        undoes neither. A later sign-in of an account whose consent was
-        withdrawn first finishes the erasing still owed, and raises, saving
-        nothing, when it cannot.
+        A save for a platform account that has an open row changes that row: a
+        renewed sign-in keeps the account, its history and its id. A stored
+        account that is not connected is connected again, and a stored webhook
+        secret reference is replaced, only by a save whose ``connected_at`` is
+        later than the stored one. So a copy read earlier undoes neither.
+
+        A row closed by withdrawn consent is never changed. A save with its id
+        raises ``PolicyRefused``. A save with a new id for the same platform
+        account makes a new account, with a new id, no history, and only the
+        requests to stop, blocks, restrictions and answered messages of the
+        closed one.
         """
 
     @abstractmethod
@@ -1079,7 +1084,7 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def require_sign_in(
         self, ctx: Context, account_id: ConnectedAccountId, connected_at: datetime,
-        *, withdrawn: bool = False, erase: bool = True,
+        *, withdrawn: bool = False,
     ) -> bool:
         """The platform refused the credentials of the sign-in made at *connected_at*.
 
@@ -1087,13 +1092,11 @@ class ConversationStorePort(Port):
         in the same transaction. A later sign-in is left as it is. True when
         this call changed it.
 
-        *withdrawn*: the owner withdrew consent. Whatever its status, the
-        account becomes ``disconnected`` and the same transaction records the
-        withdrawn sign-in and that its people are to be erased. No save and no
-        status change reopens it until a sign-in with a later ``connected_at``
-        is saved. The erasing is tried at once and, when it fails, finished by
-        :meth:`erase_due`. *erase* False only records: a send stores the
-        withdrawal before it writes anything else.
+        *withdrawn*: the owner withdrew consent. The connection is closed for
+        good, whatever its status and its sign-in time: the account becomes
+        ``disconnected``, staff are told, and nothing opens it again. Its people
+        and messages are erased, at once or by ``erase_due``. The platform
+        account is connected again as a new account.
         """
 
     @abstractmethod
@@ -1358,15 +1361,15 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def set_publication_state(
         self, ctx: Context, publication_id: PublicationId, state: PublicationState,
-        external_id: str | None, detail: str, *, withdrawn_since: datetime | None = None,
+        external_id: str | None, detail: str, *, withdrawn: bool = False,
         gone_id: str | None = None,
     ) -> None:
         """Record what happened, and the network's id when it is known.
 
-        *withdrawn_since* and *gone_id* are what the platform said of this send:
-        consent withdrawn for the sign-in connected at that time, or the message
-        with that id gone. Stored in the same transaction, and acted on by
-        ``erase_due`` when nothing else gets to it.
+        *withdrawn* and *gone_id* are what the platform said of this send:
+        consent withdrawn, or the message with that id gone. The same transaction
+        closes the account for good, or records the message's deletion and clears
+        its words. Both are stored or neither.
         """
 
     @abstractmethod

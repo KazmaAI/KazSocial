@@ -2744,7 +2744,6 @@ INTERNAL_TABLES: dict[str, str] = {
     "conv_opt_out_reports": "A request to stop that waits for the id of the post. Not exposed.",
     "conv_edit_ids": "The platform's ids of a message's edits. No content. Not exposed.",
     "conv_network_deletions": "Tombstone of a network deletion. No content. Not exposed.",
-    "conv_platform_facts": "What a platform said and is not yet acted on. Ids only. Not exposed.",
     "conv_message_templates": "A template a network approved. Not exposed yet.",
     "instagram_account_details": "What Instagram alone stores for a connected account. Not exposed yet.",
     "whatsapp_account_details": "What WhatsApp alone stores for a connected account. Not exposed yet.",

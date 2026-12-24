@@ -453,6 +453,7 @@ what intake returns, `OutgoingContent` is what a send is given, and
 | `reply_window` | `ReplyWindow` | `ReplyWindow.UNKNOWN` |
 | `webhook_secret_ref` | `UUID \| None` | `None` |
 | `webhook_challenge_ref` | `UUID \| None` | `None` |
+| `first_connection_id` | `ConnectedAccountId \| None` | `None` |
 <!-- /contract:account -->
 
 `OutboundRequest` fields: method, url, headers, body, timeout_s, max_bytes,
@@ -1466,33 +1467,46 @@ core does the erasing and the holding.
 |---|---|---|
 | A message was deleted | Report a kind declared `EventEffect.DELETES`, or raise `ContentGone(message)` from a send. With no webhook, an operator's job calls `adapter.deletions` and `runtime.store.mark_content_deleted`. | Clears its words, the drafts made from them and the staff cards, and ends a reply that waits on it. |
 | A person's account was deleted, or the person asked to be erased | Report a kind declared `EventEffect.DELETES_PERSON`. An operator calls `runtime.host.erase_person(ctx, account_id, external_user_id)`. | The same for all of that person's messages, and their name and handle. A request to stop and a block stay. |
-| The owner withdrew consent | Raise `kazsocial.kernel.errors.ConsentWithdrawn(message)` from `fetch_new`, a send or `reconcile`. An operator calls `runtime.host.erase_account(ctx, account_id)`. | The account becomes `disconnected`, staff are told, and every person and message stored by then is erased as above, in batches. |
+| The owner withdrew consent | Raise `kazsocial.kernel.errors.ConsentWithdrawn(message)` from `fetch_new`, a send or `reconcile`. An operator calls `runtime.host.erase_account(ctx, account_id)`. | For `ConsentWithdrawn`: the connection is closed for good, staff are told, and what was stored is erased as above. Connecting again makes a new account. |
 | Content may be kept only so long | Set `CONTENT_MAX_AGE = timedelta(days=30)` on your adapter class. | Clears the words of older messages and what was made from them by itself. |
 | A person must approve what goes out | From `check`, return `FloorVerdict(floor_id, False, reason, needs_person=True)`. | The reply waits until a person approves it. |
 
 **Withdrawn consent.** Raise `ConsentWithdrawn` only when the platform itself
 says the owner took the consent back. A token that expired, or any answer that
-does not say so, is `CredentialsRefused`, which erases nothing. KazSocial first
-stores what the platform said, for that sign-in, and then disconnects the
-account and erases; what is cut short the worker does on its schedule. A
-`ContentGone` is stored the same way before the words are cleared. When a send
-cannot store either, it ends unknown, not refused; if the database stays away
-through every retry, it is heard again only when the platform says it again. A
-disconnected account takes no new message, though a deletion it still delivers
-is honoured. No save of an older sign-in opens it again or changes its status.
-A new sign-in saved with a later `connected_at` connects it again, after the
-erasing still owed is finished; while it cannot be finished, that save raises.
-What was fetched or verified under the older sign-in and is stored after the
-new one is refused; its deletions, blocks and requests to stop still count.
-Every message of the account gets a content tombstone, also one already cleared
-with its person. No other account of the organisation is touched.
-`erase_account` by hand erases and leaves the account connected: disconnect it
-first when nothing new may come in. Your own tables follow
-`conv_network_deletions` as for any deletion.
+does not say so, is `CredentialsRefused`, which erases nothing: the person signs
+in again and the account stays the same.
+
+A withdrawn connection is closed for good. The account row is the connection:
+the transaction that notes the answer marks it, it becomes `disconnected`, and
+from then on the database refuses a new message, a new send and any change that
+would open it, a save of an old copy included (`PolicyRefused`,
+`conversations.account.closed`). Which sign-in the answer was given to does not
+matter. Then everything people wrote there is erased, one person or message at a
+time; what is cut short, or fails, the worker does on its schedule. Every
+message gets a content tombstone.
+
+Connecting the same platform account again makes a new account, with a new id
+(`first_connection_id` names the first one). Only two things carry over: who
+asked to stop, was blocked or is restricted, and which platform messages already
+have an answer or a reserved one; such a message gets no work and no second
+answer. So keep what belongs to one connection (a token, a secret, a row of your
+own) by the account id, never by the platform's account id.
+
+A `ContentGone` from a send closes the message the same way, in the transaction
+that notes it. When a send cannot store either answer, it ends unknown, not
+refused; if the database stays away, it is heard again only when the platform
+says it again. A disconnected account takes no new message, though a deletion it
+still delivers is honoured, and what is stored for it then holds identifiers
+only: no name, handle or platform's words. Disconnecting an account by hand
+erases nothing and can be undone by a new sign-in; `erase_account` erases what
+was stored before it began and leaves the account as it is: disconnect it first
+when nothing new may come in. No other account of the organisation is touched.
+Your own tables follow `conv_network_deletions` as for any deletion.
 
 **A message with no author.** An empty `external_user_id` names nobody. The
-message is stored with no person, name or handle, and a request to stop in it
-is recorded against no one. Always report the platform's id of the author.
+message is stored with no person, name or handle. A request to stop in it tags
+nobody, and that message gets no work and is not answered. Always report the
+platform's id of the author.
 
 **A storage limit.** `CONTENT_MAX_AGE` is a positive `timedelta`, or the module
 check and `build_runtime` refuse it. The age is counted from when the message
@@ -2366,6 +2380,8 @@ account again, or replaces its stored webhook secret reference, only when its
 `connected_at` is later than the stored one. Set it to now when you connect
 again or change a secret. `upsert_person` never lifts `never_reply` or a
 restriction, and a save with an older `last_seen` does not rename the person.
+A connection closed by withdrawn consent is never saved again: connect with a
+new id.
 
 **A token from the platform's console.** Such a platform has no connect call:
 leave both methods unwired. Put the signing secret and the access token in the
