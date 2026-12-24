@@ -164,8 +164,13 @@ class Governor:
             found = await self.check_circuit(ctx, proposed, use)
         if found is None:
             found = await self.check_feature(ctx, proposed)
+        # Crisis watch asks for a person and ends nothing: the checks after it
+        # still run, and the approval step looks for the yes it needs.
+        watch = None
         if found is None:
             found = await self.check_quota(ctx, proposed)
+            if found is not None and found.outcome is Outcome.ASK:
+                watch, found = found, None
         if found is None:
             found = await self.check_subject(ctx, proposed)
         if found is None:
@@ -173,8 +178,13 @@ class Governor:
         if found is None:
             found = await self.check_approval(
                 ctx, proposed, requires_approval=requires_approval,
-                approval_policy_id=approval_policy_id,
+                approval_policy_id=approval_policy_id, person_required=watch is not None,
             )
+            if (
+                watch is not None and found is not None and found.outcome is Outcome.ASK
+                and found.step is CheckStep.APPROVAL
+            ):
+                found = watch
         if found is None:
             found = self._decision(ctx, proposed, use, Outcome.ALLOW, None, None, ())
         await self._decisions.record(ctx, found)
@@ -200,11 +210,13 @@ class Governor:
             functools.partial(self.check_circuit, use=use, sent_as=decision_id),
             self.check_feature, self.check_quota, self.check_subject, self.check_moderation,
         )
+        watched = False
         for step in steps:
             found = await step(ctx, proposed)
-            if found is None or (
-                found.outcome is Outcome.ASK and request_id is not None and not found.unread
-            ):
+            if found is None:
+                continue
+            if found.outcome is Outcome.ASK and request_id is not None and not found.unread:
+                watched = watched or found.step is CheckStep.QUOTA
                 continue
             return found
         if request_id is None:
@@ -212,7 +224,9 @@ class Governor:
                 ctx, proposed, requires_approval=requires_approval,
                 approval_policy_id=approval_policy_id,
             )
-        if not await self._request_permits(ctx, request_id):
+        if not await self._request_permits(ctx, request_id) or (
+            watched and not await self._a_person_approved(ctx, request_id)
+        ):
             return self._deny(
                 ctx, proposed, use, CheckStep.APPROVAL,
                 "The approval no longer permits this send.", "لم يعد الاعتماد يصرّح بهذا الإرسال.",
@@ -590,7 +604,10 @@ class Governor:
             now = datetime.now(timezone.utc)
             blackouts = await self._policies.blackout_periods(ctx, now)
             account = await self._people.get_account(ctx, proposed.account_id)
-            crisis = await self._policies.crisis_mode(ctx, account.workspace_id)
+            workspace_id = account.workspace_id
+            if workspace_id is None:
+                raise LookupError("the account names no workspace")
+            crisis = await self._policies.crisis_mode(ctx, workspace_id)
         except Exception:
             return self._unread(
                 ctx, proposed, None, CheckStep.QUOTA,
@@ -601,11 +618,43 @@ class Governor:
                 ctx, proposed, None, CheckStep.QUOTA,
                 "The posting cap could not be counted.", "تعذّر عدّ سقف النشر.",
             )
+        # A workspace's rule is that workspace's alone. One that names none is
+        # the organisation's.
+        quiet = tuple(rule for rule in quiet if rule.workspace_id in (None, workspace_id))
         found = _quiet(quiet, proposed.account_id, now)
         if found == "unread":
             return self._deny(
                 ctx, proposed, None, CheckStep.QUOTA,
                 "The quiet hours could not be read.", "تعذّر قراءة ساعات الهدوء.",
+            )
+        if found == "deny":
+            return self._deny(
+                ctx, proposed, None, CheckStep.QUOTA,
+                "Quiet hours do not allow this.", "ساعات الهدوء لا تسمح بهذا.",
+            )
+        # Every refusal is looked for before a hold is answered.
+        for period in blackouts:
+            if getattr(period, "archived", False):
+                continue
+            if period.workspace_id not in (None, workspace_id):
+                continue
+            if period.account_ids and proposed.account_id not in period.account_ids:
+                continue
+            if period.start <= now < period.end:
+                return self._deny(
+                    ctx, proposed, None, CheckStep.QUOTA,
+                    "A blackout period is in force.", "فترة التعتيم سارية.",
+                )
+        level = None if crisis is None else crisis.level
+        if level is CrisisLevel.ACTIVE:
+            return self._deny(
+                ctx, proposed, None, CheckStep.QUOTA,
+                "Crisis mode allows a holding statement only.", "وضع الأزمة يسمح ببيان التثبيت فقط.",
+            )
+        if level is not CrisisLevel.NONE and level is not CrisisLevel.WATCH:
+            return self._deny(
+                ctx, proposed, None, CheckStep.QUOTA,
+                "The crisis mode is not known.", "وضع الأزمة غير معروف.",
             )
         if found == "hold":
             return replace(
@@ -615,43 +664,12 @@ class Governor:
                 ),
                 not_before=_quiet_ends(quiet, proposed.account_id, now),
             )
-        if found == "deny":
-            return self._deny(
-                ctx, proposed, None, CheckStep.QUOTA,
-                "Quiet hours do not allow this.", "ساعات الهدوء لا تسمح بهذا.",
-            )
-        for period in blackouts:
-            if getattr(period, "archived", False):
-                continue
-            if period.account_ids and proposed.account_id not in period.account_ids:
-                continue
-            if period.start <= now < period.end:
-                return self._deny(
-                    ctx, proposed, None, CheckStep.QUOTA,
-                    "A blackout period is in force.", "فترة التعتيم سارية.",
-                )
-        if crisis is None:
-            return self._deny(
-                ctx, proposed, None, CheckStep.QUOTA,
-                "The crisis mode is not known.", "وضع الأزمة غير معروف.",
-            )
-        level = crisis.level
-        if level is CrisisLevel.NONE:
-            return None
         if level is CrisisLevel.WATCH:
             return self._decision(
                 ctx, proposed, None, Outcome.ASK, CheckStep.QUOTA,
                 _say("Crisis watch needs a person.", "وضع المراقبة يحتاج إلى شخص."), (),
             )
-        if level is CrisisLevel.ACTIVE:
-            return self._deny(
-                ctx, proposed, None, CheckStep.QUOTA,
-                "Crisis mode allows a holding statement only.", "وضع الأزمة يسمح ببيان التثبيت فقط.",
-            )
-        return self._deny(
-            ctx, proposed, None, CheckStep.QUOTA,
-            "The crisis mode is not known.", "وضع الأزمة غير معروف.",
-        )
+        return None
 
     async def check_subject(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
         """Step 6: subject policies. No policy is an answer. A policy the service cannot class refuses."""
@@ -709,7 +727,7 @@ class Governor:
 
     async def check_approval(
         self, ctx: Context, proposed: ProposedAction, *, requires_approval: bool = False,
-        approval_policy_id=None,
+        approval_policy_id=None, person_required: bool = False,
     ) -> Decision | None:
         """Step 8: approval, from the action's one visibility and the flow's own mode.
 
@@ -717,6 +735,8 @@ class Governor:
         private, or unknown, and unknown is refused. A flow that requires
         approval, or names a policy, is never allowed without a matching
         approved request, for a public and a private action alike.
+        ``person_required`` asks the same, and a request a policy approved with
+        no vote does not satisfy it.
         """
         visibility = action_visibility(self._registries, proposed.action)
         if visibility is None:
@@ -724,10 +744,10 @@ class Governor:
                 ctx, proposed, None, CheckStep.APPROVAL,
                 "The action's visibility is not declared.", "ظهور الإجراء غير معلن.",
             )
-        if requires_approval or approval_policy_id is not None:
+        if requires_approval or person_required or approval_policy_id is not None:
             try:
                 request_id = await self._permitting_request(
-                    ctx, proposed, approval_policy_id,
+                    ctx, proposed, approval_policy_id, person_required,
                 )
             except _NoDatabase:
                 return self._deny(ctx, proposed, None, CheckStep.APPROVAL, *_NO_DATABASE)
@@ -855,6 +875,11 @@ class Governor:
             required = 1 if policy is None else int(policy["required_approvals"])
             seconds = 86400 if policy is None else int(policy["expires_after_s"])
             policy_id = None if policy is None else policy["id"]
+            if required == 0 and await session.fetch_value(
+                "select level from crisis_modes where workspace_id = %s",
+                (account.workspace_id,),
+            ) == CrisisLevel.WATCH.value:
+                required = 1  # crisis watch: a person, whatever the policy says
             inserted = await session.fetch_one(
                 "insert into approval_requests (id, tenant_id, policy_id, workspace_id, "
                 "subject_type, subject_id, draft_id, draft_version, requested_by_kind, "
@@ -1086,6 +1111,7 @@ class Governor:
 
     async def _permitting_request(
         self, ctx: Context, proposed: ProposedAction, policy_id=None,
+        person_required: bool = False,
     ):
         """The approved request for this binding, under *policy_id* when one is named.
 
@@ -1100,6 +1126,8 @@ class Governor:
             return None
         digest = content_digest(proposed.text)
         match = _APPROVAL_MATCH
+        if person_required:
+            match += " and r.required_approvals > 0"
         args = list(_approval_args(proposed, digest))
         if policy_id is not None:
             match += " and r.policy_id = %s"
@@ -1187,6 +1215,13 @@ class Governor:
         )
         return bool(found)
 
+    async def _a_person_approved(self, ctx: Context, request_id) -> bool:
+        """False for a request a policy approved with no vote. A failed read raises."""
+        return await self._value(
+            ctx, "select required_approvals > 0 from approval_requests where id = %s",
+            (request_id,),
+        ) is True
+
     async def _value(self, ctx: Context, sql: str, args: tuple):
         if self._database is None:
             raise _NoDatabase()
@@ -1208,7 +1243,12 @@ def _cap_set(caps) -> bool:
 
 
 def _quiet(rows, account_id, now: datetime) -> str:
-    """``allow``, ``hold``, ``deny`` or ``unread`` when a clock cannot be read."""
+    """``allow``, ``hold``, ``deny`` or ``unread`` when a clock cannot be read.
+
+    Every rule that applies is asked: one that refuses wins over one that holds,
+    whichever comes first.
+    """
+    found = "allow"
     for quiet in rows:
         if getattr(quiet, "archived", False):
             continue
@@ -1219,40 +1259,75 @@ def _quiet(rows, account_id, now: datetime) -> str:
             return "unread"
         if not inside:
             continue
-        if quiet.action is QuietAction.HOLD:
-            return "hold"
-        return "deny"
-    return "allow"
+        if quiet.action is not QuietAction.HOLD:
+            found = "deny"
+        elif found == "allow":
+            found = "hold"
+    return found
 
 
 def _quiet_ends(rows, account_id, now: datetime) -> datetime:
     """When the last of the holding quiet hours that cover *now* ends."""
-    ends = []
-    for quiet in rows:
-        if (
+    return max(
+        _ends(quiet, now) for quiet in rows
+        if not (
             getattr(quiet, "archived", False) or quiet.action is not QuietAction.HOLD
             or (quiet.account_id is not None and quiet.account_id != account_id)
             or _inside(quiet, now) is not True
-        ):
-            continue
-        zone = ZoneInfo(quiet.time_zone)
-        local = now.astimezone(zone)
-        end = datetime.combine(local.date(), quiet.end.replace(tzinfo=None), tzinfo=zone)
-        if end <= local:
-            end += timedelta(days=1)
-        ends.append(end.astimezone(timezone.utc))
-    return max(ends)
+        )
+    )
+
+
+def _ends(quiet, now: datetime) -> datetime:
+    """The first moment after *now* at which ``_inside`` says the rule is over.
+
+    That is at its end by the wall clock, on either pass of a repeated hour, or
+    at a change of the clock that jumps over the end.
+    """
+    zone = ZoneInfo(quiet.time_zone)
+    today = now.astimezone(zone).date()
+    wall = quiet.end.replace(tzinfo=None)
+    moments = [
+        datetime.combine(today + timedelta(days=day), wall.replace(fold=fold), tzinfo=zone)
+        .astimezone(timezone.utc)
+        for day in (0, 1, 2) for fold in (0, 1)
+    ]
+    moments += _clock_changes(zone, now, now + timedelta(days=2))
+    return min(item for item in moments if item > now and _inside(quiet, item) is False)
+
+
+def _clock_changes(zone: ZoneInfo, start: datetime, end: datetime) -> list[datetime]:
+    """The moments between *start* and *end* at which *zone* moves its clock."""
+    def offset(moment: datetime):
+        return moment.astimezone(zone).utcoffset()
+
+    found = []
+    low = start.astimezone(timezone.utc).replace(microsecond=0)
+    while low < end:
+        high = low + timedelta(hours=1)
+        if offset(low) != offset(high):
+            before, after = low, high
+            while after - before > timedelta(seconds=1):
+                middle = before + timedelta(seconds=(after - before) // timedelta(seconds=2))
+                before, after = (
+                    (middle, after) if offset(middle) == offset(low) else (before, middle)
+                )
+            found.append(after)
+        low = high
+    return found
 
 
 def _inside(quiet, now: datetime) -> bool | None:
+    """Whether *now* is in the rule. A night belongs to the weekday it began on."""
     try:
         local = now.astimezone(ZoneInfo(quiet.time_zone))
     except Exception:
         return None
-    if local.weekday() not in quiet.weekdays:
-        return False
-    current = local.timetz().replace(tzinfo=None)
+    day = local.weekday()
+    current = local.timetz().replace(tzinfo=None, fold=0)
     start, end = quiet.start, quiet.end
     if start <= end:
-        return start <= current < end
-    return current >= start or current < end
+        return day in quiet.weekdays and start <= current < end
+    if current >= start:
+        return day in quiet.weekdays
+    return current < end and (day - 1) % 7 in quiet.weekdays

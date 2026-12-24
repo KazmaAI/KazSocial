@@ -1214,9 +1214,15 @@ set `terms_read = false` on that notice, hold every action that depends on them
 and `Decision.not_before` says when the quiet hours end. It is then decided
 again and sent once, if everything still permits it; an approved reply keeps
 its approval and uses up no attempt. The wait has the bound of a platform's
-"not before" (`kernel.effects.MAX_DEFER_S`), counted from the first hold; past
-it the reply ends refused, and staff are told. Quiet hours set to skip or to
-draft only still refuse.
+"not before" (`kernel.effects.MAX_DEFER_S`), counted from the first hold and
+asked before every later attempt, whatever the decision then is; past it the
+reply ends refused. Staff are told on every path that gives a held reply up.
+A refusal wins over a hold: quiet hours set to skip or to draft only, a
+blackout and an active crisis refuse, whichever rule comes first. A rule of
+one workspace applies to that workspace only. A night that runs past midnight
+belongs to the weekday it began on. Crisis watch needs a person's approval,
+and the approval of that person lets the reply go; a policy that needs no
+person does not.
 
 ### Turning the module on
 

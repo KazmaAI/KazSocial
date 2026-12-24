@@ -224,11 +224,13 @@ class FlowStorePort(Port):
 
     @abstractmethod
     async def held_since(
-        self, ctx: Context, interaction_id: InteractionId, until: datetime,
-    ) -> datetime:
-        """Note that quiet hours hold this reply until *until*. Returns since when.
+        self, ctx: Context, interaction_id: InteractionId, until: datetime | None = None,
+    ) -> datetime | None:
+        """Since when quiet hours have held this reply.
 
-        A hold that follows the last one directly keeps its first time.
+        With *until*, note that they hold it until then. A hold keeps its first
+        time until a reply run of the interaction ends. Without *until*, only
+        read: None when no hold is open.
         """
 
     @abstractmethod

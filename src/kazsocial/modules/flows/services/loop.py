@@ -8,6 +8,7 @@ is required for every outward action. The store records ids, not message text.
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import inspect
 import json
@@ -283,6 +284,25 @@ def _overdue(first_attempt: datetime) -> bool:
     return datetime.now(timezone.utc) > _aware(first_attempt) + timedelta(seconds=MAX_DEFER_S)
 
 
+#: A journal state after which a send may have left: a late look never says it did not.
+_MAY_HAVE_LEFT = frozenset({"pending", "running", "done", "unknown", "reconciled_done"})
+
+
+def _tells_when_held(run):
+    """A held reply given up anywhere in *run* leaves a refused run and tells staff."""
+
+    @functools.wraps(run)
+    async def told(self, ctx, interaction_id):
+        try:
+            return await run(self, ctx, interaction_id)
+        except PolicyRefused as exc:
+            if exc.policy_id != "flows.waiting":
+                await self._give_up_held(ctx, interaction_id, _refusal_reason(exc))
+            raise
+
+    return told
+
+
 def _reason(text: str, code: str | None = None) -> tuple[str, str]:
     """English and Arabic for staff, from one two-language message. No message text."""
     found = _ARABIC.search(text or "")
@@ -530,6 +550,7 @@ class FlowService:
             found.append(flow.id)
         return found
 
+    @_tells_when_held
     async def run(self, ctx: Context, interaction_id: InteractionId) -> FlowRunId:
         """Match, classify, ask the governor, and record one run.
 
@@ -611,6 +632,23 @@ class FlowService:
                 )
             raise
         return run_id
+
+    async def _give_up_held(self, ctx, interaction_id, reason) -> None:
+        """Record the end of a held reply that no other path recorded."""
+        if await self._store.held_since(ctx, interaction_id) is None:
+            return
+        interaction = await self._conversations.get_interaction(ctx, interaction_id)
+        await flow_sql.start_run(self._store, ctx, FlowRun(
+            id=FlowRunId(new_id()), flow_id=None,
+            action_id=(
+                "flows.send_private" if interaction.visibility is Visibility.PRIVATE
+                else "flows.answer"
+            ),
+            status=FlowRunStatus.REFUSED, ask_kind=AskKind.QUESTION,
+            interaction_id=interaction.id, account_id=interaction.account_id,
+            person_id=interaction.person_id,
+        ), reason=reason)
+        await self._release_inbound(ctx, interaction.id)
 
     async def reply_now(
         self, ctx: Context, interaction_id: InteractionId, draft_id: DraftId,
@@ -940,15 +978,24 @@ class FlowService:
                 "The decision is not for this draft. القرار ليس لهذه المسودة.",
                 policy_id="governor.permit",
             )
-        if decision.outcome is GovernorOutcome.ASK:
+        # The bound runs from the first hold, whatever the answer is now. A send
+        # that may already have left is settled by its journal instead.
+        since = await self._store.held_since(ctx, record.interaction.id)
+        held_too_long = (
+            since is not None and _overdue(since)
+            and await self._effect_status(ctx, record.effect_key()) not in _MAY_HAVE_LEFT
+        )
+        if decision.outcome is GovernorOutcome.ASK and not held_too_long:
             if waiting is not None:
                 raise PolicyRefused(
                     "The approval does not permit this yet. الاعتماد لا يصرّح بهذا بعد.",
                     policy_id="approval",
                 )
             return await self._wait(ctx, record, decision)
-        held_too_long = False
-        if decision.outcome is GovernorOutcome.HOLD and decision.not_before is not None:
+        if (
+            not held_too_long and decision.outcome is GovernorOutcome.HOLD
+            and decision.not_before is not None
+        ):
             since = await self._store.held_since(
                 ctx, record.interaction.id, decision.not_before,
             )
@@ -956,9 +1003,11 @@ class FlowService:
                 # Nothing is recorded as ended: the work, or the approval, waits.
                 raise _QuietHold(decision.not_before)
             held_too_long = True
-        if decision.outcome is not GovernorOutcome.ALLOW:
-            floor = decision.floor_ids[0] if decision.floor_ids else (
-                decision.step.value if decision.step else "governor.decide"
+        if held_too_long or decision.outcome is not GovernorOutcome.ALLOW:
+            floor = "quota" if held_too_long else (
+                decision.floor_ids[0] if decision.floor_ids else (
+                    decision.step.value if decision.step else "governor.decide"
+                )
             )
             if waiting is not None:
                 said = decision.reason
@@ -968,12 +1017,17 @@ class FlowService:
                     else f"{said.en} {said.ar}",
                     policy_id=floor,
                 )
-            await self._store.start_run(ctx, FlowRun(
+            said = decision.reason
+            await flow_sql.start_run(self._store, ctx, FlowRun(
                 id=FlowRunId(new_id()), flow_id=None if record.flow is None else record.flow.id,
                 action_id=record.flow_action, status=FlowRunStatus.REFUSED,
                 ask_kind=AskKind.QUESTION, interaction_id=record.interaction.id,
                 account_id=record.interaction.account_id, person_id=record.audience,
                 draft_id=record.draft.id, decision_id=decision.id,
+            ), reason=(
+                _reason(_HELD_TOO_LONG) if held_too_long
+                else (said.en, said.ar) if since is not None and said is not None
+                else None
             ))
             await self._release_inbound(ctx, record.interaction.id)
             raise PolicyRefused(
@@ -1043,7 +1097,7 @@ class FlowService:
                             _WAIT_TOO_LONG, _WAITED_TOO_LONG, _CHANGED_MEANWHILE,
                             _HELD_TOO_LONG,
                             *_REVOKED.values(),
-                        )
+                        ) or since is not None
                         else None
                     ),
                 )
@@ -2141,7 +2195,11 @@ class FlowService:
                 await self._card_fault(ctx, stored, exc)
                 return run_id, ApprovalPending(run_id)
             # No desk, no draft or no policy: the run is refused, not left silent.
-            await self._end_waiting(ctx, stored, FlowRunStatus.REFUSED)
+            held = await self._store.held_since(ctx, record.interaction.id)
+            await self._end_waiting(
+                ctx, stored, FlowRunStatus.REFUSED,
+                reason=None if held is None else _refusal_reason(exc),
+            )
             raise
         return run_id, ApprovalPending(run_id)
 
@@ -2374,7 +2432,12 @@ class FlowService:
                 changed = await self._changed_meanwhile(ctx, record, permit.decision_id)
             except NotYet as exc:
                 # Quiet hours began on the way. It waits, within the same bound.
-                if not _may_wait(journal.created_at, exc.not_before):
+                try:
+                    since = await self._store.held_since(ctx, interaction.id, exc.not_before)
+                except Exception as read:
+                    await note(PublicationState.FAILED, None, _UNREAD_SEND)
+                    raise nothing_left() from read
+                if not _may_wait(min(since, journal.created_at), exc.not_before):
                     await note(PublicationState.FAILED, None, _HELD_TOO_LONG)
                     return EffectResult(Outcome.REFUSED, journal.id, detail=_HELD_TOO_LONG)
                 await note(PublicationState.FAILED, None, _HELD)
