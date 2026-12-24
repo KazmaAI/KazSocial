@@ -22,11 +22,13 @@ Install the copy with uv when ``python -m pip`` is missing:
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import re
 import shutil
 import sys
+import tomllib
 import uuid
-from importlib.metadata import entry_points
+from importlib.metadata import distributions, entry_points
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[1]
@@ -182,9 +184,41 @@ def _taken() -> list[tuple[str, str, object]]:
     return [(module_id, *found[module_id]) for module_id in sorted(found)]
 
 
+def _normal(distribution: str) -> str:
+    """A distribution's name as the installer compares it."""
+    return re.sub(r"[-_.]+", "-", distribution).lower()
+
+
+def _package_taken(kind: str, name: str) -> str:
+    """Where the copy's distribution or import package name is already in use, or ""."""
+    distribution = f"kazsocial-{name}-{kind}".replace("_", "-")
+    package = f"kazsocial_{name}_{kind}"
+    for found in distributions():
+        if _normal(str(found.metadata["Name"] or "")) == distribution:
+            return "an installed distribution / توزيعة مثبتة"
+    if importlib.util.find_spec(package) is not None:
+        return "an importable package / حزمة قابلة للاستيراد"
+    for entry in entry_points(group="kazsocial.modules"):
+        if entry.value.split(":", 1)[0].split(".", 1)[0] == package:
+            return "an installed module / وحدة مثبتة"
+    for path in sorted(_ROOT.glob("examples/*/pyproject.toml")):
+        project = tomllib.loads(path.read_text(encoding="utf-8")).get("project", {})
+        if _normal(str(project.get("name", ""))) == distribution or (path.parent / package).is_dir():
+            return f"examples/{path.parent.name}"
+    return ""
+
+
 def _check_free(kind: str, name: str, prefix: str) -> None:
     """Refuse a copy whose id, prefix or table prefix another module owns."""
     wanted = prefix + kind
+    used = _package_taken(kind, name)
+    if used:
+        said = f"kazsocial-{name}-{kind} (kazsocial_{name}_{kind})"
+        _fail(
+            f"{said}: the distribution or package name is taken by {used}. Choose another name; "
+            f"--prefix does not change it.\n"
+            f"{said}: اسم التوزيعة أو الحزمة محجوز: {used}. اختر اسما آخر، فالخيار --prefix "
+            f"لا يغيّر الحزمة.")
     # The package and the distribution are named for ``name``, whatever the prefix.
     package = f"{name}.{kind}"
     tables = _table_prefix(prefix)

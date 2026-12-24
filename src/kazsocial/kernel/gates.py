@@ -458,14 +458,29 @@ def adapter_import_problems(modules: Sequence[ModuleInfo]) -> list[str]:
 
 # -- rule 9: outside packages and SDKs ------------------------------------------
 
-def sdk_problems(modules: Sequence[ModuleInfo]) -> list[str]:
-    """Outside packages only in adapters, inside functions; an SDK only in the module that homes it."""
+def _sdk_homes(modules: Sequence[ModuleInfo]) -> dict[str, list[str]]:
     homes: dict[str, list[str]] = {}
     for module in modules:
         for sdk in module.manifest.sdk_homes:
             homes.setdefault(sdk, []).append(module.id)
-    out = [f"{sdk} is listed in sdk_homes of " + " and ".join(sorted(ids))
-           for sdk, ids in homes.items() if len(ids) > 1]
+    return homes
+
+
+def sdk_owner_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """An SDK with two homes, told once to each module that claims it."""
+    packages = {module.id: module.package for module in modules}
+    return sorted(
+        note("sdk_has_two_owners",
+             f"{packages[owner]}: {sdk} is listed in sdk_homes of " + " and ".join(sorted(ids)))
+        for sdk, ids in _sdk_homes(modules).items() if len(ids) > 1
+        for owner in ids
+    )
+
+
+def sdk_problems(modules: Sequence[ModuleInfo]) -> list[str]:
+    """Outside packages only in adapters, inside functions; an SDK only in the module that homes it."""
+    homes = _sdk_homes(modules)
+    out = sdk_owner_problems(modules)
     allowed = set(sys.stdlib_module_names) | {"__future__"} | _roots(modules)
     for module in modules:
         for modname, path, is_package in module_files(module, modules):
@@ -778,11 +793,12 @@ def readiness_problems(
 ) -> list[str]:
     """What startup and the module check both refuse, without changing anything.
 
-    The request window, the platform layer and the call shape of each port
-    method. *port_methods* is ``(label, implementation, port method)``.
+    The request window, the platform layer, the single home of each SDK and the
+    call shape of each port method. *port_methods* is ``(label, implementation, port method)``.
     """
     out = list(request_window_problems(request_timeout_files(modules)))
     out.extend(platform_layer_problems(modules))
+    out.extend(sdk_owner_problems(modules))
     for label, impl, original in port_methods:
         if not same_call_shape(impl, original):
             out.append(note("wrong_port_signature", f"{label} wrong port signature"))

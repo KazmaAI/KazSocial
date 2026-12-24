@@ -213,6 +213,22 @@ def _prefix_overlaps(modules: Sequence[ModuleInfo]) -> list[str]:
 
 _TERMS_DAY = re.compile(r"(?<!\d)(?:[1-9]|[12]\d|3[01])(?!\d)")
 _TERMS_YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
+#: A whole ISO date, and a zero-padded day written before its month's name. The
+#: month of "2026-08" is neither.
+_TERMS_ISO = re.compile(r"(?<![\d-])(?:19|20)\d{2}-\d{2}-\d{2}(?![\d-])")
+_TERMS_PADDED = re.compile(r"(?<![\d./-])0[1-9](?=\s+[^\W\d_])")
+
+
+def _dated(text: str) -> bool:
+    """Whether *text* writes a day and a year."""
+    for found in _TERMS_ISO.findall(text):
+        try:
+            date.fromisoformat(found)
+        except ValueError:
+            continue
+        return True
+    day = _TERMS_DAY.search(text) or _TERMS_PADDED.search(text)
+    return day is not None and _TERMS_YEAR.search(text) is not None
 
 
 def terms_read_value(raw: object) -> str | None:
@@ -260,10 +276,7 @@ def terms_notice_ready(notices: Sequence[object]) -> bool:
         en = str(getattr(text, "en", "") or "")
         ar = str(getattr(text, "ar", "") or "")
         page = urlparse(source)
-        dated = (
-            _TERMS_DAY.search(en) is not None and _TERMS_YEAR.search(en) is not None
-            and _TERMS_DAY.search(ar) is not None and _TERMS_YEAR.search(ar) is not None
-        )
+        dated = _dated(en) and _dated(ar)
         if en and ar and en != ar and dated and page.scheme == "https" and page.hostname:
             return True
     return False

@@ -20,6 +20,8 @@ from uuid import uuid4
 
 import pytest
 
+from example_runs import run_all, test_files as _files
+
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "line"
 
@@ -93,15 +95,22 @@ def _run(env: dict[str, str], *args: str) -> str:
     return out
 
 
+#: The files that need a database of their own. Every other one runs without.
+_NEEDS_DATABASE = ("test_runtime.py",)
+
+
+def _line_tests(database: bool) -> list[Path]:
+    found = _files(ROOT / "examples" / "line" / "tests")
+    return [path for path in found if (path.name in _NEEDS_DATABASE) is database]
+
+
 def test_the_adapter_against_its_simulator(installed: dict[str, str]) -> None:
-    _run(installed, "-m", "pytest", "examples/line/tests/test_module.py", "-q",
-         "-p", "no:cacheprovider")
+    run_all(_line_tests(False), cwd=ROOT, env=installed, timeout=900)
 
 
 def test_the_whole_path(installed: dict[str, str], owner_dsn: str) -> None:
-    out = _run({**installed, "KAZSOCIAL_LINE_DSN": owner_dsn}, "-m", "pytest",
-               "examples/line/tests/test_runtime.py", "-q", "-rs", "-p", "no:cacheprovider")
-    assert "skipped" not in out, out[-3000:]
+    run_all(_line_tests(True), cwd=ROOT, env={**installed, "KAZSOCIAL_LINE_DSN": owner_dsn},
+            timeout=900)
 
 
 def test_the_module_check_passes(installed: dict[str, str]) -> None:

@@ -47,7 +47,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-kazsocial}
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
-    secrets: [postgres_password, kazsocial_owner_db_password, kazsocial_app_db_password, kazsocial_dispatcher_db_password]
+    secrets: [postgres_password, kazsocial_owner_db_password, kazsocial_dispatcher_db_password]
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ../postgres/init:/docker-entrypoint-initdb.d:ro
@@ -57,6 +57,10 @@ services:
       timeout: 5s
       retries: 10
 
+  # The image's migrate role is not wired yet (option deploy.container_image), so it stops with
+  # NotWired. Until it is, the migrate step is scripts/migrate_database.py, run from a checkout after
+  # every install and upgrade with the database port published to 127.0.0.1 only. It applies the
+  # migrations and gives kazsocial_app its rights; without it the application has none.
   migrate:
     image: ${KAZSOCIAL_IMAGE:-kazsocial:latest}
     command: ["migrate"]

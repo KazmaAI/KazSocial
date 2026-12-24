@@ -120,7 +120,8 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
 
     # Shapes are reported by port_method_problems. Startup passes them in.
     out.extend(readiness_problems(installed))
-    return out
+    # An SDK with two homes is found by both checks above: say it once.
+    return list(dict.fromkeys(out))
 
 
 def _field_list(problem: str, name: str) -> list[str]:

@@ -27,7 +27,9 @@ The layers, from the bottom:
 A module may import the kernel, its own package, and the `ports` of a
 module it names in `requires`. It may not import another module's adapter,
 service, or options. It may not import a third-party package except inside
-an adapter method, and only when that package is that module's SDK. The
+an adapter method, and only when that package is that module's SDK. An SDK has
+one owner: when two modules list it in `sdk_homes`, the check tells both and
+KazSocial does not start (`sdk_has_two_owners`). The
 core is not edited because a new platform is data: ids, titles, tables, and
 one adapter. The registries are filled from the installed modules. There
 is no central list to patch.
@@ -1586,7 +1588,10 @@ client that opens no socket and answers status 200), `base_url`
 `timeout_s` (10.0) and `settings` (the stand-in reader). It never replaces
 those with yours, with one exception: an `http` from your `for_check`, such
 as your simulator, takes the client's place, and its requests are counted the
-same way, so it must be an object whose `request` can be wrapped. When it runs your methods the check uses your module's
+same way: its `request` is an async method, and all you send goes through it.
+On an object that takes no new attribute (`__slots__`), call nothing but
+`request`: the check cannot see what another method sends, so it refuses to
+certify the adapter (`stand_in_unobserved`). When it runs your methods the check uses your module's
 `for_check` keys and no other module's; start your keys with your module's
 prefix. It counts the requests made through them too. `build_runtime` does not call `for_check`: at run time your adapter's
 own keys come from `module_config`, and the runtime services you declare
@@ -1803,7 +1808,14 @@ Before a private send, the runtime checks, and refuses on the first failure:
   the account is `timed`;
 - the network adapter's `check` still grants.
 
-A missing thread is refused before a permit, and writes no journal row.
+Which of these needs a thread depends on the binding role. With `conversation`,
+a missing thread is refused before a permit, and writes no journal row. With
+`person`, none is needed: the runtime passes the person's external user id, so
+a platform that addresses people needs no made-up conversation. The reply window
+is a separate requirement under both roles. A free-form send passes only when the
+account's window is `none`, or is `timed` and the thread's
+`reply_window_ends_at` is still ahead. With no thread there is no end time, so a
+`timed` window refuses; an `unknown` one always does.
 
 **The simulator and 127.0.0.1.** The simulator stays in the process and opens
 no socket. "On 127.0.0.1" means an `OutboundRequest` whose URL names that
@@ -2295,7 +2307,9 @@ deletions(ctx: Context, account_id: ConnectedAccountId, since: datetime) -> tupl
 ```
 <!-- /contract:methods -->
 
-**The connection.** Every `ChannelPort` method takes it. Its `secret_refs`
+**The connection.** Every `ChannelPort` method takes it, except the three that
+read a webhook before the organisation is known: `verify_webhook`, `handshake`
+and `parse_webhook`. Its `secret_refs`
 are vault references, never secrets; the desk reads `bot_token` and
 `webhook_secret` from them. Every method the port declares is required: an
 app that lacks a feature refuses it before acting (a pure method answers the

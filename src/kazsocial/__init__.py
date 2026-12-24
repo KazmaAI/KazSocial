@@ -38,6 +38,10 @@ _LAYER = _say(
     "A network or a channel is not on its layer, so KazSocial will not serve.",
     "شبكة أو قناة ليست في طبقتها، ولن يعمل KazSocial.",
 )
+_SDK = _say(
+    "Two modules claim one vendor SDK, so KazSocial will not serve.",
+    "وحدتان تدّعيان حزمة SDK واحدة، ولن يعمل KazSocial.",
+)
 _SHAPE = _say(
     "A call does not match its port, so KazSocial will not serve.",
     "استدعاء لا يطابق منفذه، ولن يعمل KazSocial.",
@@ -87,6 +91,9 @@ async def start(migrations: object, db: object) -> Started:
             raise StartRefused(_WINDOW) from ConfigError(problems[0])
         if "wrong_port_signature" in codes:
             raise StartRefused(_SHAPE) from ConfigError(problems[0])
+        if "sdk_has_two_owners" in codes:
+            found = next(p for p in problems if getattr(p, "code", "") == "sdk_has_two_owners")
+            raise StartRefused(_SDK) from ConfigError(found)
         raise StartRefused(_LAYER) from ConfigError(problems[0])
     try:
         registries = registries_at_start(modules)

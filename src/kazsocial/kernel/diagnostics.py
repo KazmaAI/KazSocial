@@ -200,6 +200,18 @@ CODES: dict[str, Code] = {
         'Define on_network_deletion in the module.',
         'عرّف on_network_deletion في الوحدة.',
     ),
+    'sdk_has_two_owners': Code(
+        'حزمة SDK مدرجة في sdk_homes لأكثر من وحدة.',
+        'Keep the SDK in the sdk_homes of one module, and reach it through that module\'s port.',
+        'أبق الحزمة في sdk_homes لوحدة واحدة، واستعملها عبر منفذ تلك الوحدة.',
+    ),
+    'stand_in_unobserved': Code(
+        'لا يستطيع الفحص رؤية طلبات بديل المنصة، فلا يشهد للمحول.',
+        'Give the stand-in an async request method that takes a new attribute, and send only '
+        'through it: no __slots__, and no other method called on it.',
+        'امنح البديل دالة request غير متزامنة ويقبل إسناد سمة جديدة، ولا ترسل إلا عبرها: '
+        'بلا __slots__، وبلا نداء دالة أخرى عليه.',
+    ),
     'sent_before_refusing_a_permit': Code(
         'نادى المنصة بتصريح لا يغطي النداء.',
         'Check the permit with Permit.allows before any request, and send nothing when it refuses.',

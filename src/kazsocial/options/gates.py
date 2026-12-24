@@ -417,7 +417,7 @@ class _RecordingHttp:
     """Records requests. A stub must not call it before raising NotWired."""
 
     def __init__(self, package: str = "") -> None:
-        self.calls: list[object] = []
+        self.calls = CallLog()
         self._package = package
 
     async def request(self, ctx: object, request: object) -> _Recorded:
@@ -806,21 +806,78 @@ def _check_registries() -> object:
     return registries_at_start(find_modules())
 
 
-def counted(value: object, calls: list[object]) -> None:
-    """Count the requests made through a module's own stand-in, such as its simulator."""
+class CallLog(list):
+    """The requests seen, and why some could not be.
+
+    Clearing the requests between two methods keeps ``unobserved``.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.unobserved: list[str] = []
+
+
+class _Observed:
+    """A stand-in that takes no new attribute, seen from outside.
+
+    Its ``request`` is counted. Another method of it could send without the
+    check seeing it, so calling one is recorded as unobserved.
+    """
+
+    def __init__(self, inner: object, seen: object, calls: CallLog) -> None:
+        object.__setattr__(self, "_inner", inner)
+        object.__setattr__(self, "_calls", calls)
+        object.__setattr__(self, "request", seen)
+
+    def __getattr__(self, name: str) -> object:
+        found = getattr(object.__getattribute__(self, "_inner"), name)
+        if callable(found):
+            kind = type(object.__getattribute__(self, "_inner")).__name__
+            object.__getattribute__(self, "_calls").unobserved.append(f"{kind}.{name}")
+        return found
+
+    def __setattr__(self, name: str, value: object) -> None:
+        setattr(object.__getattribute__(self, "_inner"), name, value)
+
+
+def counted(value: object, calls: CallLog) -> object:
+    """*value*, or a proxy of it, with each request made through it recorded.
+
+    The instance is patched where it allows that, so a request the stand-in
+    makes itself is seen too. One that refuses the attribute, or drops it, is
+    wrapped instead.
+    """
     request = getattr(value, "request", None)
-    if not inspect.iscoroutinefunction(request):
-        return
+    # One object under two keys is observed once.
+    if not inspect.iscoroutinefunction(request) or getattr(request, "_observes", None) is calls:
+        return value
 
     async def seen(*args: object, **kwargs: object) -> object:
         calls.append(args[-1] if args else kwargs)
         return await request(*args, **kwargs)
 
+    seen._observes = calls  # type: ignore[attr-defined]
     try:
         value.request = seen  # type: ignore[attr-defined]
-    except AttributeError:
-        # A stand-in that takes no new attribute cannot be counted.
-        calls.append(None)
+    except Exception:  # noqa: BLE001 - whatever it raises, the proxy takes over
+        pass
+    if getattr(value, "request", None) is seen:
+        return value
+    return _Observed(value, seen, calls)
+
+
+def stand_in_for_http(value: object, calls: CallLog) -> object:
+    """A module's own client in place of the check's, seen or said to be unseen."""
+    if inspect.iscoroutinefunction(getattr(value, "request", None)):
+        return counted(value, calls)
+    calls.unobserved.append(f"{type(value).__name__} has no async request method")
+    return value
+
+
+def unobserved_sentence(where: str, calls: CallLog) -> str:
+    seen = ", ".join(sorted(set(calls.unobserved)))
+    return note("stand_in_unobserved",
+                f"{where}: the requests of its stand-in cannot be observed ({seen})")
 
 
 def _adapter_config(cls: type, http: _RecordingHttp) -> dict[str, object]:
@@ -838,13 +895,14 @@ def _adapter_config(cls: type, http: _RecordingHttp) -> dict[str, object]:
     if callable(supply):
         found = supply()
         if isinstance(found, dict):
+            own = found.get("http", http)
+            if own is not http:
+                # The module's own client, such as its simulator: still counted.
+                config["http"] = stand_in_for_http(own, http.calls)
             for key, value in found.items():
-                if key == "http" and value is not http:
-                    # The module's own client, such as its simulator: still counted.
-                    counted(value, http.calls)
-                    config[key] = value
-                else:
-                    config.setdefault(key, value)
+                if key != "http":
+                    # The same object under another name is the same observed one.
+                    config.setdefault(key, config["http"] if value is own else value)
     for key, value in lent_stand_ins(cls).items():
         config.setdefault(key, value)
     return config
@@ -1887,6 +1945,8 @@ def stub_problems(
                         ))
                     else:
                         out.extend(_wired_result_problems(where, name, cls, result))
+            if http.calls.unobserved:
+                out.append(unobserved_sentence(where, http.calls))
     finally:
         loop.close()
     return out
