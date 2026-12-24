@@ -4,6 +4,19 @@
 -- once they are. What was stored by then is erased, also after a crash.
 alter table conv_accounts add column erase_due_at timestamptz;
 
+-- True when a reply to this message is written and not yet sent or dropped. A
+-- higher module asks with this function. It does not read the table.
+create function kazsocial_reply_is_drafted(p_tenant uuid, p_interaction uuid)
+    returns boolean
+    language sql
+    stable
+    as $$
+    select exists (
+        select 1 from conv_drafts
+        where tenant_id = p_tenant and in_reply_to_id = p_interaction
+          and state not in ('published', 'rejected', 'discarded'));
+$$;
+
 -- Clears up to p_limit messages of one network kept longer than p_age, and what
 -- was made from them, then the names of people with no newer message. How long
 -- a message was kept is counted from when its row was made. It is the

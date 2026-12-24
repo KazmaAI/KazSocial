@@ -46,10 +46,7 @@ create function kazsocial_tell_outkept_work()
     as $$
 begin
     if current_setting('kazsocial.content_limit', true) is distinct from 'on'
-            or not exists (
-                select 1 from conv_drafts
-                where tenant_id = NEW.tenant_id and in_reply_to_id = NEW.interaction_id
-                  and state not in ('published', 'rejected', 'discarded'))
+            or not kazsocial_reply_is_drafted(NEW.tenant_id, NEW.interaction_id)
             or exists (
                 select 1 from flow_runs
                 where tenant_id = NEW.tenant_id and interaction_id = NEW.interaction_id

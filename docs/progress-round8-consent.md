@@ -6,6 +6,13 @@ unrepaired code (51668790500), had 22 failures and 2 passes; the passes are the
 controls with no declared limit. Those failures show that the core had no way
 to say any of this.
 
+The second run, on the repair (51669479916): 1,340 passed and 1 failed. The
+failure was `test_no_module_reads_another_modules_tables`: flows 0017 read
+`conv_drafts`. It now asks `kazsocial_reply_is_drafted` (conversations 0042).
+**That last commit has had no run on GitHub** (the branch's two runs were used).
+The gate's own function, `kernel.gates.join_problems`, finds nothing now and
+named the file before; the new SQL function has not been loaded into Postgres.
+
 ## What was wrong
 
 1. A floor could only allow or refuse, and a profile's approval setting is not
