@@ -37,6 +37,25 @@ that does not.
 - `tests/test_diagnostics.py::test_every_code_has_its_own_text` already failed
   on the base (four codes with `{detail}`); those codes now say `takes_detail`.
 
+## After the second reading
+
+| Finding | Was | Now |
+|---|---|---|
+| modules-10 | A challenge marked by a request header could not be declared. | `BodyChallenge.when_header`: header names and exact text. `when` may be empty when a header is named. The proof still comes first. |
+| modules-9 | A verifier that caught the missing `now` passed the check; a parser's own refusal was blamed on the check's settings. | A caught `config["now"]` or `config["secret"]` is named. A raise counts only when the same call passes with the keys back. |
+| isolation-4 | The lookalike refusal read "That is already there". | `tenancy/0012` raises `KZ004`: `tenancy.lookalike_address`, its own sentence, without the address. |
+| modules-11 | The guides did not name `addressed_as`. | Both show it, for fixtures and tests. |
+| modules-10, -11 | `webhook_need_unknown` and `accepted_a_webhook_for_another_address` had no test. | Each has one. |
+
+## At the merge
+
+- Two tests fail on this branch's base, not by its changes, and `r6-guide`
+  (35f845c) repairs both: `tests/test_doc_paths.py::test_doc_paths_and_module_paths_exist`
+  and the `raised` case of
+  `tests/test_round6_guide.py::test_a_call_that_does_not_complete_names_the_client_requests_and_refusal`.
+- `kernel/diagnostics.py` conflicts with `r6-guide`: both repaired `{detail}` in
+  `note()`. Its `note()` can take the place of `takes_detail`.
+
 ## Still open
 
 - RSA signatures and bearer tokens checked against a key set; signatures over
@@ -46,3 +65,8 @@ that does not.
 - A staff channel's challenge that is only a query is answered by `handshake`
   without a proof, as before.
 - The module check does not drive a declared body challenge.
+- A challenge's `words` are one value for every account, so a platform whose
+  confirmation string differs by account (VK) cannot be built yet.
+- A verifier that reads `config.get("now", <a fixed value>)` still passes the
+  check: `fixtures.sign` signs at the fixture's time, so nothing signed now can
+  be offered to it.
