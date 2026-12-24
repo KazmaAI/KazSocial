@@ -305,7 +305,8 @@ def test_a_deletion_that_could_not_be_written_is_read_again(ready) -> None:
             world.adapter.items = (_unsend("m9"),)
 
             async def fetch(ctx, account_id, cursor):
-                return FetchResult(interactions=world.adapter.items, cursor="past-it")
+                return FetchResult(
+                    interactions=world.adapter.named(world.adapter.items), cursor="past-it")
 
             world.adapter.fetch_new = fetch
             with pytest.raises(Exception, match="made failure"):

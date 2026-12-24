@@ -403,7 +403,8 @@ def test_a_poll_disabled_meanwhile_still_honours_an_opt_out(ready, moment) -> No
         if moment == "during the fetch":
             async def fetch_new(ctx, account_id, cursor):
                 await disconnect()
-                return FetchResult(interactions=items, cursor="next")
+                return FetchResult(
+                    interactions=world.adapter.named(items), cursor="next")
 
             world.adapter.fetch_new = fetch_new
         else:

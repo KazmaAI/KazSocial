@@ -45,6 +45,10 @@ def test_an_unreadable_secret_and_an_unnamed_report(ready, text, status) -> None
         reply = await post({"account": "", "id": "m1", "text": text})
         assert (reply.status, reply.taken, reply.dropped) == (status, 0, 1)
         assert await _texts(ready, world) == ""
+        assert await ready.migrator.fetch_text(
+            "select coalesce(string_agg(array_to_string(tags, '+'), ','), '') from conv_people "
+            f"where tenant_id = '{world.ctx.tenant_id}'"
+        ) == ("never_reply" if text == "stop" else "")
 
     run(body())
 

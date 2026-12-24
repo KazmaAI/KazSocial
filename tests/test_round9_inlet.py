@@ -19,6 +19,7 @@ from uuid import uuid4
 
 import pytest
 
+import test_gap_events as events
 import test_gap_webhook as hook
 import test_inbound_events as inbound
 import test_runtime_repair as repair
@@ -29,13 +30,15 @@ from kazsocial.kernel.errors import PolicyRefused
 from kazsocial.kernel.ids import TenantId, WorkspaceId, new_id
 from kazsocial.modules.conversations.adapters.postgres import PostgresConversationStore
 from kazsocial.modules.conversations.ports import (
-    AccountStatus, ConnectedAccount, ConnectedAccountId, NetworkId, Visibility,
+    AccountStatus, ConnectedAccount, ConnectedAccountId, EventEffect, NetworkId,
+    PublicationState, Visibility,
 )
 from kazsocial.modules.conversations.services.private import PrivateTextService
 from kazsocial.modules.runtime.services import host as intake
 from kazsocial.modules.runtime.services import webhooks, worker
 from kazsocial.modules.runtime.services.host import Host
 from kazsocial.modules.runtime.services.registry import AdapterRegistry, content_max_age
+from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
 from test_round7_inlet import _Shared, _items, _org, _said, _texts
 from test_runtime_composition import _needs
 from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
@@ -214,7 +217,7 @@ def test_an_unnamed_message_at_several_accounts_is_stored_by_nobody_and_said(
         assert (reply.status, reply.taken, reply.dropped) == (200, 0, 1)
         assert await _texts(ready, at.world) == ""
         assert await _people(ready, at.world) == ""
-        assert "an address per account" in caplog.text
+        assert "needs an address per account" in caplog.text
 
     run(body())
 
@@ -238,12 +241,122 @@ def test_an_unnamed_early_stop_under_a_post_is_kept_for_when_the_post_is_known(
 ) -> None:
     async def body() -> None:
         at = await _address_of(ready, "a", "b", adapter=_Named)
+        a = at.names[0]
+        post = await events._publication(SimpleNamespace(
+            store=at.world.store, ctx=at.world.ctx, account=at.world.accounts[a]), None)
         reply = await at.post({
             "account": "", "id": "m1", "text": "stop",
             "kind": "conversations.public_reply", "answers": "not-yet-recorded"})
         assert reply.status == 200
         assert await _count(ready, "conv_opt_out_reports", at.world) == 2
         assert await _texts(ready, at.world) == ""
+        await at.world.store.set_publication_state(
+            at.world.ctx, post, PublicationState.PUBLISHED, "not-yet-recorded", "")
+        assert await ready.migrator.fetch_text(
+            "select array_to_string(tags, '+') from conv_people "
+            f"where account_id = '{at.world.accounts[a].id}'") == "never_reply"
+
+    run(body())
+
+
+# -- an edit that names no account ---------------------------------------------
+
+
+def _unnamed_edit(external: str, *, person: str = "p1", text: str = "other words",
+                  edit: str = "e1") -> dict:
+    return {"account": "", "id": external, "edit_id": edit, "person": person, "text": text}
+
+
+async def _work_of(ready, world, external: str) -> str:
+    return await ready.migrator.fetch_text(
+        "select coalesce(string_agg(w.status, ',' order by w.status), '') from conv_intake_work w "
+        "join conv_interactions i on i.id = w.interaction_id "
+        f"where i.tenant_id = '{world.ctx.tenant_id}' and i.external_id = '{external}'")
+
+
+def test_an_unnamed_edit_withdraws_its_authors_words_and_stores_none(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        at = await _address_of(ready, "a", "b", adapter=_Named)
+        a, b = at.names
+        assert (await at.post(_said(a, "m1"), _said(b, "m2"))).taken == 2
+        # Another person's edit of the same id withdraws nothing.
+        await at.post(_unnamed_edit("m1", person="p2", edit="e0"))
+        assert await _texts(ready, at.world) == "m1=my words,m2=my words"
+        reply = await at.post(_unnamed_edit("m1"))
+        assert (reply.status, reply.taken) == (200, 0)
+        assert await _texts(ready, at.world) == "m1=,m2=my words"
+        assert await _work_of(ready, at.world, "m1") == "cancelled"
+        assert await _work_of(ready, at.world, "m2") == "pending"
+
+    run(body())
+
+
+def test_an_unnamed_edit_is_asked_again_when_an_account_cannot_be_checked(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        at = await _address_of(ready, "a", "b", adapter=_Named)
+        a, b = at.names
+        await at.post(_said(a, "m1"))
+        await _unreadable(ready, at.world, b)
+        assert (await at.post(_unnamed_edit("m1"))).status == 503
+        assert await _texts(ready, at.world) == "m1="
+
+    run(body())
+
+
+@pytest.mark.parametrize("later", ["original", "older-edit"])
+def test_words_withdrawn_before_they_arrived_are_not_stored(ready, later) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await inbound._world(ready)
+        old = datetime.now(timezone.utc) - timedelta(minutes=5)
+        newer = datetime.now(timezone.utc)
+        await world.store.honour_reports(world.ctx, world.account.id, (inbound._message(
+            "m1", account=world.account.external_id, text="", edited_at=newer),))
+        await inbound._deliver(world, inbound._message(
+            "m1", at=old, text="withdrawn words",
+            **({"edited_at": newer - timedelta(seconds=1)} if later == "older-edit" else {})))
+        assert await inbound._stored_text(ready, world, "m1") == "|false"
+        assert await inbound._work_status(ready, world, "m1") == "cancelled"
+        # A still newer edit is stored and answered as any edit is.
+        await inbound._deliver(world, inbound._message(
+            "m1", at=old, text="new words", edited_at=newer + timedelta(seconds=1)))
+        assert await inbound._stored_text(ready, world, "m1") == "new words|false"
+        assert await inbound._work_status(ready, world, "m1") == "pending"
+
+    run(body())
+
+
+def test_another_persons_early_edit_withholds_nothing(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await inbound._world(ready)
+        await world.store.honour_reports(world.ctx, world.account.id, (inbound._message(
+            "m1", account=world.account.external_id, text="", person="someone-else",
+            edited_at=datetime.now(timezone.utc)),))
+        await inbound._deliver(world, inbound._message("m1", at=datetime.now(timezone.utc)
+                                                       - timedelta(minutes=5)))
+        assert await inbound._stored_text(ready, world, "m1") == "hello|false"
+
+    run(body())
+
+
+# -- an address that has served more than one account --------------------------
+
+
+def test_an_address_once_shared_stores_no_unnamed_message_until_it_is_fresh(
+    ready, caplog,  # noqa: F811
+) -> None:
+    async def body() -> None:
+        at = await _address_of(ready, "a", "b")
+        a, b = at.names
+        await at.world.host.close_webhook(at.world.ctx, at.world.accounts[b].id)
+        caplog.set_level(logging.WARNING)
+        reply = await at.post({"account": "", "id": "m1"})
+        assert (reply.status, reply.taken, reply.dropped) == (200, 0, 1)
+        assert "needs an address per account" in caplog.text
+        assert await _texts(ready, at.world) == ""
+        fresh = await hook._address(at.world, a)
+        reply = await hook._post(
+            at.world, fresh, _items({"account": "", "id": "m2"}), "app-secret")
+        assert (reply.status, reply.taken) == (200, 1)
 
     run(body())
 
@@ -277,7 +390,86 @@ def test_each_withdrawal_alone_reaches_a_suspended_organisation(ready, what) -> 
     run(body())
 
 
+def test_an_unnamed_stop_counts_for_a_suspended_organisation(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        at = await _address_of(ready, "a", "b", adapter=_Named)
+        await ready.migrator.execute(
+            f"update tenants set status = 'suspended' where id = '{at.world.ctx.tenant_id}'")
+        reply = await at.post({"account": "", "id": "m1", "text": "stop"})
+        assert (reply.status, reply.taken) == (200, 2)
+        # A public "stop" addressed to nobody changes nothing and counts nothing.
+        reply = await at.post({
+            "account": at.names[0], "id": "m2", "text": "stop", "person": "p9",
+            "kind": "conversations.public_reply"})
+        assert (reply.status, reply.taken) == (401, 0)
+
+    run(body())
+
+
+def test_a_suspended_organisation_takes_no_failed_delivery_report(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        at = await _address_of(ready, "a")
+        adapter = at.world.adapter
+        adapter.EVENT_EFFECTS = {**adapter.EVENT_EFFECTS, "made.failed": EventEffect.DELIVERY_FAILED}
+        await ready.migrator.execute(
+            f"update tenants set status = 'suspended' where id = '{at.world.ctx.tenant_id}'")
+        reply = await at.post(_said(at.names[0], "out-1", kind="made.failed", text=""))
+        assert (reply.status, reply.taken) == (401, 0)
+        assert await _count(ready, "conv_delivery_reports", at.world) == 0
+
+    run(body())
+
+
+def test_stops_in_opposite_orders_do_not_deadlock(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await inbound._world(ready)
+
+        def stop(person: str):
+            return replace(inbound._message(
+                f"s-{person}-{uuid4().hex[:6]}", account=world.account.external_id,
+                person=person, text="stop"), visibility=Visibility.PRIVATE)
+
+        for _ in range(5):
+            names = [f"p{uuid4().hex[:6]}" for _ in range(6)]
+            await asyncio.wait_for(asyncio.gather(*(
+                world.store.honour_reports(
+                    world.ctx, world.account.id, tuple(stop(name) for name in order))
+                for order in (names, names[::-1]))), _HANGS_S)
+
+    run(body())
+
+
 # -- written before this organisation connected the account -------------------
+
+
+def test_the_first_connection_time_starts_when_the_account_is_connected(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        ctx, store = await inbound._org(ready)
+        long_ago = datetime(2019, 1, 1, tzinfo=timezone.utc)
+        account = await store.save_account(ctx, ConnectedAccount(
+            id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(ctx.workspace_id),
+            network=NetworkId("x.network"), external_id=f"later-{uuid4().hex}", handle="made-up",
+            status=AccountStatus.DISCONNECTED, connected_at=long_ago))
+        first = ("select count(*)::text from conv_accounts "
+                 f"where id = '{account}' and first_connected_at is ")
+        assert await ready.migrator.fetch_text(first + "null") == "1"
+        stored = await store.get_account(ctx, account)
+        await store.save_account(ctx, replace(
+            stored, status=AccountStatus.CONNECTED, connected_at=datetime.now(timezone.utc)))
+        assert await ready.migrator.fetch_text(
+            first + "not null and first_connected_at > '2020-01-01'") == "1"
+
+    run(body())
+
+
+@pytest.mark.parametrize("blank", ["\t", "\n \t"], ids=["tab", "newline"])
+def test_an_id_of_white_space_is_refused(ready, blank) -> None:  # noqa: F811
+    async def body() -> None:
+        ctx, store = await inbound._org(ready)
+        with pytest.raises(PolicyRefused):
+            await _connect(store, ctx, blank)
+
+    run(body())
 
 
 async def _work(ready, world, external: str) -> str:
@@ -332,14 +524,44 @@ def test_a_delivery_repeated_to_the_next_holder_is_not_answered_twice(ready) -> 
 # -- the database's own statement deadline ------------------------------------
 
 
-def test_a_runtime_transaction_has_a_statement_deadline(ready) -> None:  # noqa: F811
+#: The limit in force, in milliseconds. 0 is no limit.
+_LIMIT = "select setting from pg_settings where name = 'statement_timeout'"
+
+
+def test_every_runtime_transaction_has_a_statement_deadline(ready) -> None:  # noqa: F811
     async def body() -> None:
         ctx, _store = await inbound._org(ready)
 
         async def work(session):
-            return await session.fetch_value("select current_setting('statement_timeout')", ())
+            return int(await session.fetch_value(_LIMIT, ()))
 
-        assert await ready.app.transaction(ctx, work) == "30s"
+        for limit in (
+            await ready.app.transaction(ctx, work),
+            await ready.app.dispatcher_transaction(work),
+        ):
+            assert 0 < limit <= 30_000
+
+    run(body())
+
+
+@pytest.mark.parametrize("role, configured, wanted", [
+    ("120s", 7_000, 7_000), ("2s", 7_000, 2_000), ("0", 7_000, 7_000),
+], ids=["longer-role", "shorter-role", "no-role-limit"])
+def test_the_shorter_of_the_two_limits_wins(ready, role, configured, wanted) -> None:  # noqa: F811
+    async def body() -> None:
+        ctx, _store = await inbound._org(ready)
+        database = PostgresDatabase(
+            {**ready.app.config, "pool": {"statement_timeout_ms": configured}})
+
+        async def work(session):
+            return int(await session.fetch_value(_LIMIT, ()))
+
+        await ready.migrator.execute(f"alter role kazsocial_app set statement_timeout = '{role}'")
+        try:
+            assert await database.transaction(ctx, work) == wanted
+        finally:
+            await ready.migrator.execute("alter role kazsocial_app reset statement_timeout")
+            await database.close()
 
     run(body())
 
@@ -355,17 +577,21 @@ async def _until(ready, sql: str, wanted: str) -> None:
     await asyncio.wait_for(poll(), _HANGS_S)
 
 
-def test_a_stalled_verification_takes_no_other_accounts_time(ready, monkeypatch) -> None:  # noqa: F811
+def test_a_stalled_verification_does_not_stop_anothers_from_starting(ready, monkeypatch) -> None:  # noqa: F811
     async def body() -> None:
         at = await _address_of(ready, "a", "b")
         a, b = at.names
         verified = at.world.host._verified
         release, other = asyncio.Event(), asyncio.Event()
 
+        entered = asyncio.Event()
+
         async def stalled(ctx, account, *args, **kwargs):
             if account.handle == a:
+                entered.set()
                 await release.wait()
             else:
+                await entered.wait()
                 other.set()
             return await verified(ctx, account, *args, **kwargs)
 
@@ -424,7 +650,8 @@ def test_what_was_stored_is_counted_when_another_account_times_out(
                 await _hang()
             return await take(ctx, account, *args, **kwargs)
 
-        monkeypatch.setattr(webhooks, "_ACCOUNT_WAIT_S", 15.0, raising=False)
+        # Long enough for the account that is not stalled on any machine.
+        monkeypatch.setattr(webhooks, "_ACCOUNT_WAIT_S", 60.0, raising=False)
         monkeypatch.setattr(at.world.host, "_take", stalled)
         reply = await asyncio.wait_for(at.post(_said(a, "m1"), _said(b, "m2")), _HANGS_S)
         assert (reply.status, reply.taken) == (503, 1)
@@ -437,10 +664,14 @@ def test_a_proved_challenge_waits_for_no_other_accounts_end(ready, monkeypatch) 
         at = await _address_of(ready, "a", "b")
         a, _b = at.names
         operational = at.world.host._operational
-        release = asyncio.Event()
+        release, entered = asyncio.Event(), asyncio.Event()
 
         async def slow_to_cancel(ctx, account, **kwargs):
-            if account.handle == a:
+            if account.handle != a:
+                # The other is already in the part that does not end when cancelled.
+                await entered.wait()
+            else:
+                entered.set()
                 try:
                     await release.wait()
                 except asyncio.CancelledError:
@@ -458,7 +689,7 @@ def test_a_proved_challenge_waits_for_no_other_accounts_end(ready, monkeypatch) 
             assert (asking.result().status, asking.result().body) == (200, b"echo-me")
         finally:
             release.set()
-            await asyncio.wait({asking})
+            await asyncio.wait({asking}, timeout=_HANGS_S)
 
     run(body())
 
@@ -527,6 +758,8 @@ def test_one_network_never_keeps_the_next_from_its_content_limit(monkeypatch, ho
 
 def test_hanging_clearings_leave_every_network_its_time(monkeypatch) -> None:
     ran: list[str] = []
+    #: How long each network had before it was cut off.
+    had: dict[str, float] = {}
 
     async def hanging(self, ctx):
         await _hang()
@@ -537,7 +770,11 @@ def test_hanging_clearings_leave_every_network_its_time(monkeypatch) -> None:
 
     async def stuck(self, ctx, network, age):
         ran.append(network)
-        await _hang()
+        began = asyncio.get_running_loop().time()
+        try:
+            await _hang()
+        finally:
+            had[network] = asyncio.get_running_loop().time() - began
 
     async def body() -> None:
         monkeypatch.setattr(intake, "CLEARING_TIMEOUT_S", 0.5)
@@ -556,5 +793,7 @@ def test_hanging_clearings_leave_every_network_its_time(monkeypatch) -> None:
         await asyncio.wait_for(runtime.worker._housekeep(ctx, state), _HANGS_S)
         assert ran == ["erase", "made.first", "made.second", "made.third"]
         assert state.failures == 1
+        # The last had its own time too, not what the others left of a shared one.
+        assert set(had) == set(ran[1:]) and all(spent >= 0.4 for spent in had.values()), had
 
     run(body())

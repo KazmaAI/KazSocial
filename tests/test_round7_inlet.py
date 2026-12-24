@@ -1,7 +1,7 @@
 """Round 7, the inlet: what an outside developer's module could not do
 (docs/progress-round7-inlet.md).
 
-One webhook address for many organisations, a report that names no account, an
+One webhook address for one organisation, a report that names no account, an
 answer made for one request, erasing a person by hand, a message the platform
 says is gone, and a reply refused before anybody was asked.
 

@@ -22,6 +22,7 @@ shard checks the whole table; together the shards fail every read in it.
 
 from __future__ import annotations
 
+import itertools
 import os
 import re
 import sys
@@ -50,6 +51,9 @@ from kazsocial.modules.profiles.services.profiles import apply_profile, load_reg
 from kazsocial.modules.security.adapters.http import PinnedHttpClient
 from test_company_path import _model, _serve, ready  # noqa: F401  (the module fixture)
 from test_start import MemoryVault, run
+
+#: This file's own range of simulator ids: no two of its simulators share one.
+_SIMULATOR_IDS = itertools.count(13_000_000, 10_000)
 
 _HOOK = "hook-secret-not-a-token"
 _TEXT = "please help me @madeup"
@@ -260,7 +264,7 @@ class _World:
         api = FakeX()
         # One organisation holds a platform account: no two simulators of this
         # module may hand out the same ids.
-        _box(api)["n"] = uuid4().int % 10**8
+        _box(api)["n"] = next(_SIMULATOR_IDS)
         network = runtime.registry.network("x.network")
         network.config.update({
             "store": runtime.store, "api": api, "journal": runtime.journal,

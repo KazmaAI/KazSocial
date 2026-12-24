@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import asyncio
 import importlib.util
 import logging
@@ -50,6 +51,9 @@ from kazsocial.modules.tenancy.ports import (
 )
 from test_company_path import ready  # noqa: F401  (the module fixture)
 from test_start import MemoryVault, run
+
+#: This file's own range of simulator ids: no two of its simulators share one.
+_SIMULATOR_IDS = itertools.count(11_000_000, 10_000)
 
 
 def _stores(ready):
@@ -410,7 +414,7 @@ def test_an_adapter_is_lent_only_what_it_declares_before_the_first_call(ready) -
         api = FakeX()
         # One organisation holds a platform account: no two simulators of this
         # module may hand out the same ids.
-        _box(api)["n"] = uuid4().int % 10**8
+        _box(api)["n"] = next(_SIMULATOR_IDS)
         runtime = _runtime(ready, **{"x.network": {"api": api}})
         network = runtime.registry.network("x.network")
         lent = {name: network.config[name] for name in ("store", "journal", "flows")}
@@ -526,7 +530,7 @@ async def _world(ready, tmp_path, *, during_generation=None):
     api = FakeX()
     # One organisation holds a platform account: no two simulators of this
     # module may hand out the same ids.
-    _box(api)["n"] = uuid4().int % 10**8
+    _box(api)["n"] = next(_SIMULATOR_IDS)
     model = OllamaProvider({"base_url": stand, "model": "local", "http": http})
     generations: list[int] = []
     chat = model.complete
