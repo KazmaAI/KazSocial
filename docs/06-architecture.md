@@ -221,6 +221,14 @@ app's bot or app id, a webhook endpoint id, an API key's prefix. Each row is
 and holds nothing else. Before an organisation is bound the one reader is
 `kazsocial_route_tenant`, which runs as the owner and answers one key with the id
 of its organisation, only when that organisation is active.
+`kazsocial_route_state` also answers for a suspended one, saying so, for what
+people withdraw.
+
+**One webhook address serves one organisation and one platform,** with any number
+of that organisation's accounts of it. The reason: a delivery then never has to
+be divided between organisations that cannot see each other, or between
+platforms that read it differently. The cost: two organisations cannot share one
+developer app on a platform that allows one address per app.
 
 | Group | Tables |
 |---|---|
