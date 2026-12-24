@@ -44,20 +44,3 @@ class DiscordCard:
     decision: str = ""
     decided_by: str = ""
     decided_at: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class DiscordDecision:
-    """A component decision read from a verified interaction.
-
-    It is not a stored row: the governor owns the decision. The adapter only
-    reads the id the button carries.
-    """
-
-    interaction_id: str
-    discord_user_id: str
-    channel_id: str
-    custom_id: str
-    draft_id: str
-    draft_version: str
-    decision: str

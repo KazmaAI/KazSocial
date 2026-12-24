@@ -4,24 +4,28 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from datetime import datetime, timezone
 
 from kazsocial.kernel.base import Adapter
 from kazsocial.kernel.errors import RefusedBeforeEffect
-from kazsocial.modules.channels.ports import ChannelPort, SentMessage
+from kazsocial.modules.channels.ports import (
+    ChannelPort,
+    ChatType,
+    IncomingMessage,
+    MessageKind,
+    RefusedByApp,
+    SentMessage,
+)
 from kazsocial.modules.security.ports import verify_signed_request
 from kazsocial_discord_channel.checks import (
     DISCORD_SCHEME,
     MESSAGE_TEXT_MAX,
-    card_binding,
-    header,
-    parse_custom_id,
 )
 from kazsocial_discord_channel.http_call import post_json
-from kazsocial_discord_channel.ports import DiscordDecision
 
-#: The loopback endpoint the simulator answers. A real deployment supplies
-#: Discord's webhook URL and a vault-backed token in the same config key.
-DEFAULT_ENDPOINT = "https://127.0.0.1/discord/webhooks/made-up/made-up"
+#: The loopback address the simulator answers. A real deployment puts Discord's
+#: API base in the config key ``api_base``.
+DEFAULT_API_BASE = "https://127.0.0.1/discord/api"
 
 _BUTTON_STYLES = {"approve": 3, "reject": 4}
 
@@ -29,9 +33,12 @@ _BUTTON_STYLES = {"approve": 3, "reject": 4}
 class DiscordChannel(Adapter, ChannelPort):
     """The Discord staff channel.
 
-    Config keys: ``http`` (an HttpClientPort), ``simulator`` (the in-process
-    Discord simulator), ``endpoint`` (the URL the adapter posts to) and
-    ``secrets`` (a SecretStorePort, for a token kept in the vault).
+    Config keys: ``http`` (an HttpClientPort), ``api_base`` (where the API
+    is), ``secrets`` (a SecretStorePort) and ``settings``. The bot token is the
+    connection's ``bot_token`` reference, or else ``token_ref``.
+
+    A card goes to the chat the desk names, which is the member's own direct
+    message, never to one webhook that a whole room reads.
     """
 
     option_id = "discord.channel"
@@ -54,83 +61,73 @@ class DiscordChannel(Adapter, ChannelPort):
         )
 
     async def send_card(self, ctx, connection, chat_id, card):
-        """Send one approval card, bound to the draft version it shows."""
-        del connection
+        """Send one approval card. Each button carries the desk's payload unchanged."""
         client = self.config.get("http")
         if client is None:
             self._not_wired()
         buttons = tuple(getattr(card, "buttons", ()) or ())
-        binding = card_binding(buttons)
-        if binding is None:
-            self._not_wired()
-        draft_id, version = binding
         title = str(getattr(card, "title", "") or "")
         body = str(getattr(card, "body", "") or "")
+        if not body.strip():
+            self._not_wired()
         text = f"{title}\n{body}" if title else body
-        footer = f"\ndraft {draft_id} · version {version}"
-        if len(text) + len(footer) > MESSAGE_TEXT_MAX:
-            raise ValueError("the card is longer than Discord allows")
-        await self._within_organisation_limits(ctx, text + footer, buttons)
-        components = [{
-            "type": 1,
-            "components": [
-                {
-                    "type": 2,
-                    "style": _BUTTON_STYLES.get(
-                        (parse_custom_id(getattr(button, "payload", "")) or ("", "", ""))[2],
-                        2,
-                    ),
-                    "label": getattr(button, "label", ""),
-                    "custom_id": getattr(button, "payload", ""),
-                }
-                for button in buttons
-            ],
-        }]
+        if not buttons:
+            text = f"{text}\n{getattr(card, 'text_fallback', '')}".strip()
+        if len(text) > MESSAGE_TEXT_MAX:
+            raise RefusedByApp(
+                "The card is longer than Discord allows. البطاقة أطول مما يسمح به ديسكورد.",
+                reason="card_too_long",
+            )
+        await self._within_organisation_limits(ctx, text, buttons)
         payload = {
-            "content": text + footer,
-            "components": components,
+            "content": text,
+            "components": _components(buttons),
             "allowed_mentions": {"parse": []},
         }
-        simulator = self.config.get("simulator")
-        if simulator is not None:
-            simulator.send_card(
-                text,
-                draft_id,
-                version,
-                tuple(getattr(button, "label", "") for button in buttons),
-                tuple(getattr(button, "payload", "") for button in buttons),
-            )
-        headers = {"Content-Type": "application/json"}
-        token_ref = str(self.config.get("token_ref", ""))
-        if token_ref:
-            headers["Authorization"] = f"Bot {await self._resolve(ctx, token_ref)}"
-        url = str(self.config.get("endpoint", DEFAULT_ENDPOINT))
+        # Nothing has left until the request: a token that cannot be read is a
+        # refusal, never an unknown send.
+        try:
+            headers = await self._headers(ctx, connection)
+        except Exception as exc:
+            raise RefusedBeforeEffect(
+                "The Discord token could not be read. تعذّرت قراءة رمز ديسكورد.",
+                reason="token_unreadable",
+            ) from exc
         response = await post_json(
             ctx,
             client,
-            url,
+            f"{self._api()}/channels/{chat_id}/messages",
             json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             headers=headers,
         )
         status = getattr(response, "status", None)
-        if status == 429:
-            retry_after = header(getattr(response, "headers", {}) or {}, "retry-after")
-            raise RuntimeError(f"Discord rate-limited the card; Retry-After={retry_after}")
+        if status in (401, 429):
+            raise RefusedBeforeEffect(
+                "Discord refused the card for now. رفض ديسكورد البطاقة الآن.",
+                reason="discord_refused_for_now",
+            )
+        if status in (400, 403, 404):
+            raise RefusedByApp(
+                "Discord refused the card. رفض ديسكورد البطاقة.", reason="discord_refused",
+            )
         if not isinstance(status, int) or not 200 <= status < 300:
-            raise RuntimeError(f"Discord refused the card: {status}")
+            raise RuntimeError(f"Discord did not say whether the card arrived: {status}")
         try:
             answer = json.loads(getattr(response, "body", b"") or b"{}")
         except (TypeError, ValueError):
             answer = {}
         if not isinstance(answer, dict):
             answer = {}
+        # Without its id the card cannot be named again: not known, never done.
+        if not isinstance(answer.get("id"), str) or not answer["id"]:
+            raise RuntimeError("Discord did not name the message it was asked to post.")
         return SentMessage(
-            external_id=str(answer.get("id", "")),
+            external_id=answer["id"],
             chat_id=str(answer.get("channel_id") or chat_id),
         )
 
     async def parse_webhook(self, headers, body):
-        """Read a component decision from a body the runtime already verified.
+        """A button press or the ``/link`` command, from a body already verified.
 
         It reads nothing from an empty body and claims no verification.
         """
@@ -148,33 +145,8 @@ class DiscordChannel(Adapter, ChannelPort):
             data = json.loads(text)
         except (ValueError, RecursionError):
             return ()
-        if not isinstance(data, dict) or data.get("type") != 3:
-            return ()
-        payload = data.get("data")
-        if not isinstance(payload, dict):
-            return ()
-        custom_id = payload.get("custom_id")
-        parsed = parse_custom_id(custom_id)
-        if parsed is None:
-            return ()
-        user = data.get("user")
-        member = data.get("member")
-        if isinstance(member, dict) and isinstance(member.get("user"), dict):
-            user = member["user"]
-        pressed = data.get("id")
-        channel = data.get("channel_id")
-        person = user.get("id") if isinstance(user, dict) else None
-        if not all(isinstance(value, str) and value for value in (pressed, channel, person)):
-            return ()
-        return (DiscordDecision(
-            interaction_id=pressed,
-            discord_user_id=person,
-            channel_id=channel,
-            custom_id=custom_id,
-            draft_id=parsed[0],
-            draft_version=parsed[1],
-            decision=parsed[2] or "unknown",
-        ),)
+        found = _incoming(data, datetime.now(timezone.utc))
+        return () if found is None else (found,)
 
     async def handshake(self, headers, query, body):
         """Discord's PING (type 1) is answered with type 1. Any other request is None.
@@ -195,6 +167,17 @@ class DiscordChannel(Adapter, ChannelPort):
         return WebhookReply(
             status=200, body=b'{"type":1}', headers={"Content-Type": "application/json"},
         )
+
+    def _api(self) -> str:
+        return str(self.config.get("api_base", DEFAULT_API_BASE)).rstrip("/")
+
+    async def _headers(self, ctx, connection) -> dict[str, str]:
+        headers = {"Content-Type": "application/json"}
+        refs = getattr(connection, "secret_refs", None) or {}
+        reference = str(refs.get("bot_token") or self.config.get("token_ref", ""))
+        if reference:
+            headers["Authorization"] = f"Bot {await self._resolve(ctx, reference)}"
+        return headers
 
     async def _resolve(self, ctx, reference: str) -> str:
         """The value of a vault reference. The value is used, never stored."""
@@ -235,8 +218,28 @@ class DiscordChannel(Adapter, ChannelPort):
         self._not_wired()
 
     async def acknowledge(self, ctx, connection, callback_ref, text=None):
-        del ctx, connection, callback_ref, text
-        self._not_wired()
+        """Answer a press at the interaction callback: a note only the presser sees."""
+        del connection
+        client = self.config.get("http")
+        interaction, _, token = str(callback_ref).partition("/")
+        if client is None or not interaction or not token:
+            self._not_wired()
+        # Type 4 is a message, flags 64 keeps it to the presser. Type 6 answers
+        # without saying anything.
+        answer = (
+            {"type": 4, "data": {"content": text, "flags": 64}} if text else {"type": 6}
+        )
+        response = await post_json(
+            ctx, client, f"{self._api()}/interactions/{interaction}/{token}/callback",
+            json.dumps(answer, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        status = getattr(response, "status", None)
+        if not isinstance(status, int) or not 200 <= status < 300:
+            raise RefusedBeforeEffect(
+                "Discord did not take the answer. لم يقبل ديسكورد الرد.",
+                reason="not_acknowledged",
+            )
 
     async def chat_info(self, ctx, connection, chat_id):
         del ctx, connection, chat_id
@@ -307,8 +310,7 @@ class DiscordChannel(Adapter, ChannelPort):
         self._not_wired()
 
     async def update_card(self, ctx, connection, chat_id, external_id, card):
-        """Replace one card's text and buttons: a webhook message edit."""
-        del connection, chat_id
+        """Replace one card's text and buttons."""
         client = self.config.get("http")
         if client is None:
             self._not_wired()
@@ -326,13 +328,9 @@ class DiscordChannel(Adapter, ChannelPort):
             "components": [{"type": 1, "components": buttons}] if buttons else [],
             "allowed_mentions": {"parse": []},
         }
-        headers = {"Content-Type": "application/json"}
-        token_ref = str(self.config.get("token_ref", ""))
-        if token_ref:
-            headers["Authorization"] = f"Bot {await self._resolve(ctx, token_ref)}"
-        url = str(self.config.get("endpoint", DEFAULT_ENDPOINT))
+        headers = await self._headers(ctx, connection)
         response = await post_json(
-            ctx, client, f"{url}/messages/{external_id}",
+            ctx, client, f"{self._api()}/channels/{chat_id}/messages/{external_id}",
             json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             headers=headers, method="PATCH",
         )
@@ -346,3 +344,71 @@ class DiscordChannel(Adapter, ChannelPort):
     async def user_info(self, ctx, connection, chat_user_id):
         del ctx, connection, chat_user_id
         self._not_wired()
+
+
+def _components(buttons: tuple) -> list:
+    """One action row. The custom id is the desk's payload, unchanged."""
+    if not buttons:
+        return []
+    row = [
+        {
+            "type": 2,
+            "style": _BUTTON_STYLES.get(str(button.payload).partition(":")[0], 2),
+            "label": button.label,
+            "custom_id": button.payload,
+        }
+        for button in buttons
+    ]
+    return [{"type": 1, "components": row}]
+
+
+def _text(value: object, name: str) -> str:
+    """A non-empty string field of an object, or empty."""
+    found = value.get(name) if isinstance(value, dict) else None
+    return found if isinstance(found, str) else ""
+
+
+def _incoming(data: object, now) -> IncomingMessage | None:
+    """One interaction: a component press (type 3) or the ``/link`` command (type 2)."""
+    if not isinstance(data, dict) or data.get("type") not in (2, 3):
+        return None
+    member = data.get("member")
+    user = member.get("user") if isinstance(member, dict) else data.get("user")
+    interaction, channel, person = _text(data, "id"), _text(data, "channel_id"), _text(user, "id")
+    details = data.get("data")
+    if not (interaction and channel and person and isinstance(details, dict)):
+        return None
+    # Only the bot's own direct message is one person's own. It is a channel of
+    # type 1 outside any server, with interaction context 1 when Discord says
+    # one. Anything not known to be that is not direct.
+    room = data.get("channel")
+    direct = (
+        not data.get("guild_id") and member is None
+        and isinstance(room, dict) and room.get("type") == 1
+        and data.get("context", 1) == 1
+    )
+    chat_type = ChatType.DIRECT if direct else ChatType.GROUP
+    if data["type"] == 3:
+        custom_id = _text(details, "custom_id")
+        if not custom_id:
+            return None
+        token = _text(data, "token")
+        return IncomingMessage(
+            kind=MessageKind.BUTTON_PRESS, chat_id=channel, chat_type=chat_type,
+            sender_id=person, external_id=interaction, received_at=now,
+            button_payload=custom_id,
+            callback_ref=f"{interaction}/{token}" if token else None,
+        )
+    options = details.get("options")
+    if details.get("name") != "link" or not isinstance(options, list):
+        return None
+    code = next((
+        _text(option, "value") for option in options if _text(option, "name") == "code"
+    ), "")
+    if not code:
+        return None
+    return IncomingMessage(
+        kind=MessageKind.COMMAND, chat_id=channel, chat_type=chat_type,
+        sender_id=person, external_id=interaction, received_at=now,
+        text=f"/link {code}", command="link", args=(code,),
+    )

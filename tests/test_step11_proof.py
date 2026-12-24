@@ -569,7 +569,8 @@ def _slack_body(kind: str, user: str, channel: str, text: str, stamp: str) -> by
 
 def _telegram_message(user: str, text: str) -> bytes:
     return json.dumps({
-        "message": {"message_id": 1, "text": text, "chat": {"id": user}, "from": {"id": user}},
+        "message": {"message_id": 1, "text": text, "chat": {"id": user, "type": "private"},
+                    "from": {"id": user}},
     }).encode()
 
 

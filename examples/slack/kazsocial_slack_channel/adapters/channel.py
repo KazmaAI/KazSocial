@@ -6,8 +6,18 @@ from collections.abc import Mapping
 
 from kazsocial.kernel.base import Adapter
 from kazsocial.kernel.errors import RefusedBeforeEffect
-from kazsocial.modules.channels.ports import ChannelPort
+from kazsocial.modules.channels.ports import ChannelPort, RefusedByApp
 from kazsocial_slack_channel.checks import slack_signature_ok, text_within_limit
+
+#: Errors that may pass later: too many calls, or a token an administrator can put right.
+_MAY_PASS = frozenset({
+    "ratelimited", "rate_limited", "invalid_auth", "not_authed", "token_revoked",
+    "token_expired", "account_inactive",
+})
+#: Errors of Slack's own: the message may have gone out before them.
+_UNCERTAIN = frozenset({
+    "internal_error", "fatal_error", "service_unavailable", "request_timeout",
+})
 
 
 class SlackChannel(Adapter, ChannelPort):
@@ -121,17 +131,20 @@ class SlackChannel(Adapter, ChannelPort):
         if not (payload["channel"] and payload["user"] and payload["ts"]):
             return ()
         now = datetime.now(timezone.utc)
+        # A direct message's channel id begins with D. A channel or a group,
+        # which others read, is never a member's private chat.
+        chat_type = ChatType.DIRECT if payload["channel"].startswith("D") else ChatType.GROUP
         if kind == "button":
             return (IncomingMessage(
                 kind=MessageKind.BUTTON_PRESS, chat_id=payload["channel"],
-                chat_type=ChatType.DIRECT, sender_id=payload["user"],
+                chat_type=chat_type, sender_id=payload["user"],
                 external_id=payload["ts"], received_at=now,
                 button_payload=payload["value"],
             ),)
         if kind == "message":
             return (IncomingMessage(
                 kind=MessageKind.TEXT, chat_id=payload["channel"],
-                chat_type=ChatType.DIRECT, sender_id=payload["user"],
+                chat_type=chat_type, sender_id=payload["user"],
                 external_id=payload["ts"], received_at=now,
                 text=payload["text"],
             ),)
@@ -229,7 +242,7 @@ class SlackChannel(Adapter, ChannelPort):
 
 
 async def _post(adapter, ctx, path: str, body: bytes):
-    """POST to the simulator. None when this adapter has no address."""
+    """POST one call. None when it is not known what Slack did with it."""
     import json
     from urllib.parse import urlsplit
 
@@ -238,7 +251,11 @@ async def _post(adapter, ctx, path: str, body: bytes):
     client = adapter.config.get("http")
     base = str(adapter.config.get("base_url") or "").rstrip("/")
     if client is None or not base:
-        return None
+        raise RefusedBeforeEffect(
+            "Slack has no address here, so nothing was sent. "
+            "لا عنوان لسلاك هنا، فلم يُرسل شيء.",
+            reason="no_address",
+        )
     parsed = urlsplit(base)
     response = await client.request(ctx, OutboundRequest(
         method="POST", url=f"{base}{path}", body=body, timeout_s=10.0,
@@ -246,10 +263,32 @@ async def _post(adapter, ctx, path: str, body: bytes):
         allow_http=parsed.scheme == "http",
         allow_private=bool(adapter.config.get("allow_private", False)),
     ))
+    status = getattr(response, "status", 200)
+    # Answered and not delivered: said as a refusal, never as an unknown send.
+    if status in (401, 404, 429):
+        raise _for_now()
+    if status in (400, 403):
+        raise _for_good()
     try:
         payload = json.loads(response.body.decode())
     except (AttributeError, UnicodeError, json.JSONDecodeError):
         return None
-    if not isinstance(payload, dict) or getattr(response, "status", 200) >= 400:
+    if not isinstance(payload, dict) or status >= 400:
         return None
+    # Slack answers a refused call with 200 and ok false.
+    if payload.get("ok") is False:
+        error = str(payload.get("error") or "")
+        if error in _UNCERTAIN:
+            return None
+        raise _for_now() if error in _MAY_PASS else _for_good()
     return payload
+
+
+def _for_now() -> RefusedBeforeEffect:
+    return RefusedBeforeEffect(
+        "Slack refused the call for now. رفض سلاك الطلب الآن.", reason="slack_refused_for_now",
+    )
+
+
+def _for_good() -> RefusedByApp:
+    return RefusedByApp("Slack refused the call. رفض سلاك الطلب.", reason="slack_refused")

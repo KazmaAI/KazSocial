@@ -172,7 +172,10 @@ async def _path(ready: SimpleNamespace) -> None:
         await model.wait_closed()
         await channel_server.wait_closed()
     assert urls and saw_token and all(saw_token)
-    assert all("/bot***/sendMessage" in url and _TOKEN not in url for url in urls)
+    assert all(
+        url.endswith(("/bot***/sendMessage", "/bot***/answerCallbackQuery")) and _TOKEN not in url
+        for url in urls
+    )
 
 
 async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connection_id, members, urls):
@@ -340,10 +343,9 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
         (card,),
     )
     # The presser is told the card expired (round 6b, send-9): it was silent before.
-    with pytest.raises(PolicyRefused) as late:
-        await desk.receive(ctx, _hook(_HOOK), _press(ada[1], card))
-    assert late.value.policy_id == "approval.member"
-    assert "expired" in late.value.safe_message and "انتهت" in late.value.safe_message
+    _ANSWERED.clear()
+    await desk.receive(ctx, _hook(_HOOK), _press(ada[1], card))
+    assert len(_ANSWERED) == 1 and b"expired" in _ANSWERED[0], _ANSWERED
     assert await _card_row(ready, ctx, card) == "expired"
     assert await _permits(ready, ctx, old) is False
     assert await _published(ready, ctx) == 3
@@ -385,7 +387,8 @@ def _hook(secret: str) -> dict[str, str]:
 
 def _message(user: str, chat: str, text: str) -> bytes:
     return json.dumps({
-        "message": {"message_id": 1, "text": text, "chat": {"id": chat}, "from": {"id": user}},
+        "message": {"message_id": 1, "text": text, "chat": {"id": chat, "type": "private"},
+                    "from": {"id": user}},
     }).encode()
 
 
@@ -393,7 +396,7 @@ def _press(user: str, card) -> bytes:
     return json.dumps({
         "callback_query": {
             "id": "cb", "data": f"approve:{card}", "from": {"id": user},
-            "message": {"message_id": 2, "chat": {"id": user}},
+            "message": {"message_id": 2, "chat": {"id": user, "type": "private"}},
         },
     }).encode()
 
@@ -407,13 +410,24 @@ async def _model(reader, writer) -> None:
     writer.close()
 
 
+#: What the simulated Telegram was given as the answer to each press.
+_ANSWERED: list[bytes] = []
+
+
 async def _telegram(reader, writer, urls: list[str], saw_token: list[bool]) -> None:
-    data = await reader.read(65536)
+    data = await reader.readuntil(b"\r\n\r\n")
+    size = [
+        int(item.split(b":", 1)[1]) for item in data.split(b"\r\n")
+        if item.lower().startswith(b"content-length:")
+    ]
+    said = await reader.readexactly(size[0]) if size else b""
     line = data.split(b"\r\n", 1)[0].decode()
     parts = line.split(" ")
     path = parts[1] if len(parts) > 1 else ""
     saw_token.append(f"/bot{_TOKEN}/" in path)
     urls.append(redact_secrets(path))
+    if path.endswith("/answerCallbackQuery"):
+        _ANSWERED.append(said)
     body = b'{"ok":true,"result":{"message_id":%d}}' % (len(urls))
     head = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body)
     writer.write(head + body)
@@ -736,6 +750,10 @@ class _QuietDb:
         class Session:
             async def execute(self, sql, args):
                 del sql, args
+
+            async def fetch_one(self, sql, args):
+                del sql, args
+                return {"id": new_id(), "expires_at": None}
 
             async def fetch_value(self, sql, args):
                 del args

@@ -367,11 +367,9 @@ def test_a_card_lasts_as_long_as_its_request_and_a_late_press_is_told(ready) -> 
             "update channel_approval_cards set expires_at = now() - interval '1 minute' "
             f"where id = '{card}'"
         )
-        with pytest.raises(PolicyRefused) as refused:
-            await world.desk._decide(
-                world.ctx, world.desk._connection(), sender, "approve", card,
-            )
-        said = refused.value.safe_message
+        said = await world.desk._decide(
+            world.ctx, world.desk._connection(), sender, "approve", card,
+        )
         assert "expired" in said and "انتهت" in said
         assert await repair._card_state(ready, card) == "expired"
 

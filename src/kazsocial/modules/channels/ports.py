@@ -26,6 +26,7 @@ from typing import ClassVar, NewType
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
+from kazsocial.kernel.errors import RefusedBeforeEffect
 from kazsocial.kernel.i18n import Bilingual, Locale
 from kazsocial.kernel.ids import MemberId, TenantId, WorkspaceId
 from kazsocial.kernel.paging import PageOf, PageRequest
@@ -64,6 +65,15 @@ class ChannelKind(StrEnum):
     SIGNAL = "signal"
     VIBER = "viber"
     LINE = "line"
+
+
+class RefusedByApp(RefusedBeforeEffect):
+    """The chat app answered and refused the send, and would refuse it again.
+
+    Nothing was delivered. An approval card refused this way is settled: it is
+    not tried again. Raise plain ``RefusedBeforeEffect`` when a later try may
+    pass, and neither when it is not known whether the message arrived.
+    """
 
 
 class ChatType(StrEnum):

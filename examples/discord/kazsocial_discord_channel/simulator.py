@@ -8,12 +8,7 @@ from __future__ import annotations
 
 import json
 
-from kazsocial_discord_channel.checks import parse_custom_id
 from kazsocial_discord_channel.links import LinkCodes
-
-#: The loopback endpoint a simulated deployment posts to.
-DEFAULT_ENDPOINT = "https://127.0.0.1/discord/webhooks/made-up/made-up"
-
 
 class DiscordChannelSimulator:
     """Approval cards, one-time link codes and component decisions."""
@@ -24,63 +19,26 @@ class DiscordChannelSimulator:
         self.requests: list[dict[str, object]] = []
         self._links = LinkCodes()
         self._messages = 0
-
-    def send_card(
-        self,
-        text: str,
-        draft_id: str,
-        version: str,
-        buttons: tuple[str, ...] = (),
-        custom_ids: tuple[str, ...] = (),
-    ) -> None:
-        """Record one approval card bound to the draft version it shows.
-
-        A card has buttons. The labels are the developer's. This records them.
-        Every button must name the same draft and version as the card.
-        """
-        if not str(draft_id).strip() or not str(version).strip():
-            raise ValueError("unbound card")
-        if not buttons:
-            raise ValueError("card has no buttons")
-        if custom_ids and len(custom_ids) != len(buttons):
-            raise ValueError("one custom id per button")
-        if not custom_ids:
-            custom_ids = tuple(f"{draft_id}:{version}:{label}" for label in buttons)
-        for custom_id in custom_ids:
-            parsed = parse_custom_id(custom_id)
-            if parsed is None or parsed[0] != draft_id or parsed[1] != version:
-                raise ValueError("unbound card")
-        self.cards.append({
-            "text": text,
-            "draft_id": draft_id,
-            "version": version,
-            "buttons": tuple(buttons),
-            "custom_ids": tuple(custom_ids),
-        })
+        self._presses = 0
 
     def click(self, card_index: int, label: str, user_id: str) -> dict[str, object]:
-        """Record the decision one staff member made on one card.
-
-        The decision is read from the button's custom id, so it names the same
-        draft version the card showed. The adapter does not tally it.
-        """
-        card = self.cards[card_index]
-        labels = card["buttons"]
-        try:
-            index = labels.index(label)  # type: ignore[union-attr]
-        except (AttributeError, ValueError):
-            raise ValueError("unknown button") from None
-        parsed = parse_custom_id(card["custom_ids"][index])  # type: ignore[index]
-        if parsed is None or parsed[0] != card["draft_id"] or parsed[1] != card["version"]:
-            raise ValueError("card and button disagree")
-        decision = {
-            "draft_id": parsed[0],
-            "version": parsed[1],
-            "decision": parsed[2] or "unknown",
-            "user_id": user_id,
+        """The interaction Discord sends when one person presses one button."""
+        row = self.cards[card_index]["components"][0]["components"]  # type: ignore[index]
+        custom_id = next((b["custom_id"] for b in row if b["label"] == label), None)
+        if custom_id is None:
+            raise ValueError("unknown button")
+        self._presses += 1
+        press = {
+            "id": f"made-up-interaction-{self._presses}",
+            "token": "made-up-interaction-token",
+            "type": 3,
+            "channel_id": self.cards[card_index]["channel_id"],
+            "channel": {"id": self.cards[card_index]["channel_id"], "type": 1},
+            "user": {"id": user_id},
+            "data": {"component_type": 2, "custom_id": custom_id},
         }
-        self.decisions.append(decision)
-        return decision
+        self.decisions.append(press)
+        return press
 
     def issue_code(self, member: str) -> str:
         """A fresh code for one member. Another member gets another code."""
@@ -103,13 +61,14 @@ class DiscordChannelSimulator:
         self.requests.append({"url": url, "payload": payload})
         if not url.startswith("https://127.0.0.1/"):
             return OutboundResponse(status=403, headers={}, body=b"{}")
-        if isinstance(payload, dict) and payload.get("type") == 1:
-            return OutboundResponse(status=200, headers={}, body=b'{"type": 1}')
+        if url.endswith("/callback"):
+            return OutboundResponse(status=204, headers={}, body=b"")
+        if not url.endswith("/messages"):
+            return OutboundResponse(status=200, headers={}, body=b"{}")
         self._messages += 1
-        answer = {
-            "id": f"made-up-message-{self._messages}",
-            "channel_id": "made-up-chat",
-        }
+        channel = url.rsplit("/", 2)[1]
+        self.cards.append({"channel_id": channel, **payload})
+        answer = {"id": f"made-up-message-{self._messages}", "channel_id": channel}
         return OutboundResponse(
             status=200, headers={}, body=json.dumps(answer).encode("utf-8"),
         )
