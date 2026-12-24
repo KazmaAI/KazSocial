@@ -10,7 +10,7 @@
 -- the stored message no erasure would ever find the copy. Everything is scoped
 -- to the organisation and the account.
 --
--- The locks are those of 0045's order: the account's row for share, then the
+-- The locks are those of 0049's order: the account's row for share, then the
 -- message's id, then its author's id, as intake, deletion and erasure take
 -- them. A writer and a deletion therefore cannot pass each other.
 
