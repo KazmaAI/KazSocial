@@ -16,6 +16,19 @@ Branch `r6b-check`, 24 December 2026. Tests: `tests/test_round6b_check.py`.
 | modules-16 | A network named otherwise than `.network` passed with no governor settings. | The check and startup refuse a `NETWORKS` id that does not end in `.network`. |
 | modules-17 | A test file skipped at import left the run clean. | `scripts/run_tests.py` stops when a written test is not collected. |
 
+## The review of these repairs
+
+| Fault | Was | Holds now |
+|---|---|---|
+| Generated columns in the placed row | A `not null` generated or identity-always column was named in the insert, so a correct module of any kind was refused. | No insert of the check names one. A `ROWS` value for one is refused by name. |
+| One `ROWS` value in two rows | A unique column named in `ROWS` failed the control insert, and the rehearsal row kept the probe. | The control takes the check's own word where the column accepts it; a unique column with one value only is named. |
+| Quoted column | Dropped, so a table holding words could count as holding none. | A column name that is not plain lower-case is refused by name. |
+| Empty generated column | The advice was to put it in `ROWS`, which cannot work; `draft_key` could never pass. | One computed from no words is not a copy. Otherwise its sources are named. |
+| Definer writes | `begin atomic`, `truncate`, `merge`, quoted names and other schemas were missed. | The whole definition of every definer function is read. |
+| Short `external_id` | The made-up id did not fit and every column was blamed. | The ids are cut to its length; a type that takes none is named. |
+| Domain CHECK | The column counted as a copy. | A CHECK of literals on the column's domain closes it. |
+| Missing reference without `KeyError` | No hint. | `RefusedBeforeEffect` from a method with a connection names `fixtures.CONNECTION`. |
+
 ## Choices
 
 - `vector` and number types are not copies. An embedding holds no words, but it
@@ -27,7 +40,10 @@ Branch `r6b-check`, 24 December 2026. Tests: `tests/test_round6b_check.py`.
 ## Still open
 
 - The deletion proof does not read global tables. A `security definer` function
-  that writes one through dynamic SQL is not seen.
+  that writes one through dynamic SQL, or by calling another function, is not
+  seen.
+- A module whose tables refuse a delete keeps the proof's rehearsal row, and a
+  unique content column in such a table is still refused beside it.
 - A generated column that is not empty when its sources are (a hash of the
   text) is refused.
 - A domain over a domain is treated as a type the check cannot write, so it

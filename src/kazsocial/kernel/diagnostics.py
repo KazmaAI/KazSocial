@@ -432,6 +432,21 @@ CODES: dict[str, Code] = {
         'Fill a global table from a migration only. Grant no write on it.',
         'املأ الجدول المشترك من ترحيل فقط، ولا تمنح عليه كتابة.',
     ),
+    'column_not_plain': Code(
+        'اسم عمود ليس اسما بسيطا بأحرف صغيرة. {detail}',
+        'Rename the column to lower-case letters, digits and underscores.',
+        'سمّ العمود بأحرف صغيرة وأرقام وشرطات سفلية.',
+    ),
+    'external_id_refused': Code(
+        'تعذّر كتابة معرّف الفحص في external_id. {detail}',
+        'Make external_id a text column that takes any id the network sends.',
+        'اجعل external_id عمودا نصيا يقبل أي معرّف ترسله الشبكة.',
+    ),
+    'generated_in_rows': Code(
+        'عمود مولَّد له قيمة في fixtures.ROWS. {detail}',
+        'Take the value out of ROWS and give it to the columns it is computed from.',
+        'أزل القيمة من ROWS وأعطها للأعمدة التي يُحسب منها.',
+    ),
     'could_not_be_written_before': Code(
         'تعذّر كتابة نص الفحص قبل الحذف. {detail}',
         'The proof writes one text before the tombstone. '

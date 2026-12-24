@@ -1104,18 +1104,33 @@ supplies values only: it never exempts a column from the deletion proof. The
 proof reads the database catalogue. Every column can hold words, and so is a
 content copy, unless its type holds none (uuid, numbers, bool, dates and times,
 inet, vector, ranges of numbers or dates, and arrays of these) or the database
-itself limits it to a closed set: an enum type or a CHECK of literals. Arrays,
+itself limits it to a closed set: an enum type, or a CHECK of literals on the
+table or on the column's own domain (not on a domain under it). Arrays,
 `json`, `jsonb`, `bytea`, `xml`, `citext`, `char(n)`, `varchar(n)` and
 `tsvector` are copies. A foreign key does not close a column. `id` and
-`external_id` are ids, not copies. A module whose tables hold no content copy
+`external_id` are ids, not copies. A column name is lower-case letters, digits
+and underscores: the check refuses one that needs quotes. A module whose tables
+hold no content copy
 needs no `on_network_deletion` and no deletion trigger. Write the CHECK in the
 `create table`, as `check (state in ('open', 'closed'))`: the check reads it
 there.
 
 The proof writes a probe in the column's own type, cut to its declared length.
 A deletion leaves `''` or NULL; `{}`, `[]`, `""` or `null` in `json` and
-`jsonb`; empty `bytea`; an empty array. A generated column is read and never
-written, so it must be empty once its sources are. For a column with a format
+`jsonb`; empty `bytea`; an empty array. `external_id` is text: the check's
+made-up ids are cut to its declared length.
+
+A generated column (and an identity column that is always generated) is in no
+insert of the check, and `ROWS` may not give it a value. One computed only from
+columns that can hold no words, such as `coalesce(draft_id::text, '')`, is not
+a copy. Any other is read: the probe written in its sources must fill it, so
+give a source a `ROWS` value that does, and it must be empty once they are.
+
+`ROWS` gives the probe. A second row beside it takes the check's own word where
+the column accepts it, so a unique column named in `ROWS` still works; one that
+accepts only the `ROWS` value cannot be proved, and the check names it.
+
+For a column with a format
 constraint (a length or a pattern), or of a type of your own, give the probe in
 ROWS as the text the database casts, such as `"(back,front)"` for a composite;
 the check names the column it cannot write. When in doubt, the column is a
@@ -1125,8 +1140,9 @@ content copy, and a tombstone must clear it.
 organisation: no `tenant_id`, no row security, and no deletion proof. The
 runtime role may only read it, so fill it from a migration and put nothing a
 network sent in it. The check refuses one that a grant to everyone or a
-`security definer` function could write. It cannot see a write that such a
-function builds as dynamic SQL.
+`security definer` function, in any schema, could write (`insert`, `update`,
+`delete`, `merge`, `truncate`). It cannot see a write that such a function
+builds as dynamic SQL, or makes by calling another function.
 
 **The signed webhook.** A wired `verify_webhook` also needs `SIGNED_WEBHOOK`
 in that file. The check accepts the fixture, refuses an altered body, and

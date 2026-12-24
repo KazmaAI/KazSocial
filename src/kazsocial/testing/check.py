@@ -675,7 +675,7 @@ def _insert_sql(
             "Name the table with lowercase letters and underscores.",
             "سمّ الجدول بأحرف صغيرة وشرطات سفلية.",
         )
-    from kazsocial.testing.deletion import _types
+    from kazsocial.testing.deletion import _types, _unplain, plain_problem
 
     columns = _columns(table)
     if not columns:
@@ -685,9 +685,22 @@ def _insert_sql(
             "Create the table in migrations/.",
             "أنشئ الجدول في migrations/.",
         )
+    for name in _unplain([name for name, *_rest in columns]):
+        return explain(plain_problem(table, name))
+    types = _types(lambda sql: _psql(_DATABASE, sql), table)
     names: list[str] = []
     values: list[str] = []
     for name, nullable, default, udt in columns:
+        if types[name].generated:
+            # The database computes it, so no insert names it.
+            if overrides and name in overrides:
+                return explain(note(
+                    "generated_in_rows",
+                    f"{table}.{name} is generated, and fixtures.ROWS gives it a value. "
+                    "Give the value to the columns it is computed from",
+                    detail=f"{table}.{name}",
+                ))
+            continue
         if overrides and name in overrides:
             names.append(name)
             values.append(_sql_text(overrides[name]))
@@ -696,9 +709,7 @@ def _insert_sql(
         if value is _SKIP:
             continue
         if value == "check" and udt in {"varchar", "bpchar"}:
-            value = value[:_types(lambda sql: _psql(_DATABASE, sql), table)[name].length]
-        if not name.isidentifier():
-            continue
+            value = value[:types[name].length]
         names.append(name)
         values.append(_sql_text(value))
     return f"insert into {table} ({', '.join(names)}) values ({', '.join(values)});"
@@ -786,15 +797,19 @@ def _probe_value(udt: str) -> object:
 
 def _probe_row(table: str, fixtures: dict[str, object] | None) -> dict[str, object]:
     """Fixture values, plus a typed value for each unique column the fixture does not set."""
-    from kazsocial.testing.deletion import _foreign_columns
+    from kazsocial.testing.deletion import _foreign_columns, _types
 
     row = dict(fixtures or {})
-    types = {name: udt for name, _nullable, _default, udt in _columns(table)}
+    udts = {name: udt for name, _nullable, _default, udt in _columns(table)}
+    types = _types(lambda sql: _psql(_DATABASE, sql), table)
     foreign = _foreign_columns(lambda sql: _psql(_DATABASE, sql), table)
     for name in sorted(_unique_names(table)):
         if name in row or name in {"tenant_id", "account_id", "id"} or name in foreign:
             continue
-        row[name] = _probe_value(types.get(name, "text"))
+        if types[name].generated:
+            continue
+        value = _probe_value(udts.get(name, "text"))
+        row[name] = value[:types[name].length] if isinstance(value, str) else value
     return row
 
 
@@ -1068,13 +1083,19 @@ def _shared_tables(module: ModuleInfo) -> list[Explained]:
                 f"{module.id}: {table}: a global table has tenant_id",
             )))
             continue
+        # A write in a function's whole definition: any schema, a quoted or
+        # qualified name, and a body written in SQL's own form.
+        written = (
+            r"\m(insert\s+into|update|delete\s+from|merge\s+into)\s+(only\s+)?"
+            r'("?\w+"?\s*\.\s*)?"?' + table + r'(?!\w)|\mtruncate\M[^;]*\m' + table + r"\M"
+        )
         writable = _psql(_DATABASE, (
             f"select has_table_privilege('{_ROLE}', 'public.{table}', "
             "'insert, update, delete, truncate') or "
             f"has_any_column_privilege('{_ROLE}', 'public.{table}', 'insert, update') or "
-            "exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace "
-            "where n.nspname = 'public' and p.prosecdef and p.prosrc ~* "
-            f"'(insert\\s+into|update|delete\\s+from)\\s+(only\\s+)?(public\\.)?{table}\\M');"
+            "exists (select 1 from pg_proc p where case when p.prosecdef "
+            "and p.prokind in ('f', 'p') then pg_get_functiondef(p.oid) ~* "
+            f"'{written}' else false end);"
         )).strip()
         if writable != "f":
             out.append(explain(note(

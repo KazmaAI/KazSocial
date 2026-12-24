@@ -46,6 +46,8 @@ _NO_WORDS = frozenset({
 #: Types that take a word as it is written.
 _WORDS = frozenset({"text", "varchar", "bpchar", "citext", "name", "char"})
 _NOT_COPY = frozenset({"external_id", "id"})
+#: A column name the statements of the check can write without quoting it.
+_PLAIN = re.compile(r"[a-z_][a-z0-9_]*")
 #: The probe word, the control word, and another word for a refused probe.
 _PROBES = ("back", "control", "front")
 _LITERAL = r"'((?:[^']|'')*)'"
@@ -66,9 +68,22 @@ def _columns(run: Callable[[str], str], table: str) -> list[tuple[str, str]]:
         if "|" not in line:
             continue
         name, udt = line.split("|", 1)
-        if name.isidentifier():
-            found.append((name, udt))
+        found.append((name, udt))
     return found
+
+
+def _unplain(columns: Sequence[str]) -> list[str]:
+    """Names a statement would have to quote. The check writes none of them."""
+    return [name for name in columns if not _PLAIN.fullmatch(name)]
+
+
+def plain_problem(table: str, column: str) -> str:
+    return note(
+        "column_not_plain",
+        f"{table}.{column}: a column name must be a plain lower-case name "
+        "(letters, digits and underscores), so the check can write it",
+        detail=f"{table}.{column}",
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,6 +198,55 @@ def _checks(run: Callable[[str], str], table: str) -> list[str]:
         f"where n.nspname = 'public' and r.relname = '{table}' and c.contype = 'c';"
     )
     return [line.strip() for line in run(query).splitlines() if line.strip()]
+
+
+def _domain_checks(run: Callable[[str], str], table: str) -> list[str]:
+    """The CHECKs of each column's domain, with the column's name for ``VALUE``.
+
+    A domain over a domain is not read, so its column stays a copy.
+    """
+    query = (
+        "select a.attname || '|' || pg_get_constraintdef(c.oid) from pg_attribute a "
+        "join pg_class r on r.oid = a.attrelid "
+        "join pg_namespace n on n.oid = r.relnamespace "
+        "join pg_constraint c on c.contypid = a.atttypid and c.contype = 'c' "
+        "and c.convalidated "
+        f"where n.nspname = 'public' and r.relname = '{table}' "
+        "and a.attnum > 0 and not a.attisdropped;"
+    )
+    found: list[str] = []
+    for line in run(query).splitlines():
+        name, bar, definition = line.strip().partition("|")
+        if bar and _PLAIN.fullmatch(name):
+            found.append(re.sub(r"\bVALUE\b", name, definition))
+    return found
+
+
+def _sources(
+    run: Callable[[str], str], table: str, names: Sequence[str],
+) -> dict[str, tuple[str, ...]]:
+    """Generated column -> the columns its expression names.
+
+    A word of the expression that is also a column name counts, so the answer
+    can name too many columns and never too few.
+    """
+    query = (
+        "select a.attname || '|' || translate(pg_get_expr(d.adbin, d.adrelid), E'\\n\\r', '  ') "
+        "from pg_attribute a "
+        "join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum "
+        "join pg_class r on r.oid = a.attrelid "
+        "join pg_namespace n on n.oid = r.relnamespace "
+        f"where n.nspname = 'public' and r.relname = '{table}' and a.attgenerated <> '';"
+    )
+    found: dict[str, tuple[str, ...]] = {}
+    for line in run(query).splitlines():
+        name, bar, expression = line.strip().partition("|")
+        if not bar:
+            continue
+        # A string and a one-word cast are not columns.
+        words = set(_WORD.findall(re.sub(r"::\w+", " ", re.sub(_LITERAL, " ", expression))))
+        found[name] = tuple(other for other in names if other != name and other in words)
+    return found
 
 
 def _plain(definition: str) -> str:
@@ -447,7 +511,7 @@ def _content_columns(
     """
     types = _types(run, table, columns)
     definitions = _checks(run, table)
-    closed = _closed_columns(definitions)
+    closed = _closed_columns([*definitions, *_domain_checks(run, table)])
     text_names = {
         name for name, _udt in columns
         if types[name].base in _WORDS and not types[name].array
@@ -466,6 +530,10 @@ def _content_columns(
         if types[name].holds_words and name not in _NOT_COPY
         and name not in closed and name not in forms
     ]
+    # A generated column computed only from what holds no words is not a copy.
+    sources = _sources(run, table, [name for name, _udt in columns])
+    worded = {name for name, _udt in columns if types[name].holds_words} - closed - forms
+    names = [name for name in names if name not in sources or worded & set(sources[name])]
     if "body" in names:
         names.remove("body")
         names.insert(0, "body")
@@ -488,6 +556,7 @@ def content_tables(
     )
     found: list[tuple[str, tuple[str, ...]]] = []
     for name in names:
+        # A quoted column that holds words is listed too: the proof names it.
         columns = _content_columns(run, name, _columns(run, name))
         if columns:
             found.append((name, columns))
@@ -600,7 +669,8 @@ def _fresh_unique(
     for name in sorted(_unique_columns(run, table)):
         if name in reserved or name in keep or name in foreign:
             continue
-        found[name] = _typed_token(types.get(name, "text"))
+        width = _types(run, table)[name].length
+        found[name] = _typed_token(types.get(name, "text"))[:width]
     return found
 
 
@@ -667,6 +737,8 @@ def prove_deletion(
     if not tables:
         return []
     for table, columns in tables:
+        for column in _unplain(columns):
+            return [plain_problem(table, column)]
         item = _prove_table(run, module, table, columns, tenant, account, values)
         if item:
             return [item]
@@ -680,7 +752,7 @@ def _words(
 
     ``fixtures.ROWS`` supplies the probe of any column it names, unless its
     value holds nothing. A column of a type the proof cannot write has only
-    that value.
+    that value. A generated column has none: it is never written.
     """
     probe: dict[str, str] = {}
     control: dict[str, str] = {}
@@ -692,7 +764,10 @@ def _words(
         made = [_value(kind, word) for word in _PROBES]
         given = declared.get(column)
         if isinstance(given, str) and given not in _cleared(kind):
-            probe[column] = control[column] = given
+            probe[column] = given
+            # A second word, where the column takes one: a unique column does
+            # not take the same value in two rows.
+            control[column] = made[1] if made[1] is not None else given
             other[column] = made[2] if made[2] is not None else given
         elif made[0] is None:
             return column
@@ -727,6 +802,30 @@ def _unwritten(
         f"{module.id}: the probe text could not be written before the deletion in {where} "
         f"({kinds}). Give fixtures.ROWS[{table!r}] a value each column accepts.",
         detail=where,
+    )
+
+
+def _takes(
+    run: Callable[[str], str], table: str, row_id: str, column: str, word: str, kind: _Type,
+) -> bool:
+    """Whether the column accepts *word* and keeps it."""
+    if not _assign(run, table, row_id, [f"{column} = {_sql(word)}"]):
+        return False
+    return not _holds({column: kind}, {column: _read(run, table, column, row_id, kind)},
+                      {column: word})
+
+
+def _left_empty(
+    module: ModuleInfo, table: str, column: str, sources: Mapping[str, tuple[str, ...]],
+) -> str:
+    """A generated column the probe did not fill: the value belongs to its sources."""
+    named = ", ".join(sources.get(column, ())) or "its sources"
+    return note(
+        "could_not_be_written_before",
+        f"{module.id}: {table}.{column} is generated and stayed empty after the probe. "
+        f"Give fixtures.ROWS[{table!r}] a value for {named} that fills it; "
+        "a generated column takes none itself",
+        detail=f"{table}.{column}",
     )
 
 
@@ -772,14 +871,28 @@ def _prove_table(
     target_id = _one_id(run, table, tenant)
     if not target_id:
         return note("found_no_row", f"{module.id}: the deletion proof found no row")
-    external = "obj-" + uuid.uuid4().hex
-    control_external = "ctl-" + uuid.uuid4().hex
+    # A made-up id is cut to the length the column declares.
+    width = types["external_id"].length if "external_id" in names else None
+    external = ("obj-" + uuid.uuid4().hex)[:width]
+    control_external = ("ctl-" + uuid.uuid4().hex)[:width]
     control_id = str(uuid.uuid4())
     words = _words(columns, types, rows.get(table, {}))
     if isinstance(words, str):
         return _unwritten(module, table, (words,), types)
     probe, control, other_word = words
     extra = [f"external_id = {_sql(external)}"] if "external_id" in names else []
+    if extra and not _assign(run, table, target_id, extra):
+        return note(
+            "external_id_refused",
+            f"{module.id}: the check's made-up id could not be written in {table}.external_id. "
+            "external_id must be text that takes any id the network sends",
+            detail=f"{table}.external_id",
+        )
+    for column, word in control.items():
+        kind = types[column]
+        if word != probe[column] and column in rows.get(table, {}) \
+                and not _takes(run, table, target_id, column, word, kind):
+            control[column] = probe[column]
     written = _write_probe(run, table, target_id, probe, extra)
     target = _stored(run, table, columns, target_id, types)
     wrong = _holds(types, target, probe)
@@ -789,19 +902,35 @@ def _prove_table(
                 column for column, word in probe.items()
                 if not _write_probe(run, table, target_id, {column: word})
             ]
-        return _unwritten(module, table, wrong or columns, types)
+        empty = [column for column in wrong if types[column].generated]
+        if written and empty == wrong:
+            return _left_empty(module, table, empty[0], _sources(run, table, sorted(names)))
+        wrong = [column for column in wrong if not types[column].generated]
+        return _unwritten(module, table, wrong or list(probe) or columns, types)
     overrides = {"id": control_id, **control}
     if "external_id" in names:
         overrides["external_id"] = control_external
     try:
         _insert_copy(run, table, target_id, overrides)
     except RuntimeError:
+        unique = _unique_columns(run, table)
+        same = [column for column in probe if column in unique and control[column] == probe[column]]
+        if same:
+            where = ", ".join(f"{table}.{column}" for column in same)
+            return note(
+                "could_not_be_written_before",
+                f"{module.id}: a second row could not be written beside the first: {where} is "
+                "unique and accepts only the fixtures.ROWS value, not the check's own word",
+                detail=where,
+            )
         return note("could_not_be_written_before",
                     f"{module.id}: an insert failed before a tombstone")
     beside = _stored(run, table, columns, control_id, types)
     for column in _holds(types, beside, control):
-        # The insert did not keep it: the comparison below must fail.
-        beside[column] = control.get(column, "")
+        # The insert did not keep it: the comparison below must fail. A generated
+        # column was not written, and stays as the database computed it.
+        if column in control:
+            beside[column] = control[column]
     tombstone_id = str(uuid.uuid4())
     subject = external if "external_id" in names else control_external
     _tombstone(run, tombstone_id, tenant, account, subject)
@@ -884,12 +1013,18 @@ def _prove_table(
         try:
             _insert_copy(run, table, control_id, {
                 "id": rehearsal,
-                "external_id": "reh-" + uuid.uuid4().hex,
+                "external_id": ("reh-" + uuid.uuid4().hex)[:width],
                 **probe,
             })
         except RuntimeError:
             return note("could_not_be_written_before",
                     f"{module.id}: an insert failed before a tombstone")
+        # The rehearsal row holds the probe. Left there, a unique column would
+        # refuse the next insert, and the last write, instead of the deletion.
+        try:
+            run(f"delete from {table} where id = {_sql(rehearsal)};")
+        except RuntimeError:
+            pass  # The module keeps its rows. The proof goes on beside this one.
         inserted = str(uuid.uuid4())
         try:
             _insert_copy(run, table, control_id, {

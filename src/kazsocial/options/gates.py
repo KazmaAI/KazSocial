@@ -27,7 +27,7 @@ from uuid import UUID, uuid4
 
 from kazsocial.kernel.diagnostics import note
 from kazsocial.kernel.base import is_pure
-from kazsocial.kernel.errors import NotWired
+from kazsocial.kernel.errors import NotWired, RefusedBeforeEffect
 from kazsocial.kernel.loader import find_builtin
 from kazsocial.options.model import Area, Option, Status
 from kazsocial.kernel.base import Adapter, Port, is_tenantless
@@ -1997,7 +1997,7 @@ def stub_problems(
                         out.append(f"{where}.{name}: raised {type(exc).__name__}, not NotWired")
                     elif _outside_adapter(cls):
                         said = wired_failure(f"{where}.{name}", cls, exc)
-                        if isinstance(exc, KeyError) and (
+                        if isinstance(exc, KeyError | RefusedBeforeEffect) and (
                             "connection" in inspect.signature(method).parameters
                         ):
                             said = note(

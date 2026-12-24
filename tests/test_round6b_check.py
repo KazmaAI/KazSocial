@@ -606,8 +606,8 @@ def test_an_external_id_that_takes_no_made_up_id(tmp_path: Path, declared: str, 
     if value is not None:
         # The trigger and the seed follow the column's type.
         sql = sql.replace("external_id text not null", "external_id uuid not null")
-        sql = sql.replace("external_id = NEW.external_id", "external_id::text = NEW.external_id")
         sql = sql.replace("d.external_id = NEW.external_id", "d.external_id = NEW.external_id::text")
+        sql = sql.replace("and external_id = NEW.external_id", "and external_id::text = NEW.external_id")
         sql = sql.replace("'seed'", f"'{value}'")
     else:
         sql = sql.replace("external_id text not null", "external_id varchar(32) not null")
