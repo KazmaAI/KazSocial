@@ -1,4 +1,4 @@
--- 0005_tenant_hold: whether any legal hold on the organisation is still in force.
+-- 0007_tenant_hold: whether any legal hold on the organisation is still in force.
 -- A purge removes everything, so every hold stops it, whatever it names.
 create function kazsocial_tenant_on_hold(p_tenant uuid)
     returns boolean
