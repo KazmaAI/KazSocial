@@ -1145,7 +1145,18 @@ What you return is applied as a deletion by webhook: `DeletionKind.CONTENT`
 names a message, `PERSON` the person's platform id. Raise on any failure: it
 deletes nothing and moves no mark. `CredentialsRefused` asks for a new sign-in,
 and one account's read has 15 seconds. A network that reports deletions by
-webhook leaves `deletions` unwired. *`build_runtime` does not yet give the job
+webhook leaves `deletions` unwired. One item is a `NetworkDeletion`
+(`from kazsocial.modules.conversations.ports`):
+
+<!-- contract:deletion -->
+| Field | Type | Default |
+|---|---|---|
+| `kind` | `DeletionKind` | `-` |
+| `external_id` | `str` | `-` |
+| `deleted_at` | `datetime` | `-` |
+<!-- /contract:deletion -->
+
+*`build_runtime` does not yet give the job
 its part (`host`); until it does, nothing is asked.*
 
 **A reply refused before anybody was asked.** A floor, a closed reply window, a
@@ -3318,7 +3329,9 @@ A card lasts as long as its approval request, and the core fills
 
 **The parsed message.** `parse_webhook` returns `IncomingMessage` items; it
 does not return a record of your own. `button_payload` is what the button
-carried, and `callback_ref` is what `acknowledge` takes. For a network,
+carried, and `callback_ref` is what `acknowledge` takes. `thread_ref` is kept
+with the message, but the core does not yet answer inside a thread: a typed
+command is answered in the chat, and `start_thread` is never called. For a network,
 `receive` returns `ReceivedInteraction` items instead.
 
 <!-- contract:parsed-message -->

@@ -1024,6 +1024,16 @@ async def answer_delivery(self, headers, body) -> DeliveryAnswer | None:
 التي تبلّغ بالحذف عبر الخطاف تترك `deletions` غير موصلة. *`build_runtime` لا
 يعطي المهمة جزءها (`host`) بعد؛ وحتى يفعل لا يُسأل شيء.*
 
+والعنصر الواحد `NetworkDeletion` (`from kazsocial.modules.conversations.ports`):
+
+<!-- contract:deletion -->
+| الحقل | النوع | الافتراضي |
+|---|---|---|
+| `kind` | `DeletionKind` | `-` |
+| `external_id` | `str` | `-` |
+| `deleted_at` | `datetime` | `-` |
+<!-- /contract:deletion -->
+
 **رد رُفض قبل أن يُسأل أحد.** قاعدة أو مهلة رد مغلقة أو قاعدة للضابط أو غياب مكتب
 اعتماد قد تنهي تدفقا مطابقا قبل أن يُسأل أحد. يبقى تشغيل مرفوض وحدث واحد
 `flows.run_refused` بالسبب. ومع القاعدة يحمل الحدث عنوانها المعلن ومعرّفها،
@@ -3004,7 +3014,7 @@ deletions(ctx: Context, account_id: ConnectedAccountId, since: datetime) -> tupl
 
 **الرسالة المحللة.** `parse_webhook` يرجع عناصر `IncomingMessage`، لا سجلا من عندك.
 `button_payload` ما حمله الزر، و`callback_ref` ما يأخذه `acknowledge`. وللشبكة يرجع
-`receive` عناصر `ReceivedInteraction` بدلا منها.
+`receive` عناصر `ReceivedInteraction` بدلا منها. ويحفظ `thread_ref` مع الرسالة، لكن النواة لا تجيب داخل الخيط بعد: يجاب الأمر المكتوب في المحادثة، ولا ينادى `start_thread`.
 
 <!-- contract:parsed-message -->
 | الحقل | النوع | الافتراضي |

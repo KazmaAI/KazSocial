@@ -27,6 +27,7 @@ from kazsocial.modules.channels.ports import (
 )
 from kazsocial.modules.conversations.ports import (
     ConnectedAccount,
+    NetworkDeletion,
     NetworkPort,
     OutgoingContent,
     ReceivedInteraction,
@@ -165,6 +166,7 @@ def _blocks(lang: str) -> dict[str, list[str]]:
             Button, lang, titled=True,
         ),
         "parsed-message": _field_table(IncomingMessage, lang),
+        "deletion": _field_table(NetworkDeletion, lang),
         "acknowledge": _parameter_table(ChannelPort.acknowledge, lang),
         "methods": _method_blocks(),
         "received": _field_table(ReceivedInteraction, lang),
