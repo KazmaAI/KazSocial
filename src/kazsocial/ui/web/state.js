@@ -19,6 +19,10 @@ export const state = {
   go: () => {},
   redraw: () => {},
   menuChanged: () => {},
+  // Back from a platform's sign-in page with its code. Read here, before the accounts
+  // screen takes the code out of the address bar and keeps it in memory.
+  cameBack: location.pathname === "/network-accounts"
+    && new URLSearchParams(location.search).has("code"),
   signOut: async () => {},
   signedIn: async () => {},
 };

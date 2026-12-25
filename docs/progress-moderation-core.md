@@ -200,22 +200,23 @@ What the routes lack:
 
 No test run. Compile, collect-only, the catalogue check and `rules.py` only.
 
-Built: the first-use page (`/onboarding`, menu entry until all is done and nothing is held,
-reachable from Settings); accounts of the other networks on the accounts screen; model
-provider, route and limit forms. Also written and not looked at in a browser: roles,
-workspaces, settings by name, a new way of writing, word-list entries, subjects, consents,
-correction, the export files (`download.js`).
+Built: the first-use page (`/onboarding`); accounts of the other networks; model provider,
+route and limit forms; roles, workspaces, settings by name, a way of writing, word-list
+entries, subjects, consents, correction, the export files (`download()` in `api.js`), the
+settings file out and back, and a notice when a sign-in returns while signed out.
+
+Looked at in a browser with made-up data: Arabic light wide, English dark wide and phone.
+Pictures of first use, accounts, models and settings are in `ui-preview/staff-screens`.
 
 Holds: opening the first-use page sends nothing; "hold" and "start" use the stop switch of
-the whole organisation; the sign-in code leaves the address bar as soon as it is read.
+the whole organisation.
 
 Open:
 
-- No route lists the installed networks and what each asks: `pages/networks.js` holds the
-  three in `KINDS`. Wanted: `GET networks` with id, sign-in or keys, and the fields.
+- `POST tenant/export` has no handler: its button is in `LATER`. There is no route that
+  takes an organisation back in.
 - A new organisation does not start held; the person presses "Hold everything" first.
-- Coming back from a sign-in page while signed out loses the code.
+- A sign-in return is kept in the tab's memory only: reloading loses it (the notice says so).
+  X's callback is a `GET` of the API, so signed out it answers 401 with no page.
 - No handler: change a member, send an invitation again, join requests, refuse a privacy
   request, remove a word list or a check policy.
-- No screen: settings file export and import, organisation export, "a member changed".
-- No pictures were saved to `ui-preview/staff-screens`.
