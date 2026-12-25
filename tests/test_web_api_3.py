@@ -165,3 +165,40 @@ def test_a_providers_key_and_its_place_are_never_given_back() -> None:
         assert str(reference.id) not in str(body)
 
     run(scenario())
+
+
+def test_a_rule_route_gives_the_service_only_the_rights_held() -> None:
+    seen: list = []
+
+    class Policies:
+        async def templates(self, ctx):
+            seen.append(ctx.permissions)
+            return ()
+
+    async def scenario() -> None:
+        for allowed, held in ((True, {"approval.view"}), (False, None)):
+            app = _app(allowed=allowed, approval_policies=Policies())
+            status, _, _ = await _call(app, "GET", "/v1/approval-policies/templates")
+            assert status == (200 if allowed else 403)
+            assert seen == ([frozenset(held)] if allowed else [frozenset({"approval.view"})])
+
+    run(scenario())
+
+
+def test_a_key_of_another_member_is_not_revoked_as_ones_own() -> None:
+    revoked: list = []
+    other = SimpleNamespace(id=uuid4(), member_id=uuid4())
+
+    class Keys:
+        async def list_api_keys(self, ctx, page):
+            return SimpleNamespace(items=(other,), next_cursor=None)
+
+        async def revoke_api_key(self, ctx, key_id):
+            revoked.append(key_id)
+
+    async def scenario() -> None:
+        app = _app(machine_access=Keys())
+        status, _, _ = await _call(app, "DELETE", f"/v1/me/api-keys/{other.id}")
+        assert status == 404 and revoked == []
+
+    run(scenario())

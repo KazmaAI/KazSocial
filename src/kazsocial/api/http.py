@@ -18,8 +18,8 @@ import json
 import logging
 import re
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from dataclasses import dataclass, field, replace
+from datetime import date, datetime, time, timezone
 from enum import Enum
 from urllib.parse import parse_qsl
 from uuid import UUID, uuid4
@@ -107,7 +107,7 @@ def plain(value: object) -> object:
         return value.value
     if isinstance(value, UUID):
         return str(value)
-    if isinstance(value, datetime):
+    if isinstance(value, (date, time)):
         return value.isoformat()
     return value
 
@@ -409,6 +409,10 @@ class Application:
             credential = await self._authenticate(request, changes)
         if large:
             request.body = await self._body(receive, headers, large)
+        if handler is not None and handler.asks and request.ctx is not None:
+            held = [p for p in handler.asks
+                    if await self.deps.may(request.ctx, request.ctx.actor.id, p, None)]
+            request.ctx = replace(request.ctx, permissions=frozenset(held))
         if handler is None:
             raise errors.NotWired(route.option_id)
         if credential and request.ctx is not None:

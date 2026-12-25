@@ -32,6 +32,7 @@ from kazsocial.modules.storage.ports import PutOptions
 UPLOAD_BYTES = 20 * 1024 * 1024
 UPLOAD_BODY = UPLOAD_BYTES * 4 // 3 + 4096
 EXPORT_BYTES = 10 * 1024 * 1024
+_DSR = ("privacy.view", "dsr.manage")
 
 
 async def _ask(deps, r, permission: str, name: str, method: str, *args, **kwargs):
@@ -302,7 +303,7 @@ def _subject(r) -> DataSubject:
     return DataSubject(**given)
 
 
-@route("POST", "privacy/requests")
+@route("POST", "privacy/requests", asks=_DSR)
 async def receive(deps, r):
     service = _need(deps, r, "subjects")
     kind = common.chosen(DsrKind, r.text("kind", 20), "kind")
@@ -313,7 +314,7 @@ async def _request_version(deps, r) -> str:
     return common.tag(await _request(deps, r))
 
 
-@route("PATCH", "privacy/requests/{id}", version=_request_version)
+@route("PATCH", "privacy/requests/{id}", version=_request_version, asks=_DSR)
 async def verify_request(deps, r):
     """The evidence that the person is who the request is about."""
     service = _need(deps, r, "subjects")
@@ -321,7 +322,7 @@ async def verify_request(deps, r):
         r.ctx, r.id(), evidence=r.text("evidence", 2000))})
 
 
-@route("POST", "privacy/requests/{id}/fulfil")
+@route("POST", "privacy/requests/{id}/fulfil", asks=_DSR)
 async def fulfil(deps, r):
     service = _need(deps, r, "subjects")
     kind = (await _request(deps, r)).kind
@@ -350,7 +351,7 @@ async def consents(deps, r):
     return common.paged(r, found)
 
 
-@route("POST", "privacy/consents")
+@route("POST", "privacy/consents", asks=("privacy.view", "consent.manage"))
 async def consent(deps, r):
     """``granted`` false withdraws."""
     service = _need(deps, r, "consent")
@@ -371,7 +372,7 @@ async def holds(deps, r):
     return common.paged(r, await _ask(deps, r, "privacy.view", "privacy_store", "active_holds"))
 
 
-@route("POST", "privacy/legal-holds")
+@route("POST", "privacy/legal-holds", asks=("privacy.view", "legal_hold.place"))
 async def place_hold(deps, r):
     service = _need(deps, r, "holds")
     hold = build(LegalHoldRecord, r.json(), ("reason", "data_classes", "subject", "case_ref"),
@@ -379,7 +380,7 @@ async def place_hold(deps, r):
     return reply({"id": await service.place(r.ctx, hold)}, 201)
 
 
-@route("POST", "privacy/legal-holds/{id}/release")
+@route("POST", "privacy/legal-holds/{id}/release", asks=("privacy.view", "legal_hold.release"))
 async def release_hold(deps, r):
     await _need(deps, r, "holds").release(r.ctx, r.id(), reason=r.text("reason", 1000))
     return reply()
@@ -411,7 +412,7 @@ async def retention_rule(deps, r):
     return common.shown(await _rule(deps, r))
 
 
-@route("POST", "privacy/retention-policies")
+@route("POST", "privacy/retention-policies", asks=("retention.manage",))
 async def add_rule(deps, r):
     """A kind of data that has a rule is changed with PATCH, so no change is lost."""
     service = _need(deps, r, "retention")
@@ -426,7 +427,8 @@ async def _rule_version(deps, r) -> str:
     return common.tag(await _rule(deps, r))
 
 
-@route("PATCH", "privacy/retention-policies/{id}", version=_rule_version)
+@route("PATCH", "privacy/retention-policies/{id}", version=_rule_version,
+       asks=("retention.manage",))
 async def change_rule(deps, r):
     service = _need(deps, r, "retention")
     changes = fields(RetentionRule, r.json(), _RULE[1:])

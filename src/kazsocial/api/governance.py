@@ -216,6 +216,7 @@ async def usage(deps, r):
 
 _POLICY = ("stage", "rules", "workspace_id", "account_id", "languages")
 _LIST = ("name", "kind", "workspace_id", "action")
+_WRITE = ("moderation.view", "moderation.manage")
 
 
 async def _policies(deps, r):
@@ -254,8 +255,8 @@ def _checks(path: str, all_of, cls: type, allowed: tuple, service: str, save: st
 
     route("GET", path)(listed)
     route("GET", path + "/{id}")(read)
-    route("POST", path)(add)
-    route("PATCH", path + "/{id}", version=version)(change)
+    route("POST", path, asks=_WRITE)(add)
+    route("PATCH", path + "/{id}", version=version, asks=_WRITE)(change)
 
 
 _checks("moderation/policies", _policies, ModerationPolicy, _POLICY, "moderation_policies",
@@ -263,7 +264,7 @@ _checks("moderation/policies", _policies, ModerationPolicy, _POLICY, "moderation
 _checks("blocklists", _lists, Blocklist, _LIST, "blocklists", "save_list")
 
 
-@route("POST", "blocklists/{blocklist_id}/entries")
+@route("POST", "blocklists/{blocklist_id}/entries", asks=_WRITE)
 async def add_words(deps, r):
     service = _need(deps, r, "blocklists")
     held = common.one(await _lists(deps, r), r.id("blocklist_id"))

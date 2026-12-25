@@ -73,6 +73,21 @@ class Deps:
     moderation_store: object = None
     moderation_policies: object = None
     blocklists: object = None
+    approval_policies: object = None
+    governor: object = None
+    policy_store: object = None
+    timing: object = None
+    engagement: object = None
+    escalations: object = None
+    crisis: object = None
+    tenants: object = None
+    tenant_store: object = None
+    org: object = None
+    org_store: object = None
+    settings: object = None
+    access: object = None
+    role_store: object = None
+    machine_access: object = None
     approvals: object = None
     x_auth: object = None
     kill_switch: object = None
@@ -92,15 +107,18 @@ class Handler:
     secret_body: bool = False
     #: A larger body than usual, read only after the caller is known and allowed.
     body_limit: int = 0
+    #: Rights the service behind the handler asks of ``ctx`` itself; those held are set.
+    asks: tuple[str, ...] = ()
 
 
 HANDLERS: dict[tuple[str, str], Handler] = {}
 logger = logging.getLogger(__name__)
 
 
-def route(method: str, path: str, *, secret_body: bool = False, version=None, body_limit: int = 0):
+def route(method: str, path: str, *, secret_body: bool = False, version=None, body_limit: int = 0,
+          asks: tuple[str, ...] = ()):
     def register(run):
-        HANDLERS[(method, f"/v1/{path}")] = Handler(run, version, secret_body, body_limit)
+        HANDLERS[(method, f"/v1/{path}")] = Handler(run, version, secret_body, body_limit, asks)
         return run
 
     return register
@@ -715,4 +733,4 @@ def _hook(found) -> Response:
 
 
 # Each registers its handlers with ``route`` above.
-from kazsocial.api import governance, library  # noqa: E402,F401
+from kazsocial.api import governance, library, organisation, rules  # noqa: E402,F401

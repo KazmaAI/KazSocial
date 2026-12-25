@@ -6,7 +6,7 @@ import dataclasses
 import types
 import typing
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, time
 from enum import Enum
 from uuid import UUID
 
@@ -72,6 +72,8 @@ def _value(kind, value: object, name: str):
             if found.tzinfo is None:
                 raise bad
             return found
+        if kind is time:
+            return time.fromisoformat(value)
         if kind is date:
             return date.fromisoformat(value)
         if isinstance(kind, type) and issubclass(kind, Enum):
