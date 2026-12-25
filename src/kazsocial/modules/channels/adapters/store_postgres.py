@@ -231,6 +231,19 @@ class PostgresChannelStore(Adapter, ChannelStore):
 
         await self._database().transaction(ctx, work)
 
+    async def record_health(
+        self, ctx: Context, connection_id: ChannelConnectionId, error_code: str | None,
+    ) -> None:
+        """The status is not moved: a failed read must not stop cards and webhooks."""
+        async def work(session):
+            await session.execute(
+                "update channel_connections set last_error_code = %s "
+                "where tenant_id = %s and id = %s",
+                (error_code, ctx.tenant_id, connection_id),
+            )
+
+        await self._database().transaction(ctx, work)
+
     async def get_connection(self, ctx: Context, connection_id: ChannelConnectionId) -> ChannelConnection:
         async def work(session):
             return await self._one(session, ctx, connection_id)
@@ -593,6 +606,11 @@ class PostgresChannelLinks(Adapter, ChannelLinkStore):
         async def work(session):
             await session.execute(
                 "update channel_links set revoked_at = now() where id = %s", (link_id,),
+            )
+            # Cards waiting for this identity are withdrawn.
+            await session.execute(
+                "update channel_approval_cards set status = 'void' "
+                "where link_id = %s and status = 'pending'", (link_id,),
             )
 
         await self._db().transaction(ctx, work)

@@ -925,6 +925,12 @@ class ChannelStore(Port):
     ) -> PageOf[IncomingMessage]:
         """A chat's recent messages."""
 
+    async def record_health(
+        self, ctx: Context, connection_id: ChannelConnectionId, error_code: str | None
+    ) -> None:
+        """Keep the last health check's error code; None when it passed."""
+        self._not_wired()
+
 
 class ChannelLinkStore(Port):
     """Members' chat identities and link codes (``channel_links``)."""

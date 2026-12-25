@@ -336,6 +336,10 @@ class ApprovalDesk:
 
     async def issue_code(self, ctx: Context, member_id) -> str:
         """Return a code once. The row keeps only its hash."""
+        return (await self.issue_link(ctx, member_id)).code
+
+    async def issue_link(self, ctx: Context, member_id):
+        """The same code with when it ends."""
         await self._require_open(ctx)
         if not await tenant_active(self._database, ctx):
             raise PolicyRefused(
@@ -345,7 +349,7 @@ class ApprovalDesk:
         issued = await self._issue_store(connection).issue_code(
             ctx, member_id, connection.kind, connection.id,
         )
-        return issued.code
+        return issued
 
     async def handshake(self, headers, query, body):
         """The platform's challenge answer from this connection's adapter, or None."""
@@ -841,21 +845,29 @@ class ApprovalDesk:
             raise ConfigError("No channel adapter is configured. لا محول قناة.")
         return self._channel
 
-    async def _link(self, ctx: Context, connection: ChannelConnection, message) -> None:
+    async def redeem(self, ctx: Context, message) -> bool:
+        """Link the sender from the code their message carries. True when it linked."""
+        await self._require_open(ctx)
+        if not await tenant_active(self._database, ctx):
+            return False
+        return await self._link(ctx, self._connection(), message)
+
+    async def _link(self, ctx: Context, connection: ChannelConnection, message) -> bool:
         code = link_code(message)
         if code is None:
-            return
+            return False
         allowed = await self._store.take_attempt(ctx, connection.kind, message.sender_id)
         # Over the allowance nothing is read in a direct chat, so nobody can guess.
         # A code shown anywhere else is still spent: the store links nobody there.
         if not allowed and message.chat_type == ChatType.DIRECT:
-            return
+            return False
         link = await self._store.redeem_code(
             ctx, connection.id, code, message.sender_id, message.chat_type,
             message.chat_id or "",
         )
         if link is not None:
             await self.reviewers_changed(ctx)
+        return link is not None
 
     async def reviewers_changed(self, ctx: Context) -> None:
         """A member may decide approvals now: a link, a role grant or a delegation.

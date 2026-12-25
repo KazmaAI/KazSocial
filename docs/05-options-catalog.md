@@ -21,7 +21,7 @@ calling it raises `NotWired`.
 | models | 93 | 1 | 92 |
 | tools | 43 | 0 | 43 |
 | moderation | 80 | 1 | 79 |
-| channels | 102 | 5 | 97 |
+| channels | 102 | 13 | 89 |
 | notifications | 30 | 0 | 30 |
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 588 | 5 | 583 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2714** | **143** | **2571** |
+| **all** | **2714** | **151** | **2563** |
 
 ## core
 
@@ -976,11 +976,11 @@ calling it raises `NotWired`.
 | `channel.command.stopall` | Stop all posting now | إيقاف كل النشر الآن | stub | `py:kazsocial.modules.channels.services.commands:Commands.stopall` |
 | `channel.command.unlink` | Unlink this chat account | إلغاء ربط حساب المحادثة هذا | stub | `py:kazsocial.modules.channels.services.commands:Commands.unlink` |
 | `channel.command.whoami` | Show who you are linked as | عرض الحساب المرتبط بك | stub | `py:kazsocial.modules.channels.services.commands:Commands.whoami` |
-| `channel.commands.register` | Command menu in both languages | قائمة الأوامر باللغتين | stub | `py:kazsocial.modules.channels.services.service:ChannelService.register_commands` |
+| `channel.commands.register` | Command menu in both languages | قائمة الأوامر باللغتين | wired | `py:kazsocial.modules.channels.services.service:ChannelService.register_commands` |
 | `channel.commands.run` | Run chat commands | تنفيذ أوامر المحادثة | stub | `py:kazsocial.modules.channels.services.service:ChannelService.run_command` |
-| `channel.connections.connect` | Connect a bot | ربط بوت | stub | `py:kazsocial.modules.channels.services.service:ChannelService.connect` |
-| `channel.connections.disconnect` | Disconnect a bot | فصل بوت | stub | `py:kazsocial.modules.channels.services.service:ChannelService.disconnect` |
-| `channel.connections.health` | Connection health | سلامة الاتصال | stub | `py:kazsocial.modules.channels.services.service:ChannelService.check_health` |
+| `channel.connections.connect` | Connect a bot | ربط بوت | wired | `py:kazsocial.modules.channels.services.service:ChannelService.connect` |
+| `channel.connections.disconnect` | Disconnect a bot | فصل بوت | wired | `py:kazsocial.modules.channels.services.service:ChannelService.disconnect` |
+| `channel.connections.health` | Connection health | سلامة الاتصال | wired | `py:kazsocial.modules.channels.services.service:ChannelService.check_health` |
 | `channel.connections.language` | Each bot's default language | اللغة الافتراضية لكل بوت | stub | `py:kazsocial.modules.channels.ports:ChannelConnection.default_locale` |
 | `channel.connections.multiple` | Several bots per organisation | عدة بوتات لكل جهة | stub | `py:kazsocial.modules.channels.ports:ChannelStore.create_connection` |
 | `channel.discord` | Discord | ديسكورد | stub | `py:kazsocial.modules.channels.discord.adapters.discord:DiscordChannel` |
@@ -1008,13 +1008,13 @@ calling it raises `NotWired`.
 | `channel.incoming` | Handle incoming messages | معالجة الرسائل الواردة | stub | `py:kazsocial.modules.channels.services.service:ChannelService.handle_incoming` |
 | `channel.lark` | Lark (Feishu) | لارك (فيشو) | stub | `py:kazsocial.modules.channels.adapters.lark:LarkChannel` |
 | `channel.line` | LINE | لاين | stub | `py:kazsocial.modules.channels.adapters.line:LineChannel` |
-| `channel.links.code` | Link codes | رموز الربط | stub | `py:kazsocial.modules.channels.services.service:ChannelService.issue_link_code` |
+| `channel.links.code` | Link codes | رموز الربط | wired | `py:kazsocial.modules.channels.services.service:ChannelService.issue_link_code` |
 | `channel.links.postgres` | Chat identity links in Postgres | روابط هويات المحادثة في Postgres | wired | `py:kazsocial.modules.channels.adapters.store_postgres:PostgresChannelLinks` |
-| `channel.links.redeem` | Link a chat account with a code | ربط حساب محادثة برمز | stub | `py:kazsocial.modules.channels.services.service:ChannelService.redeem_link_code` |
-| `channel.links.unlink` | Unlink a chat account | إلغاء ربط حساب محادثة | stub | `py:kazsocial.modules.channels.services.service:ChannelService.unlink` |
+| `channel.links.redeem` | Link a chat account with a code | ربط حساب محادثة برمز | wired | `py:kazsocial.modules.channels.services.service:ChannelService.redeem_link_code` |
+| `channel.links.unlink` | Unlink a chat account | إلغاء ربط حساب محادثة | wired | `py:kazsocial.modules.channels.services.service:ChannelService.unlink` |
 | `channel.matrix` | Matrix (Element) | ماتريكس (إليمنت) | stub | `py:kazsocial.modules.channels.adapters.matrix:MatrixChannel` |
 | `channel.mattermost` | Mattermost | ماترموست | stub | `py:kazsocial.modules.channels.adapters.mattermost:MattermostChannel` |
-| `channel.mention_gating` | In groups, answer only when mentioned | في المجموعات، الرد عند الإشارة فقط | stub | `py:kazsocial.modules.channels.services.service:ChannelService.mention_gate` |
+| `channel.mention_gating` | In groups, answer only when mentioned | في المجموعات، الرد عند الإشارة فقط | wired | `py:kazsocial.modules.channels.services.service:ChannelService.mention_gate` |
 | `channel.outbox.deliver` | Outbox delivery | التسليم من صندوق الصادر | stub | `py:kazsocial.modules.channels.services.service:ChannelService.deliver_due` |
 | `channel.outbox.postgres` | Chat outbox in Postgres | صندوق صادر المحادثات في Postgres | stub | `py:kazsocial.modules.channels.adapters.store_postgres:PostgresChannelOutbox` |
 | `channel.outbox.unknown` | Resolve unknown deliveries | حسم عمليات التسليم غير المعروفة | stub | `py:kazsocial.modules.channels.services.service:ChannelService.resolve_unknown` |

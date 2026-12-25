@@ -44,7 +44,7 @@ def test_a_command_a_file_and_a_group_message_are_never_the_draft() -> None:
     async def revise(*args):
         raise AssertionError("never")
 
-    desk = ApprovalDesk(_Untouched(), None, None, None, revise=revise)
+    desk = ApprovalDesk(_Untouched(), None, None, None, effects=object(), revise=revise)
     for message in (
         _message("/start"), _message("words", command="start"), _message("words", files=("f",)),
         _message("words", chat_type=ChatType.GROUP), _message("   "),
@@ -54,5 +54,5 @@ def test_a_command_a_file_and_a_group_message_are_never_the_draft() -> None:
 
 
 def test_without_a_reviser_no_words_are_taken() -> None:
-    desk = ApprovalDesk(_Untouched(), None, None, None)
+    desk = ApprovalDesk(_Untouched(), None, None, None, effects=object())
     run(desk._take_edit(None, SimpleNamespace(id=uuid4()), _message("new words")))

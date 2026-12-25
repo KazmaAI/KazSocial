@@ -42,7 +42,8 @@ returns::
 Each entry becomes ``config[name]``, an object with only the named methods.
 ``store`` lends ``save_account``, ``get_account``, ``get_person``,
 ``get_interaction`` and ``template_name``; ``journal`` lends ``get``; ``flows`` lends
-``runs_for_interaction``. Any other name stops the build. A value the caller
+``runs_for_interaction``; ``objects`` lends ``get`` from the ``objects`` store when one
+is given, to a channel that sends files. Any other name stops the build. A value the caller
 gave in ``module_config`` is kept. An adapter that declares nothing gets
 nothing new.
 * ``connections``: chat connections to seed before storage is read. The desks
@@ -108,7 +109,7 @@ from kazsocial.modules.storage.ports import tenant_active
 
 logger = logging.getLogger(__name__)
 
-#: What the runtime lends a network adapter that declares it, and no more.
+#: What the runtime lends a network or channel adapter that declares it, and no more.
 #: Sending stays with the runtime: nothing here writes the journal, a flow or
 #: a decision.
 _LENDABLE: dict[str, tuple[str, ...]] = {
@@ -117,6 +118,7 @@ _LENDABLE: dict[str, tuple[str, ...]] = {
     ),
     "journal": ("get",),
     "flows": ("runs_for_interaction",),
+    "objects": ("get",),
 }
 
 
@@ -135,6 +137,25 @@ def _forward(method):
     return call
 
 
+class _ChannelAdapters(Mapping):
+    """The registry's chat apps by option id, each asked when it is needed."""
+
+    def __init__(self, registry) -> None:
+        self._registry = registry
+
+    def __getitem__(self, key: str):
+        try:
+            return self._registry.channel(key)
+        except ConfigError:
+            raise KeyError(key) from None
+
+    def __iter__(self):
+        return iter(())
+
+    def __len__(self) -> int:
+        return 0
+
+
 def _lend(registry, registries, services: Mapping[str, object]) -> None:
     """Give each network adapter what its class declares it needs.
 
@@ -142,10 +163,16 @@ def _lend(registry, registries, services: Mapping[str, object]) -> None:
     quiet gap that would show at the first call.
     """
     for entry in registries.entries:
-        if entry.kind is not RegistryKind.NETWORKS:
+        if entry.kind is RegistryKind.NETWORKS:
+            find = registry.network
+        elif entry.kind is RegistryKind.OPTIONS:
+            find = getattr(registry, "channel", None)
+        else:
+            continue
+        if find is None:
             continue
         try:
-            adapter = registry.network(entry.id)
+            adapter = find(entry.id)
         except ConfigError:
             continue
         needs = getattr(type(adapter), "runtime_needs", None)
@@ -160,6 +187,8 @@ def _lend(registry, registries, services: Mapping[str, object]) -> None:
                     f"'{entry.id}' declares a need the runtime does not lend: {name}. "
                     f"'{entry.id}' يعلن حاجة لا يعيرها وقت التشغيل: {name}."
                 )
+            if name not in services:  # nothing to lend: the adapter refuses at its call
+                continue
             current = adapter.config.get(name)
             if current is None or isinstance(current, _Lent):
                 adapter.config[name] = _Lent(services[name], tuple(calls))
@@ -378,6 +407,8 @@ class RuntimeNeeds:
     registry: object | None = None
     connections: tuple[ChannelConnection, ...] = ()
     clock: Callable[[], datetime] | None = None
+    #: The object store a channel sends files from. Without one it refuses files.
+    objects: object | None = None
     allow_private: bool = False
     lease_s: float = 60.0
     #: The worker's bounded idle check (``runtime.worker.idle_s``).
@@ -757,7 +788,10 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     store = PostgresConversationStore(config, registries=needs.registries)
     journal = PostgresEffectJournal(config)
     flow_store = PostgresFlowStore(config)
-    _lend(registry, needs.registries, {"store": store, "journal": journal, "flows": flow_store})
+    lent = {"store": store, "journal": journal, "flows": flow_store}
+    if needs.objects is not None:
+        lent["objects"] = needs.objects
+    _lend(registry, needs.registries, lent)
     switches = PostgresKillSwitch(config)
     policies = needs.policies if needs.policies is not None else PostgresPolicyStore(config)
     moderation = (
@@ -791,7 +825,8 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     })
     channel_service = ChannelService(
         channel_store, PostgresChannelLinks(config), PostgresChannelOutbox(config),
-        {}, desks=directory, webhook_url=needs.channel_webhook_url,
+        _ChannelAdapters(registry), desks=directory, webhook_url=needs.channel_webhook_url,
+        secrets=secrets, effects=effects,
     )
     flow = FlowService(
         flow_store, store, needs.registries, governor, effects, None, drafting,
