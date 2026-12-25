@@ -73,15 +73,17 @@ For a local server add `--local yes`, and set `allow_private = true` under `[mod
 Without a moderation model every reply waits for a person. An outside model is used only where
 the organisation's settings let its text leave the machine.
 
-## 5. The approval bot
+## 5. The approval bot (optional)
+
+Replies that wait for a yes are always in the **Approvals** page of the web. A chat app is an extra:
+it brings each one to you as a card.
 
 ```sh
 docker compose run --rm operator add-bot --name desk
 ```
 
 It asks for the bot token and prints a one-time code. Send that code to the bot in a direct
-chat from your own Telegram. You are then linked as the person who approves. No reply can wait
-for approval until a bot is connected.
+chat from your own Telegram. You are then linked as a person who approves.
 
 ## 6. The account
 
@@ -151,14 +153,14 @@ rules apply to what you send: it answers only people who wrote to the account fi
 ## 7. The first approved reply
 
 From another account send the connected account a private message (on X, a mention also works).
-A card with the drafted reply arrives in your Telegram chat. Press **Approve**: the reply is
-sent. On X the first reading can take a few minutes, and only what arrived after the sign-in is
+The drafted reply appears in the **Approvals** page, and as a card in your Telegram chat if you
+connected the bot. Approve it in either place: the reply is sent. On X the first reading can take a few minutes, and only what arrived after the sign-in is
 read.
 
 Nobody may approve a reply they wrote themselves. A reply a member writes and submits needs a
 second member to approve it.
 
-If no card arrives, see Trouble below.
+If nothing appears, see Trouble below.
 
 ## 8. Backup and restore
 
@@ -220,7 +222,6 @@ secret is written to either.
 | `'...' is missing from the settings file` | Add the entry to `config/kazsocial.toml`. |
 | `set an https public_url` | `public_url` in the file must start with `https://`. |
 | The bot does not answer the code | Telegram must reach `public_url` over https, and the web service must run. A code works for 15 minutes at most: run `add-bot` again. |
-| `No approval desk serves this request` | Do step 5. |
 | `You cannot approve your own request` | Another member approves. |
 | `That callback address is not one the app lists` | `public_url` changed. Run `add-x-app` again and choose the new app. |
 | `No such X account is connected` | Sign in on the accounts page first; `--handle` is the account's X name. |
