@@ -76,6 +76,18 @@ from kazsocial.kernel.webhooks import check_address_template
 from kazsocial.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused
 from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.registry import RegistryKind
+from kazsocial.modules.observability.adapters.alerts import PostgresAlerts
+from kazsocial.modules.conversations.services.upkeep import InboxUpkeep
+from kazsocial.modules.conversations.services.inbox import InboxService
+from kazsocial.modules.conversations.services.private import ThreadService
+from kazsocial.modules.conversations.services.drafts import DraftService
+from kazsocial.modules.governor.services.service import ApprovalService
+from kazsocial.modules.tenancy.adapters.authz_postgres import PostgresRoleStore
+from kazsocial.modules.analytics.services.metrics import MetricsService
+from kazsocial.modules.analytics.adapters.store import PostgresAnalyticsStore
+from kazsocial.modules.analytics.adapters.sentiment import ModelSentiment
+from kazsocial.modules.analytics.adapters.topics import ModelTopics
+from kazsocial.modules.analytics.adapters.counts import PostgresCounts
 from kazsocial.modules.agent.adapters.dialect import ModelDialect
 from kazsocial.modules.agent.adapters.prompts import PostgresPromptRegistry
 from kazsocial.modules.agent.adapters.records import PostgresAgentRecords
@@ -1036,6 +1048,10 @@ class Runtime:
     privacy: Mapping[str, object] = field(default_factory=dict)
     #: The services that write approval, timing, engagement, escalation and crisis rules.
     rules: Mapping[str, object] = field(default_factory=dict)
+    #: The staff's inbox, private threads and drafts.
+    inbox: Mapping[str, object] = field(default_factory=dict)
+    #: The numbers of the home screen and the reports.
+    metrics: object = None
     #: The stores the rules are read from, and the file store, when there is one.
     policy_store: object = None
     objects: object = None
@@ -1245,7 +1261,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     if agent is not None:
         drafting.use(agent)
     jobs = _build_part(off, "periodic jobs", lambda: _jobs(needs, {
-        "database": needs.database, "channels": channel_service,
+        "channels": channel_service,
         "notifications": notifications, "audit": audit,
         "privacy_retention": privacy.get("retention"), "memory_forget": privacy.get("forget"),
         "knowledge_lifecycle": None if knowledge is None else knowledge["lifecycle"],
@@ -1253,6 +1269,8 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         else knowledge["lifecycle"],
         "x_records": x.get("records"), "x_sign_in": x.get("sign_in"),
         "stopped": _stopped(_SwitchesWhileActive(switches, needs.database)),
+        "database": needs.database, "alerts": PostgresAlerts(config),
+        "model_store": PostgresModelStore(config), "inbox_upkeep": InboxUpkeep(needs.database),
     }))
     flow = FlowService(
         flow_store, store, needs.registries, governor, effects, None, drafting,
@@ -1286,7 +1304,19 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         pool_limit=getattr(needs.database, "pool_limit", None),
     )
     holder.append(worker)
+    approvals = ApprovalService(
+        PostgresApprovalStore(config), PostgresRoleStore(config), None, {},
+        database=needs.database, drafts=store, revise=directory._revise, limit=directory._limit)
+    inbox = {
+        "items": InboxService(store, needs.database, flow.reply_now, needs.registries),
+        "threads": ThreadService(store, needs.database, needs.registries),
+        "drafts": DraftService(store, needs.registries, needs.database, approvals),
+    }
+    metrics = _build_part(off, "numbers", lambda: MetricsService(
+        PostgresAnalyticsStore(config), ModelSentiment({"models": models}),
+        ModelTopics({"models": models}), None, counts=PostgresCounts(config)))
     return Runtime(
+        inbox=inbox, metrics=metrics,
         database=needs.database, registry=registry, store=store, journal=journal,
         flows=flow_store, governor=governor, effects=effects, drafting=drafting,
         flow=flow, host=host, worker=worker, directory=directory,

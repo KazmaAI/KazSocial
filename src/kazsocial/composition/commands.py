@@ -17,6 +17,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
+from kazsocial.modules.observability.adapters.logs import JsonLogging
+from kazsocial.modules.observability.adapters.logs import TextLogging
+from kazsocial.modules.observability.adapters.alerts import PostgresAlerts
+from kazsocial.modules.observability.services.health import HealthService
+from kazsocial.modules.observability.ports import HealthState
+from kazsocial.modules.runtime.services.watch import health_checks
+from kazsocial.modules.runtime.services.watch import watch
 from kazsocial.modules.tenancy.adapters.tenancy_postgres import PostgresSettingsStore
 from kazsocial.modules.tenancy.adapters.tenancy_postgres import PostgresOrgStore
 from kazsocial.modules.channels.notifiers.store_postgres import PostgresNotificationStore
@@ -309,9 +316,61 @@ def _screen_parts(runtime: Runtime, database, vault, members, sessions, totp, to
         "settings": SettingsService(settings, flags, changer, notices),
         "access": AuthzService(roles, BuiltinRbacEngine({}), PostgresAccessGovernance(base)),
         "role_store": roles, "machine_access": PostgresMachineAccess(base),
+        "health": _Health(database, vault), "inbox": runtime.inbox, "metrics": runtime.metrics,
         "account_connect": AccountConnectService(
             runtime.registry, runtime.store, runtime.host.open_webhook),
     }
+
+
+class _Health:
+    """Ready or not, asked about the first organisation. With none, only the database answers."""
+
+    def __init__(self, database, vault) -> None:
+        self._database = database
+        self._vault = vault
+
+    async def open_answer(self) -> dict[str, str]:
+        try:
+            tenants = await self._database.tenant_ids()
+        except Exception:  # noqa: BLE001 - the answer is one word, never a reason
+            return {"status": HealthState.FAILING.value}
+        if not tenants:
+            return {"status": HealthState.OK.value}
+        ctx = Context(tenant_id=tenants[0], actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="health")
+        vault = self._vault if hasattr(self._vault, "health") else None
+        return await HealthService(
+            health_checks(ctx, {"database": self._database, "vault": vault})).open_answer()
+
+
+async def keep_watch(config: Mapping, stop, every_s: float = 60.0) -> None:
+    """The web process's own round of alerts: a stopped worker cannot run its watch."""
+    database, _, runtime = _open_parts(config)
+    base = {"database": database}
+    parts = {
+        "database": database, "alerts": PostgresAlerts(base),
+        "notifications": runtime.notifications, "audit": runtime.audit,
+        "model_store": PostgresModelStore(base),
+    }
+    try:
+        while not stop.is_set():
+            try:
+                for tenant in await database.tenant_ids():
+                    await watch(Context(
+                        tenant_id=tenant, actor=Actor(ActorKind.SYSTEM, new_id()),
+                        trace_id="watch"), parts)
+            except Exception as exc:  # noqa: BLE001 - tried again next round
+                logger.warning("The watch could not run: %s.", type(exc).__name__)
+            await asyncio.to_thread(stop.wait, every_s)
+    finally:
+        await database.close()
+
+
+async def start_logging(config: Mapping):
+    """The process's one log handler: masked, one record a line."""
+    kind = JsonLogging if config.get("logging", {}).get("format") == "json" else TextLogging
+    handler = kind({})
+    await handler.install()
+    return handler
 
 
 def web_parts(config: Mapping) -> dict[str, object]:

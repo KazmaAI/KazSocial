@@ -50,6 +50,10 @@ class Deps:
     session_service: object = None
     #: Connects a network account: sign-in with the network, or keys.
     account_connect: object = None
+    #: ``open_answer()``: ready or not, in one word.
+    health: object = None
+    inbox: object = None
+    metrics: object = None
     #: ``(ctx)``, may be a coroutine: look for new work now. None is fine.
     wake: Callable[..., object] | None = None
     knowledge_store: object = None
@@ -148,7 +152,7 @@ def _system(tenant_id, r: Request) -> Context:
 
 @route("GET", "health")
 async def health(deps, r):
-    return reply({"status": "ok"})
+    return reply({"status": "ok"} if deps.health is None else await deps.health.open_answer())
 
 
 # --- signing in -------------------------------------------------------------
