@@ -356,6 +356,8 @@ class XNetwork(Adapter, NetworkPort):
         app_id = self.config.get("app_id")
         if service is None or app_id is None:
             raise ConfigError("Name the sign-in and the app. حدّد تسجيل الدخول والتطبيق.")
+        if callable(app_id):  # the organisation's own, looked up now
+            app_id = await app_id(ctx)
         started = await service.start_connection(  # type: ignore[attr-defined]
             ctx, workspace_id, app_id=app_id, redirect_uri=redirect_uri,
         )

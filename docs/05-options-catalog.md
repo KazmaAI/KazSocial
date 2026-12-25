@@ -47,10 +47,10 @@ calling it raises `NotWired`.
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 26 | 22 | 4 |
-| networks.x | 605 | 23 | 582 |
+| networks.x | 605 | 24 | 581 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2848** | **705** | **2143** |
+| **all** | **2848** | **706** | **2142** |
 
 ## core
 
@@ -2460,7 +2460,7 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `x.account.app.own` | Use the organisation's own X developer app | استخدام تطبيق المطوّر الخاص بالجهة على X | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.register_own_app` |
+| `x.account.app.own` | Use the organisation's own X developer app | استخدام تطبيق المطوّر الخاص بالجهة على X | wired | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.register_own_app` |
 | `x.account.app.remove` | Remove an X developer app | إزالة تطبيق مطوّر على X | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.remove_app` |
 | `x.account.app.rotate` | Replace an app's keys | استبدال مفاتيح التطبيق | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.rotate_app_credentials` |
 | `x.account.app.shared` | Use the installation's shared X app | استخدام تطبيق X المشترك في التثبيت | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.use_shared_app` |

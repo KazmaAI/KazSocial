@@ -5,11 +5,11 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
-from kazsocial.kernel.errors import PolicyRefused
+from kazsocial.kernel.errors import NotWired, PolicyRefused
 from kazsocial.kernel.ids import new_id
 from kazsocial.modules.channels.ports import ChannelConnection
 from kazsocial.modules.channels.services.desk import ApprovalDesk
-from kazsocial.modules.conversations.ports import DraftVersion
+from kazsocial.modules.conversations.ports import DraftVersion, utf16_units
 
 logger = logging.getLogger(__name__)
 
@@ -64,9 +64,28 @@ class DeskDirectory:
     async def _limit(self, ctx, draft_id) -> int | None:
         """The longest text the draft's network says it takes."""
         draft = await self._conversations.get_draft(ctx, draft_id)
-        account = await self._conversations.get_account(ctx, draft.account_id)
-        network = self._adapters.network(str(account.network))
+        return await self._limit_of(ctx, draft.account_id)
+
+    async def _length(self, ctx, draft_id, text: str) -> int:
+        """*text* for this draft's network, in the units of ``_limit``."""
+        draft = await self._conversations.get_draft(ctx, draft_id)
+        return await self._length_of(ctx, draft.account_id, text)
+
+    async def _network_of(self, ctx, account_id):
+        account = await self._conversations.get_account(ctx, account_id)
+        return account, self._adapters.network(str(account.network))
+
+    async def _limit_of(self, ctx, account_id) -> int | None:
+        account, network = await self._network_of(ctx, account_id)
         return (await network.capabilities(ctx, account.id)).max_text_length
+
+    async def _length_of(self, ctx, account_id, text: str) -> int:
+        """The network's own count; UTF-16 units where it gives none."""
+        _, network = await self._network_of(ctx, account_id)
+        try:
+            return await network.text_length(ctx, text)
+        except NotWired:
+            return utf16_units(text)
 
     async def _revise(self, ctx, draft_id, expected: int, text: str, member_id) -> int | None:
         """A member's words as the draft's next version; None when it has moved on.
@@ -98,7 +117,7 @@ class DeskDirectory:
                 self._opener, self._executed,
                 adapters=self._adapters, registries=self._registries,
                 effects=self._effects, wake=self._wake, revise=self._revise,
-                limit=self._limit,
+                limit=self._limit, length=self._length,
             )
             desk._cards_changed = self._cards_changed
             self._desks[key] = desk

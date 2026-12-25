@@ -166,7 +166,7 @@ async def _open(host, key) -> _Way | None:
         return None
     tenant_id, active = found
     ctx = Context(
-        tenant_id=tenant_id, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="network-webhook",
+        tenant_id=tenant_id, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id=f"network-webhook-{new_id()}",
     )
     bind_log(ctx)
     accounts = await host._conversations.accounts_at_webhook(ctx, digest)

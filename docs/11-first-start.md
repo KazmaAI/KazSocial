@@ -2,7 +2,8 @@
 
 [العربية](11-first-start.ar.md)
 
-This path uses Docker Compose, a Telegram bot for approvals and one Instagram account.
+This path uses Docker Compose, a Telegram bot for approvals and one account on Instagram,
+Messenger, WhatsApp or X.
 Nothing in it has been run yet: no test or installation was made while it was written.
 
 ## What you need
@@ -10,11 +11,9 @@ Nothing in it has been run yet: no test or installation was made while it was wr
 - A machine with Docker Compose, and a domain name with a TLS proxy that forwards to port 8080.
   Telegram and Meta deliver to your server, so it must be reachable over https.
 - A Telegram bot token from BotFather.
-- A Meta app with Instagram messaging, and the professional account it serves.
+- For Instagram, Messenger or WhatsApp: a Meta app and the account it serves. For X: an X
+  developer app and the account.
 - A model: an OpenAI-compatible, Anthropic or Google Gemini key, or a local server.
-
-X is not connected by these commands. It is connected through the web API
-(`x-accounts/connect`), which this path does not cover.
 
 ## 1. Secrets and configuration
 
@@ -28,12 +27,16 @@ for name in postgres_password kazsocial_owner_db_password kazsocial_app_db_passw
   openssl rand -hex 32 > "secrets/$name"
 done
 openssl rand -out secrets/kazsocial_master_key 32   # exactly 32 bytes
+openssl rand -hex 32 > secrets/kazsocial_backup_key  # opens the backups
 chmod 644 secrets/*
 cp config/kazsocial.example.toml config/kazsocial.toml
 ```
 
-Edit `config/kazsocial.toml`: set `public_url` to your https address. No secret goes into this
-file.
+Edit `config/kazsocial.toml`: set `public_url` to your https address. The program reads its
+settings from this file. No secret goes into it.
+
+Keep a copy of the master key and of the backup key away from this machine. Without the master
+key no stored token can be read; without the backup key no backup can be opened.
 
 ## 2. Build, migrate and start
 
@@ -77,9 +80,12 @@ docker compose run --rm operator add-bot --name desk
 ```
 
 It asks for the bot token and prints a one-time code. Send that code to the bot in a direct
-chat from your own Telegram. You are then linked as the person who approves.
+chat from your own Telegram. You are then linked as the person who approves. No reply can wait
+for approval until a bot is connected.
 
-## 6. The Instagram account
+## 6. The account
+
+### Instagram, Messenger and WhatsApp
 
 Store the app secret and a verify token of your choosing:
 
@@ -110,21 +116,124 @@ command then prints a callback address once. Register it in the Meta app with yo
 and subscribe to messages. It also makes the account's first rule: a reply to a private message
 waits for a person.
 
-Messenger is the same with `--network messenger`. WhatsApp is
-`add-account --network whatsapp --phone-id ID --messaging-id ID --handle NAME`, and asks for the
-access token, the app secret and the verify token.
+Messenger is the same with `--network messenger`, a `[messenger]` section and `add-secret` for
+its own values. WhatsApp has no sign-in page:
+
+```sh
+docker compose run --rm operator add-account --network whatsapp \
+  --phone-id PHONE_NUMBER_ID --messaging-id BUSINESS_ACCOUNT_ID --handle NAME
+```
+
+It asks for the access token, the app secret and the verify token, prints the callback address
+once and makes the same first rule.
+
+### X
+
+In the X developer portal make an app with OAuth 2.0 of the confidential "Web App" type, with
+permission to read, write and send direct messages. Then record it, with the plan you pay for
+(`free`, `basic`, `pro`, `enterprise` or `pay_per_use`):
+
+```sh
+docker compose run --rm operator add-x-app --name desk --client-id CLIENT_ID --plan basic
+```
+
+It asks for the client secret and prints the return address,
+`https://your.domain/v1/x-accounts/callback`. Add exactly that address to the app at X. Sign in
+to KazSocial, open the accounts page, choose the workspace and the app, open the address it
+gives and approve at X. Then make the account's first rules:
+
+```sh
+docker compose run --rm operator add-account --network x --handle NAME
+```
+
+Mentions, replies and private messages are now drafted and wait for a person. KazSocial reads X
+by asking it from time to time; nothing has to be registered for that. X's rules apply to what
+you send: it answers only people who wrote to the account first.
 
 ## 7. The first approved reply
 
-Send a direct message to the Instagram account from another account. A card with the drafted
-reply arrives in your Telegram chat. Press **Approve**: the reply is sent.
+From another account send the connected account a private message (on X, a mention also works).
+A card with the drafted reply arrives in your Telegram chat. Press **Approve**: the reply is
+sent. On X the first reading can take a few minutes, and only what arrived after the sign-in is
+read.
 
-If no card arrives, `docker compose logs api worker` says why. No secret is written there.
+Nobody may approve a reply they wrote themselves. A reply a member writes and submits needs a
+second member to approve it.
+
+If no card arrives, see Trouble below.
+
+## 8. Backup and restore
+
+Run these in a Linux shell at the top of the repository:
+
+```sh
+sh deploy/backup/backup.sh            # into deploy/compose/backups
+sh deploy/backup/erasures.sh FOLDER   # what was erased since; run it daily
+sh deploy/backup/restore-drill.sh BACKUP_FOLDER ERASURE_FOLDER
+sh deploy/backup/restore.sh BACKUP_FOLDER ERASURE_FOLDER NEW_DATABASE_NAME
+```
+
+A backup holds the database and the uploaded files, both encrypted with the backup key, and no
+key. Keep the newest erasure list apart from the backups: a restore uses it to erase again what
+was erased after the backup. The drill restores into a scratch database and drops it.
+
+A restore goes into a new database and leaves it with all sending stopped. Then set
+`POSTGRES_DB` in `.env` and `name` under `[database]` in `config/kazsocial.toml` to that name,
+run `docker compose up -d`, check what may have left since the backup, and release the stop on
+the web's stop page.
+
+## 9. Update
+
+Get the new source, build it under a new tag and upgrade. The script backs up first, migrates,
+then replaces the worker and the web service:
+
+```sh
+git pull
+docker build -t kazsocial:NEW .
+sh deploy/upgrade/upgrade.sh kazsocial:NEW
+```
+
+Then set `KAZSOCIAL_IMAGE=kazsocial:NEW` in `deploy/compose/.env`. There is no way back to an
+older version except a restore: a newer database is refused by older code.
+
+## 10. The "Off" lines
+
+At start the program writes one line, in both languages, for each part that does not run. The
+rest works without it.
+
+| Line | What to do |
+| --- | --- |
+| `Off: mail` | Set `[mail]`. Until then password links are printed by the operator's commands and invitations cannot be sent. |
+| `Off: files` | Set `[objects] folder`. |
+| `Off: knowledge uploads` | Needs `[objects]` and a malware scanner: `[scanner]` and `docker compose --profile scan up -d`. |
+| `Off: consent and requests` | Set `secrets.master_key_file`. |
+| `Off: X sign-in` | X's client is not in this build or X is not installed. |
+| `Off: <part>. it could not be built (<error>)` | A fault. Look at the lines before it; report the error's name. |
+
+## 11. Trouble
+
+Start with `docker compose run --rm operator check` and `docker compose logs api worker`. No
+secret is written to either.
+
+| What you see | Cause and remedy |
+| --- | --- |
+| `The database is older than this version` | Run `docker compose run --rm migrate`. |
+| `The database was migrated by a newer version` | Run that version, or restore. |
+| `'...' is missing from the settings file` | Add the entry to `config/kazsocial.toml`. |
+| `set an https public_url` | `public_url` in the file must start with `https://`. |
+| The bot does not answer the code | Telegram must reach `public_url` over https, and the web service must run. A code works for 15 minutes at most: run `add-bot` again. |
+| `No approval desk serves this request` | Do step 5. |
+| `You cannot approve your own request` | Another member approves. |
+| `That callback address is not one the app lists` | `public_url` changed. Run `add-x-app` again and choose the new app. |
+| `No such X account is connected` | Sign in on the accounts page first; `--handle` is the account's X name. |
+| An account asks to sign in again | The platform refused its token. Connect it again. |
+| Nothing is sent after a restore | The stop is engaged. Release it on the stop page. |
 
 ## Without Docker
 
 `kazsocial-deployment` takes the same commands with `--config FILE`: `migrate`, `check`,
-`first-org`, `set-password`, `add-secret`, `add-model`, `add-bot`, `add-account`, `worker`,
+`first-org`, `set-password`, `add-secret`, `add-model`, `add-bot`, `add-x-app`, `add-account`,
+`worker`,
 `api`, and `all` (web service and worker together). `purge-organisation --organisation ID`
 removes an organisation whose deletion is due, and `restore-forgets` is what the restore script
 runs. For Windows see `deploy/windows`, for systemd `deploy/systemd`, for Kubernetes

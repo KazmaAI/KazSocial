@@ -14,13 +14,15 @@ from kazsocial.modules.observability.ports import AlertPort
 from kazsocial.modules.security.ports import SecretStorePort
 from kazsocial.modules.networks.x.ports import (
     XAccountHealth, XAccountId, XAccountRecord, XAccountRecordsPort, XAccountStatus, XApiPort, XAppId,
-    XAppRecord, XAuthCallback, XAuthKind, XAuthorizationStart, XAuthPort, XBotInfo, XBotRef, XCapabilityPort,
+    XAppKind, XAppRecord, XAuthCallback, XAuthKind, XAuthorizationStart, XAuthPort, XBotInfo,
+    XBotRef, XCapabilityPort,
     XCapabilityReport, XLabelState, XSecretRef, XTokenRecord, XWebhookPort,
 )
 
 logger = logging.getLogger(__name__)
 
 _NO_ACCOUNT = "No such account. لا يوجد هذا الحساب."
+_ANSWERING = frozenset({"tweet.write", "dm.read", "dm.write"})
 
 
 class XAccountService:
@@ -58,8 +60,9 @@ class XAccountService:
                 "حدّد التطبيق وعنوان العودة لتسجيل دخول OAuth 2.0.",
                 policy_id="x.account.connect",
             )
+        # Without names asked for: reply, and read and answer private messages.
         return await self._auth.oauth2_authorize(
-            ctx.in_workspace(workspace_id), app_id, redirect_uri, scopes)
+            ctx.in_workspace(workspace_id), app_id, redirect_uri, scopes or _ANSWERING)
 
     async def complete_connection(self, ctx: Context, callback: XAuthCallback) -> XAccountRecord:
         """Trade X's callback for tokens, store them in the vault and record the account."""
@@ -175,7 +178,14 @@ class XAccountService:
 
     async def register_own_app(self, ctx: Context, app: XAppRecord) -> XAppId:
         """Record the organisation's own app; its keys are vault references."""
-        not_wired("x.account.app.own")
+        if self._records is None:
+            raise NotWired("x.account.app.own")
+        if app.kind is not XAppKind.OWN or not app.client_id or not app.callback_urls:
+            raise PolicyRefused(
+                "Name the app's client id and return address. حدّد معرّف عميل التطبيق وعنوان العودة.",
+                policy_id="x.account.app.own")
+        await self._records.save_app(ctx, app)
+        return app.id
 
     async def use_shared_app(self, ctx: Context, workspace_id: WorkspaceId) -> XAppId:
         """Let the workspace sign in through the installation's shared app."""

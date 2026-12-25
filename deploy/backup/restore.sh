@@ -7,7 +7,8 @@
 # switch engaged. What you see: one line per table that lost or emptied rows again, the count of
 # files put back, then "Restored into". After any failure it says the database is still closed; fix
 # the cause, drop that database and run again. Uploaded files are put back only where one is missing
-# and the erasure list names it with the same content; KAZSOCIAL_FILES=skip leaves files alone. Then set POSTGRES_DB to it and run "docker compose up -d".
+# and the erasure list names it with the same content; KAZSOCIAL_FILES=skip leaves files alone. Then set
+# POSTGRES_DB in .env, and name under [database] in config/kazsocial.toml, to it and run "docker compose up -d".
 set -eu
 . "$(dirname "$0")/common.sh"
 
@@ -71,4 +72,5 @@ echo "insert into backup_runs (id, tenant_id, kind, status, finished_at, target,
 
 pg "" -c "grant connect on database $db to public, kazsocial_owner, kazsocial_dispatcher"
 echo "Restored into $db, stopped. استعيدت إلى $db وكل الإرسال موقوف."
+echo "Set POSTGRES_DB in .env and database.name in kazsocial.toml to $db. اضبط اسم القاعدة في الملفين على $db."
 key_notice

@@ -16,7 +16,7 @@ from kazsocial.config import deployment
 from kazsocial.kernel import loader
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.effects import Outcome
-from kazsocial.kernel.errors import ConfigError, RefusedBeforeEffect
+from kazsocial.kernel.errors import ConfigError, NotWired, RefusedBeforeEffect
 from kazsocial.kernel.jobs import JobRun
 from kazsocial.kernel.registry import registries_at_start
 from kazsocial.kernel.webhooks import address_of, challenge_headers, challenged_with
@@ -504,3 +504,164 @@ def test_work_binds_the_logs_organisation_and_trace_where_it_starts() -> None:
 
     found = run(scenario())
     assert found["tenant_id"] == str(ctx.tenant_id) and found["trace_id"] == ctx.trace_id
+
+
+def test_x_is_connected_to_what_its_adapter_and_client_use(monkeypatch) -> None:
+    runtime, _ = _composed(monkeypatch)
+    network = runtime.registry.network("x.network").config
+    assert network["api"] is runtime.x_client
+    assert network["signin"] is runtime.x["accounts"] and callable(network["app_id"])
+    assert network["activity"] is runtime.x["webhooks"] and network["auth"] is runtime.x["sign_in"]
+    assert network["quota"] is not None
+    client = runtime.x_client.config
+    assert client["accounts"] is runtime.x["records"] and client["rate_limit"] is not None
+    assert client["database"] is runtime.database
+    # Words are counted as the draft's own network counts them.
+    assert runtime.drafting._length == runtime.directory._length_of
+    assert runtime.drafting._limit == runtime.directory._limit_of
+
+
+def test_words_are_counted_in_the_networks_units_and_else_as_utf16() -> None:
+    class _Counts:
+        async def text_length(self, ctx, text):
+            return 7
+
+    class _Cannot:
+        async def text_length(self, ctx, text):
+            raise NotWired("made.up")
+
+    for network, units in ((_Counts(), 7), (_Cannot(), 2)):
+        desks = composition.DeskDirectory(
+            None, _Accounts(), SimpleNamespace(network=lambda name: network), None, None)
+        assert run(desks._length_of(_ctx(), "made-up", "ab")) == units
+
+
+class _Accounts:
+    async def get_account(self, ctx, account_id):
+        return SimpleNamespace(id=account_id, network="made.up")
+
+
+def test_signing_in_with_x_asks_to_reply_and_a_given_app_may_be_looked_up() -> None:
+    from kazsocial.modules.networks.x.adapters.network import XNetwork
+    from kazsocial.modules.networks.x.services.accounts import XAccountService
+
+    asked = []
+
+    class _Auth:
+        async def oauth2_authorize(self, ctx, app_id, redirect_uri, scopes):
+            asked.append((app_id, scopes))
+            return SimpleNamespace(authorize_url="u", state="s", expires_at=None)
+
+    service = XAccountService(_Auth(), None, None, None, None, None, None)
+    app = uuid4()
+
+    async def the_app(ctx):
+        return app
+
+    adapter = XNetwork({"signin": service, "app_id": the_app})
+    run(adapter.start_connect(_ctx(), uuid4(), "https://a.example/back"))
+    assert asked == [(app, frozenset({"tweet.write", "dm.read", "dm.write"}))]
+
+
+def test_the_operators_x_app_is_recorded_for_the_sign_in() -> None:
+    from kazsocial.modules.networks.x.ports import XApiPlan, XAppKind, XAppRecord
+    from kazsocial.modules.networks.x.services.accounts import XAccountService
+
+    saved = []
+
+    class _Records:
+        async def save_app(self, ctx, app):
+            saved.append(app)
+
+    app = XAppRecord(
+        id=uuid4(), kind=XAppKind.OWN, name="made up", client_id="made-up", plan=XApiPlan.FREE,
+        callback_urls=("https://a.example/v1/x-accounts/callback",))
+    service = XAccountService(None, None, _Records(), None, None, None, None)
+    assert run(service.register_own_app(_ctx(), app)) == app.id and saved == [app]
+
+
+def test_a_drafted_reply_never_waits_in_memory_for_a_person() -> None:
+    # A run that waited would be lost at a restart. The message is claimed again instead.
+    from kazsocial.modules.agent.services.drafting import DraftingService
+
+    asked = []
+
+    class _Agent:
+        async def run(self, ctx, request, *, may_wait=True):
+            asked.append(may_wait)
+            return SimpleNamespace(draft="made up")
+
+    drafting = DraftingService(_Agent(), None)
+    assert run(drafting._draft(_ctx(), None, "agent.draft.reply")) == "made up"
+    assert asked == [False]
+
+
+def test_each_webhook_delivery_has_its_own_trace() -> None:
+    from kazsocial.kernel.context import log_fields
+    from kazsocial.modules.runtime.services import webhooks
+
+    async def resolve_state(kind, key):
+        return uuid4(), True
+
+    async def no_accounts(ctx, digest):
+        return ()
+
+    host = SimpleNamespace(
+        _routes=SimpleNamespace(resolve_state=resolve_state),
+        _conversations=SimpleNamespace(accounts_at_webhook=no_accounts))
+
+    async def twice():
+        traces = []
+        for _ in range(2):
+            await webhooks._open(host, "made-up")
+            traces.append(log_fields()["trace_id"])
+        return traces
+
+    first, second = run(twice())
+    assert first != second
+
+
+def test_a_signed_in_x_account_gets_rules_that_wait_for_a_person() -> None:
+    from kazsocial.modules.conversations.ports import AccountStatus
+
+    account = SimpleNamespace(
+        id=uuid4(), handle="made_up_desk", network="x.network", status=AccountStatus.CONNECTED)
+    made, policies = [], []
+
+    class _Store:
+        async def accounts(self, ctx, workspace_id, network_id):
+            return (account,)
+
+    class _Policies:
+        async def save_policy(self, ctx, policy):
+            policies.append(policy)
+
+    class _Flows:
+        async def create(self, ctx, flow):
+            made.append(flow)
+
+    runtime = SimpleNamespace(store=_Store(), flow=_Flows(), rules={"approvals": _Policies()})
+
+    async def turned_on(*given):
+        return None
+
+    async def scenario(patch):
+        patch.setattr(commands, "_turn_on", turned_on)
+        await commands._add_account(
+            {}, {"network": "x", "handle": "@Made_Up_Desk"}, None, None, lambda text: None,
+            None, runtime, _ctx())
+
+    with pytest.MonkeyPatch.context() as patch:
+        run(scenario(patch))
+    assert [(flow.action_id, flow.interaction_kind) for flow in made] == [
+        ("flows.answer", "conversations.mention"), ("flows.answer", "conversations.public_reply"),
+        ("flows.answer", "conversations.summon"),
+        ("flows.send_private", "conversations.private_message")]
+    assert [sorted(p.action_types) for p in policies] == [
+        ["conversations.reply"], ["conversations.send_private"]]
+
+
+def test_an_upgrade_starts_only_the_roles_that_run() -> None:
+    root = Path(composition.__file__).parents[3]
+    script = (root / "deploy" / "upgrade" / "upgrade.sh").read_text(encoding="utf-8")
+    assert "for role in worker api; do" in script

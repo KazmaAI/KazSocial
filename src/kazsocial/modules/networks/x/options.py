@@ -392,7 +392,7 @@ _DECLARED: tuple[Option, ...] = (
          "accounts:XAccountService.set_default"),
     _svc("x.account.app.own", "Use the organisation's own X developer app",
          "استخدام تطبيق المطوّر الخاص بالجهة على X", "accounts:XAccountService.register_own_app",
-         notes="Its plan and quota are the organisation's own."),
+         notes="Its plan and quota are the organisation's own.", status=Status.WIRED),
     _svc("x.account.app.shared", "Use the installation's shared X app", "استخدام تطبيق X المشترك في التثبيت",
          "accounts:XAccountService.use_shared_app",
          notes="Its quota is shared between the organisations that use it."),

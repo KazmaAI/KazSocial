@@ -65,7 +65,7 @@ from kazsocial.modules.models.services.admin import ModelAdminService
 from kazsocial.modules.models.adapters.store import PostgresModelStore
 from kazsocial.modules.models.ports import ProviderKind
 from kazsocial.kernel import loader
-from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.context import Actor, ActorKind, Context, bind_log
 from kazsocial.kernel.i18n import Locale
 from kazsocial.kernel.options import Status
 from kazsocial.kernel.registry import registries_at_start
@@ -271,7 +271,9 @@ def _app_events(runtime: Runtime):
                     headers={"content-type": "application/json"}, challenge=True)
             items = await events.receive_delivery(app_id, dict(headers), body)
             ctx = Context(
-                tenant_id=tenant, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="x-webhook")
+                tenant_id=tenant, actor=Actor(ActorKind.SYSTEM, new_id()),
+                trace_id=f"x-webhook-{new_id()}")
+            bind_log(ctx)
             accounts = {
                 account.external_id: account for account in await runtime.store.accounts(
                     ctx, None, NetworkId("x.network"))
@@ -291,22 +293,6 @@ def _app_events(runtime: Runtime):
         return NetworkWebhookReply(status=200, taken=taken, dropped=dropped)
 
     return take
-
-
-def _x_accounts(runtime: Runtime, vault):
-    """X's account service, only with a client factory: without one X is off."""
-    records, auth = runtime.x.get("records"), runtime.x.get("sign_in")
-    if records is None or auth is None or auth.config.get("xdk_client") is None:
-        return None
-    from kazsocial.modules.networks.x.adapters.capability import DeclaredXPlan
-    from kazsocial.modules.networks.x.adapters.client_xdk import XdkApiClient
-    from kazsocial.modules.networks.x.services.accounts import XAccountService
-
-    base = {"database": runtime.database, "secrets": vault, **auth.config}
-    return XAccountService(
-        auth, XdkApiClient(base), records, DeclaredXPlan(base), vault,
-        PostgresOutbox(base), PostgresAlerts(base), webhooks=runtime.x.get("webhooks"),
-        conversations=runtime.store)
 
 
 def _screen_parts(
@@ -473,11 +459,12 @@ def web_parts(config: Mapping) -> dict[str, object]:
         "channel_service": runtime.channels, "channel_store": runtime.connections,
         "channel_links": PostgresChannelLinks(base), "secrets": vault,
         "notifications": runtime.notifications, "conversations": runtime.store,
-        "x_accounts": _x_accounts(runtime, vault), "x_auth": runtime.x.get("sign_in"),
+        "x_accounts": runtime.x.get("accounts"), "x_auth": runtime.x.get("sign_in"),
         "approvals": _WakingApprovals(ApprovalService(
             PostgresApprovalStore(base), PostgresRoleStore(base), None, {}, database=database,
             drafts=runtime.store, revise=runtime.directory._revise,
-            limit=runtime.directory._limit), runtime.worker.wake),
+            limit=runtime.directory._limit, length=runtime.directory._length),
+            runtime.worker.wake),
         "kill_switch": KillSwitchService(PostgresKillSwitch(base), database),
         "host": runtime.host,
         "app_events": _app_events(runtime),
@@ -582,6 +569,8 @@ async def _command(command, config, args, ask, show, secret, database, vault, ru
             await _add_model(args, secret, show, database, vault, ctx)
         elif command == "add-bot":
             await _add_bot(args, secret, show, vault, runtime, ctx)
+        elif command == "add-x-app":
+            await _add_x_app(config, args, secret, show, vault, runtime, ctx)
         elif command == "add-account":
             await _add_account(config, args, ask, secret, show, vault, runtime, ctx)
         elif command == "evaluate":
@@ -869,13 +858,59 @@ async def _turn_on(config: Mapping, module_id: str, ctx: Context) -> None:
         await owner.execute(statement)
 
 
+async def _add_x_app(config, args, secret, show, vault, runtime, ctx) -> None:
+    """The organisation's own X developer app, which signing in with X goes through."""
+    from kazsocial.modules.networks.x.ports import XApiPlan, XAppId, XAppKind, XAppRecord, XSecretRef
+
+    name, client = _given(args, "name"), _given(args, "client-id")
+    plans = [str(plan) for plan in XApiPlan if plan is not XApiPlan.UNKNOWN]
+    plan = _given(args, "plan")
+    if plan not in plans:
+        raise ConfigError(_say(f"--plan is one of: {', '.join(plans)}.",
+                               f"‏--plan إحدى: {', '.join(plans)}."))
+    service = runtime.x.get("accounts")
+    if service is None:
+        raise ConfigError(_say("X is off: see the start-up lines.", "إكس متوقف: انظر سطور البدء."))
+    callback = f"{str(config.get('public_url', '')).rstrip('/')}/v1/x-accounts/callback"
+    await _turn_on(config, "networks.x", ctx)
+    app_id = XAppId(new_id())
+    held = await vault.put(
+        ctx, f"x.app.{app_id}", SecretValue(secret("OAuth 2.0 client secret / سر العميل: ")),
+        purpose="x.app.client_secret")
+    await service.register_own_app(ctx, XAppRecord(
+        id=app_id, kind=XAppKind.OWN, name=name, client_id=client, plan=XApiPlan(plan),
+        client_secret_ref=XSecretRef(held.uri()), callback_urls=(callback,)))
+    show(_say(f"X app recorded. Its id: {app_id}", f"سُجل تطبيق إكس. معرّفه: {app_id}"))
+    show(_say("Add this callback address to the app at X, then sign in from the accounts page:",
+              "أضف عنوان العودة هذا إلى التطبيق لدى إكس ثم سجّل الدخول من صفحة الحسابات:"))
+    show(callback)
+
+
+async def _x_rules(args, show, runtime, ctx) -> None:
+    """The first rules of an X account that signed in on the accounts page."""
+    wanted = _given(args, "handle").lstrip("@").casefold()
+    accounts = await runtime.store.accounts(ctx, None, NetworkId("x.network"))
+    account = next((
+        item for item in accounts
+        if item.status is AccountStatus.CONNECTED and item.handle.lstrip("@").casefold() == wanted
+    ), None)
+    if account is None:
+        raise ConfigError(_say(
+            "No such X account is connected. Run add-x-app, sign in on the accounts page, "
+            "then run this again.",
+            "لا حساب إكس مربوط بهذا الاسم. شغّل add-x-app ثم سجّل الدخول من صفحة الحسابات "
+            "ثم أعد هذا الأمر."))
+    await _ask_first(ctx, runtime, account, public=True)
+    show(_say("A reply to a mention or a private message now waits for your approval.",
+              "الرد على إشارة أو رسالة خاصة ينتظر الآن موافقتك."))
+
+
 async def _add_account(config, args, ask, secret, show, vault, runtime, ctx) -> None:
     network = _given(args, "network")
     public = str(config.get("public_url", "")).rstrip("/")
     if network == "x":
-        raise ConfigError(_say(
-            "This command does not connect X. Use the web API: x-accounts/connect.",
-            "هذا الأمر لا يربط X. استخدم واجهة الويب: x-accounts/connect."))
+        await _x_rules(args, show, runtime, ctx)
+        return
     if network not in ("instagram", "messenger", "whatsapp"):
         raise ConfigError(_say("--network is instagram, messenger, whatsapp or x.",
                                "‏--network هو instagram أو messenger أو whatsapp أو x."))
@@ -929,19 +964,30 @@ async def _add_account(config, args, ask, secret, show, vault, runtime, ctx) -> 
               "صار الرد على الرسالة الخاصة ينتظر موافقتك."))
 
 
-async def _ask_first(ctx: Context, runtime: Runtime, account) -> None:
-    """The account's first flow: private messages are drafted and wait for a person."""
+async def _ask_first(ctx: Context, runtime: Runtime, account, *, public: bool = False) -> None:
+    """The account's first flows: what arrives is drafted and waits for a person.
+
+    Private messages always; mentions and replies too with *public*.
+    """
     ctx = replace(ctx, permissions=ctx.permissions | {"approval_policy.manage", "behaviour.manage"})
-    policy = ApprovalPolicy(
-        ApprovalPolicyId(new_id()), f"Replies of {account.handle}",
-        frozenset({"conversations.send_private"}), ApprovalMode.SINGLE,
-        account_ids=frozenset({account.id}))
-    await runtime.rules["approvals"].save_policy(ctx, policy)
-    await runtime.flow.create(ctx, Flow(
-        id=FlowId(new_id()), name=f"Private messages of {account.handle}",
-        status=FlowStatus.ACTIVE, trigger_id="flows.interaction", action_id="flows.send_private",
-        approval=FlowApproval.POLICY, approval_policy_id=policy.id,
-        network_id=str(account.network)))
+    # One flow for each kind of message, so a mention is never answered in private.
+    private = (
+        "Private messages of", "flows.send_private", "conversations.send_private",
+        ("conversations.private_message",) if public else ("",))
+    mentions = (
+        "Mentions of", "flows.answer", "conversations.reply",
+        ("conversations.mention", "conversations.public_reply", "conversations.summon"))
+    for title, flow_action, action, kinds in (mentions, private) if public else (private,):
+        policy = ApprovalPolicy(
+            ApprovalPolicyId(new_id()), f"{title} {account.handle}", frozenset({action}),
+            ApprovalMode.SINGLE, account_ids=frozenset({account.id}))
+        await runtime.rules["approvals"].save_policy(ctx, policy)
+        for kind in kinds:
+            await runtime.flow.create(ctx, Flow(
+                id=FlowId(new_id()), name=f"{title} {account.handle} {kind}".strip(),
+                status=FlowStatus.ACTIVE, trigger_id="flows.interaction", action_id=flow_action,
+                approval=FlowApproval.POLICY, approval_policy_id=policy.id,
+                network_id=str(account.network), interaction_kind=kind))
 
 
 async def _work(runtime: Runtime, stop) -> None:
