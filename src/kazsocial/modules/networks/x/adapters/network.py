@@ -752,6 +752,16 @@ async def _send(adapter, ctx, permit, account_id, effect, action, kind, text, ca
     return result
 
 
+_LINK = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
+
+
+def _media_flags(text: str, keys: object) -> tuple[bool, bool]:
+    """An attachment is media keys. Unreadable when nothing but a link remains."""
+    attached = bool(keys)
+    left = _LINK.sub(" ", text or "")
+    return attached, attached and not left.strip()
+
+
 def _occurred(when: datetime | None, read_at: datetime) -> datetime:
     """A missing time is when we read it. Nothing is marked older than that."""
     if isinstance(when, datetime):
@@ -772,6 +782,7 @@ def _received_post(account, post, names: dict[str, Mapping[str, object]], read_a
             kind = "conversations.public_reply"
         else:
             kind = "conversations.summon"
+    attached, hidden = _media_flags(post.text or "", getattr(post, "media_keys", ()))
     return ReceivedInteraction(
         network=NetworkId("x.network"), external_account_id=account.external_id, kind=kind,
         external_id=str(post.id), external_user_id=author,
@@ -779,13 +790,16 @@ def _received_post(account, post, names: dict[str, Mapping[str, object]], read_a
         text=post.text or "", handle=str(person.get("username") or ""),
         display_name=str(person.get("name") or ""), language=post.lang,
         conversation_external_id=None if post.conversation_id is None else str(post.conversation_id),
-        in_reply_to_external_id=reply_to,
+        in_reply_to_external_id=reply_to, has_attachment=attached, unreadable=hidden,
     )
 
 
 def _from_map(account, item: Mapping[str, object], read_at: datetime) -> ReceivedInteraction:
     when = _when_post(item.get("created_at"))
     conversation = item.get("conversation_id")
+    attachments = item.get("attachments") if isinstance(item.get("attachments"), Mapping) else {}
+    keys = attachments.get("media_keys") if isinstance(attachments, Mapping) else ()
+    attached, hidden = _media_flags(str(item.get("text") or ""), keys)
     return ReceivedInteraction(
         network=NetworkId("x.network"), external_account_id=account.external_id,
         kind="conversations.mention", external_id=str(item.get("id") or ""),
@@ -793,12 +807,14 @@ def _from_map(account, item: Mapping[str, object], read_at: datetime) -> Receive
         occurred_at=_occurred(when, read_at), visibility=Visibility.PUBLIC,
         text=str(item.get("text") or ""),
         conversation_external_id=None if not conversation else str(conversation),
+        has_attachment=attached, unreadable=hidden,
     )
 
 
 def _received_dm(account, event, names: dict[str, Mapping[str, object]], read_at: datetime):
     sender = "" if event.sender is None else str(event.sender)
     person = names.get(sender, {})
+    attached, hidden = _media_flags(event.text or "", getattr(event, "media_keys", ()))
     return ReceivedInteraction(
         network=NetworkId("x.network"), external_account_id=account.external_id,
         kind="conversations.private_message", external_id=str(event.id), external_user_id=sender,
@@ -806,6 +822,7 @@ def _received_dm(account, event, names: dict[str, Mapping[str, object]], read_at
         text=event.text or "", handle=str(person.get("username") or ""),
         display_name=str(person.get("name") or ""),
         conversation_external_id=None if event.conversation is None else str(event.conversation),
+        has_attachment=attached, unreadable=hidden,
     )
 
 
