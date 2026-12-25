@@ -20,6 +20,7 @@ Each decision has a proposal and a status. The status changes to
 | 13 | Webhook addresses | One address serves one organisation and one platform; one organisation holds a platform account at a time | **Decided**, 25 Dec 2026 |
 | 14 | Withdrawn consent | The connection is closed for good and erased; connecting again makes a new record | **Decided**, 25 Dec 2026 |
 | 15 | Module mistakes | The core stops them while it runs; what the module check misses counts only when the core does not stop it | **Decided**, 25 Dec 2026 |
+| 16 | One question, one note, one lock | Everything that can stop a send is read in one step; what a platform withdrew is written first; one lock per platform account | **Decided**, 25 Dec 2026 |
 
 ## 1. Name (decided 24 Dec 2026)
 
@@ -160,3 +161,18 @@ not exist yet.
 
 Nothing is installed anywhere, so until the first installation a change to the
 database need not repair rows written by an older version.
+
+## 16. One question, one note, one lock (decided 25 Dec 2026)
+
+Repairs that checked or recorded one thing in several steps kept leaving gaps
+between the steps. Three rules replace them:
+
+- **One final question.** Everything that can stop a send is read in one
+  database statement, just before the request leaves
+  (`kazsocial_send_stopped`). A very small gap between the answer and the
+  bytes leaving always remains.
+- **One permanent note.** When a platform answers that consent was withdrawn or
+  a message is gone, that is written first, in a transaction of its own
+  (`conv_platform_notes`). It stops sending from its commit, and stays.
+- **One lock per platform account.** Every connection of one platform account
+  takes the same lock (`kazsocial_hold_ids`).
