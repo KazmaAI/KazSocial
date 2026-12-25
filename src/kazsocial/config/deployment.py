@@ -217,6 +217,7 @@ _COMMANDS: dict[str, tuple[str, ...]] = {
         "network", "phone-id", "messaging-id", "handle", "secret-file", "app-secret-file",
         "verify-token-file",
     ),
+    "purge-organisation": ("organisation",),
     "worker": (),
     "api": (),
     "all": (),

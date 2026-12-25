@@ -36,7 +36,7 @@ from kazsocial.modules.tenancy.adapters.authz_engines import BuiltinRbacEngine
 from kazsocial.modules.tenancy.adapters.authz_postgres import PostgresAccessGovernance
 from kazsocial.modules.conversations.services.accounts import AccountConnectService
 from kazsocial.kernel.errors import ConfigError, PolicyRefused
-from kazsocial.kernel.ids import new_id
+from kazsocial.kernel.ids import TenantId, new_id
 from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
 from kazsocial.modules.channels.ports import ChannelConnection
 from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
@@ -439,6 +439,8 @@ async def _command(command, config, args, ask, show, secret, database, vault, ru
         await _first_organisation(config, args, show, database)
     elif command == "set-password":
         await _set_password(args, ask, show, database)
+    elif command == "purge-organisation":
+        await _purge(config, args, show, vault, runtime)
     elif command == "worker":
         await _work(runtime, stop)
     else:
@@ -454,6 +456,30 @@ async def _command(command, config, args, ask, show, secret, database, vault, ru
             await _add_bot(args, secret, show, vault, runtime, ctx)
         elif command == "add-account":
             await _add_account(config, args, ask, secret, show, vault, runtime, ctx)
+
+
+async def _purge(config, args, show, vault, runtime) -> None:
+    """Remove a due organisation for good, on the owner's connection.
+
+    The running worker never does this. The database refuses one that is not
+    due or is under a legal hold, before anything is removed. Run it again when
+    it stops part way.
+    """
+    try:
+        tenant = TenantId(UUID(_given(args, "organisation")))
+    except ValueError:
+        raise ConfigError(_say(
+            "--organisation is the organisation's id.", "‏--organisation هو معرّف الجهة.")) from None
+    owner = PostgresDatabase(_dsn_config(config, owner=True))
+    try:
+        service = TenantService(
+            PostgresTenantStore({"database": owner}), None, None, None, None, None,
+            secrets=vault, objects=runtime.objects)
+        await service.purge_due(
+            Context(tenant_id=tenant, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="operator"))
+    finally:
+        await owner.close()
+    show(_say("The organisation is removed.", "أُزيلت الجهة."))
 
 
 async def _check(config, database, show) -> None:
