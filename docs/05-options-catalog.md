@@ -47,9 +47,9 @@ calling it raises `NotWired`.
 | networks.instagram | 27 | 0 | 27 |
 | networks.messenger | 12 | 0 | 12 |
 | networks.whatsapp | 17 | 0 | 17 |
-| networks.x | 588 | 5 | 583 |
+| networks.x | 591 | 5 | 586 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2713** | **143** | **2570** |
+| **all** | **2716** | **143** | **2573** |
 
 ## core
 
@@ -2634,7 +2634,10 @@ calling it raises `NotWired`.
 | `x.api.streams.v2` | X streams: filtered, sampled and full | تدفقات X: المرشّح والعيّنة والكامل | stub | `py:kazsocial.modules.networks.x.adapters.streams:OfficialXStreams` |
 | `x.api.table.account_activity_events` | Table: received activity events | جدول: أحداث النشاط المستقبَلة | stub | `table:x_account_activity_events` |
 | `x.api.table.compliance_jobs` | Table: compliance jobs | جدول: مهام الامتثال | stub | `table:x_compliance_jobs` |
+| `x.api.table.quota_entries` | Table: post ledger entries | جدول: قيود سجل المنشورات | stub | `table:x_quota_entries` |
 | `x.api.table.quota_ledger` | Table: post ledger | جدول: سجل المنشورات | stub | `table:x_quota_ledger` |
+| `x.api.table.quota_policies` | Table: quota policy | جدول: سياسة الحصة | stub | `table:x_quota_policies` |
+| `x.api.table.quota_reads` | Table: read counts | جدول: قيود القراءة | stub | `table:x_quota_reads` |
 | `x.api.table.stream_rules` | Table: stream rules | جدول: قواعد التدفق | stub | `table:x_stream_rules` |
 | `x.api.table.usage_snapshots` | Table: usage snapshots | جدول: لقطات الاستخدام | stub | `table:x_usage_snapshots` |
 | `x.api.table.webhook_subscriptions` | Table: webhook subscriptions | جدول: اشتراكات خطافات الويب | stub | `table:x_webhook_subscriptions` |
