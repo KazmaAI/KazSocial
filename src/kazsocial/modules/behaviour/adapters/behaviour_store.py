@@ -343,7 +343,8 @@ class PostgresBehaviourStore(Adapter, BehaviourStorePort):
         await self._save(ctx, "personas", persona.id, (
             persona.name, *_pair(persona.description), list(persona.account_ids), persona.brand_voice_id,
             persona.default_language, persona.reply_language.value, persona.dialect_reply.value,
-            persona.formality.value, *_pair(persona.automation_disclosure), persona.archived), persona.version)
+            persona.formality.value, *_pair(persona.automation_disclosure), persona.archived),
+            persona.version)
         return persona.id
 
     async def save_brand_voice(self, ctx: Context, voice: BrandVoice) -> BrandVoiceId:
@@ -374,7 +375,8 @@ class PostgresBehaviourStore(Adapter, BehaviourStorePort):
         rules.check(template)
         await self._save(ctx, "response_templates", template.id, (
             template.name, template.kind.value, *_pair(template.text), list(template.variables),
-            None if template.occasion is None else template.occasion.value, template.archived), template.version)
+            None if template.occasion is None else template.occasion.value,
+            template.archived), template.version)
         return template.id
 
     async def save_occasion(self, ctx: Context, occasion_id: UUID, occasion: Occasion) -> UUID:

@@ -179,7 +179,8 @@ class Persona:
 class BrandVoice:
     """How the organisation writes (``brand_voices``); a variant may hold for one occasion."""
 
-    __columns__: ClassVar[dict[str, object]] = {"version": "updated_at", "guidelines": ("guidelines_en", "guidelines_ar")}
+    __columns__: ClassVar[dict[str, object]] = {
+        "version": "updated_at", "guidelines": ("guidelines_en", "guidelines_ar")}
 
     id: BrandVoiceId
     name: str
