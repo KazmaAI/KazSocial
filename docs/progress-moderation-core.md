@@ -228,3 +228,11 @@ patched names, wired option and profile option lists, removed strings and SQL fr
 registry items added since main. No mismatch found, so no code or test changed. Return shapes,
 call order inside a fake and numbers that depend on data were not checked.
 The Arabic phone view of twelve staff pages had nothing to repair.
+
+## The migrations played in load order (nothing run against a database)
+
+work/sqlcheck/load.py (outside the repository) plays every migration into a model catalogue:
+replace and drop rules, order of creation, ambiguous overloads, foreign keys, duplicate names,
+result, comparison and argument types, shadowed names and enum values. It takes seconds and prints
+nothing: no certain fault found after merging round9. Known and harmless: two released effect
+functions list a status 'failed' that no row can have.
