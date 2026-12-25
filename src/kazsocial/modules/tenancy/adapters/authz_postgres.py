@@ -44,6 +44,16 @@ _ROLES = (
 )
 
 
+def _known(permissions: frozenset[str]) -> None:
+    """Refuse a permission outside the catalogue, or one only the operator holds."""
+    if permissions - (frozenset(PERMISSIONS) - OPERATOR_PERMISSIONS):
+        raise PolicyRefused(
+            "An unknown permission, or one only the operator holds. "
+            "صلاحية غير معروفة أو خاصة بمشغّل المنصّة.",
+            policy_id="authz.permission",
+        )
+
+
 def _role(row: Mapping[str, object]) -> Role:
     described = row["description_en"] and row["description_ar"]
     return Role(
@@ -66,8 +76,7 @@ class PostgresRoleStore(Adapter, RoleStore):
 
     A grant is to a member, for the whole organisation or one workspace, with
     no condition: the database decides no other yet, so another is refused
-    with ``NotWired``. Changing and deleting a role, and the grants on a scope,
-    are not wired.
+    with ``NotWired``. A built-in role is never changed or deleted.
     """
 
     option_id = "authz.store.roles"
@@ -98,13 +107,7 @@ class PostgresRoleStore(Adapter, RoleStore):
         description: Bilingual | None = None,
     ) -> Role:
         actor = acting_member(ctx, "role.manage")
-        unknown = permissions - (frozenset(PERMISSIONS) - OPERATOR_PERMISSIONS)
-        if unknown:
-            raise PolicyRefused(
-                "An unknown permission, or one only the operator holds. "
-                "صلاحية غير معروفة أو خاصة بمشغّل المنصّة.",
-                policy_id="authz.permission",
-            )
+        _known(permissions)
         if _KEY.fullmatch(key) is None or not permissions:
             raise ConfigError(
                 "A role needs a key of a-z, 0-9 and _, and a permission. "
@@ -139,10 +142,42 @@ class PostgresRoleStore(Adapter, RoleStore):
         permissions: frozenset[str] | None = None,
         description: Bilingual | None = None,
     ) -> Role:
-        self._not_wired()
+        """By a member with ``role.manage`` who holds, for good, every
+        permission added or taken away. ``None`` leaves a field as it is."""
+        actor = acting_member(ctx, "role.manage")
+        wanted = None
+        if permissions is not None:
+            _known(permissions)
+            if not permissions:
+                raise ConfigError("A role needs a permission. الدور يحتاج صلاحية.")
+            wanted = sorted(permissions)
+
+        async def work(session):
+            await session.execute(
+                "select kazsocial_update_role(%s, %s, %s, %s, %s, %s, %s, %s::text[], %s)",
+                (
+                    ctx.tenant_id, actor, role_id,
+                    None if title is None else title.en, None if title is None else title.ar,
+                    None if description is None else description.en,
+                    None if description is None else description.ar,
+                    wanted, ctx.trace_id,
+                ),
+            )
+
+        await change(self, ctx, "role.manage", work)
+        return await self.get_role(ctx, role_id)
 
     async def delete_role(self, ctx: Context, role_id: RoleId) -> None:
-        self._not_wired()
+        """A custom role that no grant, open invitation or rule names."""
+        actor = acting_member(ctx, "role.manage")
+
+        async def work(session):
+            await session.execute(
+                "select kazsocial_delete_role(%s, %s, %s, %s)",
+                (ctx.tenant_id, actor, role_id, ctx.trace_id),
+            )
+
+        await change(self, ctx, "role.manage", work)
 
     async def grant(self, ctx: Context, grant: RoleGrant) -> RoleGrant:
         actor = acting_member(ctx, "role.assign")
@@ -200,7 +235,23 @@ class PostgresRoleStore(Adapter, RoleStore):
         )
 
     async def grants_on(self, ctx: Context, scope: Scope) -> tuple[RoleGrant, ...]:
-        self._not_wired()
+        """The members' grants made at exactly this scope, expired ones included."""
+        rows = await read(
+            self, ctx,
+            "select id, member_id, role_id, expires_at, granted_by from member_roles "
+            "where tenant_id = %s and principal_kind = 'member' and scope_kind = %s "
+            "and scope_id is not distinct from cast(%s as uuid) order by id",
+            (ctx.tenant_id, scope.kind.value, scope.id),
+        )
+        return tuple(
+            RoleGrant(
+                id=GrantId(row["id"]),
+                principal=Principal(PrincipalKind.MEMBER, row["member_id"]),
+                role_id=RoleId(row["role_id"]), scope=scope,
+                expires_at=row["expires_at"], granted_by=row["granted_by"],
+            )
+            for row in rows
+        )
 
 
 class PostgresAccessGovernance(Adapter, AccessGovernancePort):
