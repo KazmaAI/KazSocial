@@ -60,7 +60,7 @@ Tests: `tests/test_telegram_desk.py`. `tests/test_empty_to_reply.py` expected
 - `ChannelService.connect` is still a stub, so nothing calls `connect` yet.
 - No call was made to Telegram.
 
-## The operator's brief (points 1 to 11)
+## The operator's brief (points 1 to 12)
 
 Not run: no test, no container, no database and no platform. `tests/test_operator.py`
 collects only. The gate functions that only read the source were called and found nothing;
@@ -77,6 +77,10 @@ collects only. The gate functions that only read the source were called and foun
 - `config/deployment.py`: `check`, `migrate`, `first-org`, `set-password`, `add-secret`,
   `add-model`, `add-bot`, `add-account`, `worker`, `api`, `all`, and the console script
   `kazsocial-deployment`. No secret is taken as an argument.
+- Privacy (points 10 and 12): consent, data requests, retention and forgetting are composed over
+  seven erasers; the start refuses when a wired eraser is left out. Before the agent sees a private
+  message its consent answer and data request are read (`Host.before_agent`). Web approvals wake
+  the worker; the stop switch is its service; X accounts only with a client factory.
 - Composed: the web API, knowledge with PDF and Word, the content checks, the organisation's
   voice and the audit with a daily chain check, X's parts, and X's app deliveries on the
   `hooks/x/{key}` route (`Deps.app_events`, `Host.take_delivered`).
@@ -94,8 +98,20 @@ the content checks, and `_Rules` answers the three new questions.
 
 ### Still open
 
-- Point 10 (consent and people's requests) waits for memory-core to be joined. Nothing of it is
-  composed, so no consent question is sent and no request is read from a message.
+- Point 13 is not built: the rule-writing services (approval policy, timing, engagement,
+  escalation, crisis), their notices to members, and their reads in `test_could_not_tell.py`.
+  The governor already gets `publish=` and the flows `triage=` (point 8).
+- Of `progress-x-signin.md`'s "composition" lines, `TenantService` for the API, `SettingsService`
+  and `AccountConnectService` are not built.
+- A message handed over twice (a run that failed and is tried again) records its consent answer
+  and its data request again. A request is not yet matched with an earlier open one.
+- The consent question is added to the reply to a person's first private message, not sent as a
+  message of its own: one message has one reply. A reply that would pass 1000 characters goes
+  without it, and then the person is not asked.
+- A yes or no counts only when a sent reply to that person carried the question, looked for in the
+  account's last 100 messages of that kind.
+- `scripts` outside the tests: the structure rules (`work/rules.py`) still name lines in channels,
+  governor, identity, jobs, conversations and tenancy. None is in this task's files.
 - X stays off: no `xdk_client` factory is in the tree.
 - No web page serves `/reset-password` or `/connected`; the operator pastes the link or address.
 - No malware scanner in the file means no upload. The link and bot checks are stubs, so they ask
