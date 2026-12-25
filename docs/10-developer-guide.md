@@ -3334,10 +3334,16 @@ A card lasts as long as its approval request, and the core fills
 
 **The parsed message.** `parse_webhook` returns `IncomingMessage` items; it
 does not return a record of your own. `button_payload` is what the button
-carried, and `callback_ref` is what `acknowledge` takes. `thread_ref` is kept
-with the message, but the core does not yet answer inside a thread: a typed
-command is answered in the chat, and `start_thread` is never called. For a network,
-`receive` returns `ReceivedInteraction` items instead.
+carried, and `callback_ref` is what `acknowledge` takes. **Threads.** Where a thread hangs under one message (Slack, Teams,
+Discord), set `THREADS_UNDER_MESSAGES = True` on the class and wire
+`start_thread`: it returns the thread under that message, the existing one if
+there is one. `send_message` and `send_card` send into `thread_ref`, and
+`parse_webhook` reports a message inside a thread with the parent chat as
+`chat_id` and the thread as `thread_ref`. The desk then keeps one approval, its
+edit and its new card in one thread, and answers a command where it was typed.
+A thread that cannot be opened keeps no message back. Without the flag, as
+Telegram, nothing changes. `runtime.channels.reply_in_thread(ctx,
+connection_id, chat_id, thread_ref, message)` sends into a thread.
 
 <!-- contract:parsed-message -->
 | Field | Type | Default |

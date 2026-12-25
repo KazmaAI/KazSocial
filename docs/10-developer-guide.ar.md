@@ -3019,7 +3019,16 @@ deletions(ctx: Context, account_id: ConnectedAccountId, since: datetime) -> tupl
 
 **الرسالة المحللة.** `parse_webhook` يرجع عناصر `IncomingMessage`، لا سجلا من عندك.
 `button_payload` ما حمله الزر، و`callback_ref` ما يأخذه `acknowledge`. وللشبكة يرجع
-`receive` عناصر `ReceivedInteraction` بدلا منها. ويحفظ `thread_ref` مع الرسالة، لكن النواة لا تجيب داخل الخيط بعد: يجاب الأمر المكتوب في المحادثة، ولا ينادى `start_thread`.
+`receive` عناصر `ReceivedInteraction` بدلا منها.
+
+**الخيوط.** حيث يتدلى الخيط تحت رسالة واحدة (Slack و Teams و Discord)، اضبط
+`THREADS_UNDER_MESSAGES = True` على الصنف وصل `start_thread`: يعيد الخيط تحت تلك
+الرسالة، والموجود إن وُجد. ويرسل `send_message` و `send_card` داخل `thread_ref`،
+ويبلّغ `parse_webhook` عن رسالة داخل خيط بالمحادثة الأم في `chat_id` وبالخيط في
+`thread_ref`. فيبقي المكتب الاعتماد الواحد وتعديله وبطاقته الجديدة في خيط واحد،
+ويجيب الأمر حيث كتب. وتعذّر فتح الخيط لا يحبس رسالة. وبلا العلم، كما في Telegram،
+لا يتغير شيء. و `runtime.channels.reply_in_thread(ctx, connection_id, chat_id,
+thread_ref, message)` يرسل داخل خيط.
 
 <!-- contract:parsed-message -->
 | الحقل | النوع | الافتراضي |

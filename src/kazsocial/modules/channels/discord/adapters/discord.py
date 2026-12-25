@@ -33,6 +33,7 @@ class DiscordChannel(Adapter, ChannelPort):
     """
 
     option_id = "channel.discord"
+    THREADS_UNDER_MESSAGES = True
 
     async def verify_webhook(self, headers: Mapping[str, str], body: bytes, secret: str) -> bool:
         del headers, body, secret
