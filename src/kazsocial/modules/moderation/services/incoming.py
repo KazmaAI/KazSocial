@@ -11,6 +11,7 @@ import logging
 from collections.abc import Sequence
 from dataclasses import replace
 from typing import Final
+from uuid import UUID
 
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import not_wired
@@ -44,7 +45,22 @@ _ALWAYS: Final[tuple[CheckRule, ...]] = (
     *(CheckRule(check, 0.5, ModerationAction.ESCALATE) for check in ESCALATIONS),
     CheckRule(Check.PROMPT_INJECTION, 0.5, ModerationAction.REQUIRE_APPROVAL),
 )
-_BOT: Final = CheckRule(Check.BOT, 0.5, ModerationAction.REQUIRE_APPROVAL)
+_SENDER: Final = tuple(
+    CheckRule(check, 0.5, ModerationAction.REQUIRE_APPROVAL)
+    for check in (Check.BOT, Check.TURN_LIMIT))
+#: The kinds of message a verdict is kept under: ``<kind>:<interaction id>``.
+_MESSAGES: Final = frozenset({"network_post", "private_message"})
+
+
+def _message_of(subject_ref: str) -> UUID | None:
+    """The interaction a verdict is about, when the reference names one."""
+    kind, _, found = subject_ref.partition(":")
+    if kind not in _MESSAGES:
+        return None
+    try:
+        return UUID(found)
+    except ValueError:
+        return None
 
 
 class TriageService:
@@ -69,12 +85,12 @@ class TriageService:
         item = replace(item, stage=ModerationStage.INCOMING)
         policy = await self._policies.policy_for(ctx, item.stage, item.account_id)
         # A message to an account is always checked for an automated sender.
-        sent = () if item.account_id is None else (_BOT,)
+        sent = () if item.account_id is None else _SENDER
         policy = replace(policy, rules=(*policy.rules, *_ALWAYS, *sent))
         checks = frozenset(rule.check for rule in policy.rules)
         results = await classified(ctx, self._classifiers, item, checks - OWN_CHECKERS)
         results.extend(await self._injected(ctx, item.text))
-        if Check.BOT in checks and item.account_id is not None:
+        if checks & {Check.BOT, Check.TURN_LIMIT} and item.account_id is not None:
             results.extend(await self._automated(ctx, item))
         verdict = await self._policies.decide(ctx, policy, tuple(results))
         verdict = await with_blocklists(ctx, self._store, item, verdict)
@@ -98,11 +114,16 @@ class TriageService:
         return results
 
     async def _automated(self, ctx: Context, item: ModerationInput) -> list[CheckResult]:
-        """The bot check over what the database counts. No answer holds for a person."""
+        """The bot check and the bound of turns, over what the database counts.
+
+        A read that fails raises: the caller tries the message again. A detector
+        that gives no answer holds for a person.
+        """
         if not item.external_user_id:
             return []
+        counts = await self._store.bot_signals(
+            ctx, item.account_id, item.external_user_id, _message_of(item.subject_ref))
         try:
-            counts = await self._store.bot_signals(ctx, item.account_id, item.external_user_id)
             found = await self._bots.score_account(ctx, AccountSignals(
                 item.external_user_id, None, 0, 0, 0, False, False,
                 extra={name: str(value) for name, value in counts.as_extra().items()},
@@ -110,10 +131,15 @@ class TriageService:
         except Exception as exc:  # noqa: BLE001 - no result holds for a person
             _log.warning("The bot check gave no answer: %s", type(exc).__name__)
             return []
-        return [CheckResult(
-            Check.BOT, found.score, Severity.HIGH if found.score else Severity.NONE,
-            str(getattr(self._bots, "option_id", "")),
-        )]
+        provider = str(getattr(self._bots, "option_id", ""))
+        automated = any(reason != "turn_limit" for reason in found.reasons)
+        return [
+            CheckResult(check, score, Severity.HIGH if score else Severity.NONE, provider)
+            for check, score in (
+                (Check.BOT, found.score if automated else 0.0),
+                (Check.TURN_LIMIT, 1.0 if "turn_limit" in found.reasons else 0.0),
+            )
+        ]
 
     async def triage_account(self, ctx: Context, signals: AccountSignals) -> ModerationVerdict:
         """Checks on the sender's account and profile: bot, impersonation, spam."""

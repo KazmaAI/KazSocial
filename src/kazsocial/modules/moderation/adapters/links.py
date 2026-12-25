@@ -21,6 +21,7 @@ from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import ConfigError
 from kazsocial.kernel.base import Adapter
 from kazsocial.modules.moderation.ports import LinkSafetyPort, LinkVerdict, ModerationAction
+from kazsocial.modules.profiles.ports import option_off
 from kazsocial.modules.security.ports import OutboundRequest, SecretRef, SecretRefId
 
 _log = logging.getLogger(__name__)
@@ -187,17 +188,20 @@ class GoogleWebRiskLinks(Adapter, LinkSafetyPort):
 
     Off until the organisation sets ``moderation.links.web_risk_key`` to the
     vault reference of its own API key, written as 32 hexadecimal characters.
-    ``config`` holds ``http``, ``secrets`` and ``settings`` (the moderation
-    module's setting reader). Only the address leaves, never the message, and
+    ``config`` holds ``http``, ``secrets``, ``settings`` (the moderation
+    module's setting reader) and ``database``, to read whether the profile
+    switched the option off. Only the address leaves, never the message, and
     the key goes in a header. No answer is unknown, never clean.
     """
 
     option_id = "moderation.links.google_web_risk"
 
     async def chosen(self, ctx: Context) -> bool:
-        """Whether the organisation turned it on."""
-        settings = self.config.get("settings")
-        if settings is None:
+        """Whether the organisation turned it on and nothing switched it off."""
+        settings, database = self.config.get("settings"), self.config.get("database")
+        if settings is None or database is None:
+            return False
+        if await option_off(database, ctx, self.option_id):
             return False
         return bool(await settings.value(ctx, _WEB_RISK_KEY))
 

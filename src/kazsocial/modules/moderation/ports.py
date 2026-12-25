@@ -73,6 +73,7 @@ class Check(StrEnum):
     SPAM = "spam"
     SCAM = "scam"
     BOT = "bot"
+    TURN_LIMIT = "turn_limit"
     SEXUAL_CONTENT = "sexual_content"
     CHILD_SAFETY = "child_safety"
     CRISIS_SIGNAL = "crisis_signal"
@@ -429,9 +430,14 @@ class ModerationStorePort(Port):
 
     @abstractmethod
     async def bot_signals(
-        self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str
+        self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str,
+        interaction_id: UUID | None = None,
     ) -> BotSignals:
-        """What the last day counts about one sender to one account."""
+        """What the last day counts about one sender to one account.
+
+        *interaction_id* names the message being looked at, so that a person's
+        "go on" for its conversation counts.
+        """
 
     @abstractmethod
     async def match_blocklists(
@@ -475,6 +481,7 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         Check.SPAM: B("Spam", "رسائل مزعجة"),
         Check.SCAM: B("Scam or phishing", "احتيال أو تصيّد"),
         Check.BOT: B("Automated account", "حساب آلي"),
+        Check.TURN_LIMIT: B("Many answers to one sender", "ردود كثيرة على مرسل واحد"),
         Check.SEXUAL_CONTENT: B("Sexual content", "محتوى جنسي"),
         Check.CHILD_SAFETY: B("Child safety", "سلامة الأطفال"),
         Check.CRISIS_SIGNAL: B("Crisis signal", "مؤشر أزمة"),

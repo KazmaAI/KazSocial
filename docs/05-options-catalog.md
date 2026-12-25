@@ -20,7 +20,7 @@ calling it raises `NotWired`.
 | knowledge | 102 | 45 | 57 |
 | models | 107 | 27 | 80 |
 | tools | 43 | 4 | 39 |
-| moderation | 89 | 21 | 68 |
+| moderation | 90 | 21 | 69 |
 | channels | 104 | 23 | 81 |
 | notifications | 31 | 10 | 21 |
 | scheduling | 20 | 0 | 20 |
@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 7 | 28 |
 | plugins | 11 | 4 | 7 |
-| conversations | 77 | 36 | 41 |
+| conversations | 78 | 37 | 41 |
 | evals | 41 | 0 | 41 |
 | flows | 25 | 14 | 11 |
 | governor | 175 | 54 | 121 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 22 | 583 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2823** | **663** | **2160** |
+| **all** | **2825** | **664** | **2161** |
 
 ## core
 
@@ -946,6 +946,7 @@ calling it raises `NotWired`.
 | `moderation.check.third_party_conversation` | Moderation check: Another person's conversation | فحص الإشراف: محادثة شخص آخر | stub | `py:kazsocial.modules.moderation.ports:Check.THIRD_PARTY_CONVERSATION` |
 | `moderation.check.threat` | Moderation check: Threat | فحص الإشراف: تهديد | stub | `py:kazsocial.modules.moderation.ports:Check.THREAT` |
 | `moderation.check.toxicity` | Moderation check: Toxicity | فحص الإشراف: لغة مسيئة | stub | `py:kazsocial.modules.moderation.ports:Check.TOXICITY` |
+| `moderation.check.turn_limit` | Moderation check: Many answers to one sender | فحص الإشراف: ردود كثيرة على مرسل واحد | stub | `py:kazsocial.modules.moderation.ports:Check.TURN_LIMIT` |
 | `moderation.check.ungrounded_claim` | Moderation check: Claim without a source | فحص الإشراف: ادعاء بلا مصدر | stub | `py:kazsocial.modules.moderation.ports:Check.UNGROUNDED_CLAIM` |
 | `moderation.checks.try` | Try a text against the checks | تجربة نص على الفحوص | wired | `py:kazsocial.modules.moderation.services.outgoing:DraftModeration.try_text` |
 | `moderation.data.blocklist_entries` | Blocklist entries | عناصر قوائم الحظر | stub | `table:blocklist_entries` |
@@ -2080,6 +2081,7 @@ calling it raises `NotWired`.
 | `conversations.table.publications` | Table: publications | جدول: المنشورات | stub | `table:conv_publications` |
 | `conversations.table.reply_tokens` | Table: reply tokens | جدول: رموز الرد | stub | `table:conv_reply_tokens` |
 | `conversations.table.threads` | Table: conversations | جدول: المحادثات | stub | `table:conv_threads` |
+| `conversations.thread.allow_turns` | Let a conversation go on after many answers | السماح لمحادثة بالاستمرار بعد ردود كثيرة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.allow_turns` |
 | `conversations.thread.archive` | Archive a conversation | أرشفة محادثة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.archive` |
 | `conversations.thread.block` | Block a conversation | حظر محادثة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.block` |
 | `conversations.thread.draft_reply` | Draft a private reply | صياغة رد خاص | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.draft_reply` |

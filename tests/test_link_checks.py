@@ -17,6 +17,8 @@ from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import ConfigError
 from kazsocial.kernel.ids import TenantId
 from kazsocial.kernel.options import Status
+from kazsocial.modules.conversations.options import OPTIONS as CONVERSATION_OPTIONS
+from kazsocial.modules.conversations.services.private import ThreadService
 from kazsocial.modules.knowledge.adapters.postgres import names_address
 from kazsocial.modules.moderation.adapters.bots import HeuristicBotDetector
 from kazsocial.modules.moderation.adapters.links import (
@@ -26,7 +28,7 @@ from kazsocial.modules.moderation.adapters.store import _hits
 from kazsocial.modules.moderation.options import OPTIONS
 from kazsocial.modules.moderation.ports import (
     AccountSignals, Blocklist, BlocklistKind, BotSignals, Check, CheckRule, ModerationAction,
-    ModerationInput, ModerationPolicy, ModerationStage,
+    ENUM_TITLES, ModerationInput, ModerationPolicy, ModerationStage,
 )
 from kazsocial.modules.moderation.services._judge import links_of
 from kazsocial.modules.moderation.services.incoming import TriageService
@@ -53,6 +55,7 @@ class _Store:
         self.policy = tuple(policy)
         self.signals = signals
         self.asked = []
+        self.interactions = []
 
     async def match_blocklists(self, ctx, folded_text, external_user_id, domains):
         rows = [
@@ -73,7 +76,8 @@ class _Store:
     async def policies(self, ctx, stage):
         return (ModerationPolicy(uuid4(), stage, self.policy),) if self.policy else ()
 
-    async def bot_signals(self, ctx, account_id, external_user_id):
+    async def bot_signals(self, ctx, account_id, external_user_id, interaction_id=None):
+        self.interactions.append(interaction_id)
         self.asked.append(external_user_id)
         if isinstance(self.signals, Exception):
             raise self.signals
@@ -221,15 +225,29 @@ class _Settings:
         return self.stored
 
 
+class _Profile:
+    """The one read of the profile: whether the option was switched off."""
+
+    def __init__(self, off=False):
+        self.off = off
+
+    async def transaction(self, ctx, work):
+        return await work(self)
+
+    async def fetch_value(self, sql, args=()):
+        assert "not enabled" in sql and args[1] == "moderation.links.google_web_risk"
+        return self.off
+
+
 class _Vault:
     async def resolve(self, ctx, ref):
         return SimpleNamespace(reveal=lambda: _SECRET)
 
 
-def _web_risk(http, *, key=None):
+def _web_risk(http, *, on=True, off=False):
     return GoogleWebRiskLinks({
-        "http": http, "secrets": _Vault(),
-        "settings": _Settings(uuid4().hex if key is None else key)})
+        "http": http, "secrets": _Vault(), "database": _Profile(off),
+        "settings": _Settings(uuid4().hex if on else "")})
 
 
 def test_web_risk_sends_the_address_alone_and_the_key_in_a_header() -> None:
@@ -257,9 +275,15 @@ def test_an_answer_that_does_not_come_is_unknown_never_clean(http) -> None:
 
 def test_nothing_leaves_until_the_organisation_turns_it_on() -> None:
     http = _Http()
-    assert _safe("https://example.org/", outside=_web_risk(http, key="")) is True
+    assert _safe("https://example.org/", outside=_web_risk(http, on=False)) is True
     assert _safe("https://bad.example/", outside=_web_risk(http)) is False
     assert _safe("https://staff@example.org/", outside=_web_risk(http)) is None
+    assert http.sent == []
+
+
+def test_a_profile_that_switches_web_risk_off_is_respected() -> None:
+    http = _Http()
+    assert _safe("https://example.org/", outside=_web_risk(http, off=True)) is True
     assert http.sent == []
 
 
@@ -292,25 +316,56 @@ def test_no_counts_is_no_answer() -> None:
             _ctx(), AccountSignals("made-up", None, 0, 0, 0, False, False)))
 
 
-def _triage(signals, *, sender="made-up"):
+def _triage(signals, *, sender="made-up", subject=""):
     store = _Store(signals=signals)
     service = TriageService(
         (), (), HeuristicBotDetector({}), store, ModerationPolicyService(store))
     # Every other check has no classifier here, so only the bot result tells the two apart.
     verdict = run(service.triage(_ctx(), ModerationInput(
-        ModerationStage.INCOMING, "hello", external_user_id=sender, account_id=uuid4())))
+        ModerationStage.INCOMING, "hello", external_user_id=sender, account_id=uuid4(),
+        subject_ref=subject)))
     return {item.check: item.score for item in verdict.results}, store
 
 
 def test_triage_asks_the_bot_check_for_every_sender() -> None:
-    results, store = _triage(BotSignals(turns=10))
+    results, store = _triage(BotSignals(labelled=True))
     assert results[Check.BOT] == 1.0 and store.asked == ["made-up"]
+    assert results[Check.TURN_LIMIT] == 0.0
     assert _triage(BotSignals())[0][Check.BOT] == 0.0
 
 
-def test_counts_that_cannot_be_read_give_no_result() -> None:
-    assert Check.BOT not in _triage(RuntimeError("database"))[0]
+def test_the_bound_of_turns_has_a_reason_of_its_own() -> None:
+    results, _ = _triage(BotSignals(turns=10))
+    assert results[Check.TURN_LIMIT] == 1.0 and results[Check.BOT] == 0.0
+    title = ENUM_TITLES[Check][Check.TURN_LIMIT]
+    assert title.en != ENUM_TITLES[Check][Check.BOT].en and title.ar
+
+
+def test_triage_tells_the_store_which_message_it_is() -> None:
+    found = uuid4()
+    _, store = _triage(BotSignals(), subject=f"private_message:{found}")
+    assert store.interactions == [found]
+    assert _triage(BotSignals(), subject="private_message:nonsense")[1].interactions == [None]
+
+
+def test_counts_that_cannot_be_read_keep_the_message_for_later() -> None:
+    # "Could not tell" is not an answer: the flow tries the whole message again.
+    with pytest.raises(RuntimeError):
+        _triage(RuntimeError("database"))
     assert Check.BOT not in _triage(BotSignals(), sender=None)[0]
+
+
+def test_a_burst_and_a_go_on_are_counted_in_sql() -> None:
+    sql = (SRC / "conversations" / "migrations" / "0062_turns.sql").read_text(encoding="utf-8")
+    assert "turns_allowed_at" in sql and "p_interaction uuid" in sql
+    # Messages still waiting count, all but the one that would be answered next.
+    assert "greatest(" in sql and "- 1, 0)" in sql
+
+
+def test_allowing_more_turns_is_a_members_wired_action() -> None:
+    status = {item.id: item.status for item in CONVERSATION_OPTIONS}
+    assert status["conversations.thread.allow_turns"] is Status.WIRED
+    assert callable(ThreadService.allow_turns)
 
 
 # -- what is declared and stored ---------------------------------------------------------
