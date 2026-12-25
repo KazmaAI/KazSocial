@@ -111,6 +111,7 @@ channel_outbox = "external_chat_id=id idempotency_key=id status=code error_code=
 consent_records = "subject_kind=code subject_key_hash=digest purpose=code method=code evidence_ref=id policy_version=code"
 conv_account_holders = "account_key=digest"
 conv_accounts = "network=code reply_window=code external_id=id handle=member display_name=member status=code webhook_path_hash=digest erase_after_person=id erase_after_message=id"
+conv_connect_attempts = "state_hash=digest"
 conv_draft_versions = "language=code person_reason=code"
 conv_drafts = "action=code state=code source_erased_cause=code"
 conv_identity_links = "state=code"
