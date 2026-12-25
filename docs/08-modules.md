@@ -1,14 +1,10 @@
 # Modules: a small kernel and one package per capability
 
 **Status: Decided, 11 December 2026** (decisions 10, 11 and 12 in
-[docs/04-decisions.md](04-decisions.md)). The code has not moved yet. It
-moves in the order given in "The move, in order", and until a step is done,
-[docs/06-architecture.md](06-architecture.md) and
-[docs/07-conventions.md](07-conventions.md) still describe the code as it
-is. As the code moves, this document replaces the "Layers" and "Builders and
-the files they own" sections of docs/06-architecture.md, and those two
-documents are rewritten to match. Decisions 11 and 12 apply now;
-[AGENTS.md](../AGENTS.md) already says so.
+[docs/04-decisions.md](04-decisions.md)), **and moved.** The code is in modules.
+The moves are listed in "The move, in order"; what is being built now is in
+[docs/09-progress.md](09-progress.md). "Why now" and the findings below are the
+record of the day the decision was taken, not of the code today.
 
 KazSocial declares every capability it will ever offer from day 0. This
 proposal keeps that idea and changes how the code is packaged. Today it is
@@ -1413,7 +1409,8 @@ change on X, and they do not store the member.
 
 ## The move, in order
 
-Still before wiring anything:
+Steps 1 to 8 were done before anything was wired. A step's note says what was
+true on its date; wiring came after.
 
 1. The kernel, the module contract, the registries and the new gates.
    **Done 11 Dec 2026:** `kazsocial.kernel` (manifest, loader, registries,

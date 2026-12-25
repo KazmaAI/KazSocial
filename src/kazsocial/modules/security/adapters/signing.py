@@ -120,6 +120,52 @@ def _p256(key, signature: bytes, message: bytes, raw: bool) -> bool:
     return True
 
 
+_FIXTURE_NAMES = {
+    "EdDSA": "ed25519", "RS256": "rsa_pkcs1v15", "PS256": "rsa_pss", "ES256": "ecdsa_p256",
+}
+
+
+def _fixture_key(algorithm: str, private_key: str):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+
+    if _FIXTURE_NAMES.get(algorithm, algorithm) == "ed25519":
+        return ed25519.Ed25519PrivateKey.from_private_bytes(bytes.fromhex(private_key))
+    return serialization.load_pem_private_key(private_key.encode(), password=None)
+
+
+def sign_fixture(algorithm: str, private_key: str, message: bytes) -> bytes:
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec, padding
+    from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+
+    key, kind = _fixture_key(algorithm, private_key), _FIXTURE_NAMES.get(algorithm, algorithm)
+    if kind == "ed25519":
+        return key.sign(message)
+    if kind == "ecdsa_p256":
+        signature = key.sign(message, ec.ECDSA(hashes.SHA256()))
+        if algorithm != "ES256":
+            return signature
+        first, second = decode_dss_signature(signature)
+        return first.to_bytes(32, "big") + second.to_bytes(32, "big")
+    if kind not in ("rsa_pkcs1v15", "rsa_pss"):
+        raise ValueError("unknown signature algorithm")
+    pad = padding.PKCS1v15() if kind == "rsa_pkcs1v15" else padding.PSS(
+        mgf=padding.MGF1(hashes.SHA256()), salt_length=padding.PSS.DIGEST_LENGTH)
+    return key.sign(message, pad, hashes.SHA256())
+
+
+def fixture_public(algorithm: str, private_key: str) -> str:
+    from cryptography.hazmat.primitives import serialization
+
+    public = _fixture_key(algorithm, private_key).public_key()
+    if _FIXTURE_NAMES.get(algorithm, algorithm) == "ed25519":
+        return public.public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+    return public.public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+
+
 def verify_public(
     algorithm: str, digest: str, key: bytes, signature: bytes, message: bytes, *,
     ecdsa_raw: bool = False,
