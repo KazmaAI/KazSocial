@@ -9,6 +9,9 @@ import {
 import { page } from "./approvals.js";
 import { age, answerForm, message, platform } from "./desk.js";
 
+// The name a person's screen knows a conversation by, so it need not go into the address.
+export const known = new Map();
+
 const who = (thread) => name(thread.person_name || thread.person_handle || t("inbox.someone"));
 
 const unread = (thread) => !thread.read_at
@@ -91,6 +94,23 @@ export function privateList(accounts) {
             show();
           }))]));
   };
+  // A link from a person's screen names one conversation.
+  const asked = new URLSearchParams(location.search).get("thread") || "";
+  if (/^[0-9a-fA-F-]{36}$/.test(asked)) {
+    box.replaceChildren(loaded(
+      async () => (await request("GET", `/v1/dm-conversations/${asked}`)).data,
+      (thread) => {
+        thread.person_name = known.get(thread.id);
+        const inner = h("div", { class: "stack" });
+        open(inner, thread, () => {
+          history.replaceState(null, "", location.pathname);
+          account = thread.account_id || account;
+          show();
+        });
+        return inner;
+      }));
+    return box;
+  }
   show();
   return box;
 }

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from kazsocial.kernel.context import Context
+from kazsocial.kernel.errors import NotPermitted
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.kernel.text import fold
 from kazsocial.modules.conversations.ports import (
@@ -20,8 +21,8 @@ from kazsocial.modules.conversations.ports import (
 )
 from kazsocial.modules.conversations.services import access, exchange
 
-#: How many people one search reads, newest first. Older ones are not searched.
-_SEARCHED = 5000
+#: How many names are folded at a time.
+_BATCH = 500
 #: How many of a person's public messages and private conversations are shown.
 _SHOWN = 20
 
@@ -58,6 +59,25 @@ class PersonView:
     conversations: tuple[PrivateRef, ...] | None
 
 
+async def _fold_names(session, ctx: Context, account_id) -> None:
+    """Folds the names written since the last search. A change of name clears the folded
+    words, so the one normaliser is the only thing that writes them."""
+    while True:
+        rows = await session.fetch_all(
+            "select id, handle, display_name from conv_people where tenant_id = %s "
+            "and account_id = %s and search_folded is null limit %s",
+            (ctx.tenant_id, account_id, _BATCH))
+        for row in rows:
+            name = row["display_name"] or ""
+            await session.execute(
+                "update conv_people set search_folded = %s where tenant_id = %s and id = %s "
+                "and handle = %s and coalesce(display_name, '') = %s",
+                (f"{fold(row['handle'])}\n{fold(name)}", ctx.tenant_id, row["id"],
+                 row["handle"], name))
+        if len(rows) < _BATCH:
+            return
+
+
 def _row(row) -> PersonRow:
     return PersonRow(
         NetworkPersonId(row["id"]), str(row["network"]), str(row["handle"]),
@@ -71,6 +91,19 @@ class AudienceService:
     def __init__(self, database=None) -> None:
         self._database = database
 
+    async def may_open(self, ctx: Context) -> None:
+        """Refused to who holds ``audience.view`` on no account: the menu asks this."""
+        database = access.database_of(self._database, "conversations.people.list")
+        member = access.member_of(ctx, "audience.view")
+
+        async def work(session):
+            return await session.fetch_value(
+                f"select exists (select 1 from conv_accounts a where a.tenant_id = %s "
+                f"and {access.MAY})", (ctx.tenant_id, member, "audience.view"))
+
+        if await database.transaction(ctx, work) is not True:
+            raise NotPermitted("audience.view")
+
     async def list(
         self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest, query: str = "",
     ) -> PageOf[PersonRow]:
@@ -79,22 +112,23 @@ class AudienceService:
         limit = min(max(page.limit, 1), exchange.MOST)
         start = int(page.cursor) if (page.cursor or "").isdigit() else 0
         wanted = fold(query.strip().lstrip("@"))
+        literal = wanted.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
         async def work(session):
             await access.require(session, ctx, account_id, "account", ("audience.view",))
+            if wanted:
+                await _fold_names(session, ctx, account_id)
             return await session.fetch_all(
                 "select id, network, handle, display_name, last_seen, blocked_us, restricted "
                 "from conv_people where tenant_id = %s and account_id = %s "
-                "and deleted_on_network_at is null order by last_seen desc, id limit %s offset %s",
-                (ctx.tenant_id, account_id, _SEARCHED if wanted else limit + 1,
-                 0 if wanted else start),
+                "and deleted_on_network_at is null "
+                + ("and search_folded like %s " if wanted else "")
+                + "order by last_seen desc, id limit %s offset %s",
+                (ctx.tenant_id, account_id, *((f"%{literal}%",) if wanted else ()),
+                 limit + 1, start),
             )
 
         rows = await database.transaction(ctx, work)
-        if wanted:
-            rows = [r for r in rows
-                    if wanted in fold(r["handle"]) or wanted in fold(r["display_name"] or "")]
-            rows = rows[start:start + limit + 1]
         after = str(start + limit) if len(rows) > limit else None
         return PageOf(tuple(_row(r) for r in rows[:limit]), after)
 

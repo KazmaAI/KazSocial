@@ -14,8 +14,12 @@ _PURPOSES = ("audience_memory", "store_private_text")
 @route("GET", "audience")
 async def people(deps, r):
     service = _need(deps, r, "audience")
+    account = common.given(r, "account_id", required=False)
+    if account is None:  # the menu asks only whether the screen is open to this member
+        await service.may_open(r.ctx)
+        return reply({"items": [], "next_cursor": None})
     return reply(await service.list(
-        r.ctx, common.given(r, "account_id"), r.page(), r.query.get("q", "")[:100]))
+        r.ctx, account, r.page(), r.query.get("q", "")[:100]))
 
 
 @route("GET", "audience/{id}", asks=("privacy.view",))
