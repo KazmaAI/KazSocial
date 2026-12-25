@@ -45,10 +45,13 @@ create table notification_preferences (
     tenant_id uuid not null references tenants (id),
     member_id uuid not null,
     preferences jsonb not null default '{}',
+    created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (tenant_id, member_id),
     foreign key (tenant_id, member_id) references members (tenant_id, id) on delete cascade
 );
+create trigger notification_preferences_touch before update on notification_preferences
+    for each row execute function kazsocial_touch_updated_at();
 alter table notification_preferences enable row level security;
 alter table notification_preferences force row level security;
 create policy notification_preferences_tenant on notification_preferences using (tenant_id = current_setting('kazsocial.tenant_id')::uuid) with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);

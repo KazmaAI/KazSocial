@@ -14,11 +14,14 @@ create table channel_pending_edits (
     expires_at timestamptz not null,
     used_at timestamptz,
     created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
     foreign key (tenant_id, card_id) references channel_approval_cards (tenant_id, id) on delete cascade,
     foreign key (tenant_id, link_id, member_id) references channel_links (tenant_id, id, member_id) on delete cascade
 );
 create unique index channel_pending_edits_open_idx on channel_pending_edits (tenant_id, link_id) where used_at is null;
 create index channel_pending_edits_card_idx on channel_pending_edits (tenant_id, card_id);
+create trigger channel_pending_edits_touch before update on channel_pending_edits
+    for each row execute function kazsocial_touch_updated_at();
 alter table channel_pending_edits enable row level security;
 alter table channel_pending_edits force row level security;
 create policy channel_pending_edits_tenant on channel_pending_edits using (tenant_id = current_setting('kazsocial.tenant_id')::uuid) with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
