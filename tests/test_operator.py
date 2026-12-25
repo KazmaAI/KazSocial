@@ -326,3 +326,26 @@ def test_a_restore_erases_the_forgotten_again_as_the_owner() -> None:
     root = Path(composition.__file__).parents[3]
     script = (root / "deploy" / "backup" / "restore.sh").read_text(encoding="utf-8")
     assert "operator restore-forgets" in script.replace("\\\n    ", "")
+
+
+def test_a_connected_account_gets_a_flow_whose_replies_wait_for_a_person() -> None:
+    saved: dict = {}
+
+    class _Policies:
+        async def save_policy(self, ctx, policy):
+            assert "approval_policy.manage" in ctx.permissions
+            saved["policy"] = policy
+
+    class _Flows:
+        async def create(self, ctx, flow):
+            assert "behaviour.manage" in ctx.permissions
+            saved["flow"] = flow
+
+    runtime = SimpleNamespace(rules={"approvals": _Policies()}, flow=_Flows())
+    account = SimpleNamespace(id=uuid4(), network="instagram.network", handle="made_up")
+    run(commands._ask_first(_ctx(), runtime, account))
+    policy, flow = saved["policy"], saved["flow"]
+    assert policy.action_types == {"conversations.send_private"}
+    assert policy.account_ids == {account.id}
+    assert (flow.action_id, flow.approval.value) == ("flows.send_private", "policy")
+    assert flow.approval_policy_id == policy.id and flow.network_id == account.network
