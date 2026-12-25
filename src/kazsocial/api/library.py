@@ -109,10 +109,13 @@ async def documents(deps, r):
     return reply(found)
 
 
-@route("GET", "knowledge/documents/{id}")
+@route("GET", "knowledge/documents/{id}", asks=("knowledge.view",))
 async def document(deps, r):
     """With its state of processing."""
-    return common.shown(await _ask(deps, r, "knowledge.view", "knowledge_store", "document", r.id()))
+    found = await _ask(deps, r, "knowledge.view", "knowledge_store", "document", r.id())
+    if deps.knowledge_admin is None:
+        return common.shown(found)
+    return common.dated(found, await deps.knowledge_admin.version(r.ctx, r.id()))
 
 
 @route("GET", "knowledge/documents/{document_id}/versions")

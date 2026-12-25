@@ -129,3 +129,42 @@ def test_x_keys_are_never_taken_by_the_generic_route() -> None:
         assert (status, body["code"]) == (409, "use_sign_in")
 
     run(scenario())
+
+
+def test_a_key_is_changed_from_the_version_that_was_read() -> None:
+    seen: list = []
+
+    class Admin:
+        async def change_provider(self, ctx, provider_id, version, **given):
+            seen.append((version, given["key"]))
+
+    async def scenario() -> None:
+        app = _app(model_admin=Admin())
+        path = f"/v1/models/providers/{uuid4()}"
+        status, _, _ = await _call(app, "PATCH", path, {"key": "made up"})
+        assert status == 412 and seen == []
+        status, _, body = await _call(
+            app, "PATCH", path, {"key": "made up"}, headers=[("if-match", f'"{SEEN.isoformat()}"')])
+        assert seen == [(SEEN, "made up")] and "made up" not in str(body)
+
+    run(scenario())
+
+
+def test_a_blocked_word_is_not_put_in_an_address() -> None:
+    removed: list = []
+
+    class Lists:
+        async def entries(self, ctx, list_id):
+            return ("a made up word",)
+
+        async def remove(self, ctx, list_id, values):
+            removed.append(values)
+
+    async def scenario() -> None:
+        app = _app(blocklists=Lists())
+        path = f"/v1/blocklists/{uuid4()}/entries"
+        _, _, body = await _call(app, "GET", path)
+        status, _, _ = await _call(app, "DELETE", f"{path}/{body['items'][0]['id']}")
+        assert removed == [("a made up word",)]
+
+    run(scenario())

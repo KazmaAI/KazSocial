@@ -83,7 +83,10 @@ async def workspaces(deps, r):
 
 @route("GET", "workspaces/{id}")
 async def workspace(deps, r):
-    return reply(await _ask(deps, r, "workspace.view", "org_store", "get_workspace", r.id()))
+    found = await _ask(deps, r, "workspace.view", "org_store", "get_workspace", r.id())
+    if deps.org is None:
+        return reply(found)
+    return common.dated(found, await deps.org.workspace_version(r.ctx, r.id()))
 
 
 @route("POST", "workspaces")
@@ -183,6 +186,13 @@ async def my_permissions(deps, r):
     return reply({"items": sorted(found), "next_cursor": None})
 
 
+async def _dated_role(deps, r, record, role_id):
+    """With the version a change of the role names."""
+    if deps.access is None:
+        return common.shown(record)
+    return common.dated(record, await deps.access.role_version(r.ctx, role_id))
+
+
 @route("GET", "roles")
 async def roles(deps, r):
     return common.paged(r, await _roles(deps, r))
@@ -190,13 +200,14 @@ async def roles(deps, r):
 
 @route("GET", "roles/{id}")
 async def role(deps, r):
-    return common.shown(common.one(await _roles(deps, r), r.id()))
+    return await _dated_role(deps, r, common.one(await _roles(deps, r), r.id()), r.id())
 
 
 @route("GET", "roles/{role_id}/permissions")
 async def role_permissions(deps, r):
     found = common.one(await _roles(deps, r), r.id("role_id"))
-    return reply({"items": sorted(found.permissions), "next_cursor": None})
+    listed = {"items": sorted(found.permissions), "next_cursor": None}
+    return await _dated_role(deps, r, listed, r.id("role_id"))
 
 
 @route("POST", "roles")

@@ -91,6 +91,10 @@ class Deps:
     role_store: object = None
     machine_access: object = None
     account_connect: object = None
+    model_admin: object = None
+    knowledge_admin: object = None
+    subject_policies: object = None
+    draft_moderation: object = None
     inbox: object = None
     threads: object = None
     drafts: object = None
@@ -764,5 +768,5 @@ def _hook(found) -> Response:
 
 # Each registers its handlers with ``route`` above.
 from kazsocial.api import (  # noqa: E402,F401
-    connect, desk, governance, library, organisation, rules, watch,
+    admin, connect, desk, governance, library, organisation, rules, watch,
 )
