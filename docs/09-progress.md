@@ -14,8 +14,9 @@ order". This file says how far along that plan the code is.
 
 - **Branch.** Work from `round9`. It holds everything built and repaired so far.
   `main` is older: the last version whose full run was clean. Nothing goes to
-  `main` before a clean full run on GitHub Actions, whose minutes return on
-  1 January 2027. Do not open a pull request before then: it starts a run.
+  `main` before a clean full run. One on the owner's PC is enough (the owner,
+  25 Dec 2026). Do not open a pull request before 1 January 2027: it starts a run on
+  GitHub Actions, whose minutes return then.
 - **Tests.** The first full run of this work (commit `4ecba6f4`) passed 5,203 of
   5,409. What blocked is repaired and joined, and tested in parts. All tests
   together were not run again since. Run them with
@@ -32,7 +33,8 @@ order". This file says how far along that plan the code is.
   1. Run all tests of the joined work.
   2. Repair the critical and high lines of `first-run-open.md`, look at the ones
      whose rank is not decided, and bring the out-of-date tests up to date.
-  3. A clean full run on GitHub Actions, then `main`. This closes the first version.
+  3. A clean full run on the PC, then `main`. This closes the first version. The full
+     run on GitHub Actions (Linux) follows in January as a second check.
 - **Postponed by the owner** (25 Dec 2026): the one audit of the whole and the two
   proof rounds. Do not start them, or any outside review, until the owner says so.
   They come before a real account is connected. The audit reads
