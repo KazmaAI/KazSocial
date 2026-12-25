@@ -153,6 +153,9 @@ rules apply to what you send: it answers only people who wrote to the account fi
 
 ## 7. The first approved reply
 
+A new organisation starts on hold: nothing is put forward for approval or sent. Sign in, open the
+**Getting started** page and press **Start**.
+
 From another account send the connected account a private message (on X, a mention also works).
 The drafted reply appears in the **Approvals** page, and as a card in your Telegram chat if you
 connected the bot. Approve it in either place: the reply is sent. On X the first reading can take a few minutes, and only what arrived after the sign-in is
