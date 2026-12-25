@@ -46,7 +46,10 @@ def test_events_and_messages_and_the_reply_token() -> None:
         {**line.unfollow(AT, 10), "mode": "standby"})
     found = run(adapter.receive(headers, body))
     assert [item.kind for item in found] == [
-        "line.message", "line.unsend", "line.follow", "line.unfollow", "line.unfollow"]
+        "line.message", "line.unsend", "line.follow", "line.unfollow",
+        "line.message", "line.unfollow"]
+    assert [item.withdrawals_only for item in found] == [False] * 4 + [True, False]
+    assert found[4].reply_token == "" and found[4].conversation_external_id is None
     assert adapter.EVENT_EFFECTS == {
         "line.follow": EventEffect.UNBLOCKS, "line.unfollow": EventEffect.BLOCKS,
         "line.unsend": EventEffect.DELETES,
@@ -58,6 +61,16 @@ def test_events_and_messages_and_the_reply_token() -> None:
     assert message.reply_window_ends_at.timestamp() == AT / 1000 + 7 * 86400
     assert unsent.external_id == "made-up-message-1"
     assert run(adapter.receive({}, b"not json")) == ()
+
+
+def test_a_message_sent_again_with_a_wrong_time_is_read_for_a_stop_alone() -> None:
+    sim, adapter = line.LineSimulator(), LineNetwork()
+    event = line.message("stop", AT, 1)
+    headers, body = sim.webhook(
+        {**event, "timestamp": 99_999_999_999_999, "deliveryContext": {"isRedelivery": True}})
+    (found,) = run(adapter.receive(headers, body))
+    assert found.text == "stop" and found.withdrawals_only
+    assert found.reply_token == "" and found.reply_window_ends_at is None
 
 
 class Database:

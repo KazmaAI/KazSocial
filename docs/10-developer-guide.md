@@ -422,6 +422,7 @@ what intake returns, `OutgoingContent` is what a send is given, and
 | `edited_at` | `datetime \| None` | `None` |
 | `edit_external_id` | `str \| None` | `None` |
 | `unreadable` | `bool` | `False` |
+| `withdrawals_only` | `bool` | `False` |
 <!-- /contract:received -->
 
 `OutgoingContent`
@@ -869,6 +870,12 @@ and it can hold no opt-out word; a person may still write to the sender by hand
 where the rules allow it. An edit can make a message unreadable, which clears
 its words, or readable again, which hands it to the flows. To read it later,
 report it as an edit with `edited_at`; the same report again changes nothing.
+
+**A message that is not for this account to handle.** Some platforms still show
+an account what people write while another service holds the chat, as LINE does
+in `standby`. Do not drop such a message: report it with
+`withdrawals_only=True`. A request to stop in it counts, and so does an edit or
+a deletion. Nothing of it is stored, no flow runs and it opens no reply window.
 
 **When the platform refuses the credentials.** When the platform answers that
 the account's sign-in is no longer good (a revoked or expired token), raise

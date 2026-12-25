@@ -14,7 +14,7 @@ Pages are under `https://developers.line.biz/en/`.
 | Unsend: the message should not be seen or used later | reference, "Unsend event" | event `line.unsend` deletes |
 | Follow is a new friend or an unblock; unfollow is a block | reference, "Follow event", "Unfollow event" | events `line.follow`, `line.unfollow` |
 | Redelivery is off by default; the same `webhookEventId`; may arrive out of order | docs/messaging-api/receiving-messages/ | a message is stored once by its id |
-| `standby` mode: do not send | reference, common properties | messages and follows ignored; blocks and unsends honoured |
+| `standby` mode: do not send | reference, common properties | follows ignored, and messages too apart from a request to stop; blocks and unsends honoured |
 | Store beyond 24 h only after telling users; friend and group information never beyond 24 h | terms2.line.me/LINE_Developers_user_data_policy?lang=en 3.2.3 (revised 2023-10-01) | profile notice. NOT enforced in code; no profile lookup, no groups |
 | Delete when use ends or on request | same, 3.5 | the organisation's duty; not enforced by this module |
 

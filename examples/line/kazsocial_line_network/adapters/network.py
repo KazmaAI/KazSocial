@@ -74,8 +74,9 @@ _RATE_LIMITED = "The API rate limit has been exceeded"
 #: "Send reply message" and "Error messages": an expired or used reply token.
 _BAD_TOKEN = "Invalid reply token"
 _NETWORK = "line.network"
-#: A standby channel takes nothing in, but still honours what withdraws consent.
-_IN_STANDBY = frozenset({"unfollow", "unsend"})
+#: A standby channel takes nothing in, but still honours what withdraws consent:
+#: of a message only a request to stop (``withdrawals_only``).
+_IN_STANDBY = frozenset({"unfollow", "unsend", "message"})
 _EVENTS = {"follow": "line.follow", "unfollow": "line.unfollow"}
 
 
@@ -139,6 +140,10 @@ def _interaction(destination: str, event: dict) -> ReceivedInteraction | None:
     others of the same delivery, an unsend among them, are still read.
     """
     user, at, kind = _user(event), _when(event), event.get("type")
+    # Sent again with a wrong time: a message is read for a request to stop alone.
+    undated = at is None and kind == "message"
+    if undated:
+        at = datetime.now(timezone.utc)
     if not isinstance(kind, str) or not user or at is None:
         return None
     if kind not in _IN_STANDBY and _standby(event.get("mode")):
@@ -153,9 +158,13 @@ def _interaction(destination: str, event: dict) -> ReceivedInteraction | None:
         if not isinstance(text, str) or not isinstance(token, str | None):
             return None
         extra["text"] = text
-        extra["conversation_external_id"] = user
-        extra["reply_window_ends_at"] = at + PUSH_WINDOW
-        if token:
+        only = undated or _standby(event.get("mode"))
+        if only:
+            extra["withdrawals_only"] = True
+        else:
+            extra["conversation_external_id"] = user
+            extra["reply_window_ends_at"] = at + PUSH_WINDOW
+        if token and not only:
             extra["reply_token"] = token
             extra["reply_token_expires_at"] = at + REPLY_TOKEN_LIFE
     elif kind == "unsend":
