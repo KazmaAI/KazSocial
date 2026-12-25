@@ -27,36 +27,48 @@ data by a script outside the repository.
 - Stop all: what is stopped, stop, let go again, each with a reason.
 - My account: profile (to read), password, authenticator app and recovery
   codes, sessions, chat app links, notices.
-- Wired: the four account pages. Not wired: the dashboard, approvals, approval,
-  stop-all, inbox and conversation pages, whose readings are not built here.
+- Wired: the four account pages.
+
+## Built: the desk, the figures and a new home
+
+- Inbox rows: network, who wrote, first words or "private message", age, who has
+  it, labels, state. Filters: state, mine, account, label, private or public,
+  workspace when there is more than one. `InboxService.items` now returns
+  `InboxRow` in one read; `InboxFilter.private` is new.
+- One exchange: oldest first, each side told by place, edge and a word. Take,
+  give back, give to a colleague, put off, label, escalate, done, set aside,
+  open again, save a draft, answer. No answer box while one is waiting or its
+  outcome is unknown.
+- Private conversations (a second view of the inbox), drafts and one draft.
+- Numbers and costs, health, alerts. Bars are `progress` elements. A cost that is
+  not known is said to be unknown.
+- Home: what waits first; a card with nothing to say is not drawn.
+- My name and language, removing the authenticator, organisations by name.
+- Wired: dashboard, approvals, approval, stop-all.
 
 ## Holds
 
 - A menu entry shows only when its screen's first reading answers.
-- Approvals, stop-all list and edit were written against branch staff-accounts
-  (`git show staff-accounts:src/kazsocial/api/handlers.py`), not run with it.
-  When it is joined, wire `ui.page.dashboard`, `ui.page.approvals`,
-  `ui.page.approval` and `ui.page.stop_all`.
-- `http.py` here compares `If-Match` on `PUT`, `PATCH` and `DELETE` only;
-  staff-accounts changes that to every method but `GET`, which approve and
-  reject need.
+- The desk, numbers, health, alerts and `me/organisations` screens were written
+  against commit 37c6dd31 of branch staff-accounts, which was not yet in round9.
+  When it is joined, wire `ui.page.inbox`, `conversation`, `drafts`, `draft`,
+  `analytics`, `health` and `alerts`.
+- `ui/web/lang/*.json` names each alert: a new alert needs its two lines there,
+  or the screen shows its id.
+- `tests/test_staff_screens.py` has five new tests, written after the scripts.
 
-## Open: routes these screens lack
+## Open
 
-- `GET /v1/inbox`, `GET /v1/inbox/{id}`: answer 501. The inbox entry is hidden
-  and both pages say "not available yet".
-- No route gives the messages of a conversation, of any network.
-- `GET /v1/mentions/{id}`: 501, so an approval cannot show what is answered.
-- No route gives why a policy asked for a person: the request holds one fixed
-  English sentence, which the screen translates.
-- `GET /v1/me/organisations`: 501 and only for a member, so choosing an
-  organisation shows the end of its id.
-- `GET /v1/me/permissions`: 501, so each menu entry asks its own reading.
-- `PATCH /v1/me`, `DELETE /v1/me/totp`: 501. Name, email and removing the
-  authenticator are not offered.
-- Nothing says whether a person has the second step on, so home cannot ask them
-  to set it up, and the security page offers both actions.
-- Connecting an X account and a chat app have no screen here (branch
-  moderation-core builds them); home says so without a link.
-- No QR code for the authenticator: the key is typed or the address copied.
+- The route `GET /v1/inbox` must read `private=true|false` into
+  `InboxFilter.private`; 37c6dd31 ignores it, so that filter does nothing there.
+  It returns `InboxRow` whole, so the rest needs no change.
+- No route marks a private conversation read, so no unread mark is shown.
+- A private conversation's rows name no person: `GET /v1/dm-conversations` gives
+  none.
+- Private conversations have no page entry in `ui/pages.py`; they are a view of
+  the inbox with no address of their own.
+- No screen asks for approval of a draft: `POST /v1/drafts/{id}/submit` has no
+  handler.
+- Why a policy asked for a person: the request still holds one fixed sentence.
+- No QR code for the authenticator.
 - Composition does not yet serve `Application` (docs/progress-web-api.md).

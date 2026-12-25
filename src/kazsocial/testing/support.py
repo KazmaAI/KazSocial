@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import inspect
 import re
 from collections.abc import Sequence
@@ -10,6 +11,7 @@ from kazsocial.kernel.diagnostics import note, with_module
 from kazsocial.kernel.gates import (
     import_problems, module_files, permit_problems, record_problems, sdk_problems, table_problems,
 )
+from kazsocial.kernel.jobs import Job
 from kazsocial.kernel.loader import ModuleInfo
 from kazsocial.kernel.errors import ConfigError
 from kazsocial.kernel.registry import (
@@ -71,6 +73,35 @@ def kind_overlap_problems(module: ModuleInfo) -> list[str]:
     return out
 
 
+def job_problems(module: ModuleInfo) -> list[str]:
+    """What is wrong with the periodic jobs of a module that is not built in."""
+    if module.builtin:
+        return []
+    name = f"{module.package}.jobs"
+    try:
+        jobs = importlib.import_module(name).JOBS
+    except ModuleNotFoundError as exc:
+        if exc.name == name:
+            return []
+        jobs = exc
+    except Exception as exc:  # noqa: BLE001 - reported to the developer
+        jobs = exc
+    if not isinstance(jobs, tuple):
+        return [note("job_declaration", f"{module.id}: jobs.py has no tuple JOBS that imports")]
+    mine = module.manifest.prefixes
+    out = []
+    for job in jobs:
+        if not (
+            isinstance(job, Job) and str(job.name).startswith(mine)
+            and str(job.option_id).startswith(mine)
+            and isinstance(job.every_s, int) and job.every_s >= 60
+            and inspect.iscoroutinefunction(job.step)
+        ):
+            out.append(note("job_declaration",
+                f"{module.id}: the job {getattr(job, 'name', job)!r} is not declared as it must be"))
+    return out
+
+
 def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list[str]:
     """Manifest, ids, prefixes, titles, tables, records, imports and NotWired."""
     out: list[str] = []
@@ -116,6 +147,7 @@ def shared_problems(module: ModuleInfo, installed: Sequence[ModuleInfo]) -> list
                or item.startswith(tuple(f"{name}:" for name in _tables(module))))
     out.extend(_not_wired(module, installed))
     out.extend(_structure_problems(module, installed))
+    out.extend(job_problems(module))
     from kazsocial.kernel.gates import readiness_problems
 
     # Shapes are reported by port_method_problems. Startup passes them in.

@@ -1280,6 +1280,7 @@ async def _signed_intake(
         AccountStatus, ConnectedAccount, ConnectedAccountId, NetworkId,
     )
     from kazsocial.modules.runtime.services.host import Host
+    from kazsocial.modules.security.ports import keys_as
 
     _webhook_notes.pop(network_id, None)
     fixture = _signed_fixture(type(adapter))
@@ -1343,9 +1344,11 @@ async def _signed_intake(
                 conversations, _Flows(), routes=_Routes(),
                 webhook_url=str(fixture.get("url") or "") or None,
             )
-            reply = await host.receive_webhook(
-                "harbour-key", "POST", {}, dict(fixture["headers"]), bytes(fixture["body"]),
-            )
+            # A signed token's key set comes from the fixture: the check asks nobody.
+            with keys_as(str(fixture.get("keys") or "")):
+                reply = await host.receive_webhook(
+                    "harbour-key", "POST", {}, dict(fixture["headers"]), bytes(fixture["body"]),
+                )
         finally:
             config.clear()
             config.update(saved)

@@ -101,6 +101,7 @@ from kazsocial.modules.agent.services.review import ReviewerAgent
 from kazsocial.modules.agent.services.runtime import AgentRuntime
 from kazsocial.modules.agent.services.tools import ToolRegistry
 from kazsocial.modules.governor.adapters.tool_policies import PostgresToolPolicyStore
+from kazsocial.modules.memory.adapters.consent import MemoryConsent
 from kazsocial.modules.memory.services.recall import RecallService
 from kazsocial.modules.models.adapters.language import ScriptLanguageDetector
 from kazsocial.modules.tools.adapters.escalate import EscalateTool
@@ -351,27 +352,11 @@ class _DraftsWhileActive(DraftingService):
         return output if self.ask is None else await self.ask(ctx, request, output)
 
 
-class _MemoryConsent:
-    """What the agent asks before it reads what is remembered about a person."""
-
-    def __init__(self, conversations, consent) -> None:
-        self._conversations = conversations
-        self._consent = consent
-
-    async def granted(self, ctx, person_id) -> bool:
-        person = await self._conversations.get_person(ctx, person_id)
-        return await self._consent.has_consent(ctx, DataSubject(
-            SubjectKind.AUDIENCE_PERSON, f"{person.network}:{person.external_user_id}",
-        ), "audience_memory")
-
-
 def _agent_runtime(
     needs, models, store, effects, subjects, moderation, behaviour, knowledge, privacy,
     governor, approvals,
 ) -> AgentRuntime:
     """The checked turn over the composed parts. A part not given makes a draft need a person.
-
-    Reply language of a message that names none needs a wired language detector.
     """
     config = {"database": needs.database}
     records = PostgresAgentRecords(config)
@@ -380,7 +365,7 @@ def _agent_runtime(
     if privacy:
         kept = privacy["memory"]
         memory = RecallService(kept, kept, kept, models, models)
-        consent = _MemoryConsent(store, privacy["consent"])
+        consent = MemoryConsent(needs.database)
     tools = {
         "search_knowledge": KnowledgeSearchTool({"search": search}),
         "recall_person": MemoryRecallTool({"recall": memory, "consent": consent}),

@@ -6,7 +6,7 @@ from dataclasses import replace
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import ConfigError, not_wired
+from kazsocial.kernel.errors import ConfigError
 from kazsocial.kernel.ids import WorkspaceId, new_id
 from kazsocial.modules.conversations.ports import ConnectedAccountId
 from kazsocial.modules.governor.kinds import require_action, require_tool
@@ -133,7 +133,7 @@ class ApprovalPolicyService:
 
 
 class ToolPolicyService:
-    """Whether a tool may run. The store is unwired. An unknown tool is refused first."""
+    """Whether a tool may run. An unknown tool is refused first."""
 
     def __init__(self, store: ToolPolicyStorePort, registries: object | None = None) -> None:
         self.store = store
@@ -143,7 +143,7 @@ class ToolPolicyService:
         """Add or change a tool policy."""
         if isinstance(policy, ToolPolicy):
             require_tool(self._registries, policy.tool_name)
-        not_wired("governor.tool_policies.postgres")
+        await self.store.save_tool_policy(ctx, policy)
 
     async def remove(
         self, ctx: Context, tool_name: str, workspace_id: WorkspaceId | None = None,
@@ -151,4 +151,4 @@ class ToolPolicyService:
         """Remove a tool policy."""
         if isinstance(tool_name, str):
             require_tool(self._registries, tool_name)
-        not_wired("governor.tool_policies.postgres")
+        await self.store.remove_tool_policy(ctx, tool_name, workspace_id)

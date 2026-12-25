@@ -11,4 +11,13 @@ async def _watch(ctx, run: JobRun) -> None:
         await watch(ctx, run.parts)
 
 
-JOBS: tuple[Job, ...] = (Job("alerts.watch", 60, _watch),)
+async def _deletions(ctx, run: JobRun) -> None:
+    host = run.parts.get("host")
+    if host is not None:
+        run.bookmark = await host.ask_deletions(ctx, after=run.bookmark)
+
+
+JOBS: tuple[Job, ...] = (
+    Job("alerts.watch", 60, _watch),
+    Job("runtime.deletions", 900, _deletions),
+)

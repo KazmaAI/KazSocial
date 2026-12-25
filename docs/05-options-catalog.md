@@ -20,7 +20,7 @@ calling it raises `NotWired`.
 | knowledge | 102 | 45 | 57 |
 | models | 107 | 27 | 80 |
 | tools | 43 | 4 | 39 |
-| moderation | 89 | 21 | 68 |
+| moderation | 90 | 21 | 69 |
 | channels | 104 | 23 | 81 |
 | notifications | 31 | 10 | 21 |
 | scheduling | 20 | 0 | 20 |
@@ -31,7 +31,7 @@ calling it raises `NotWired`.
 | audit | 22 | 10 | 12 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
-| ui | 191 | 27 | 164 |
+| ui | 191 | 31 | 160 |
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 87 | 4 | 83 |
@@ -40,17 +40,17 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 7 | 28 |
 | plugins | 11 | 4 | 7 |
-| conversations | 77 | 36 | 41 |
+| conversations | 78 | 37 | 41 |
 | evals | 41 | 0 | 41 |
 | flows | 25 | 14 | 11 |
-| governor | 175 | 53 | 122 |
+| governor | 175 | 54 | 121 |
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 26 | 22 | 4 |
 | networks.x | 605 | 22 | 583 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2823** | **658** | **2165** |
+| **all** | **2825** | **664** | **2161** |
 
 ## core
 
@@ -946,6 +946,7 @@ calling it raises `NotWired`.
 | `moderation.check.third_party_conversation` | Moderation check: Another person's conversation | فحص الإشراف: محادثة شخص آخر | stub | `py:kazsocial.modules.moderation.ports:Check.THIRD_PARTY_CONVERSATION` |
 | `moderation.check.threat` | Moderation check: Threat | فحص الإشراف: تهديد | stub | `py:kazsocial.modules.moderation.ports:Check.THREAT` |
 | `moderation.check.toxicity` | Moderation check: Toxicity | فحص الإشراف: لغة مسيئة | stub | `py:kazsocial.modules.moderation.ports:Check.TOXICITY` |
+| `moderation.check.turn_limit` | Moderation check: Many answers to one sender | فحص الإشراف: ردود كثيرة على مرسل واحد | stub | `py:kazsocial.modules.moderation.ports:Check.TURN_LIMIT` |
 | `moderation.check.ungrounded_claim` | Moderation check: Claim without a source | فحص الإشراف: ادعاء بلا مصدر | stub | `py:kazsocial.modules.moderation.ports:Check.UNGROUNDED_CLAIM` |
 | `moderation.checks.try` | Try a text against the checks | تجربة نص على الفحوص | wired | `py:kazsocial.modules.moderation.services.outgoing:DraftModeration.try_text` |
 | `moderation.data.blocklist_entries` | Blocklist entries | عناصر قوائم الحظر | stub | `table:blocklist_entries` |
@@ -1528,10 +1529,10 @@ calling it raises `NotWired`.
 | `ui.page.alerts` | Alerts | التنبيهات | stub | `py:kazsocial.ui.pages:Pages.alerts` |
 | `ui.page.analytics` | Analytics | التحليلات | stub | `py:kazsocial.ui.pages:Pages.analytics` |
 | `ui.page.api_keys` | API keys | مفاتيح الواجهة البرمجية | wired | `py:kazsocial.ui.pages:Pages.api_keys` |
-| `ui.page.approval` | Approval request | طلب الاعتماد | stub | `py:kazsocial.ui.pages:Pages.approval` |
+| `ui.page.approval` | Approval request | طلب الاعتماد | wired | `py:kazsocial.ui.pages:Pages.approval` |
 | `ui.page.approval_link` | Decide from email | البتّ من البريد | stub | `py:kazsocial.ui.pages:Pages.approval_link` |
 | `ui.page.approval_policies` | Approval policies | سياسات الاعتماد | stub | `py:kazsocial.ui.pages:Pages.approval_policies` |
-| `ui.page.approvals` | Approvals queue | قائمة الاعتمادات | stub | `py:kazsocial.ui.pages:Pages.approvals` |
+| `ui.page.approvals` | Approvals queue | قائمة الاعتمادات | wired | `py:kazsocial.ui.pages:Pages.approvals` |
 | `ui.page.approved_answers` | Approved answers | الإجابات المعتمدة | stub | `py:kazsocial.ui.pages:Pages.approved_answers` |
 | `ui.page.audience` | Audience | الجمهور | stub | `py:kazsocial.ui.pages:Pages.audience` |
 | `ui.page.audit_log` | Audit log | سجل التدقيق | wired | `py:kazsocial.ui.pages:Pages.audit_log` |
@@ -1552,7 +1553,7 @@ calling it raises `NotWired`.
 | `ui.page.consents` | Consent records | سجلات الموافقة | stub | `py:kazsocial.ui.pages:Pages.consents` |
 | `ui.page.conversation` | Conversation | المحادثة | stub | `py:kazsocial.ui.pages:Pages.conversation` |
 | `ui.page.crisis_modes` | Crisis modes | أوضاع الأزمات | stub | `py:kazsocial.ui.pages:Pages.crisis_modes` |
-| `ui.page.dashboard` | Dashboard | لوحة المتابعة | stub | `py:kazsocial.ui.pages:Pages.dashboard` |
+| `ui.page.dashboard` | Dashboard | لوحة المتابعة | wired | `py:kazsocial.ui.pages:Pages.dashboard` |
 | `ui.page.data_transfer` | Import and export | الاستيراد والتصدير | stub | `py:kazsocial.ui.pages:Pages.data_transfer` |
 | `ui.page.device_code` | Sign in a device | تسجيل دخول جهاز | stub | `py:kazsocial.ui.pages:Pages.device_code` |
 | `ui.page.domains` | Verified domains | النطاقات الموثّقة | stub | `py:kazsocial.ui.pages:Pages.domains` |
@@ -1634,7 +1635,7 @@ calling it raises `NotWired`.
 | `ui.page.sign_up` | Sign up | إنشاء حساب | stub | `py:kazsocial.ui.pages:Pages.sign_up` |
 | `ui.page.sso` | Single sign-on and directories | الدخول الموحّد والأدلة | stub | `py:kazsocial.ui.pages:Pages.sso` |
 | `ui.page.stances` | Stances and subjects | المواقف والمواضيع | stub | `py:kazsocial.ui.pages:Pages.stances` |
-| `ui.page.stop_all` | Stop-all panel | لوحة الإيقاف الشامل | stub | `py:kazsocial.ui.pages:Pages.stop_all` |
+| `ui.page.stop_all` | Stop-all panel | لوحة الإيقاف الشامل | wired | `py:kazsocial.ui.pages:Pages.stop_all` |
 | `ui.page.templates` | Response templates | قوالب الردود | stub | `py:kazsocial.ui.pages:Pages.templates` |
 | `ui.page.tool_policies` | Tool policies | سياسات الأدوات | stub | `py:kazsocial.ui.pages:Pages.tool_policies` |
 | `ui.page.two_step` | Two-step sign-in | التحقق بخطوتين | wired | `py:kazsocial.ui.pages:Pages.two_step` |
@@ -2080,6 +2081,7 @@ calling it raises `NotWired`.
 | `conversations.table.publications` | Table: publications | جدول: المنشورات | stub | `table:conv_publications` |
 | `conversations.table.reply_tokens` | Table: reply tokens | جدول: رموز الرد | stub | `table:conv_reply_tokens` |
 | `conversations.table.threads` | Table: conversations | جدول: المحادثات | stub | `table:conv_threads` |
+| `conversations.thread.allow_turns` | Let a conversation go on after many answers | السماح لمحادثة بالاستمرار بعد ردود كثيرة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.allow_turns` |
 | `conversations.thread.archive` | Archive a conversation | أرشفة محادثة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.archive` |
 | `conversations.thread.block` | Block a conversation | حظر محادثة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.block` |
 | `conversations.thread.draft_reply` | Draft a private reply | صياغة رد خاص | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.draft_reply` |
@@ -2336,7 +2338,7 @@ calling it raises `NotWired`.
 | `governor.subjects.versions` | Subject policy versions | إصدارات سياسات الموضوعات | wired | `py:kazsocial.modules.governor.services.subjects:SubjectPolicyService.policy_versions` |
 | `governor.timing` | Posting time decision | قرار وقت النشر | wired | `py:kazsocial.modules.governor.services.timing:TimingService.may_post` |
 | `governor.timing.next_allowed` | Next allowed posting time | أقرب وقت مسموح للنشر | wired | `py:kazsocial.modules.governor.services.timing:TimingService.next_allowed` |
-| `governor.tool_policies.postgres` | Tool policies in Postgres | سياسات الأدوات في Postgres | stub | `py:kazsocial.modules.governor.adapters.tool_policies:PostgresToolPolicyStore` |
+| `governor.tool_policies.postgres` | Tool policies in Postgres | سياسات الأدوات في Postgres | wired | `py:kazsocial.modules.governor.adapters.tool_policies:PostgresToolPolicyStore` |
 | `governor.tools.tier.danger` | Tool tier: Dangerous: approval every time | فئة الأداة: خطرة: موافقة في كل مرة | stub | `py:kazsocial.modules.governor.ports:ToolTier.DANGER` |
 | `governor.tools.tier.gated` | Tool tier: Needs approval | فئة الأداة: تحتاج إلى موافقة | stub | `py:kazsocial.modules.governor.ports:ToolTier.GATED` |
 | `governor.tools.tier.safe` | Tool tier: Safe | فئة الأداة: آمنة | stub | `py:kazsocial.modules.governor.ports:ToolTier.SAFE` |

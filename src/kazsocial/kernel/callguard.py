@@ -369,6 +369,32 @@ def current() -> CallGuard | None:
     return _ACTIVE.get()
 
 
+class _ReadingOnly(CallGuard):
+    """No permit: what can write does not leave."""
+
+    def __init__(self) -> None:
+        super().__init__(None, None)  # type: ignore[arg-type]
+
+    def live(self) -> bool:
+        return True
+
+    def check(self, write: bool) -> None:
+        if write:
+            raise RefusedBeforeEffect(
+                "Nothing is sent from here without the governor. "
+                "لا يُرسل شيء من هنا بغير الحاكم.", reason="could_not_tell")
+
+
+@contextmanager
+def reading_only() -> Iterator[None]:
+    """For work that may ask a platform and never tell it: a stranger's job."""
+    token = _ACTIVE.set(_ReadingOnly())
+    try:
+        yield
+    finally:
+        _ACTIVE.reset(token)
+
+
 @contextmanager
 def during(
     permit: Permit, still_allowed: Callable[[], Awaitable[bool]] | None,

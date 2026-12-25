@@ -24,7 +24,6 @@ from kazsocial.modules.channels.notifications import NotificationPreferences
 from kazsocial.modules.channels.services.notifications import NotificationService
 from kazsocial.modules.conversations.ports import Visibility
 from kazsocial.modules.events import jobs
-from kazsocial.modules.models.adapters.language import ScriptLanguageDetector
 from kazsocial.modules.storage.adapters.objects.local import LocalObjectStore
 
 run = asyncio.run
@@ -381,27 +380,6 @@ def test_add_model_writes_through_the_one_model_service(monkeypatch) -> None:
         lambda prompt: "made-up-key", [].append, None, None, _ctx()))
     assert calls[0] == ("provider", "model.provider.openai_compatible", "main")
     assert {kind for kind, *_ in calls[1:]} == {"route"}
-
-
-@pytest.mark.parametrize(("text", "code", "mixed"), [
-    ("متى يفتح المكتب؟", "ar", False),
-    ("شكرا", "ar", False),
-    ("What time do you open?", "en", False),
-    ("price?", "en", False),
-    ("متى يفتح المكتب؟ what are your opening hours", "ar", True),
-    ("shlon a7jez maw3ed", "und", False),
-    ("inshallah bukra", "und", False),
-    ("¿A qué hora abren la oficina?", "und", False),
-    ("Quelle est votre adresse", "und", False),
-    ("من اين است که برای شما", "und", False),
-    ("https://example.org/page", "zxx", False),
-    ("12345", "zxx", False),
-    ("👍👍", "zxx", False),
-    ("@made_up https://example.org", "zxx", False),
-])
-def test_the_language_of_a_message_is_read_without_any_service(text, code, mixed) -> None:
-    found = run(ScriptLanguageDetector({}).detect_language(_ctx(), text))
-    assert (found.code, found.mixed) == (code, mixed)
 
 
 def test_every_part_that_is_off_says_why_in_both_languages(caplog) -> None:

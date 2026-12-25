@@ -586,8 +586,16 @@ class PostgresChannelLinks(Adapter, ChannelLinkStore):
         return await self._db().transaction(ctx, work)
 
     async def links_of(self, ctx: Context, member_id: MemberId) -> tuple[ChannelLink, ...]:
-        page = await self.list_links(ctx, PageRequest(limit=200))
-        return tuple(item for item in page.items if str(item.member_id) == str(member_id))
+        async def work(session):
+            rows = await session.fetch_all(
+                "select l.*, c.kind from channel_links l "
+                "join channel_connections c on c.tenant_id = l.tenant_id and c.id = l.connection_id "
+                "where l.member_id = %s order by l.created_at, l.id",
+                (member_id,),
+            )
+            return tuple(_link(row, str(row["kind"])) for row in rows)
+
+        return await self._db().transaction(ctx, work)
 
     async def card_recipients(
         self, ctx: Context, connection_id: ChannelConnectionId,

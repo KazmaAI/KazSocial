@@ -459,6 +459,13 @@ OPTIONS: tuple[Option, ...] = (
         'py:kazsocial.modules.moderation.ports:Check.BOT',
     ),
     Option(
+        'moderation.check.turn_limit',
+        _M,
+        B('Moderation check: Many answers to one sender',
+          'فحص الإشراف: ردود كثيرة على مرسل واحد'),
+        'py:kazsocial.modules.moderation.ports:Check.TURN_LIMIT',
+    ),
+    Option(
         'moderation.check.sexual_content',
         _M,
         B('Moderation check: Sexual content', 'فحص الإشراف: محتوى جنسي'),

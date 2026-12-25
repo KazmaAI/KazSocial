@@ -118,6 +118,7 @@ function field(spec) {
     input = h("textarea", { dir: "auto", ...common }, spec.value || "");
   } else if (spec.type === "select") {
     input = h("select", common, spec.options.map(([value, label]) => h("option", { value }, label)));
+    if (spec.value !== undefined) input.value = spec.value;
   } else if (spec.type === "checkbox") {
     input = h("input", { ...common, type: "checkbox" });
     return [h("div", { class: "check" }, input, h("label", { for: id }, spec.label)), input];
@@ -134,7 +135,7 @@ function field(spec) {
   return [row, input];
 }
 
-// A form. submit(values) may throw: what it throws is shown, and nothing is sent again
+// A form. submit(values, pressed) may throw: what it throws is shown, and nothing is sent again
 // until the person presses the button again.
 export function form({ fields, submit, label, danger, extra }) {
   const error = h("p", { class: "form-error", role: "alert", tabindex: "-1" });
@@ -152,7 +153,7 @@ export function form({ fields, submit, label, danger, extra }) {
       values[input.name] = input.type === "checkbox" ? input.checked : input.value;
     }
     try {
-      await submit(values);
+      await submit(values, event.submitter);
     } catch (failure) {
       error.textContent = failure.words || failure.message || t("error.generic");
       error.focus();

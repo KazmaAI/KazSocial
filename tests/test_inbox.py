@@ -169,3 +169,50 @@ def test_private_conversations_need_the_private_right() -> None:
 def test_the_job_that_brings_items_back_does_nothing_without_its_part() -> None:
     assert [job.name for job in JOBS] == ["conversations.inbox.return"]
     run(JOBS[0].step(CTX, JobRun()))
+
+
+def listed(**changes):
+    """One row of the list's single read, with what it joins."""
+    row = item_row(
+        network="x", account_handle="made_up_desk", person_name="Made Up Person",
+        person_handle="made_up_person", person_deleted=None, assignee_name="",
+        words="made up words", deleted_on_network_at=None, source_erased_at=None,
+    )
+    return {**row, **changes}
+
+
+def rows_of(*rows, query=InboxFilter()):
+    database = Database(rows={"from conv_inbox_items n": list(rows)})
+    page = run(InboxService(None, database).items(CTX, uuid4(), query, PageRequest()))
+    return database, page.items
+
+
+def test_each_row_says_who_and_what_in_one_read() -> None:
+    database, (row,) = rows_of(listed(assignee_name="Made Up Colleague"))
+    assert len(database.ran) == 1
+    assert (row.network, row.person_name, row.words) == ("x", "Made Up Person", "made up words")
+    assert (row.private, row.taken, row.assignee_name) == (False, "", "Made Up Colleague")
+
+
+def test_a_private_row_carries_no_words() -> None:
+    database, (row,) = rows_of(listed(visibility="private"))
+    assert row.private and row.words == ""
+    sql = database.ran[0][0]
+    assert "case when i.visibility = 'public' and i.deleted_on_network_at is null" in sql
+    assert "i.source_erased_at is null then left(i.text" in sql
+
+
+def test_deleted_or_erased_words_and_a_deleted_name_are_never_listed() -> None:
+    _, rows = rows_of(
+        listed(deleted_on_network_at=NOW), listed(source_erased_at=NOW), listed(words=""),
+        listed(person_deleted=NOW),
+    )
+    assert [r.taken for r in rows] == ["deleted_on_network", "erased", "removed", ""]
+    assert [r.words for r in rows[:3]] == ["", "", ""]
+    assert (rows[3].person_name, rows[3].person_handle) == ("", "")
+
+
+def test_the_list_can_show_only_private_or_only_public() -> None:
+    database, _ = rows_of(query=InboxFilter(private=True))
+    sql, params = database.ran[0]
+    assert "and i.visibility = %s" in sql and "private" in params
