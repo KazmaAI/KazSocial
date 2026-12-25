@@ -42,15 +42,15 @@ calling it raises `NotWired`.
 | plugins | 11 | 4 | 7 |
 | conversations | 75 | 9 | 66 |
 | evals | 41 | 0 | 41 |
-| flows | 22 | 7 | 15 |
-| governor | 165 | 24 | 141 |
+| flows | 25 | 14 | 11 |
+| governor | 174 | 50 | 124 |
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 24 | 20 | 4 |
 | networks.x | 605 | 21 | 584 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2779** | **447** | **2332** |
+| **all** | **2791** | **480** | **2311** |
 
 ## core
 
@@ -2109,19 +2109,21 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `flows.archive` | Archive a flow | أرشفة تدفق | stub | `py:kazsocial.modules.flows.services.loop:FlowService.archive` |
+| `flows.archive` | Archive a flow | أرشفة تدفق | wired | `py:kazsocial.modules.flows.services.loop:FlowService.archive` |
 | `flows.create` | Create a flow | إنشاء تدفق | wired | `py:kazsocial.modules.flows.services.loop:FlowService.create` |
 | `flows.deletion.answer` | Drop the answer slot when the post is deleted | إسقاط خانة الإجابة عند حذف المنشور | stub | `py:kazsocial.modules.flows.kinds:on_network_deletion` |
 | `flows.draft_from_brief` | Draft a post from a brief | صياغة منشور من موجز | stub | `py:kazsocial.modules.flows.services.loop:FlowService.draft_from_brief` |
 | `flows.draft_template` | Draft a private message from an approved template | إعداد مسودة رسالة خاصة من قالب معتمد | wired | `py:kazsocial.modules.flows.services.loop:FlowService.draft_template` |
 | `flows.draft_thread` | Draft a thread from a brief | صياغة سلسلة منشورات من موجز | stub | `py:kazsocial.modules.flows.services.loop:FlowService.draft_thread` |
 | `flows.draft_variants` | Suggest alternative wordings | اقتراح صياغات بديلة | stub | `py:kazsocial.modules.flows.services.loop:FlowService.draft_variants` |
+| `flows.get` | See a flow | عرض تدفق | wired | `py:kazsocial.modules.flows.services.loop:FlowService.get` |
+| `flows.list` | List flows | عرض التدفقات | wired | `py:kazsocial.modules.flows.services.loop:FlowService.flows` |
 | `flows.match` | Match flows to an interaction | مطابقة التدفقات لتفاعل | wired | `py:kazsocial.modules.flows.services.loop:FlowService.match` |
-| `flows.pause` | Pause a flow | إيقاف تدفق | stub | `py:kazsocial.modules.flows.services.loop:FlowService.pause` |
+| `flows.pause` | Pause a flow | إيقاف تدفق | wired | `py:kazsocial.modules.flows.services.loop:FlowService.pause` |
 | `flows.quote_now` | Quote now with an approved template | الاقتباس الآن بقالب معتمد | stub | `py:kazsocial.modules.flows.services.loop:FlowService.quote_now` |
 | `flows.reply_now` | Reply now with an approved template | الرد الآن بقالب معتمد | wired | `py:kazsocial.modules.flows.services.loop:FlowService.reply_now` |
 | `flows.reply_private` | Send a private reply after a permit | إرسال رد خاص بعد تصريح | stub | `py:kazsocial.modules.flows.services.loop:FlowService.reply_private` |
-| `flows.resume` | Resume a flow | استئناف تدفق | stub | `py:kazsocial.modules.flows.services.loop:FlowService.resume` |
+| `flows.resume` | Resume a flow | استئناف تدفق | wired | `py:kazsocial.modules.flows.services.loop:FlowService.resume` |
 | `flows.run` | Run the matching flows | تشغيل التدفقات المطابقة | wired | `py:kazsocial.modules.flows.services.loop:FlowService.run` |
 | `flows.send_private` | Send a private message after a permit | إرسال رسالة خاصة بعد تصريح | wired | `py:kazsocial.modules.flows.services.loop:FlowService.send_private` |
 | `flows.store.postgres` | Flows in Postgres | التدفقات في Postgres | wired | `py:kazsocial.modules.flows.adapters.postgres:PostgresFlowStore` |
@@ -2130,7 +2132,8 @@ calling it raises `NotWired`.
 | `flows.table.reconciliations` | Table: questions about unsettled sends | جدول: السؤال عن الإرسال غير المحسوم | stub | `table:flow_reconciliations` |
 | `flows.table.runs` | Table: flow runs | جدول: تشغيل التدفقات | stub | `table:flow_runs` |
 | `flows.translate_draft` | Translate a draft between English and Arabic | ترجمة مسودة بين العربية والإنجليزية | stub | `py:kazsocial.modules.flows.services.loop:FlowService.translate_draft` |
-| `flows.update` | Update a flow | تحديث تدفق | stub | `py:kazsocial.modules.flows.services.loop:FlowService.update` |
+| `flows.try` | Try flows on an example message | تجربة التدفقات على رسالة مثال | wired | `py:kazsocial.modules.flows.services.loop:FlowService.try_message` |
+| `flows.update` | Update a flow | تحديث تدفق | wired | `py:kazsocial.modules.flows.services.loop:FlowService.update` |
 
 ## governor
 
@@ -2192,10 +2195,13 @@ calling it raises `NotWired`.
 | `approvals.override` | Emergency override, audited | التجاوز الطارئ مع التدقيق | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.override` |
 | `approvals.per_account` | Policies per connected account | سياسات لكل حساب مرتبط | stub | `py:kazsocial.modules.governor.ports:ApprovalPolicy.account_ids` |
 | `approvals.per_risk` | Policies by risk level | سياسات حسب مستوى المخاطر | stub | `py:kazsocial.modules.governor.ports:ApprovalPolicy.min_risk` |
-| `approvals.policies` | Approval policies | سياسات الاعتماد | stub | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.save_policy` |
+| `approvals.policies` | Approval policies | سياسات الاعتماد | wired | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.save_policy` |
+| `approvals.policy.apply_template` | Start from a policy template | البدء من قالب سياسة | wired | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.apply_template` |
+| `approvals.policy.delete` | Switch off an approval policy | إيقاف سياسة اعتماد | wired | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.delete_policy` |
+| `approvals.policy.list` | List approval policies | عرض سياسات الاعتماد | wired | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.list_policies` |
 | `approvals.policy.match` | Match an action to its policy | مطابقة الإجراء مع سياسته | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.route` |
-| `approvals.policy.simulate` | Simulate approval policies | محاكاة سياسات الاعتماد | stub | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.simulate` |
-| `approvals.policy.templates` | Ready-made approval policies | سياسات اعتماد جاهزة | stub | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.templates` |
+| `approvals.policy.simulate` | Simulate approval policies | محاكاة سياسات الاعتماد | wired | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.simulate` |
+| `approvals.policy.templates` | Ready-made approval policies | سياسات اعتماد جاهزة | wired | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.templates` |
 | `approvals.queue` | Approvals queue | قائمة الاعتمادات | wired | `py:kazsocial.modules.governor.services.service:ApprovalService.queue` |
 | `approvals.read` | Read a waiting request | قراءة طلب ينتظر الاعتماد | wired | `py:kazsocial.modules.governor.services.service:ApprovalService.read` |
 | `approvals.request` | Ask for approval | طلب الاعتماد | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.request` |
@@ -2222,7 +2228,8 @@ calling it raises `NotWired`.
 | `governor.blackout.election_silence` | Blackout: Election silence | إيقاف النشر: الصمت الانتخابي | stub | `py:kazsocial.modules.governor.ports:BlackoutReason.ELECTION_SILENCE` |
 | `governor.blackout.national_mourning` | Blackout: National mourning | إيقاف النشر: حداد وطني | stub | `py:kazsocial.modules.governor.ports:BlackoutReason.NATIONAL_MOURNING` |
 | `governor.blackout.sensitive_date` | Blackout: Sensitive date | إيقاف النشر: تاريخ حساس | stub | `py:kazsocial.modules.governor.ports:BlackoutReason.SENSITIVE_DATE` |
-| `governor.blackout_periods` | Blackout periods | فترات إيقاف النشر | stub | `py:kazsocial.modules.governor.services.timing:TimingService.in_blackout` |
+| `governor.blackout_periods` | Blackout periods | فترات إيقاف النشر | wired | `py:kazsocial.modules.governor.services.timing:TimingService.in_blackout` |
+| `governor.blackout_periods.save` | Set blackout periods | ضبط فترات التعتيم | wired | `py:kazsocial.modules.governor.services.timing:TimingService.save_blackout` |
 | `governor.check.approval` | Check: approval | فحص: الاعتماد | wired | `py:kazsocial.modules.governor.services.decide:Governor.check_approval` |
 | `governor.check.circuit` | Check: circuit | فحص: الدائرة | wired | `py:kazsocial.modules.governor.services.decide:Governor.check_circuit` |
 | `governor.check.feature` | Check: feature switched on | فحص: تفعيل الميزة | wired | `py:kazsocial.modules.governor.services.decide:Governor.check_feature` |
@@ -2241,13 +2248,13 @@ calling it raises `NotWired`.
 | `governor.circuit.use.summon` | Circuit for summons | دائرة الاستدعاء | stub | `py:kazsocial.modules.governor.ports:UseKind.SUMMON` |
 | `governor.circuits` | Circuits: who may use the agent | الدوائر: من يمكنه استخدام الوكيل | wired | `py:kazsocial.modules.governor.services.decide:Governor.save_circuit` |
 | `governor.circuits.postgres` | Circuits in Postgres | الدوائر في Postgres | wired | `py:kazsocial.modules.governor.adapters.postgres:PostgresCircuitStore` |
-| `governor.crisis` | Crisis mode | وضع الأزمة | stub | `py:kazsocial.modules.governor.services.crisis:CrisisService.current` |
-| `governor.crisis.declare` | Declare a crisis | إعلان أزمة | stub | `py:kazsocial.modules.governor.services.crisis:CrisisService.declare` |
+| `governor.crisis` | Crisis mode | وضع الأزمة | wired | `py:kazsocial.modules.governor.services.crisis:CrisisService.current` |
+| `governor.crisis.declare` | Declare a crisis | إعلان أزمة | wired | `py:kazsocial.modules.governor.services.crisis:CrisisService.declare` |
 | `governor.crisis.holding_statement` | Crisis holding statement | البيان المؤقت في الأزمة | stub | `py:kazsocial.modules.governor.services.crisis:CrisisService.holding_statement` |
 | `governor.crisis.level.active` | Crisis level: Crisis: holding statements only | مستوى الأزمة: أزمة: البيانات المؤقتة فقط | stub | `py:kazsocial.modules.governor.ports:CrisisLevel.ACTIVE` |
 | `governor.crisis.level.none` | Crisis level: Normal | مستوى الأزمة: الوضع الطبيعي | stub | `py:kazsocial.modules.governor.ports:CrisisLevel.NONE` |
 | `governor.crisis.level.watch` | Crisis level: Watch: every reply approved | مستوى الأزمة: مراقبة: اعتماد كل رد | stub | `py:kazsocial.modules.governor.ports:CrisisLevel.WATCH` |
-| `governor.crisis.stand_down` | End a crisis | إنهاء الأزمة | stub | `py:kazsocial.modules.governor.services.crisis:CrisisService.stand_down` |
+| `governor.crisis.stand_down` | End a crisis | إنهاء الأزمة | wired | `py:kazsocial.modules.governor.services.crisis:CrisisService.stand_down` |
 | `governor.data.blackout_periods` | Blackout periods | فترات إيقاف النشر | stub | `table:blackout_periods` |
 | `governor.data.circuits` | Table: circuits | جدول: الدوائر | stub | `table:governor_circuits` |
 | `governor.data.decisions` | Table: decisions | جدول: القرارات | stub | `table:governor_decisions` |
@@ -2259,14 +2266,17 @@ calling it raises `NotWired`.
 | `governor.decisions.postgres` | Decisions in Postgres | القرارات في Postgres | wired | `py:kazsocial.modules.governor.adapters.postgres:PostgresDecisionLog` |
 | `governor.engagement` | Who to engage | من يُتفاعَل معه | stub | `py:kazsocial.modules.governor.services.engagement:EngagementService.should_engage` |
 | `governor.engagement.ignore_bots` | Ignore bots | تجاهل الحسابات الآلية | stub | `py:kazsocial.modules.governor.services.engagement:EngagementService.passes_bot_check` |
+| `governor.engagement.read` | See who an account answers | عرض من يرد عليه الحساب | wired | `py:kazsocial.modules.governor.services.engagement:EngagementService.rules` |
 | `governor.engagement.reply_rate` | Replies per person per day | عدد الردود لكل شخص يوميًا | stub | `py:kazsocial.modules.governor.services.engagement:EngagementService.within_reply_rate` |
-| `governor.engagement.thresholds` | Follower and account-age thresholds | حدود عدد المتابعين وعمر الحساب | stub | `py:kazsocial.modules.governor.services.engagement:EngagementService.passes_thresholds` |
-| `governor.engagement.verified_only` | Verified accounts only | الحسابات الموثقة فقط | stub | `py:kazsocial.modules.governor.services.engagement:EngagementService.passes_verification` |
+| `governor.engagement.save` | Set who an account answers | ضبط من يرد عليه الحساب | wired | `py:kazsocial.modules.governor.services.engagement:EngagementService.save_rules` |
+| `governor.engagement.thresholds` | Follower and account-age thresholds | حدود عدد المتابعين وعمر الحساب | wired | `py:kazsocial.modules.governor.services.engagement:EngagementService.passes_thresholds` |
+| `governor.engagement.verified_only` | Verified accounts only | الحسابات الموثقة فقط | wired | `py:kazsocial.modules.governor.services.engagement:EngagementService.passes_verification` |
 | `governor.erasure.subjects` | A person's escalations and decisions, for their requests | تصعيدات الشخص وقراراته لطلباته | wired | `py:kazsocial.modules.governor.adapters.subjects:GovernorSubjects` |
-| `governor.escalation.acknowledge` | Escalation acknowledgement | استلام التصعيد | stub | `py:kazsocial.modules.governor.services.escalation:EscalationService.acknowledge` |
+| `governor.escalation.acknowledge` | Escalation acknowledgement | استلام التصعيد | wired | `py:kazsocial.modules.governor.services.escalation:EscalationService.acknowledge` |
 | `governor.escalation.evaluate` | Escalation rules | قواعد التصعيد | stub | `py:kazsocial.modules.governor.services.escalation:EscalationService.evaluate` |
-| `governor.escalation.raise` | Hand to a person | الإحالة إلى شخص | stub | `py:kazsocial.modules.governor.services.escalation:EscalationService.raise_escalation` |
-| `governor.escalation.resolve` | Escalation resolution | إغلاق التصعيد | stub | `py:kazsocial.modules.governor.services.escalation:EscalationService.resolve` |
+| `governor.escalation.list` | See unfinished escalations | عرض التصعيدات غير المنتهية | wired | `py:kazsocial.modules.governor.services.escalation:EscalationService.unfinished` |
+| `governor.escalation.raise` | Hand to a person | الإحالة إلى شخص | wired | `py:kazsocial.modules.governor.services.escalation:EscalationService.raise_escalation` |
+| `governor.escalation.resolve` | Escalation resolution | إغلاق التصعيد | wired | `py:kazsocial.modules.governor.services.escalation:EscalationService.resolve` |
 | `governor.escalation.response_time` | Escalation response times | أزمنة الاستجابة للتصعيد | stub | `py:kazsocial.modules.governor.services.escalation:EscalationService.overdue` |
 | `governor.escalation.trigger.complaint` | Escalation: Complaint | التصعيد: شكوى | stub | `py:kazsocial.modules.governor.ports:EscalationTrigger.COMPLAINT` |
 | `governor.escalation.trigger.crisis` | Escalation: Crisis | التصعيد: أزمة | stub | `py:kazsocial.modules.governor.ports:EscalationTrigger.CRISIS` |
@@ -2280,10 +2290,12 @@ calling it raises `NotWired`.
 | `governor.escalation.trigger.sentiment_spike` | Escalation: Sudden negative mood | التصعيد: موجة استياء مفاجئة | stub | `py:kazsocial.modules.governor.ports:EscalationTrigger.SENTIMENT_SPIKE` |
 | `governor.escalation.trigger.threat` | Escalation: Threat | التصعيد: تهديد | stub | `py:kazsocial.modules.governor.ports:EscalationTrigger.THREAT` |
 | `governor.escalation.trigger.vip` | Escalation: Important person | التصعيد: شخصية مهمة | stub | `py:kazsocial.modules.governor.ports:EscalationTrigger.VIP` |
-| `governor.never_reply` | Never-reply list | قائمة عدم الرد | stub | `py:kazsocial.modules.governor.services.engagement:EngagementService.on_never_reply_list` |
+| `governor.never_reply` | Never-reply list | قائمة عدم الرد | wired | `py:kazsocial.modules.governor.services.engagement:EngagementService.on_never_reply_list` |
 | `governor.permit` | Permits for allowed actions | تصاريح للإجراءات المسموحة | wired | `py:kazsocial.modules.governor.services.decide:Governor.permit` |
-| `governor.posting_caps` | Posting frequency caps | حدود عدد المنشورات | stub | `py:kazsocial.modules.governor.services.timing:TimingService.within_caps` |
-| `governor.quiet_hours` | Quiet hours | ساعات الهدوء | stub | `py:kazsocial.modules.governor.services.timing:TimingService.in_quiet_hours` |
+| `governor.posting_caps` | Posting frequency caps | حدود عدد المنشورات | wired | `py:kazsocial.modules.governor.services.timing:TimingService.within_caps` |
+| `governor.posting_caps.save` | Set posting caps | ضبط سقوف النشر | wired | `py:kazsocial.modules.governor.services.timing:TimingService.save_caps` |
+| `governor.quiet_hours` | Quiet hours | ساعات الهدوء | wired | `py:kazsocial.modules.governor.services.timing:TimingService.in_quiet_hours` |
+| `governor.quiet_hours.save` | Set quiet hours | ضبط ساعات الهدوء | wired | `py:kazsocial.modules.governor.services.timing:TimingService.save_quiet_hours` |
 | `governor.recheck` | Ask again just before a send | السؤال مجددا قبل الإرسال مباشرة | wired | `py:kazsocial.modules.governor.services.decide:Governor.recheck` |
 | `governor.store.postgres` | The governor's rules in Postgres | قواعد الضابط في Postgres | wired | `py:kazsocial.modules.governor.adapters.postgres:PostgresPolicyStore` |
 | `governor.subjects` | Subject policy decision | قرار سياسة الموضوع | stub | `py:kazsocial.modules.governor.services.subjects:SubjectPolicyService.decide` |
@@ -2292,8 +2304,8 @@ calling it raises `NotWired`.
 | `governor.subjects.level.careful` | Subject policy: Careful: a person approves | سياسة الموضوع: بحذر: يعتمده شخص | stub | `py:kazsocial.modules.governor.ports:SubjectLevel.CAREFUL` |
 | `governor.subjects.level.forbidden` | Subject policy: Forbidden | سياسة الموضوع: ممنوع | stub | `py:kazsocial.modules.governor.ports:SubjectLevel.FORBIDDEN` |
 | `governor.subjects.policies` | Subject policies | سياسات الموضوعات | stub | `py:kazsocial.modules.governor.services.subjects:SubjectPolicyService.save_policy` |
-| `governor.timing` | Posting time decision | قرار وقت النشر | stub | `py:kazsocial.modules.governor.services.timing:TimingService.may_post` |
-| `governor.timing.next_allowed` | Next allowed posting time | أقرب وقت مسموح للنشر | stub | `py:kazsocial.modules.governor.services.timing:TimingService.next_allowed` |
+| `governor.timing` | Posting time decision | قرار وقت النشر | wired | `py:kazsocial.modules.governor.services.timing:TimingService.may_post` |
+| `governor.timing.next_allowed` | Next allowed posting time | أقرب وقت مسموح للنشر | wired | `py:kazsocial.modules.governor.services.timing:TimingService.next_allowed` |
 | `governor.tool_policies.postgres` | Tool policies in Postgres | سياسات الأدوات في Postgres | stub | `py:kazsocial.modules.governor.adapters.tool_policies:PostgresToolPolicyStore` |
 | `governor.tools.tier.danger` | Tool tier: Dangerous: approval every time | فئة الأداة: خطرة: موافقة في كل مرة | stub | `py:kazsocial.modules.governor.ports:ToolTier.DANGER` |
 | `governor.tools.tier.gated` | Tool tier: Needs approval | فئة الأداة: تحتاج إلى موافقة | stub | `py:kazsocial.modules.governor.ports:ToolTier.GATED` |

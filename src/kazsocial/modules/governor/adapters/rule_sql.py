@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 
+from kazsocial.kernel.context import ActorKind
 from kazsocial.kernel.errors import ConfigError
 from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.ids import new_id
@@ -20,6 +22,11 @@ from kazsocial.modules.governor.ports import (
     CrisisMode,
     Decision,
     DecisionId,
+    EngagementRules,
+    Escalation,
+    EscalationId,
+    EscalationState,
+    EscalationTrigger,
     KillScope,
     KillSwitch,
     KillSwitchId,
@@ -39,6 +46,35 @@ def _db(adapter: object):
     if found is None:
         raise ConfigError("The database is not configured. قاعدة البيانات غير مهيأة.")
     return found
+
+
+async def audit(session, ctx, action: str, target_type: str, target_id, details: dict,
+                workspace_id=None) -> None:
+    """Who changed which rule and when, in the transaction that changes it."""
+    await session.execute(
+        "select kazsocial_audit_append(%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s)",
+        (ctx.tenant_id, ctx.actor.kind.value, ctx.actor.id, workspace_id, action, target_type,
+         str(target_id), json.dumps(details, default=str), ctx.trace_id),
+    )
+
+
+def _member(ctx):
+    return ctx.actor.id if ctx.actor.kind is ActorKind.MEMBER else None
+
+
+async def _write(adapter, ctx, work, names: dict[str, str] | None = None):
+    """Run one write. The database's word on a row that is not there is said plainly."""
+    try:
+        return await _db(adapter).transaction(ctx, work)
+    except Exception as exc:
+        for constraint, said in (names or {}).items():
+            if constraint in str(exc):
+                raise ConfigError(said) from exc
+        raise
+
+
+_NO_ACCOUNT = "The account is not stored. الحساب غير مسجّل."
+_NO_WORKSPACE = "The workspace is not stored. مساحة العمل غير مسجّلة."
 
 
 def _decision(row: dict) -> Decision:
@@ -152,6 +188,12 @@ async def save_circuit(adapter, ctx, circuit: Circuit) -> CircuitId:
                 circuit.per_person_per_day, circuit.archived,
             ),
         )
+        await audit(session, ctx, "governor.circuit_saved", "circuit", stored, {
+            "account": circuit.account_id, "use": circuit.use.value, "mode": circuit.mode.value,
+            "trust": circuit.trust.value, "per_person_per_day": circuit.per_person_per_day,
+            "people": len(circuit.allowed_people), "groups": list(circuit.allowed_tags),
+            "members": circuit.members_allowed, "archived": circuit.archived,
+        })
         return CircuitId(stored)
 
     if circuit.per_person_per_day is not None and circuit.per_person_per_day < 1:
@@ -383,5 +425,246 @@ async def crisis_mode(adapter, ctx, workspace_id) -> CrisisMode:
             since=row["since"], declared_by=row["declared_by"],
             holding_template_id=row["holding_template_id"], note=str(row["note"]),
         )
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def save_quiet_hours(adapter, ctx, quiet: QuietHours):
+    """A rule with no time zone takes the organisation's."""
+
+    async def work(session):
+        await session.execute(
+            "insert into quiet_hours (id, tenant_id, workspace_id, account_id, timezone, weekdays, "
+            "starts_at_local, ends_at_local, action, archived) values (%s, %s, %s, %s, "
+            "coalesce(nullif(%s, ''), (select timezone from tenants where id = %s)), "
+            "%s, %s, %s, %s, %s) on conflict (id) do update set workspace_id = excluded.workspace_id, "
+            "account_id = excluded.account_id, timezone = excluded.timezone, "
+            "weekdays = excluded.weekdays, starts_at_local = excluded.starts_at_local, "
+            "ends_at_local = excluded.ends_at_local, action = excluded.action, "
+            "archived = excluded.archived",
+            (quiet.id, ctx.tenant_id, quiet.workspace_id, quiet.account_id, quiet.time_zone,
+             ctx.tenant_id, list(quiet.weekdays), quiet.start, quiet.end, quiet.action.value,
+             quiet.archived),
+        )
+        await audit(session, ctx, "governor.quiet_hours_saved", "quiet_hours", quiet.id, {
+            "start": quiet.start, "end": quiet.end, "weekdays": list(quiet.weekdays),
+            "time_zone": quiet.time_zone, "action": quiet.action.value, "account": quiet.account_id,
+            "archived": quiet.archived,
+        }, quiet.workspace_id)
+        return quiet.id
+
+    return await _write(adapter, ctx, work, {
+        "quiet_hours_tenant_id_workspace_id_fkey": _NO_WORKSPACE,
+        "quiet_hours_tenant_id_account_id_fkey": _NO_ACCOUNT})
+
+
+async def save_blackout_period(adapter, ctx, period: BlackoutPeriod):
+    note = period.note
+    name = note.en if note else period.reason.value
+
+    async def work(session):
+        await session.execute(
+            "insert into blackout_periods (id, tenant_id, workspace_id, name, reason, note_en, note_ar, "
+            "account_ids, starts_at, ends_at, allow_essential, archived, created_by) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "on conflict (id) do update set workspace_id = excluded.workspace_id, name = excluded.name, "
+            "reason = excluded.reason, note_en = excluded.note_en, note_ar = excluded.note_ar, "
+            "account_ids = excluded.account_ids, starts_at = excluded.starts_at, "
+            "ends_at = excluded.ends_at, allow_essential = excluded.allow_essential, "
+            "archived = excluded.archived",
+            (period.id, ctx.tenant_id, period.workspace_id, name, period.reason.value,
+             None if note is None else note.en, None if note is None else note.ar,
+             list(period.account_ids), period.start, period.end, period.allow_essential,
+             period.archived, _member(ctx)),
+        )
+        await audit(session, ctx, "governor.blackout_saved", "blackout_period", period.id, {
+            "start": period.start, "end": period.end, "reason": period.reason.value,
+            "accounts": list(period.account_ids), "archived": period.archived,
+        }, period.workspace_id)
+        return period.id
+
+    return await _write(adapter, ctx, work, {
+        "blackout_periods_tenant_id_workspace_id_fkey": _NO_WORKSPACE})
+
+
+_CAPS = ("posts_per_hour", "posts_per_day", "replies_per_hour", "replies_per_day", "dms_per_day",
+         "min_gap_minutes")
+
+
+async def save_posting_caps(adapter, ctx, caps: PostingCaps) -> None:
+    async def work(session):
+        await session.execute(
+            "insert into posting_caps (id, tenant_id, account_id, posts_per_hour, posts_per_day, "
+            "replies_per_hour, replies_per_day, dms_per_day, min_gap_minutes) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "on conflict (tenant_id, account_id) do update set "
+            "posts_per_hour = excluded.posts_per_hour, posts_per_day = excluded.posts_per_day, "
+            "replies_per_hour = excluded.replies_per_hour, replies_per_day = excluded.replies_per_day, "
+            "dms_per_day = excluded.dms_per_day, min_gap_minutes = excluded.min_gap_minutes",
+            (new_id(), ctx.tenant_id, caps.account_id, *(getattr(caps, name) for name in _CAPS)),
+        )
+        await audit(session, ctx, "governor.posting_caps_saved", "account", caps.account_id,
+                    {name: getattr(caps, name) for name in _CAPS})
+
+    await _write(adapter, ctx, work, {"posting_caps_tenant_id_account_id_fkey": _NO_ACCOUNT})
+
+
+_RULES = ("verified_only", "min_followers", "min_account_age_days", "ignore_suspected_bots",
+          "max_replies_per_person_per_day", "answer_replies_to_replies")
+
+
+async def engagement_rules(adapter, ctx, account_id) -> EngagementRules | None:
+    async def work(session):
+        row = await session.fetch_one(
+            "select account_id, verified_only, min_followers, min_account_age_days, "
+            "ignore_suspected_bots, languages, max_replies_per_person_per_day, "
+            "answer_replies_to_replies from engagement_rules where account_id = %s",
+            (account_id,),
+        )
+        if row is None:
+            return None
+        return EngagementRules(
+            account_id=row["account_id"], languages=tuple(row["languages"] or ()),
+            **{name: row[name] for name in _RULES},
+        )
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def save_engagement_rules(adapter, ctx, rules: EngagementRules) -> None:
+    async def work(session):
+        await session.execute(
+            "insert into engagement_rules (id, tenant_id, account_id, verified_only, min_followers, "
+            "min_account_age_days, ignore_suspected_bots, max_replies_per_person_per_day, "
+            "answer_replies_to_replies, languages) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+            "on conflict (tenant_id, account_id) do update set verified_only = excluded.verified_only, "
+            "min_followers = excluded.min_followers, "
+            "min_account_age_days = excluded.min_account_age_days, "
+            "ignore_suspected_bots = excluded.ignore_suspected_bots, "
+            "max_replies_per_person_per_day = excluded.max_replies_per_person_per_day, "
+            "answer_replies_to_replies = excluded.answer_replies_to_replies, "
+            "languages = excluded.languages",
+            (new_id(), ctx.tenant_id, rules.account_id,
+             *(getattr(rules, name) for name in _RULES), list(rules.languages)),
+        )
+        await audit(session, ctx, "governor.engagement_rules_saved", "account", rules.account_id,
+                    {name: getattr(rules, name) for name in _RULES})
+
+    await _write(adapter, ctx, work, {"engagement_rules_tenant_id_account_id_fkey": _NO_ACCOUNT})
+
+
+async def set_crisis_mode(adapter, ctx, mode: CrisisMode) -> None:
+    """The level, who and when. The event tells staff, in the same transaction."""
+
+    async def work(session):
+        await session.execute(
+            "insert into crisis_modes (id, tenant_id, workspace_id, level, since, declared_by, "
+            "holding_template_id, note) values (%s, %s, %s, %s, now(), %s, %s, %s) "
+            "on conflict (tenant_id, workspace_id) do update set level = excluded.level, "
+            "since = excluded.since, declared_by = excluded.declared_by, "
+            "holding_template_id = excluded.holding_template_id, note = excluded.note",
+            (new_id(), ctx.tenant_id, mode.workspace_id, mode.level.value, mode.declared_by,
+             mode.holding_template_id, mode.note),
+        )
+        await session.execute(
+            "select kazsocial_append_event(%s, %s, %s, %s, %s, %s::jsonb)",
+            (ctx.tenant_id, new_id(), "governor.crisis_changed", "workspace", str(mode.workspace_id),
+             json.dumps({"workspace_id": str(mode.workspace_id), "level": mode.level.value})),
+        )
+        await audit(session, ctx, "governor.crisis_changed", "workspace", mode.workspace_id,
+                    {"level": mode.level.value, "note": mode.note}, mode.workspace_id)
+
+    await _write(adapter, ctx, work, {"crisis_modes_tenant_id_workspace_id_fkey": _NO_WORKSPACE})
+
+
+def _escalation(row: dict) -> Escalation:
+    return Escalation(
+        id=EscalationId(row["id"]), trigger=EscalationTrigger(str(row["trigger"])),
+        state=EscalationState(str(row["state"])), raised_at=row["raised_at"],
+        reason=str(row["reason"]), account_id=row["account_id"], person_id=row["person_id"],
+        interaction_id=row["interaction_id"], rule_id=row["rule_id"],
+        assignee=row["assignee_member_id"], resolved_at=row["resolved_at"],
+    )
+
+
+async def escalations(adapter, ctx, state) -> tuple[Escalation, ...]:
+    """Those in *state*; with none named, those nobody has finished."""
+    wanted = ["open", "acknowledged"] if state is None else [state.value]
+
+    async def work(session):
+        rows = await session.fetch_all(
+            "select id, trigger, state, raised_at, reason, account_id, person_id, interaction_id, "
+            "rule_id, assignee_member_id, resolved_at from escalations where state = any(%s) "
+            "order by raised_at, id",
+            (wanted,),
+        )
+        return tuple(_escalation(row) for row in rows)
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def raise_escalation(adapter, ctx, escalation: Escalation):
+    async def work(session):
+        await session.execute(
+            "insert into escalations (id, tenant_id, workspace_id, account_id, rule_id, trigger, "
+            "state, reason, person_id, interaction_id) values (%s, %s, "
+            "(select workspace_id from conv_accounts where id = %s), %s, %s, %s, 'open', %s, %s, %s)",
+            (escalation.id, ctx.tenant_id, escalation.account_id, escalation.account_id,
+             escalation.rule_id, escalation.trigger.value, escalation.reason, escalation.person_id,
+             escalation.interaction_id),
+        )
+        await session.execute(
+            "select kazsocial_append_event(%s, %s, %s, %s, %s, %s::jsonb)",
+            (ctx.tenant_id, new_id(), "governor.escalation_raised", "escalation", str(escalation.id),
+             json.dumps({"escalation_id": str(escalation.id), "trigger": escalation.trigger.value})),
+        )
+        await audit(session, ctx, "governor.escalation_raised", "escalation", escalation.id,
+                    {"trigger": escalation.trigger.value})
+        return escalation.id
+
+    return await _write(adapter, ctx, work, {
+        "escalations_pkey": "This escalation is already stored. هذا التصعيد محفوظ بالفعل.",
+        "escalations_tenant_id_": "A row the escalation names is not stored. سطر يسمّيه التصعيد غير مسجّل."})
+
+
+async def update_escalation(adapter, ctx, escalation_id, state, assignee, note: str = "") -> None:
+    """Acknowledge an open one, or finish an unfinished one. Anything else is refused."""
+    resolving = state in (EscalationState.RESOLVED, EscalationState.DISMISSED)
+    before = ["open", "acknowledged"] if resolving else ["open"]
+
+    async def work(session):
+        found = await session.fetch_value(
+            "update escalations set state = %s, "
+            "assignee_member_id = coalesce(%s, assignee_member_id), "
+            "acknowledged_at = coalesce(acknowledged_at, now()), "
+            "resolved_at = case when %s then now() end, "
+            "resolved_by = case when %s then %s::uuid end, "
+            "resolution = case when %s then %s::text end "
+            "where id = %s and state = any(%s) returning id",
+            (state.value, assignee, resolving, resolving, _member(ctx), resolving, note,
+             escalation_id, before),
+        )
+        if found is None:
+            raise ConfigError(
+                "The escalation is not stored or is already past this. "
+                "التصعيد غير مسجّل أو تجاوز هذه المرحلة.")
+        await audit(session, ctx, f"governor.escalation_{state.value}", "escalation", escalation_id,
+                    {"assignee": assignee})
+
+    await _write(adapter, ctx, work, {
+        "escalations_tenant_id_assignee_member_id_fkey":
+            "The member is not stored. العضو غير مسجّل."})
+
+
+async def allowed_since(adapter, ctx, account_id, since) -> tuple[tuple, ...]:
+    async def work(session):
+        rows = await session.fetch_all(
+            "select decided_at, action, interaction_id, draft_id, id from governor_decisions "
+            "where account_id = %s and outcome = 'allow' and decided_at > %s order by decided_at, id",
+            (account_id, since),
+        )
+        return tuple(
+            (row["decided_at"], str(row["action"]), row["interaction_id"], row["draft_id"], row["id"])
+            for row in rows)
 
     return await _db(adapter).transaction(ctx, work)

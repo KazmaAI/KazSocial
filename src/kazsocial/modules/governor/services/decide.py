@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import functools
 
-from dataclasses import fields, replace
+from dataclasses import dataclass, fields, replace
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -40,6 +40,7 @@ from kazsocial.modules.governor.ports import (
     CircuitId,
     CircuitMode,
     CircuitStorePort,
+    ClosedResponse,
     CrisisLevel,
     Decision,
     DecisionId,
@@ -50,9 +51,12 @@ from kazsocial.modules.governor.ports import (
     PolicyStorePort,
     QuietAction,
     SubjectLevel,
+    TrustLevel,
     UseKind,
 )
+from kazsocial.modules.governor.services.engagement import engagement_refusal
 from kazsocial.modules.governor.services.subjects import SubjectPolicyService
+from kazsocial.modules.governor.services.timing import cap_wait, counted, send_kind
 from kazsocial.modules.profiles.ports import SettingRefused
 from kazsocial.modules.storage.ports import could_not_tell, is_answer
 from kazsocial.modules.moderation.ports import (
@@ -190,6 +194,8 @@ class Governor:
                 watch, found = found, None
         if found is None:
             found = await self.check_circuit(ctx, proposed, use, asked_by=asked_by)
+            if found is not None and found.outcome is Outcome.ASK:
+                watch, found = watch or found, None
         if found is None:
             found = await self.check_feature(ctx, proposed)
         if found is None:
@@ -251,8 +257,8 @@ class Governor:
                 continue
             if found.outcome is Outcome.ASK and request_id is not None and not found.unread:
                 watched = watched or found.step in (
-                    CheckStep.NETWORK_FLOOR, CheckStep.QUOTA, CheckStep.SUBJECT,
-                    CheckStep.MODERATION,
+                    CheckStep.NETWORK_FLOOR, CheckStep.CIRCUIT, CheckStep.QUOTA,
+                    CheckStep.SUBJECT, CheckStep.MODERATION,
                 )
                 continue
             return found
@@ -674,8 +680,47 @@ class Governor:
                 "The circuit mode is not known.", "وضع الدائرة غير معروف.",
             )
         if mode == CircuitMode.OPEN.value:
-            return await self._open_circuit(ctx, proposed, use, circuit, sent_as)
-        return await self._named_circuit(ctx, proposed, use, circuit, mode, asked_by)
+            found = await self._open_circuit(ctx, proposed, use, circuit, sent_as)
+        else:
+            found = await self._named_circuit(ctx, proposed, use, circuit, mode, asked_by)
+        if found is not None and found.outcome is not Outcome.ASK:
+            return found
+        return await self._engagement(ctx, proposed, use, sent_as) or found
+
+    async def _engagement(
+        self, ctx: Context, proposed: ProposedAction, use: UseKind, sent_as=None,
+    ) -> Decision | None:
+        """The account's rules for answering: bots, verified, followers, replies a day."""
+        if proposed.person_id is None or proposed.interaction_id is None:
+            return None
+        try:
+            rules = await self._policies.engagement_rules(ctx, proposed.account_id)
+            person = None if rules is None else await self._people.get_person(ctx, proposed.person_id)
+        except Exception:
+            return self._unread(
+                ctx, proposed, use, CheckStep.CIRCUIT,
+                "The reply rules could not be read.", "تعذّرت قراءة قواعد الرد.",
+            )
+        if rules is None:
+            return None
+        refused = engagement_refusal(rules, person)
+        if refused is not None:
+            return self._deny(ctx, proposed, use, CheckStep.CIRCUIT, *refused)
+        most = rules.max_replies_per_person_per_day
+        if most is None:
+            return None
+        count = await self._asks_today(ctx, proposed.person_id, sent_as, proposed.interaction_id)
+        if count is None:
+            return self._unread(
+                ctx, proposed, use, CheckStep.CIRCUIT,
+                "The daily limit could not be read.", "تعذّر قراءة الحد اليومي.",
+            )
+        if count >= most:
+            return self._deny(
+                ctx, proposed, use, CheckStep.CIRCUIT,
+                "This person is past the daily limit.", "تجاوز هذا الشخص الحد اليومي.",
+            )
+        return None
 
     async def check_feature(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
         """Step 4: the network module, the network option, the account and the action option.
@@ -779,16 +824,28 @@ class Governor:
             if workspace_id is None:
                 raise LookupError("the account names no workspace")
             crisis = await self._policies.crisis_mode(ctx, workspace_id)
+            escalated = proposed.interaction_id is not None and any(
+                item.interaction_id == proposed.interaction_id
+                for item in await self._policies.escalations(ctx, None))
         except Exception:
             return self._unread(
                 ctx, proposed, None, CheckStep.QUOTA,
                 "The quota rules could not be read.", "تعذّر قراءة قواعد الحصة.",
             )
+        capped = None
         if _cap_set(caps):
-            return self._deny(
-                ctx, proposed, None, CheckStep.QUOTA,
-                "The posting cap could not be counted.", "تعذّر عدّ سقف النشر.",
-            )
+            try:
+                kind = send_kind(self._registries, proposed.action, proposed.interaction_id)
+                if kind is not None:
+                    rows = await self._policies.allowed_since(
+                        ctx, proposed.account_id, now - timedelta(days=1))
+                    capped = cap_wait(caps, counted(
+                        self._registries, rows, proposed.draft_id, proposed.interaction_id), kind, now)
+            except Exception:
+                return self._unread(
+                    ctx, proposed, None, CheckStep.QUOTA,
+                    "The posting cap could not be counted.", "تعذّر عدّ سقف النشر.",
+                )
         # A workspace's rule is that workspace's alone. One that names none is
         # the organisation's.
         quiet = tuple(rule for rule in quiet if rule.workspace_id in (None, workspace_id))
@@ -827,18 +884,25 @@ class Governor:
                 ctx, proposed, None, CheckStep.QUOTA,
                 "The crisis mode is not known.", "وضع الأزمة غير معروف.",
             )
-        if found == "hold":
+        if found == "hold" or capped is not None:
+            ends = [] if capped is None else [capped]
+            said = _say("The posting cap holds this.", "سقف النشر يؤجّل هذا.")
+            if found == "hold":
+                ends.append(_quiet_ends(quiet, proposed.account_id, now))
+                said = _say("Quiet hours hold this.", "ساعات الهدوء تؤجّل هذا.")
             return replace(
-                self._decision(
-                    ctx, proposed, None, Outcome.HOLD, CheckStep.QUOTA,
-                    _say("Quiet hours hold this.", "ساعات الهدوء تؤجّل هذا."), (),
-                ),
-                not_before=_quiet_ends(quiet, proposed.account_id, now),
+                self._decision(ctx, proposed, None, Outcome.HOLD, CheckStep.QUOTA, said, ()),
+                not_before=max(ends),
             )
         if level is CrisisLevel.WATCH:
             return self._decision(
                 ctx, proposed, None, Outcome.ASK, CheckStep.QUOTA,
                 _say("Crisis watch needs a person.", "وضع المراقبة يحتاج إلى شخص."), (),
+            )
+        if escalated:
+            return self._decision(
+                ctx, proposed, None, Outcome.ASK, CheckStep.QUOTA,
+                _say("A person has this conversation.", "هذه المحادثة عند شخص."), (),
             )
         return None
 
@@ -1217,30 +1281,92 @@ class Governor:
         await self._database.transaction(ctx, work)
 
     async def save_circuit(self, ctx: Context, circuit: Circuit) -> CircuitId:
-        """Add or change a circuit; the change is audited.
+        """Add or change a circuit; the change is audited. It counts from the next check,
+        and a send already decided is checked again before it leaves.
 
         Returns the stored row's id: an account and use keep their first one.
         """
+        ctx.require("settings.manage")
+        refused = await self._circuit_limit(ctx, circuit)
+        if refused is not None:
+            raise PolicyRefused(f"{refused.en} {refused.ar}", policy_id="governor.circuit.default")
         return await self._circuits.save_circuit(ctx, circuit)
+
+    async def circuits(
+        self, ctx: Context, account_id=None, workspace_id=None,
+    ) -> tuple[Circuit, ...]:
+        """The circuits of one account, of a workspace's accounts, or of the organisation."""
+        ctx.require("settings.view")
+        if account_id is not None:
+            return await self._circuits.circuits(ctx, account_id)
+        found: list[Circuit] = []
+        for account in await self._people.accounts(ctx, workspace_id, None):
+            found.extend(await self._circuits.circuits(ctx, account.id))
+        return tuple(found)
+
+    async def preview_circuit(self, ctx: Context, circuit: Circuit) -> CircuitChange:
+        """What saving this circuit changes, in words, and why it would be refused."""
+        ctx.require("settings.view")
+        old = next((
+            item for item in await self._circuits.circuits(ctx, circuit.account_id)
+            if item.use is circuit.use and not item.archived), None)
+        return CircuitChange(
+            circuit_lines(old, circuit), await self._circuit_limit(ctx, circuit))
+
+    async def set_circuit_mode(
+        self, ctx: Context, account_id, use: UseKind, mode: CircuitMode,
+    ) -> CircuitId:
+        """Open, only a list, or closed; the rest of the circuit stays."""
+        ctx.require("settings.manage")
+        old = next((
+            item for item in await self._circuits.circuits(ctx, account_id)
+            if item.use is use), None)
+        circuit = Circuit(id=new_id(), account_id=account_id, use=use, mode=mode) if old is None else (
+            replace(old, mode=mode, archived=False))
+        return await self.save_circuit(ctx, circuit)
+
+    async def _circuit_limit(self, ctx: Context, circuit: Circuit) -> Bilingual | None:
+        """An open circuit is refused where the default is not open: the limit a profile sets.
+
+        Floors are not asked here: no circuit lifts one, their step runs first.
+        """
+        if circuit.mode is not CircuitMode.OPEN or circuit.archived:
+            return None
+        try:
+            default = await self._setting(ctx, "governor.circuit.default")
+        except Exception:
+            return _say(
+                "The default circuit could not be read.", "تعذّرت قراءة الدائرة الافتراضية.")
+        if default in (None, CircuitMode.OPEN.value):
+            return None
+        return _say(
+            "The organisation's default does not let everyone in. Name who may, or change "
+            "the default first.",
+            "الوضع الافتراضي للجهة لا يسمح للجميع. سمِّ من يُسمح له أو غيّر الوضع الافتراضي أولا.")
 
     async def _open_circuit(
         self, ctx: Context, proposed: ProposedAction, use: UseKind, circuit: Circuit | None,
         sent_as=None,
     ) -> Decision | None:
-        blocked = await self._blocked(ctx, proposed)
-        if blocked is None:
+        listed = await self._blocked(ctx, proposed)
+        if listed is None:
             return self._unread(
                 ctx, proposed, use, CheckStep.CIRCUIT,
                 "The blocklist could not be read.", "تعذّر قراءة قائمة الحظر.",
             )
-        if blocked:
+        if listed == "deny":
             return self._deny(
                 ctx, proposed, use, CheckStep.CIRCUIT,
                 "This person is on the blocklist.", "هذا الشخص في قائمة الحظر.",
             )
+        # A list that asks for review ends nothing: the other limits still refuse.
+        review = None if listed != "ask" else self._decision(
+            ctx, proposed, use, Outcome.ASK, CheckStep.CIRCUIT,
+            _say("A review list needs a person.", "قائمة المراجعة تحتاج إلى شخص."), (),
+        )
         limit = None if circuit is None else circuit.per_person_per_day
         if limit is None:
-            return None
+            return review
         if proposed.person_id is None:
             return self._deny(
                 ctx, proposed, use, CheckStep.CIRCUIT,
@@ -1259,7 +1385,7 @@ class Governor:
                 ctx, proposed, use, CheckStep.CIRCUIT,
                 "This person is past the daily limit.", "تجاوز هذا الشخص الحد اليومي.",
             )
-        return None
+        return review
 
     async def _named_circuit(
         self, ctx: Context, proposed: ProposedAction, use: UseKind, circuit: Circuit | None, mode: str,
@@ -1305,7 +1431,8 @@ class Governor:
             "This person is outside the circuit.", "هذا الشخص خارج الدائرة.",
         )
 
-    async def _blocked(self, ctx: Context, proposed: ProposedAction) -> bool | None:
+    async def _blocked(self, ctx: Context, proposed: ProposedAction) -> str | None:
+        """``deny``, ``ask`` or ``allow`` by the matching lists' own actions. None: unread."""
         external = None
         if proposed.person_id is not None:
             try:
@@ -1317,9 +1444,16 @@ class Governor:
             hits = await self._moderation.match_blocklists(
                 ctx, fold(proposed.text or ""), external, (),
             )
+            if not hits:
+                return "allow"
+            actions = {item.id: item.action for item in await self._moderation.blocklists(ctx)}
         except Exception:
             return None
-        return bool(hits)
+        # A list that is not found refuses: what it asks for is not known.
+        found = {actions.get(hit.list_id, ModerationAction.BLOCK) for hit in hits}
+        if found & {ModerationAction.BLOCK, ModerationAction.IGNORE}:
+            return "deny"
+        return "ask" if ModerationAction.REQUIRE_APPROVAL in found else "allow"
 
     async def _tags(self, ctx: Context, person_id) -> tuple[str, ...] | None:
         if person_id is None:
@@ -1524,6 +1658,69 @@ class Governor:
             return await session.fetch_value(sql, args)
 
         return await self._database.transaction(ctx, work)
+
+
+@dataclass(frozen=True, slots=True)
+class CircuitChange:
+    """What saving a circuit would change, and why it would be refused."""
+
+    lines: tuple[Bilingual, ...]
+    refused: Bilingual | None = None
+
+
+_MODES = {
+    CircuitMode.OPEN: ("everyone", "الجميع"),
+    CircuitMode.ALLOWLIST: ("only those named", "من سُمّوا فقط"),
+    CircuitMode.CLOSED: ("closed to the public", "مغلقة أمام العموم"),
+}
+_TRUST = {
+    TrustLevel.DRAFT_ONLY: ("drafts only", "مسودات فقط"),
+    TrustLevel.ASK_FIRST: ("asks first", "يستأذن أولا"),
+    TrustLevel.ON_ITS_OWN: ("acts on its own", "يعمل وحده"),
+}
+
+
+def circuit_lines(old: Circuit | None, new: Circuit) -> tuple[Bilingual, ...]:
+    """Each difference between the stored circuit and the new one, in both languages."""
+    lines = []
+    if old is None:
+        lines.append(_say("A new circuit for this use.", "دائرة جديدة لهذا الاستخدام."))
+    if new.archived:
+        return (*lines, _say(
+            "The circuit is put away: the organisation's default applies.",
+            "تُحفظ الدائرة جانبا ويسري الوضع الافتراضي للجهة."))
+    if old is None or old.mode is not new.mode:
+        en, ar = _MODES[new.mode]
+        lines.append(_say(f"Who may use it: {en}.", f"من يستخدمها: {ar}."))
+    if old is None or old.trust is not new.trust:
+        en, ar = _TRUST[new.trust]
+        lines.append(_say(f"Trust: {en}.", f"الثقة: {ar}."))
+    if old is None or set(old.allowed_people) != set(new.allowed_people):
+        count = len(new.allowed_people)
+        lines.append(_say(f"Named people: {count}.", f"الأشخاص المسمّون: {count}."))
+    if old is None or set(old.allowed_tags) != set(new.allowed_tags):
+        names = ", ".join(new.allowed_tags) or "-"
+        lines.append(_say(f"Groups: {names}.", f"المجموعات: {names}."))
+    if new.allowed_lists and (old is None or old.allowed_lists != new.allowed_lists):
+        lines.append(_say(
+            "Network lists are not read yet: they let nobody in.",
+            "قوائم الشبكة لا تُقرأ بعد، فلا تُدخل أحدا."))
+    if old is None or old.members_allowed != new.members_allowed:
+        lines.append(
+            _say("Members may use it when it is closed.", "للأعضاء استخدامها وهي مغلقة.")
+            if new.members_allowed else
+            _say("Members may not use it when it is closed.", "ليس للأعضاء استخدامها وهي مغلقة."))
+    if old is None or old.per_person_per_day != new.per_person_per_day:
+        most = new.per_person_per_day
+        lines.append(
+            _say("No daily limit for a person.", "لا حد يومي للشخص.") if most is None
+            else _say(f"A person a day: {most}.", f"لكل شخص في اليوم: {most}."))
+    if old is None or old.closed_response is not new.closed_response:
+        lines.append(
+            _say("Others get no answer.", "لا يُجاب غيرهم.")
+            if new.closed_response is ClosedResponse.SILENCE
+            else _say("Others get a polite refusal.", "يُعتذر لغيرهم بلطف."))
+    return tuple(lines) or (_say("Nothing changes.", "لا يتغيّر شيء."),)
 
 
 def _cap_set(caps) -> bool:

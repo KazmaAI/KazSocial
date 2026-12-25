@@ -3542,10 +3542,13 @@ ends it.
 read the rules a decision needs: subject policies, quiet hours, blackout
 periods, posting caps and crisis mode; moderation policies and blocklist
 matches. No stored rule is an empty answer, and a read that fails raises, so
-the governor denies. What is still missing for production: those stores do
-not write rules yet (saving a policy, quiet hours, a blackout, caps, crisis
-mode raises `NotWired`), and escalations are not served. Until they are wired,
-an organisation that must change its governor rules supplies its own store.
+the governor denies. The same store writes quiet hours, blackout periods,
+posting caps, reply rules, crisis mode and escalations, and
+`PostgresApprovalStore` writes approval policies. Each write checks the right
+and leaves an audit line in the same transaction. A send past a posting cap is
+held until the cap allows it. Subject policies and escalation rules are not
+written yet (`NotWired`). `build_runtime` does not build the services that
+write the rules; an application that offers them builds them over these stores.
 The moderation store saves policies, verdicts and blocklists. With a
 before-publish policy, the governor's moderation step asks a person to approve
 each send. A `Governor` given `publish=` (the outgoing checks) judges the words
