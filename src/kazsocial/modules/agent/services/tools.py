@@ -57,7 +57,8 @@ from kazsocial.modules.tools.ports import (
 _log = logging.getLogger(__name__)
 #: Arguments only the run may set on a built-in tool.
 SCOPE_KEYS = ("account_id", "person_id", "conversation_id", "interaction_id")
-_MCP = "agent.tools.mcp"
+#: Policies and the governor name one MCP server's tool ``tool.mcp.<name>``.
+_MCP = "tool.mcp"
 #: The most of one tool result a model reads.
 _RESULT_CHARS = 4000
 #: The most approvals and unknown outcomes kept in memory.
