@@ -346,6 +346,8 @@ floors(ctx)
 check(ctx, proposed)
 start_connect(ctx, workspace_id, redirect_uri)
 finish_connect(ctx, state, code)
+connect_with_keys(ctx, workspace_id, keys)
+renew_token(ctx, account_id, token)
 disconnect(ctx, account_id)
 verify_webhook(headers, body)
 accept_challenge(query)
@@ -907,7 +909,8 @@ async def connect_and_receive(
 `kazsocial.modules.conversations.ports`)، وقارن بـ `hmac.compare_digest`، وأعد
 None إن كان فارغا أو لم يطابق. ليس إعدادا ولا قيمة في `module_config` أبدا.
 والمنصة التي يُجاب تحديها بتوقيع الاستعلام تقرأ هناك `webhook_secret(self.config)`
-كما يفعل `verify_webhook`.
+كما يفعل `verify_webhook`. والتي توقّعه في الترويسات تقرأها بـ
+`challenge_headers()` من `kazsocial.kernel.webhooks` (الأسماء بأحرف صغيرة).
 
 **تحد في المتن، وكلمات في الجواب.** أعلن ما تحتاجه المنصة بيانات على صنف
 المحول، والنواة تنفذه. الصنفان في `kazsocial.kernel.webhooks`.
@@ -1417,6 +1420,33 @@ KazSocial هو `deleted`، شاهدا جديدا وتغييرا في `kind` وح
 لا نموذج، أو فشل، أو مهلة، أو فحص مجهول، أو نسخة فيها إضافات (قالب أو
 تصويت)، أو قاعدة تنتظر بلا `check`: يقرر شخص.
 
+### عمل خاص بك على جدول زمني
+
+ضع `JOBS` في `jobs.py` بجانب بيانك؛ يجده وقت التشغيل دون تغيير في النواة.
+والفحص لا يقرأ هذا الملف.
+
+```text
+from kazsocial.kernel.jobs import Job, JobRun
+
+async def _tidy(ctx, run: JobRun) -> None:
+    database = run.parts.get("database")
+    if database is None:
+        return
+    ...                      # قطعة واحدة محدودة من العمل لهذه المنظمة
+    run.bookmark = "..."     # تعود إليك في الخطوة التالية
+
+JOBS = (Job("place.tidy", 3600, _tidy, option_id="place.network"),)
+```
+
+- تعمل الخطوة لمنظمة واحدة في المرة، ويمسكها عامل واحد. ولها 60 ثانية. والخطوة
+  الفاشلة تنتظر أطول كل مرة، إلى ساعة. اجعلها آمنة للإعادة.
+- مع `option_id` تعمل للمنظمات التي شغّلت ذلك الخيار فقط. ومع `""` تعمل لكل
+  منظمة نشطة، استعملت وحدتك أم لا: سمِّ خيارا.
+- اسم المهمة فريد في التثبيت؛ والاسم المكرر يوقف التشغيل.
+- `run.parts` يحمل ما اختارت التركيبة إعطاءه فقط. ينفعك منه `database`. محوّلك
+  و `secrets` و `http` ووقت التشغيل ليست فيه، فلا تنادي المهمة منصتك. والعمل
+  الذي يحتاج ذلك، مثل السؤال عن المحذوفات، ما زال على المشغّل أن يجدوله.
+
 ### دفتر الأثر والإذن والحاكم
 
 KazSocial ينادي `Governor.decide` ثم `Governor.permit`. ذلك الإذن وحده يصل
@@ -1439,6 +1469,10 @@ KazSocial ينادي `Governor.decide` ثم `Governor.permit`. ذلك الإذن
 أي شيء بعد فحصه (رمز وصول، أو إعداد، أو عدّ الطلبات) يفحصه من جديد قبل خروج
 الطلب مباشرة. إن انتهى فلم يخرج شيء: ارفع
 `RefusedBeforeEffect` مع `reason="could_not_tell"`، فيبقى الرد ويعاد.
+
+المحول الذي يتعذر عليه كتابة سجله الخاص لجواب المنصة (صف في دفتر وحدتك) يرفع
+`NotRecorded` من `kazsocial.kernel.errors`: يبقى صف الدفتر مبدوءا ويُسأل
+`reconcile` من جديد. لا تبلغ `REFUSED` لذلك أبدا.
 
 يرسل المحول النص المعتمد ولا يضيف إليه شيئا: لا توقيعا ولا سطر إفصاح ولا
 رابطا. وما تشترطه المنصة في كل رسالة مكانه المسودة، حيث يراه المراجع قبل أن
@@ -2057,7 +2091,7 @@ def message_arrives(external_account_id: str) -> str:
 - `secrets`: كل مرجع يحل إلى قيمة مختلقة واحدة. وتعمل أيضا `put` و `rotate`
   و `delete` و `destroy_version` و `seal_value` و `open_value`، فيجري تجديد
   الرمز؛ والقيمة التي وضعت أو دورت هي ما يحل بعدها.
-- `store` و `journal` و `flows`: النداءات التي تعلنها `runtime_needs` منك فقط.
+- `store` و `journal` و `flows` و `objects`: النداءات التي تعلنها `runtime_needs` منك فقط.
   `get_account` و `get_interaction` و `get_person` تجيب بسجلات كاملة من أنواع
   منافذها، على شبكتك.
 - `http`: الحالة 200. و`HTTP_ANSWER` واحد يجيب كل طلب تطلبه الوحدة، أيا كانت
@@ -2303,13 +2337,32 @@ if __name__ == "guide_example":
 ولا التقييد، والحفظ الذي `last_seen` فيه أقدم لا يغيّر اسم الشخص. والربط الذي أغلقه
 سحب الموافقة لا يُحفظ ثانية أبدا: اربط بمعرّف جديد.
 
-**رمز من لوحة تحكم المنصة.** مثل هذه المنصة لا نداء ربط فيها: اترك الطريقتين
-غير موصلتين. ضع سر التوقيع ورمز الوصول في الخزنة (`SecretStorePort.put`). واحفظ
-الحساب بنفسك مرة واحدة بـ
-`runtime.store.save_account(ctx, ConnectedAccount(...))`، مع `webhook_secret_ref`
-بمعرّف سر التوقيع و `external_id` بالمعرّف الذي ترسله المنصة. واحفظ مرجع الرمز،
-لا الرمز أبدا، في جدول لوحدتك عبر منفذ خاص بك، وحلّه عند كل إرسال.
-[examples/line](../examples/line) يفعل ذلك: `save_token_ref` في
+**منصة بلا صفحة دخول** (رمز من لوحتها، أو كلمة مرور بوت). اترك
+`start_connect` و `finish_connect` غير موصلتين، ووصّل `connect_with_keys` و
+`renew_token`. ليستا مجردتين، فلا يعددهما جدول الطرق المولَّد في القسم 5. في
+`connect_with_keys` اسأل المنصة عن صحة القيم، وضع كل سر في الخزنة
+(`SecretStorePort.put`)، واحفظ بـ `save_account` وأعد الحساب؛ وعند أي فشل لا
+تحفظ شيئا. تناديها النواة من `AccountConnectService`
+(`kazsocial.modules.conversations.services.accounts`) التي تفحص حق الموظف وتكتب
+سطر التدقيق:
+
+```text
+AccountConnectService(runtime.registry, runtime.store, runtime.host.open_webhook)
+    .connect_with_keys(ctx, network_id, workspace_id, keys)
+```
+
+- سمِّ معرف الحساب لدى المنصة `keys["external_id"]`: ترفض النواة حسابا مربوطا
+  من قبل.
+- تضيف النواة `keys["verify_token"]`، كلمة أنشأتها. المنصة التي تطلب مثلها
+  تعرضها مرة واحدة؛ احفظها `webhook_challenge_ref`.
+- مع `INTAKE = "webhook"` تفتح النواة بعدها عنوان الخطاف، وتنادي `disconnect`
+  عندك إن تعذر. فوصّل `disconnect` أيضا.
+- `renew(ctx, account_id, token=...)` في الخدمة نفسها تنادي `renew_token`.
+
+`build_runtime` لا يبني هذه الخدمة، ومسارات HTTP لها
+(`networks/{network_id}/accounts/keys` وأخواتها) لا معالج لها بعد: تطبيقك
+يبنيها. ويبين [examples/line](../examples/line) النصف الآخر: جدولا خاصا بك
+لمرجع الرمز (لا الرمز أبدا) يُقرأ عند كل إرسال: `save_token_ref` في
 [محوّله](../examples/line/kazsocial_line_network/adapters/network.py).
 
 **`send_private` وإشارة مباشرة.** `conversation_external_id` هو المعرّف
@@ -3201,7 +3254,7 @@ class PlaceNetwork(Adapter, NetworkPort):
 
 كل اسم يصير `self.config[name]`. `store` يعير `save_account` و `get_account` و
 `get_person` و `get_interaction` و `template_name`؛ و `journal` يعير `get`؛ و `flows` يعير
-`runs_for_interaction`. وأي اسم أو استدعاء آخر يوقف البناء. والقيمة التي
+`runs_for_interaction`؛ و `objects` يعير `get`. وأي اسم أو استدعاء آخر يوقف البناء. والقيمة التي
 أعطيتها في `module_config` بالاسم نفسه تبقى. والمحول الذي لا يعلن شيئا لا
 يحصل على شيء جديد.
 
