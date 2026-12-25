@@ -833,13 +833,31 @@ async def _add_x_app(config, args, secret, show, vault, runtime, ctx) -> None:
     show(callback)
 
 
+async def _x_rules(args, show, runtime, ctx) -> None:
+    """The first rules of an X account that signed in on the accounts page."""
+    wanted = _given(args, "handle").lstrip("@").casefold()
+    accounts = await runtime.store.accounts(ctx, None, NetworkId("x.network"))
+    account = next((
+        item for item in accounts
+        if item.status is AccountStatus.CONNECTED and item.handle.lstrip("@").casefold() == wanted
+    ), None)
+    if account is None:
+        raise ConfigError(_say(
+            "No such X account is connected. Run add-x-app, sign in on the accounts page, "
+            "then run this again.",
+            "لا حساب إكس مربوط بهذا الاسم. شغّل add-x-app ثم سجّل الدخول من صفحة الحسابات "
+            "ثم أعد هذا الأمر."))
+    await _ask_first(ctx, runtime, account, public=True)
+    show(_say("A reply to a mention or a private message now waits for your approval.",
+              "الرد على إشارة أو رسالة خاصة ينتظر الآن موافقتك."))
+
+
 async def _add_account(config, args, ask, secret, show, vault, runtime, ctx) -> None:
     network = _given(args, "network")
     public = str(config.get("public_url", "")).rstrip("/")
     if network == "x":
-        raise ConfigError(_say(
-            "X is connected by signing in: add-x-app once, then the accounts page.",
-            "يُربط إكس بتسجيل الدخول: add-x-app مرة واحدة ثم صفحة الحسابات."))
+        await _x_rules(args, show, runtime, ctx)
+        return
     if network not in ("instagram", "messenger", "whatsapp"):
         raise ConfigError(_say("--network is instagram, messenger, whatsapp or x.",
                                "‏--network هو instagram أو messenger أو whatsapp أو x."))
@@ -893,19 +911,30 @@ async def _add_account(config, args, ask, secret, show, vault, runtime, ctx) -> 
               "صار الرد على الرسالة الخاصة ينتظر موافقتك."))
 
 
-async def _ask_first(ctx: Context, runtime: Runtime, account) -> None:
-    """The account's first flow: private messages are drafted and wait for a person."""
+async def _ask_first(ctx: Context, runtime: Runtime, account, *, public: bool = False) -> None:
+    """The account's first flows: what arrives is drafted and waits for a person.
+
+    Private messages always; mentions and replies too with *public*.
+    """
     ctx = replace(ctx, permissions=ctx.permissions | {"approval_policy.manage", "behaviour.manage"})
-    policy = ApprovalPolicy(
-        ApprovalPolicyId(new_id()), f"Replies of {account.handle}",
-        frozenset({"conversations.send_private"}), ApprovalMode.SINGLE,
-        account_ids=frozenset({account.id}))
-    await runtime.rules["approvals"].save_policy(ctx, policy)
-    await runtime.flow.create(ctx, Flow(
-        id=FlowId(new_id()), name=f"Private messages of {account.handle}",
-        status=FlowStatus.ACTIVE, trigger_id="flows.interaction", action_id="flows.send_private",
-        approval=FlowApproval.POLICY, approval_policy_id=policy.id,
-        network_id=str(account.network)))
+    # One flow for each kind of message, so a mention is never answered in private.
+    private = (
+        "Private messages of", "flows.send_private", "conversations.send_private",
+        ("conversations.private_message",) if public else ("",))
+    mentions = (
+        "Mentions of", "flows.answer", "conversations.reply",
+        ("conversations.mention", "conversations.public_reply", "conversations.summon"))
+    for title, flow_action, action, kinds in (mentions, private) if public else (private,):
+        policy = ApprovalPolicy(
+            ApprovalPolicyId(new_id()), f"{title} {account.handle}", frozenset({action}),
+            ApprovalMode.SINGLE, account_ids=frozenset({account.id}))
+        await runtime.rules["approvals"].save_policy(ctx, policy)
+        for kind in kinds:
+            await runtime.flow.create(ctx, Flow(
+                id=FlowId(new_id()), name=f"{title} {account.handle} {kind}".strip(),
+                status=FlowStatus.ACTIVE, trigger_id="flows.interaction", action_id=flow_action,
+                approval=FlowApproval.POLICY, approval_policy_id=policy.id,
+                network_id=str(account.network), interaction_kind=kind))
 
 
 async def _work(runtime: Runtime, stop) -> None:

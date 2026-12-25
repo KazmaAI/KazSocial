@@ -653,6 +653,9 @@ def test_a_signed_in_x_account_gets_rules_that_wait_for_a_person() -> None:
 
     with pytest.MonkeyPatch.context() as patch:
         run(scenario(patch))
-    assert [flow.action_id for flow in made] == ["flows.answer", "flows.send_private"]
-    assert [sorted(p.actions) for p in policies] == [
+    assert [(flow.action_id, flow.interaction_kind) for flow in made] == [
+        ("flows.answer", "conversations.mention"), ("flows.answer", "conversations.public_reply"),
+        ("flows.answer", "conversations.summon"),
+        ("flows.send_private", "conversations.private_message")]
+    assert [sorted(p.action_types) for p in policies] == [
         ["conversations.reply"], ["conversations.send_private"]]
