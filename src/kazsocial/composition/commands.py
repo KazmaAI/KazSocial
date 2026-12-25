@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
+from kazsocial.modules.governor.services.subjects import SubjectPolicyService
 from kazsocial.modules.storage.services.migrations import discover as discover_migrations
 from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 from kazsocial.modules.governor.ports import ApprovalMode, ApprovalPolicy, ApprovalPolicyId
@@ -350,6 +351,10 @@ def _screen_parts(runtime: Runtime, database, vault, members, sessions, totp, to
         "role_store": roles,
         "machine_access": MachineAccessService(PostgresMachineAccess(base), roles),
         "health": _Health(database, vault), "inbox": runtime.inbox, "metrics": runtime.metrics,
+        "flows": runtime.flow, "alerts": PostgresAlerts(base),
+        "draft_moderation": runtime.moderation["outgoing"],
+        "subject_policies": SubjectPolicyService(runtime.policy_store, runtime.models),
+        "x_records": runtime.x.get("records"),
         "account_connect": AccountConnectService(
             runtime.registry, runtime.store, runtime.host.open_webhook),
     }
