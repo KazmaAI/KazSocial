@@ -99,7 +99,15 @@ export function edit(label, path, { fields, body, done }) {
       dialog({
         title: label, fields: fields(data), label: t("more.save"),
         submit: async (values) => {
-          await request("PATCH", path, { body: body(values, data), ifMatch: etag });
+          try {
+            await request("PATCH", path, { body: body(values, data), ifMatch: etag });
+          } catch (failure) {
+            // Changed elsewhere: nothing was saved. Show it as it is now.
+            if (failure.status !== 412 && failure.code !== "version") throw failure;
+            notice(t("approval.changed"), "warning");
+            done();
+            return;
+          }
           notice(t("more.saved"), "good");
           done();
         },

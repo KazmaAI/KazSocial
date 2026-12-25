@@ -72,14 +72,25 @@ data by a script outside the repository.
 - Looked at with made-up data: the colleague, label, escalate and snooze dialogs
   (focus goes in, is labelled, returns), and a name on every control.
 
+## Built: pages wired, corrections, special days
+
+- Wired: ui.page.inbox, conversation, drafts, draft, analytics, health, alerts
+  and approved_answers. A test holds that every screen is a wired page. All
+  other pages stay stubs and have no screen, so no menu entry.
+- "Keep as an approved answer" on an approved request whose words a person
+  wrote; `/knowledge/approved-answers` approves and withdraws.
+- Special days are written, changed and removed on the voice screen.
+- New handlers are in `api/additions.py`, declared in `api/routes.py`.
+- An edit refused because the record changed elsewhere closes and shows it anew.
+- Keyboard: every signed-in screen was swept in English for unnamed or
+  unfocusable controls (none) and in Arabic for unnamed ones (none), with made-up
+  or empty data. Real keys were pressed only on the approved answers page.
+
 ## Open
 
-- `api/handlers.py`, `approval_request`, does not pass the reason on. It needs
-  `"why": view.why,` in its reply. Until then the screen keeps the fixed
-  sentence.
-- A request has a reason only where the governor recorded a decision for that
-  draft version; a draft a person submitted by hand may have none.
-- No screen reader program was run; names and roles were read from the page.
-- The pages ui.page.inbox, conversation, drafts, draft, analytics, health and
-  alerts work but are still declared as stubs.
+- No Web Risk key screen: no route for `WebRiskService` exists yet (staff-accounts).
+- The public sign-in screens were not swept again.
+- Removing a behaviour record or a word list sends no version.
+- A request has a reason only where the governor recorded a decision.
+- No screen reader program was run. The QR code was not scanned with a phone.
 - Composition does not yet serve `Application` (docs/progress-web-api.md).
