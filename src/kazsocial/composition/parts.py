@@ -6,6 +6,7 @@ import functools
 import logging
 from collections.abc import Mapping
 
+from kazsocial.kernel.errors import ConfigError
 from kazsocial.modules.agent.adapters.dialect import ModelDialect
 from kazsocial.modules.agent.adapters.prompts import PostgresPromptRegistry
 from kazsocial.modules.agent.adapters.records import PostgresAgentRecords
@@ -33,6 +34,8 @@ from kazsocial.modules.governor.services.policies import ApprovalPolicyService
 from kazsocial.modules.governor.services.timing import TimingService
 from kazsocial.modules.moderation.adapters.classifiers import ModelClassifier
 from kazsocial.modules.storage.ports import tenant_active
+from kazsocial.modules.events.adapters.postgres import PostgresOutbox
+from kazsocial.modules.observability.adapters.alerts import PostgresAlerts
 from kazsocial.modules.knowledge.adapters.postgres import PostgresKnowledgeStore
 from kazsocial.modules.knowledge.services.answers import ApprovedAnswerService
 from kazsocial.modules.knowledge.services.collections import CollectionService
@@ -293,7 +296,33 @@ def _has_x(modules) -> bool:
     return any(str(getattr(m, "package", "")).endswith(".networks.x") for m in modules)
 
 
-def _x_parts(needs: RuntimeNeeds, secrets, store, routes, factory) -> dict[str, object]:
+def _x_network(x: Mapping, client, config) -> dict[str, object]:
+    """What X's adapter is given beside what every adapter is: the client and X's own parts."""
+    from kazsocial.modules.networks.x.adapters.quota_ledger import PostgresXQuotaLedger
+
+    given = {"api": client, "quota": PostgresXQuotaLedger(config)}
+    if x:
+        records = x["records"]
+
+        async def app_id(ctx):
+            """The organisation's one app. With none or several the sign-in names it itself."""
+            apps = await records.list_apps(ctx)
+            if len(apps) != 1:
+                raise ConfigError(
+                    "Connect X with exactly one app, or name the app. "
+                    "اربط X بتطبيق واحد فقط أو حدد التطبيق.")
+            return apps[0].id
+
+        given |= {
+            "signin": x["accounts"], "app_id": app_id, "activity": x["webhooks"],
+            "auth": x["sign_in"],
+        }
+    return given
+
+
+def _x_parts(
+    needs: RuntimeNeeds, secrets, store, routes, factory, client=None,
+) -> dict[str, object]:
     """X's records, sign-in, app access and quota ledger, when X is installed."""
     if not _has_x(needs.modules):
         return {}
@@ -304,6 +333,8 @@ def _x_parts(needs: RuntimeNeeds, secrets, store, routes, factory) -> dict[str, 
         PostgresXAccountRecords, PostgresXIntegrationRecords,
     )
     from kazsocial.modules.networks.x.adapters.webhooks import AccountActivityWebhooks
+    from kazsocial.modules.networks.x.adapters.capability import DeclaredXPlan
+    from kazsocial.modules.networks.x.services.accounts import XAccountService
 
     records = PostgresXAccountRecords({
         "database": needs.database, "routes": routes, "secrets": secrets, "store": store,
@@ -317,10 +348,16 @@ def _x_parts(needs: RuntimeNeeds, secrets, store, routes, factory) -> dict[str, 
         **shared, "integration": PostgresXIntegrationRecords({"database": needs.database}),
         "auth": app_bearer,
     })
-    return {
+    parts = {
         "records": records, "sign_in": sign_in, "app_bearer": app_bearer, "webhooks": events,
         "ledger": PostgresXQuotaLedger({"database": needs.database}),
     }
+    if client is not None:
+        base = {**shared, "database": needs.database}
+        parts["accounts"] = XAccountService(
+            sign_in, client, records, DeclaredXPlan(base), secrets, PostgresOutbox(base),
+            PostgresAlerts(base), webhooks=events, conversations=store)
+    return parts
 
 
 def _stopped(switches):

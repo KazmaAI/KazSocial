@@ -290,22 +290,6 @@ def _app_events(runtime: Runtime):
     return take
 
 
-def _x_accounts(runtime: Runtime, vault):
-    """X's account service, only with a client factory: without one X is off."""
-    records, auth = runtime.x.get("records"), runtime.x.get("sign_in")
-    if records is None or auth is None or auth.config.get("xdk_client") is None:
-        return None
-    from kazsocial.modules.networks.x.adapters.capability import DeclaredXPlan
-    from kazsocial.modules.networks.x.adapters.client_xdk import XdkApiClient
-    from kazsocial.modules.networks.x.services.accounts import XAccountService
-
-    base = {"database": runtime.database, "secrets": vault, **auth.config}
-    return XAccountService(
-        auth, XdkApiClient(base), records, DeclaredXPlan(base), vault,
-        PostgresOutbox(base), PostgresAlerts(base), webhooks=runtime.x.get("webhooks"),
-        conversations=runtime.store)
-
-
 def _screen_parts(
     runtime: Runtime, database, vault, members, sessions, totp, tokens, hook: str,
 ) -> dict:
@@ -468,11 +452,12 @@ def web_parts(config: Mapping) -> dict[str, object]:
         "channel_service": runtime.channels, "channel_store": runtime.connections,
         "channel_links": PostgresChannelLinks(base), "secrets": vault,
         "notifications": runtime.notifications, "conversations": runtime.store,
-        "x_accounts": _x_accounts(runtime, vault), "x_auth": runtime.x.get("sign_in"),
+        "x_accounts": runtime.x.get("accounts"), "x_auth": runtime.x.get("sign_in"),
         "approvals": _WakingApprovals(ApprovalService(
             PostgresApprovalStore(base), PostgresRoleStore(base), None, {}, database=database,
             drafts=runtime.store, revise=runtime.directory._revise,
-            limit=runtime.directory._limit), runtime.worker.wake),
+            limit=runtime.directory._limit, length=runtime.directory._length),
+            runtime.worker.wake),
         "kill_switch": KillSwitchService(PostgresKillSwitch(base), database),
         "host": runtime.host,
         "app_events": _app_events(runtime),

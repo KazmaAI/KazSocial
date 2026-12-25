@@ -119,7 +119,7 @@ from kazsocial.composition.lending import _ChannelAdapters, _LENDABLE, _lend, _m
 from kazsocial.composition.parts import (
     _NO_FILES, _OrganisationModels, _agent_runtime, _behaviour, _build_part, _has_x, _jobs,
     _knowledge, _model_policy, _moderation, _rule_services, _say_off, _stopped, _unit_bound,
-    _x_parts, policy_from,
+    _x_network, _x_parts, policy_from,
 )
 from kazsocial.composition.privacy import _Privacy, _check_erasers, _privacy_parts
 from kazsocial.composition.needs import RuntimeNeeds
@@ -267,19 +267,33 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
             "database": needs.database, "master_key_path": needs.master_key_path,
         })
     http = needs.http if needs.http is not None else PinnedHttpClient()
-    registry = needs.registry
+    store = PostgresConversationStore(config, registries=needs.registries)
+    tenant_routes = PostgresTenantRoutes(config)
+    off: dict[str, tuple[str, str]] = {}
     x_client = None
+    if needs.registry is None and _has_x(needs.modules):
+        from kazsocial.modules.networks.x.adapters.client_xdk import XdkApiClient
+        from kazsocial.modules.networks.x.adapters.rate_limit import HeaderRateLimiter
+
+        x_client = XdkApiClient({
+            **config, "http": http, "secrets": secrets, "rate_limit": HeaderRateLimiter({}),
+        })
+    x = {}
+    factory = needs.xdk_client
+    if factory is None and x_client is not None:
+        factory = x_client.xdk_client
+    if factory is None:
+        off["X sign-in"] = ("no X client factory is given", "لم يُعط مصنع عميل X")
+    else:
+        x = _build_part(off, "X", lambda: _x_parts(
+            needs, secrets, store, tenant_routes, factory, x_client)) or {}
+    if x_client is not None and x:
+        x_client.config["accounts"] = x["records"]
+    registry = needs.registry
     if registry is None:
         given = {key: dict(value) for key, value in (needs.module_config or {}).items()}
-        if _has_x(needs.modules):
-            from kazsocial.modules.networks.x.adapters.client_xdk import XdkApiClient
-            from kazsocial.modules.networks.x.adapters.quota_ledger import PostgresXQuotaLedger
-
-            x_client = XdkApiClient({**config, "http": http, "secrets": secrets})
-            given["x.network"] = {
-                "api": x_client, "quota": PostgresXQuotaLedger(config),
-                **given.get("x.network", {}),
-            }
+        if x_client is not None:
+            given["x.network"] = {**_x_network(x, x_client, config), **given.get("x.network", {})}
         own = {"module_config": given} if given else {}
         registry = build_registry(needs.modules, needs.registries, {
             "database": needs.database,
@@ -292,14 +306,12 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
             "Give module_config or a built registry, not both. "
             "أعط module_config أو سجلا مبنيا، لا الاثنين."
         )
-    off: dict[str, tuple[str, str]] = {}
     models = needs.models
     if models is None:
         models = _OrganisationModels(
             PostgresModelStore(config), http, secrets, needs.allow_private,
             needs.model_policy or _model_policy(needs),
         )
-    store = PostgresConversationStore(config, registries=needs.registries)
     journal = PostgresEffectJournal(config)
     flow_store = PostgresFlowStore(config)
     lent = {"store": store, "journal": journal, "flows": flow_store}
@@ -333,7 +345,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     )
     for connection in needs.connections:
         directory.seed(connection)
-    tenant_routes = PostgresTenantRoutes(config)
+    drafting._length, drafting._limit = directory._length_of, directory._limit_of
     channel_store = PostgresChannelStore({
         "database": needs.database, "routes": tenant_routes,
         "registries": needs.registries,
@@ -352,16 +364,6 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         off["knowledge uploads"] = (
             "they need a file store and a malware scanner",
             "يحتاج إلى مخزن ملفات وماسح للبرمجيات الخبيثة")
-    x = {}
-    factory = needs.xdk_client
-    if factory is None and x_client is not None:
-        factory = x_client.xdk_client
-    if factory is None:
-        off["X sign-in"] = ("no X client factory is given", "لم يُعط مصنع عميل X")
-    else:
-        x = _build_part(
-            off, "X", lambda: _x_parts(needs, secrets, store, tenant_routes, factory),
-        ) or {}
     if needs.objects is None:
         off["files"] = _NO_FILES
     behaviour = _build_part(off, "behaviour", lambda: _behaviour(needs, models))
@@ -373,7 +375,8 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         off["consent and requests"] = ("no master key file is given", "لم يُعط ملف المفتاح الرئيسي")
     approvals = ApprovalService(
         PostgresApprovalStore(config), PostgresRoleStore(config), None, {},
-        database=needs.database, drafts=store, revise=directory._revise, limit=directory._limit)
+        database=needs.database, drafts=store, revise=directory._revise, limit=directory._limit,
+        length=directory._length)
     agent = _build_part(off, "agent", lambda: _agent_runtime(
         needs, models, store, effects, policies, checks["outgoing"], behaviour, knowledge,
         privacy, governor, approvals,
