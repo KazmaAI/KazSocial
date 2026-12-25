@@ -193,11 +193,11 @@ Built, each with its tests first. No test was run.
   network and a kind of message, so it names a policy for every account of it.
 - An approval opens without a chat app. The web queue holds it; a chat desk adds cards.
 - Where one member alone may approve, they approve their own words on the web, after a
-  second confirmation over the exact words (governor `0042_own_words.sql`; audit action
+  second confirmation over the exact words (governor `0043_own_words.sql`; audit action
   `approval.approve_own_words`). No profile floor forbids this. A policy with a second
   approver still refuses it.
 - A message whose holder ended the process three times goes to a person (conversations
-  `0068_cut_off.sql`). A run left open ten minutes is closed: `failed`, error `interrupted`.
+  `0071_cut_off.sql`). A run left open ten minutes is closed: `failed`, error `interrupted`.
 - The X app can be registered on the accounts page (`POST /v1/x-apps`).
 - The first-start guide says to press Start.
 

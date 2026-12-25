@@ -1,4 +1,4 @@
--- 0042_own_words: where one person alone may approve, they may approve what they
+-- 0043_own_words: where one person alone may approve, they may approve what they
 -- wrote, after confirming the exact words a second time. An organisation of one
 -- would otherwise be stuck. kazsocial_approval_block is unchanged: it still refuses
 -- the request's own asker, so no chat card and no notice offers it.
