@@ -224,17 +224,16 @@ Built: `AudienceService` (list, search by name or handle, one person), `api/audi
 
 Holds: each read asks its right on the person's account. A private message is not read on these
 screens. A restricted person's messages are not shown. Nobody is scored.
-A fact, its history, an episode and a data subject's export file give words from a private
-message only to who holds `dm.view`; a reading through memory is audited as `private.read`.
+A fact, its history and an episode give words from a private message only to who holds
+`dm.view`, and the reading is audited as `private.read`. A data subject's own export needs only
+`dsr.manage`; its audit line `dsr.export` says whether private words were in the file. A person
+summary is written without private messages.
 The search reads `conv_people.search_folded` (migration 0068, `pg_trgm`), which the search
 fills with `kernel.text.fold`.
 
 Open:
-- The privacy officer role holds `dsr.manage` without `dm.view`, so it cannot fulfil an export
-  that holds private words until the right is given.
 - `dm.view` is asked across the organisation here, not per account.
 - The first search after the upgrade folds every name of the account.
-- A person summary is made from all facts, private ones too. No route shows it today.
 - An agent run page, when one is joined, must hide what `memory_recall` returns the same way.
 - Consent is shown only to who holds `privacy.view`.
 - A conversation opened from a person's screen shows the name only when reached by that link.
