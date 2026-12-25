@@ -80,7 +80,9 @@ def test_the_run_loop_is_not_wired() -> None:
     for name, func in vars(FlowService).items():
         if name.startswith("_") or not inspect.iscoroutinefunction(func):
             continue
-        if f"flows.{name}" in wired:
+        # Three methods carry an option of another name.
+        other = {"flows": "flows.list", "try_message": "flows.try", "submit_reply": "flows.reply_now"}
+        if other.get(name, f"flows.{name}") in wired:
             continue
         method = getattr(service, name)
         args = [None] * (len(inspect.signature(method).parameters))
