@@ -102,6 +102,7 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
 
     async def accounts(
         self, ctx: Context, workspace_id: WorkspaceId | None, network: NetworkId | None,
+        viewer: MemberId | None = None,
     ) -> tuple[ConnectedAccount, ...]:
         self._not_wired()
 

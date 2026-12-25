@@ -148,3 +148,56 @@ def test_what_stays_unwired_and_what_cannot_be_told() -> None:
         with pytest.raises(NotWired):
             asyncio.run(call)
     assert asyncio.run(net.reconcile(_ctx(), uuid4(), uuid4())).outcome is Outcome.UNKNOWN
+
+
+@pytest.mark.parametrize("cut", [False, True])
+def test_connecting_again_destroys_the_old_token_only_once_the_new_one_is_stored(cut) -> None:
+    old, destroyed = uuid4(), []
+
+    class Database:
+        async def transaction(self, _ctx, work):
+            class Session:
+                async def fetch_value(self, *_):
+                    return old
+
+                async def execute(self, sql, *_):
+                    if cut and sql.startswith("insert into instagram_account_details"):
+                        raise ConnectionError("made up cut")
+                    return 1
+
+                async def fetch_one(self, *_):
+                    return None
+
+            return await work(Session())
+
+    net = _network(InstagramSimulator())
+    ctx = _ctx()
+    started = asyncio.run(net.start_connect(ctx, uuid4(), "https://example.test/back"))
+    delete = net.config["secrets"].delete
+
+    async def noted(_ctx, ref):
+        destroyed.append(ref.id)
+        return await delete(_ctx, ref)
+
+    net.config["secrets"].delete = noted
+    keep, inner = net.config["database"], Database()
+
+    class Both:
+        """The sign-in state from the stand-in, the account row from the fake."""
+
+        async def transaction(self, ctx_, work):
+            if work.__name__ == "keep":
+                return await inner.transaction(ctx_, work)
+            return await keep.transaction(ctx_, work)
+
+        read = transaction
+
+    net.config["database"] = Both()
+    if cut:
+        with pytest.raises(ConnectionError):
+            asyncio.run(net.finish_connect(ctx, started.state, "made-up-code"))
+        assert old not in destroyed
+    else:
+        asyncio.run(net.finish_connect(ctx, started.state, "made-up-code"))
+        assert old in destroyed
+

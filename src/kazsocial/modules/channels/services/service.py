@@ -163,12 +163,14 @@ class ChannelService:
 
     async def _queue(
         self, ctx, connection, chat_id, *, member_id=None, message=None, card=None, once=None,
+        request_id=None,
     ) -> EffectResult:
         """Store the send, then make it now. What cannot be made now waits for deliver_due."""
         item = OutboxItem(
             id=once or new_id(), connection_id=connection.id, chat_id=str(chat_id),
             state=DeliveryState.QUEUED, created_at=datetime.now(timezone.utc),
             message=message, card=card, member_id=member_id,
+            approval_request_id=request_id,
         )
         await self.outbox.enqueue(ctx, item)
         claimed = await self.outbox.claim(ctx, item.id)
@@ -433,11 +435,12 @@ class ChannelService:
 
     async def send_to_member(
         self, ctx: Context, member_id: MemberId, message: OutgoingMessage, *,
-        once: UUID | None = None,
+        once: UUID | None = None, request_id: UUID | None = None,
     ) -> EffectResult:
         """Send a message to a member's linked chat, through the outbox, in their language.
 
         With ``once``, the same id again reports the first send and sends nothing.
+        ``request_id`` names the approval request whose words the message carries.
         """
         for link in await self.links.links_of(ctx, member_id):
             if link.status is not LinkStatus.ACTIVE or not link.direct_chat_id:
@@ -446,7 +449,7 @@ class ChannelService:
             if connection.enabled:
                 return await self._queue(
                     ctx, connection, link.direct_chat_id, member_id=member_id,
-                    message=message, once=once,
+                    message=message, once=once, request_id=request_id,
                 )
         raise PolicyRefused(
             "The member has no linked chat that is on. ليس للعضو محادثة مرتبطة تعمل.",
@@ -454,7 +457,7 @@ class ChannelService:
         )
 
     async def send_card_to_member(
-        self, ctx: Context, member_id: MemberId, card: OutgoingCard
+        self, ctx: Context, member_id: MemberId, card: OutgoingCard, *, request_id: UUID
     ) -> EffectResult:
         """Send an approval card to a member's own direct chat.
 
@@ -467,7 +470,7 @@ class ChannelService:
             if connection.enabled:
                 return await self._queue(
                     ctx, connection, link.direct_chat_id, member_id=member_id,
-                    card=self._fitted(connection, card),
+                    card=self._fitted(connection, card), request_id=request_id,
                 )
         raise PolicyRefused(
             "The member has no linked chat that is on. ليس للعضو محادثة مرتبطة تعمل.",
@@ -475,7 +478,8 @@ class ChannelService:
         )
 
     async def send_card_to_chat(
-        self, ctx: Context, connection_id: ChannelConnectionId, chat_id: str, card: OutgoingCard
+        self, ctx: Context, connection_id: ChannelConnectionId, chat_id: str, card: OutgoingCard,
+        *, request_id: UUID,
     ) -> EffectResult:
         """Post a card in a team chat; only members who may decide can press its buttons."""
         connection = await self.store.get_connection(ctx, connection_id)
@@ -484,7 +488,8 @@ class ChannelService:
                 "This bot posts in no group. هذا البوت لا ينشر في المجموعات.",
                 policy_id="channels.send",
             )
-        return await self._queue(ctx, connection, chat_id, card=self._fitted(connection, card))
+        return await self._queue(
+            ctx, connection, chat_id, card=self._fitted(connection, card), request_id=request_id)
 
     async def update_cards(self, ctx: Context, subject_ref: str, card: OutgoingCard) -> int:
         """Replace a card everywhere it was sent (e.g. "Approved by ..."), so nobody presses it twice."""

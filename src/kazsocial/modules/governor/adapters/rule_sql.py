@@ -436,7 +436,7 @@ async def save_quiet_hours(adapter, ctx, quiet: QuietHours):
         await session.execute(
             "insert into quiet_hours (id, tenant_id, workspace_id, account_id, timezone, weekdays, "
             "starts_at_local, ends_at_local, action, archived) values (%s, %s, %s, %s, "
-            "coalesce(nullif(%s, ''), (select timezone from tenants where id = %s)), "
+            "coalesce(nullif(%s, ''), kazsocial_tenant_timezone(%s)), "
             "%s, %s, %s, %s, %s) on conflict (id) do update set workspace_id = excluded.workspace_id, "
             "account_id = excluded.account_id, timezone = excluded.timezone, "
             "weekdays = excluded.weekdays, starts_at_local = excluded.starts_at_local, "
@@ -608,8 +608,8 @@ async def raise_escalation(adapter, ctx, escalation: Escalation):
         await session.execute(
             "insert into escalations (id, tenant_id, workspace_id, account_id, rule_id, trigger, "
             "state, reason, person_id, interaction_id) values (%s, %s, "
-            "(select workspace_id from conv_accounts where id = %s), %s, %s, %s, 'open', %s, %s, %s)",
-            (escalation.id, ctx.tenant_id, escalation.account_id, escalation.account_id,
+            "kazsocial_account_workspace(%s, %s), %s, %s, %s, 'open', %s, %s, %s)",
+            (escalation.id, ctx.tenant_id, ctx.tenant_id, escalation.account_id, escalation.account_id,
              escalation.rule_id, escalation.trigger.value, escalation.reason, escalation.person_id,
              escalation.interaction_id),
         )
