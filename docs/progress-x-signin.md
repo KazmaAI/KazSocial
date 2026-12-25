@@ -43,7 +43,7 @@ was checked by reading it against the migrations. `round9` is merged in.
   only, never words, so what was said cannot be rebuilt from it: the delivery
   is handed to intake in the request that brought it.
 - Migrations: `networks/x/0004_x_activity` (mode, subscription id, one row per
-  subscription) and `conversations/0052_user_route` (a disconnected account
+  subscription) and `conversations/0053_user_route` (a disconnected account
   loses its `<network>:<external_id>` route).
 
 ## Why these options are wired

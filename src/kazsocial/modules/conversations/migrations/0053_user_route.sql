@@ -1,4 +1,4 @@
--- 0052_user_route: a platform that routes its webhooks by the account's own user
+-- 0053_user_route: a platform that routes its webhooks by the account's own user
 -- id keeps a tenant route "<network>:<external_id>". It goes when the account is
 -- disconnected, in the same transaction, so another organisation can connect that
 -- user. Another account of this organisation with the same platform id keeps it.
