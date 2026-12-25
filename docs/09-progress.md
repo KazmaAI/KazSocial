@@ -17,10 +17,10 @@ order". This file says how far along that plan the code is.
   `main` before a clean full run. One on the owner's PC is enough (the owner,
   25 Dec 2026). Do not open a pull request before 1 January 2027: it starts a run on
   GitHub Actions, whose minutes return then.
-- **Tests.** The first full run of this work (commit `4ecba6f4`) passed 5,203 of
-  5,409. What blocked is repaired and joined, and tested in parts. All tests
-  together were not run again since. Run them with
-  `python scripts/run_tests.py --together 8` (Docker, about 45 minutes).
+- **Tests.** The fourth full run on the owner's PC (commit `dd5244d1`, 25 Dec 2026)
+  passed 5,437 of 5,439. The two that failed are the Helm chart tests in
+  `tests/test_round6_deploy.py`: the `helm` program is not on that PC. Run all with
+  `python scripts/run_tests.py --together 8` (Docker, about two hours).
 - **The owner's rule now.** Building goes on. Repair only what blocks: it does not
   install or start, the main path (message, approval, one reply) does not work, or
   building cannot go on. Write everything else, high ones included, in
@@ -30,11 +30,10 @@ order". This file says how far along that plan the code is.
   `first-org` command, see `docs/progress-web-connect.md`), `escalation` (the next
   person is asked, `docs/progress-escalation.md`) and `fix-sweep` are joined.
 - **Next, in order:**
-  1. Run all tests of the joined work.
-  2. Repair the critical and high lines of `first-run-open.md`, look at the ones
-     whose rank is not decided, and bring the out-of-date tests up to date.
-  3. A clean full run on the PC, then `main`. This closes the first version. The full
-     run on GitHub Actions (Linux) follows in January as a second check.
+  1. Install Helm when the owner allows it and run the two chart tests. Repair what
+     they find.
+  2. With those two passing, put `round9` on `main`. This closes the first version.
+     The full run on GitHub Actions (Linux) follows in January as a second check.
 - **Postponed by the owner** (25 Dec 2026): the one audit of the whole and the two
   proof rounds. Do not start them, or any outside review, until the owner says so.
   They come before a real account is connected. The audit reads
@@ -1716,6 +1715,10 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **25 Dec 2026**, the fourth full run on the owner's PC: 5,437 of 5,439 passed. Only
+  the two Helm chart tests failed, because Helm is not there. Repaired before it: two
+  purges at once could deadlock (one lock for the installation now), and three faults
+  of the tests and the checker (`docs/progress-later-7.md`). Next: "Start here".
 - **25 Dec 2026**, connecting accounts in the browser, the next person for a
   waiting approval, and the failed-read sweep (24 of 24 pass) are joined. Next: a
   second full run, then `docs/first-run-open.md`.
