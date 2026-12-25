@@ -123,8 +123,8 @@ HELD = (
         "مسودة من منشور يُفتح برابطه تبقى متوقفة حتى يجيب X.")),
 )
 
-#: The port path polls. ``fetch_new`` stays unwired; the mention service is the
-#: step 9 poller. A module that declares ``stream`` is not opened by the runtime.
+#: The port path polls. ``fetch_new`` reads mentions and direct messages.
+#: A module that declares ``stream`` is not opened by the runtime.
 INTAKE = "polling"
 
 #: (action id, NetworkPort method, argument role). The runtime dispatches from this.

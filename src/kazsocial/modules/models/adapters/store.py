@@ -322,7 +322,7 @@ class PostgresModelStore(Adapter, ModelStorePort):
         used = record.usage
         # The record names no outcome. Money with no token counted is a lost answer.
         outcome = "fallback" if record.fallback_from else "ok"
-        if record.cost_micros and not (used.input_tokens or used.output_tokens):
+        if record.cost_micros != 0 and not (used.input_tokens or used.output_tokens):
             outcome = "error"
         fallback = None if record.fallback_from is None else json.dumps({
             "provider_id": str(record.fallback_from.provider_id), "model": record.fallback_from.model,
@@ -353,7 +353,8 @@ class PostgresModelStore(Adapter, ModelStorePort):
                 f"select {key} as key, currency, count(*) as calls, "
                 "sum(input_tokens) as input_tokens, sum(output_tokens) as output_tokens, "
                 "sum(cached_tokens) as cached_tokens, sum(reasoning_tokens) as reasoning_tokens, "
-                "coalesce(sum(cost_micros), 0) as cost_micros from model_usage "
+                "coalesce(sum(cost_micros), 0) as cost_micros, "
+                "count(*) filter (where cost_micros is null) as unknown_calls from model_usage "
                 "where tenant_id = %s and occurred_at >= %s and occurred_at < %s "
                 "group by 1, 2 order by 1, 2", (ctx.tenant_id, start, end),
             )
@@ -361,7 +362,7 @@ class PostgresModelStore(Adapter, ModelStorePort):
         return tuple(
             UsageTotal(
                 key=str(row["key"]), calls=int(row["calls"]), currency=row["currency"],
-                cost_micros=int(row["cost_micros"]),
+                cost_micros=int(row["cost_micros"]), unknown_calls=int(row["unknown_calls"]),
                 usage=TokenUsage(
                     input_tokens=int(row["input_tokens"]), output_tokens=int(row["output_tokens"]),
                     cached_input_tokens=int(row["cached_tokens"]),

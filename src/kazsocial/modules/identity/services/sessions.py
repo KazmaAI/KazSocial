@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import not_wired
+from kazsocial.kernel.context import ActorKind, Context
+from kazsocial.kernel.errors import NotPermitted, NotWired, PolicyRefused, not_wired
 from kazsocial.kernel.ids import MemberId, UserId
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.modules.identity.ports import (
@@ -34,7 +34,9 @@ class SessionService:
         totp: TotpPort,
         passkeys: PasskeyPort,
         tokens: OneTimeTokenPort,
+        members=None,
     ) -> None:
+        self.members = members
         self.sessions = sessions
         self.policies = policies
         self.totp = totp
@@ -43,11 +45,28 @@ class SessionService:
 
     async def my_sessions(self, ctx: Context) -> tuple[Session, ...]:
         """The signed-in person's sessions and where they are."""
-        not_wired("identity.sessions.list")
+        user = await self._user(ctx, "identity.sessions.list")
+        return await self.sessions.list_sessions(ctx, user)
 
     async def revoke_session(self, ctx: Context, session_id: SessionId) -> None:
-        """Sign out one session."""
-        not_wired("identity.sessions.revoke")
+        """Sign out one of one's own sessions."""
+        # Only one's own: the store would also let a manager end another's.
+        if not any(item.id == session_id for item in await self.my_sessions(ctx)):
+            raise PolicyRefused(
+                "No such session. لا توجد هذه الجلسة.", policy_id="identity.sessions.not_found")
+        await self.sessions.revoke(ctx, session_id)
+
+    async def revoke_other_sessions(self, ctx: Context, keep: SessionId) -> int:
+        """Sign out everywhere but here; how many sessions ended."""
+        user = await self._user(ctx, "identity.sessions.revoke_others")
+        return await self.sessions.revoke_all(ctx, user, keep)
+
+    async def _user(self, ctx: Context, option_id: str) -> UserId:
+        if self.members is None:
+            raise NotWired(option_id)
+        if ctx.actor.kind is not ActorKind.MEMBER:
+            raise NotPermitted("identity.session")
+        return (await self.members.get_member(ctx, ctx.actor.id)).user_id
 
     async def revoke_member_sessions(self, ctx: Context, member_id: MemberId) -> int:
         """Sign a member out everywhere (an admin action, audited)."""
