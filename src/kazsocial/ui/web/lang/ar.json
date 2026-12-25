@@ -25,6 +25,7 @@
   "approval.no_words": "لم يعد النص محفوظاً.",
   "approval.by_agent": "كتبه الوكيل",
   "approval.by_member": "كتبه أحد الأعضاء",
+  "approval.marked": "يطلب الوكيل أن تقرأ هذا:",
   "approval.version": "النسخة {number}",
   "approval.based_on": "ما يستند إليه",
   "approval.answering": "رسالة الشخص",

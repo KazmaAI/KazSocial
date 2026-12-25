@@ -211,6 +211,10 @@ class Governor:
             if found is not None and found.outcome is Outcome.ASK:
                 watch, found = watch or found, None
         if found is None:
+            found = await self.check_person_mark(ctx, proposed)
+            if found is not None and found.outcome is Outcome.ASK:
+                watch, found = watch or found, None
+        if found is None:
             found = await self.check_approval(
                 ctx, proposed, requires_approval=requires_approval,
                 approval_policy_id=approval_policy_id, person_required=watch is not None,
@@ -249,6 +253,7 @@ class Governor:
             ),
             self.check_feature, self.check_quota, self.check_subject,
             functools.partial(self.check_moderation, models=False),
+            self.check_person_mark,
         )
         watched = False
         for step in steps:
@@ -258,7 +263,7 @@ class Governor:
             if found.outcome is Outcome.ASK and request_id is not None and not found.unread:
                 watched = watched or found.step in (
                     CheckStep.NETWORK_FLOOR, CheckStep.CIRCUIT, CheckStep.QUOTA,
-                    CheckStep.SUBJECT, CheckStep.MODERATION,
+                    CheckStep.SUBJECT, CheckStep.MODERATION, CheckStep.APPROVAL,
                 )
                 continue
             return found
@@ -1017,6 +1022,32 @@ class Governor:
             subject_ref=f"draft_version:{version.id}" if models else "",
         ), models=models)
         return verdict.action
+
+    async def check_person_mark(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
+        """The agent's own mark on the stored version: a person must look.
+
+        None for words with no draft, or for a version that is not marked. A
+        version that cannot be read counts as marked: the answer is unread, so
+        it permits nothing and ends nothing.
+        """
+        if proposed.draft_id is None:
+            return None
+        try:
+            versions = await self._people.versions(ctx, proposed.draft_id)
+            version = next(item for item in versions if item.number == proposed.draft_version)
+        except Exception:
+            return self._unread(
+                ctx, proposed, None, CheckStep.APPROVAL,
+                "Whether the draft needs a person could not be read.",
+                "تعذّرت قراءة ما إذا كانت المسودة تحتاج إلى شخص.",
+            )
+        if not getattr(version, "needs_person", False):
+            return None
+        return self._decision(
+            ctx, proposed, None, Outcome.ASK, CheckStep.APPROVAL,
+            _say("The agent asks a person to read this draft.",
+                 "يطلب الوكيل أن يقرأ شخص هذه المسودة."), (),
+        )
 
     async def check_approval(
         self, ctx: Context, proposed: ProposedAction, *, requires_approval: bool = False,

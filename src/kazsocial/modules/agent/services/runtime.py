@@ -458,6 +458,7 @@ class AgentRuntime:
             text = await self._screen.strip_hidden(ctx, item.text)
             texts.append(text)
             blocks.append(await self._fence.fence(ctx, replace(item, text=text)))
+        earlier = await self._history(ctx, opened)
         if opened.findings:
             opened.reasons.add("injection")
         opened.message = "\n".join(texts)
@@ -483,7 +484,8 @@ class AgentRuntime:
             ContextSectionKind.INSTRUCTIONS: "\n".join(
                 part for part in (request.instructions, template) if part),
             ContextSectionKind.CONVERSATION: "\n".join(blocks),
-            ContextSectionKind.MEMORY: memory,
+            # With the memory, which is left out before the message is ever cut.
+            ContextSectionKind.MEMORY: "\n".join(part for part in (earlier, memory) if part),
             ContextSectionKind.KNOWLEDGE: knowledge,
         }
         budget = await self._window.budget(ctx, "", RESERVED_OUTPUT)
@@ -498,6 +500,18 @@ class AgentRuntime:
         opened.messages = list(messages)
         offered = await self._part(opened, "tools", self._tools.available(ctx, request.account_id))
         opened.offered = offered or ()
+
+    async def _history(self, ctx: Context, opened: _Open) -> str:
+        """What was said before, screened and fenced like the message itself."""
+        blocks: list[str] = []
+        for item in opened.request.history:
+            findings, screened = await self._screen.examine(ctx, item)
+            opened.findings.extend(findings)
+            if not screened:
+                opened.reasons.add("screen")
+            text = await self._screen.strip_hidden(ctx, item.text)
+            blocks.append(await self._fence.fence(ctx, replace(item, text=text)))
+        return "\n".join(blocks)
 
     async def _read_voice(self, ctx: Context, opened: _Open) -> None:
         account = opened.request.account_id
@@ -666,7 +680,7 @@ class AgentRuntime:
         rendered = await self._part(opened, "prompt", self._prompts.render(
             ctx, request.prompt_key, locale,
             {"language": opened.language, "instructions": request.instructions},
-            request.conversation_id or str(run.id),
+            str(request.conversation_id or run.id),
         ))
         if rendered is None:
             return ""

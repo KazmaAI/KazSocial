@@ -301,6 +301,8 @@ def _version(row: dict) -> DraftVersion:
         extras=extras,
         note=str(row["note"] or ""),
         source_revision=row["source_revision"],
+        needs_person=bool(row["needs_person"]),
+        person_reason=str(row["person_reason"] or ""),
     )
 
 
@@ -1199,12 +1201,13 @@ async def create_draft(adapter, ctx, draft: Draft, first: DraftVersion) -> Draft
 async def _insert_version(session, ctx, version: DraftVersion) -> None:
     await session.execute(
         "insert into conv_draft_versions (id, tenant_id, draft_id, number, text, language, "
-        "written_at, written_by, by_agent, extras, note, source_revision) "
-        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s)",
+        "written_at, written_by, by_agent, extras, note, source_revision, needs_person, person_reason) "
+        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s, %s)",
         (
             version.id, ctx.tenant_id, version.draft_id, version.number, version.text,
             version.language, version.written_at, version.written_by, version.by_agent,
             json.dumps(dict(version.extras)), version.note, version.source_revision,
+            version.needs_person, version.person_reason,
         ),
     )
 
