@@ -25,6 +25,9 @@ from kazsocial.modules.storage.ports import RouteKind
 
 #: X's challenge. Nothing else is signed: a signed event body would be a forged delivery.
 _CRC_TOKEN = re.compile(r"[A-Za-z0-9_-]{48}")
+#: The nonce of a CRC question: one query value, so nothing else can be slipped into
+#: the signed text.
+_NONCE = re.compile(r"[A-Za-z0-9_.~-]{1,128}")
 _OAUTH2_HEADER = "x-twitter-webhooks-signature-oauth2"
 _LEGACY_HEADER = "x-twitter-webhooks-signature"
 
@@ -136,10 +139,23 @@ class AccountActivityWebhooks(Adapter, XWebhookPort):
     # -- XWebhookPort ------------------------------------------------------
 
     @tenantless
-    async def answer_crc(self, app_id: XAppId, crc_token: str) -> str:
+    async def answer_crc(
+        self, app_id: XAppId, crc_token: str, *,
+        headers: Mapping[str, str] | None = None, nonce: str = "",
+    ) -> str:
+        """X signs its question. *headers* and *nonce* are that GET's: with no good
+        signature over ``crc_token=<token>&nonce=<nonce>`` nothing is answered.
+        """
         if not isinstance(crc_token, str) or not _CRC_TOKEN.fullmatch(crc_token):
             raise PolicyRefused(
                 "That is not X's challenge. هذا ليس تحدي X.", policy_id="x.api.webhooks.crc",
+            )
+        asked = f"crc_token={crc_token}&nonce={nonce}".encode()
+        if not (headers and isinstance(nonce, str) and _NONCE.fullmatch(nonce)
+                and await self.verify_signature(app_id, headers, asked)):
+            raise PolicyRefused(
+                "X's challenge is not signed by X. تحدي X غير موقّع من X.",
+                policy_id="x.api.webhooks.crc",
             )
         found = await self._app(app_id)
         ref_id = None
