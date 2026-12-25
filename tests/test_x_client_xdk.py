@@ -38,18 +38,10 @@ from kazsocial.modules.security.ports import (
 
 _ROOT = Path(__file__).resolve().parents[1]
 _TOKEN = "made-up-access-token-9f3a"
+pytestmark = pytest.mark.usefixtures("no_socket")
 _SKIP = "xdk is not installed. Install the optional dependency group x (xdk==0.19.0)."
 _POST = "9001"
 _USER = "42"
-
-
-@pytest.fixture(autouse=True)
-def _no_socket(monkeypatch: pytest.MonkeyPatch) -> None:
-    def refuse(*_args: object, **_kwargs: object) -> None:
-        raise AssertionError("the X client test opened a socket")
-
-    monkeypatch.setattr(socket.socket, "connect", refuse)
-    monkeypatch.setattr(socket, "create_connection", refuse)
 
 
 def _xdk():
@@ -98,11 +90,13 @@ class _Secrets:
 class _Accounts:
     def __init__(self, ref: SecretRef) -> None:
         self.ref = ref
+        self.kinds: list[XAuthKind] = []
 
     async def current_token(self, ctx: Context, account_id: XAccountId, kind: XAuthKind):
         from kazsocial.modules.networks.x.ports import XSecretRef, XTokenId, XTokenRecord
 
         del ctx
+        self.kinds.append(kind)
         return XTokenRecord(
             id=XTokenId(uuid4()), account_id=account_id, kind=kind,
             access_ref=XSecretRef(self.ref.uri()),
@@ -190,6 +184,18 @@ def _post_body(post_id: str = _POST) -> dict[str, object]:
 
 def _user_body(user_id: str = _USER) -> dict[str, object]:
     return {"data": {"id": user_id, "username": "made_up", "name": "Made Up"}}
+
+
+@pytest.mark.parametrize("address", [("127.0.0.1", 9), ("api.x.com", 443)], ids=["loopback", "x"])
+def test_only_the_loops_own_pair_may_connect(address) -> None:
+    async def dials() -> None:
+        with socket.socket() as sock:
+            sock.connect(address)
+
+    with pytest.raises(AssertionError, match="opened a socket"):
+        asyncio.run(dials())
+    with pytest.raises(AssertionError, match="opened a socket"):
+        socket.create_connection(address)
 
 
 def test_the_option_stays_a_stub_until_every_method_works() -> None:
@@ -517,10 +523,15 @@ def test_users_mentions_usage_and_a_direct_message() -> None:
     me = asyncio.run(_client(_Http(_json(200, _user_body("7")))).me(_ctx(), _account()))
     assert me.id == XUserRef("7")
 
-    usage = asyncio.run(_client(_Http(_json(200, {"data": {
+    http = _Http(_json(200, {"data": {
         "project_cap": "100", "project_usage": "3", "cap_reset_day": 5,
         "daily_project_usage": {"usage": [{"date": "2026-01-02T00:00:00Z", "usage": "3"}]},
-    }}))).usage(_ctx(), _account(), days=7))
+    }}))
+    client = _client(http)
+    usage = asyncio.run(client.usage(_ctx(), _account(), days=7))
+    # getUsage is signed with the app's own token, never the user's.
+    assert client.config["accounts"].kinds == [XAuthKind.APP]
+    assert http.sent[0].headers["Authorization"] == f"Bearer {_TOKEN}"
     assert usage.project_cap == 100 and usage.project_usage == 3 and usage.cap_reset_day == 5
     assert usage.daily[0][1] == 3
 

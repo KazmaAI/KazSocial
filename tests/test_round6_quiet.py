@@ -21,6 +21,14 @@ from kazsocial.modules.governor.ports import (
     BlackoutPeriod, BlackoutReason, CrisisLevel, CrisisMode, Outcome, QuietAction, QuietHours,
 )
 from kazsocial.modules.governor.services.decide import _inside, _quiet_ends
+from kazsocial.modules.moderation.adapters.pii import PatternPiiDetector
+from kazsocial.modules.moderation.adapters.store import PostgresModerationStore
+from kazsocial.modules.moderation.ports import (
+    Check, CheckRule, ModerationAction, ModerationPolicy, ModerationRecord, ModerationStage,
+    ModerationVerdict,
+)
+from kazsocial.modules.moderation.services.outgoing import DraftModeration
+from kazsocial.modules.moderation.services.policies import ModerationPolicyService
 from kazsocial.modules.storage.ports import NotYet
 from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
 
@@ -259,27 +267,56 @@ def test_an_approval_during_crisis_watch_sends_once(ready, is_private) -> None: 
     run(scenario())
 
 
+def _moderated(world):
+    """The moderation the composition gives the governor, over the real store."""
+    store = PostgresModerationStore({"database": world.ready.app})
+    world.governor._moderation = store
+    world.governor._publish = DraftModeration(
+        (), PatternPiiDetector(), None, store, ModerationPolicyService(store))
+    return store
+
+
 def test_every_other_check_still_runs_after_crisis_watch(ready) -> None:  # noqa: F811
     async def scenario() -> None:
         world, _rules = await _watched(ready, "r6-watch-moderation", False)
         await repair._route_automatic(world, "flows.answer")
 
         async def forbid(world) -> None:
-            # A policy with nothing to classify the text refuses.
-            real = world.governor._moderation
-
-            class _Moderation:
-                def __getattr__(inner, name):
-                    return getattr(real, name)
-
-                async def policies(inner, ctx, stage):
-                    return (object(),)
-
-            world.governor._moderation = _Moderation()
+            # Moderation refuses the message being answered, after the person's yes.
+            await _moderated(world).record_result(world.ctx, ModerationRecord(
+                new_id(), ModerationStage.INCOMING,
+                ModerationVerdict(ModerationAction.BLOCK, ()), datetime.now(timezone.utc),
+                f"network_post:{world.interaction.id}",
+            ))
 
         await private._approve_and_resume(world, forbid)
         assert world.sender.sent == []
         assert (await private._run_of(world)).status.value == "refused"
+        assert any(
+            "Moderation refuses this." in line
+            for line in await private._told(world, (await private._run_of(world)).id))
+
+    run(scenario())
+
+
+def test_a_policy_that_cannot_be_judged_holds_a_send_nobody_approved(ready) -> None:  # noqa: F811
+    async def scenario() -> None:
+        world, rules = await _watched(ready, "r6-unjudged", False)
+        rules.level = CrisisLevel.NONE
+        real = world.flows._effects.renew
+
+        async def renew(ctx, record):
+            # A rule whose check nothing here can answer, in force at the handoff.
+            await _moderated(world).save_policy(ctx, ModerationPolicy(
+                new_id(), ModerationStage.BEFORE_PUBLISH,
+                (CheckRule(Check.TOXICITY, 0.5, ModerationAction.BLOCK),),
+            ))
+            return await real(ctx, record)
+
+        world.flows._effects.renew = renew
+        await repair._route_automatic(world, "flows.answer")
+        await world.flows._resume_completed(world.ctx)
+        assert world.sender.sent == []
 
     run(scenario())
 

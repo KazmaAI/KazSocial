@@ -24,6 +24,4 @@ create trigger channel_streams_touch before update on channel_streams
     for each row execute function kazsocial_touch_updated_at();
 alter table channel_streams enable row level security;
 alter table channel_streams force row level security;
-create policy channel_streams_tenant on channel_streams
-    using (tenant_id = current_setting('kazsocial.tenant_id')::uuid)
-    with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
+create policy channel_streams_tenant on channel_streams using (tenant_id = current_setting('kazsocial.tenant_id')::uuid) with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
