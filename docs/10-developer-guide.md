@@ -3883,8 +3883,9 @@ The owner need not be a superuser. It needs:
 - `CREATEROLE`, so that `prepare_runtime_role` can create the runtime's role.
   A role that someone else created can be prepared only if the owner was
   granted it `with admin option`, and it must not bypass row security;
-- the `vector` extension. It is not a trusted extension, so unless the owner is
-  a superuser an administrator runs `create extension vector` once in the
+- the `vector` and `pg_trgm` extensions. `vector` is not a trusted extension,
+  so unless the owner is a superuser an administrator runs
+  `create extension vector` and `create extension pg_trgm` once in the
   database, before the first start.
 
 While a migration runs, an owner who is no superuser lifts forced row security
@@ -3982,6 +3983,7 @@ from kazsocial.composition import RuntimeNeeds, build_runtime, prepare_runtime_r
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.i18n import Locale
 from kazsocial.kernel.ids import new_id
+from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
 from kazsocial.modules.channels.ports import ChannelConnection, ChannelConnectionId
 from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 from kazsocial.modules.identity.adapters.users_postgres import PostgresUserStore
@@ -4118,6 +4120,13 @@ async def main(owner: str, key_file: Path) -> None:
     first = await members.member_for_user(ctx, person.id)
     admin = Context(
         tenant_id=tenant.id, actor=Actor(ActorKind.MEMBER, first.id), trace_id="first-reply")
+    # A new organisation starts held: nothing is sent until someone starts it.
+    async def held(session):
+        return await session.fetch_value(
+            "select id from kill_switches where tenant_id = %s and scope = 'tenant'", (tenant.id,))
+
+    await PostgresKillSwitch(stores).release(
+        admin, await database.transaction(admin, held), "Start")
     workspace = await org.create_workspace(admin, "Main", name_ar="الرئيسي")
     ctx = ctx.in_workspace(workspace.id)
     person = await users.create_user("reviewer@example.test", "Reviewer", Locale.EN)

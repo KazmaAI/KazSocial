@@ -358,7 +358,16 @@ class InboxService:
         return {**row, "workspace_id": workspace}
 
     async def _locked(self, session, ctx: Context, item_id, seen: datetime, *need: str):
-        """The item held for a write, when the member may and nobody wrote since *seen*."""
+        """The item held for a write, when the member may and nobody wrote since *seen*.
+
+        The interaction is held first: an erasure takes it, then the item.
+        """
+        await session.execute(
+            "select 1 from conv_interactions i join conv_inbox_items n "
+            "on n.tenant_id = i.tenant_id and n.interaction_id = i.id "
+            "where n.tenant_id = %s and n.id = %s for no key update of i",
+            (ctx.tenant_id, item_id),
+        )
         row = await self._row(session, ctx, item_id, lock=True)
         workspace = await access.require(
             session, ctx, row["account_id"], "inbox item",
@@ -557,7 +566,7 @@ class InboxService:
             raise access.refused("empty", "Write the answer.", "اكتب الرد.")
 
         async def work(session):
-            row = await self._row(session, ctx, item_id, lock=True)
+            row = await self._row(session, ctx, item_id)
             send_right = "dm.send" if row["visibility"] == "private" else "reply.publish"
             _, workspace = await self._locked(session, ctx, item_id, seen, send_right)
             interaction_id = row["interaction_id"]

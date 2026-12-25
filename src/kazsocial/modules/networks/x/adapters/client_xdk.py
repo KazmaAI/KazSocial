@@ -869,6 +869,9 @@ class XdkApiClient(Adapter, XApiPort):
         marker = _EXPECTED.set((method, concrete))
         try:
             client = self.xdk_client(ctx, access_token=token)
+            if auth is XAuthKind.APP:
+                # XDK signs an app-only operation with this one and no other.
+                client.bearer_token = token  # type: ignore[attr-defined]
         finally:
             _EXPECTED.reset(marker)
             token = ""
@@ -1892,7 +1895,9 @@ class XdkApiClient(Adapter, XApiPort):
         def work(client: object) -> object:
             return client.usage.get(days=days)  # type: ignore[attr-defined]
 
-        hit = await self._invoke(ctx, account_id, "getUsage", None, None, work, write=False)
+        hit = await self._invoke(
+            ctx, account_id, "getUsage", None, XAuthKind.APP, work, write=False,
+        )
         model = self._raise_read(hit, missing_is_none=False)
         if model is None or _data_of(model) is None:
             raise RefusedBeforeEffect(_UNAVAILABLE, reason="unavailable")

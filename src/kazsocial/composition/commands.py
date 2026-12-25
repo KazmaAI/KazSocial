@@ -52,6 +52,7 @@ from kazsocial.modules.tenancy.services.settings import SettingsService
 from kazsocial.modules.identity.services.access import AuthzService
 from kazsocial.modules.tenancy.adapters.authz_engines import BuiltinRbacEngine
 from kazsocial.modules.tenancy.adapters.authz_postgres import PostgresAccessGovernance
+from kazsocial.modules.conversations.adapters.connect_attempts import PostgresConnectAttempts
 from kazsocial.modules.conversations.services.accounts import AccountConnectService
 from kazsocial.kernel.errors import ConfigError, PolicyRefused
 from kazsocial.kernel.ids import TenantId, new_id
@@ -369,7 +370,8 @@ def _screen_parts(
         "subject_policies": SubjectPolicyService(runtime.policy_store, runtime.models),
         "x_records": runtime.x.get("records"),
         "account_connect": AccountConnectService(
-            runtime.registry, runtime.store, webhook_address, connected=on_connect(runtime)),
+            runtime.registry, runtime.store, webhook_address, connected=on_connect(runtime),
+            attempts=PostgresConnectAttempts(database)),
     }
 
 

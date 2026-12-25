@@ -259,6 +259,18 @@ class XNetwork(Adapter, NetworkPort, AnsweredWordsPort):
                 del ctx, account_id, post, request
                 return EffectResult(Outcome.DONE, effect_id, external_id="sim-reply")
 
+            async def create_post(
+                self, ctx: Context, account_id: object, request: object, *, effect_id: EffectId,
+            ) -> EffectResult:
+                del ctx, account_id, request
+                return EffectResult(Outcome.DONE, effect_id, external_id="sim-post")
+
+            async def delete_post(
+                self, ctx: Context, account_id: object, post: object, *, effect_id: EffectId,
+            ) -> EffectResult:
+                del ctx, account_id
+                return EffectResult(Outcome.DONE, effect_id, external_id=str(post))
+
             async def send_dm(
                 self, ctx: Context, account_id: object, person: object, message: object,
                 *, effect_id: EffectId,

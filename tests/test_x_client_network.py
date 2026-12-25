@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import socket
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -39,16 +38,8 @@ from kazsocial.modules.networks.x.ports import (
 )
 
 _TOKEN = "made-up-access-token-9f3a"
+pytestmark = pytest.mark.usefixtures("no_socket")
 _SKIP = "xdk is not installed. Install the optional dependency group x (xdk==0.19.0)."
-
-
-@pytest.fixture(autouse=True)
-def _no_socket(monkeypatch: pytest.MonkeyPatch) -> None:
-    def refuse(*_args: object, **_kwargs: object) -> None:
-        raise AssertionError("the X client test opened a socket")
-
-    monkeypatch.setattr(socket.socket, "connect", refuse)
-    monkeypatch.setattr(socket, "create_connection", refuse)
 
 
 def _xdk():
@@ -88,8 +79,10 @@ class _Http:
 
     async def request(self, ctx: object, request: object) -> object:
         del ctx
-        self.sent.append(request)
         answer = self.answer
+        if isinstance(answer, DeliveryNotStarted):
+            raise answer  # nothing left, as with the real client
+        self.sent.append(request)
         if isinstance(answer, BaseException):
             raise answer
         return answer

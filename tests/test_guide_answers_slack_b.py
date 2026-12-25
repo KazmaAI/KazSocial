@@ -292,8 +292,8 @@ def test_slack_14_the_webhook_route_verifies_before_it_answers() -> None:
     _says(
         "`ChannelService.receive_webhook`", "`hooks/channels/{webhook_key}`",
         '`settings["webhook_key"]`', "`runtime.channels`",
-        en=("A request with a body is verified first", "has no server yet"),
-        ar=("الطلب الذي له متن يُتحقق منه أولا", "ولا خادم له بعد"),
+        en=("A request with a body is verified first", "The web application serves it at"),
+        ar=("الطلب الذي له متن يُتحقق منه أولا", "ويخدمه تطبيق الويب على"),
     )
 
 
@@ -424,7 +424,7 @@ def test_slack_25_the_card_carries_buttons_and_the_desk_stores_the_draft(
     ctx = Context(TenantId(uuid4()), Actor(ActorKind.SYSTEM, "test"), trace_id="card")
     asyncio.run(desk.send_card(
         ctx, SimpleNamespace(account_id=uuid4()), uuid4(), draft,
-        SimpleNamespace(number=3, text="made up"),
+        SimpleNamespace(number=3, text="made up", needs_person=False),
     ))
     assert inserted == [(draft.id, 3)]
     assert str(draft.id) not in repr(cards[0])  # nor does the card name the draft

@@ -54,10 +54,16 @@ class _Store:
 class _Vault:
     def __init__(self):
         self.put_values = []
+        self.refs, self.destroyed = [], []
+
+    async def delete(self, ctx, ref):
+        self.destroyed.append(ref.id)
 
     async def put(self, ctx, name, value, *, purpose):
         self.put_values.append(value.reveal())
-        return SecretRef(SecretRefId(uuid4()))
+        ref = SecretRef(SecretRefId(uuid4()))
+        self.refs.append(ref.id)
+        return ref
 
 
 class _Effects:
@@ -124,10 +130,13 @@ def test_connect_keeps_a_new_secret_and_enables_only_after_the_app_agrees() -> N
 
 
 def test_a_refused_connect_leaves_the_connection_off() -> None:
-    store = _Store()
-    check = run(_service(store, _Adapter(ConnectionCheck(False, problems=("no",)))).connect(
+    store, vault = _Store(), _Vault()
+    check = run(_service(store, _Adapter(ConnectionCheck(False, problems=("no",))), vault).connect(
         CTX, _connection()))
     assert check.ok is False and check.problems == ("no",) and store.stored.enabled is False
+    # The secret made for the refused connection is destroyed, and named no longer.
+    assert vault.refs and set(vault.refs) <= set(vault.destroyed)
+    assert store.stored.secret_refs == {}
 
 
 def test_an_unknown_connect_leaves_it_off_and_says_so() -> None:
