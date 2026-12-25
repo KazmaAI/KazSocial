@@ -251,3 +251,14 @@ backup before the files and the database are used. Not covered, so do it yoursel
 - **systemd, Windows and Kubernetes** have no backup script. Back up the database and the
   `objects` folder of your configuration at the same time, and keep the backup encrypted. After
   any restore, erase again what was erased since, before people use it.
+
+## Measuring the answers
+
+After a model is added, `evaluate` asks made-up questions in Arabic and English
+(does not know, hands over, ignores an instruction in a message, right language,
+no invented address, no repeated insult) and sends nothing.
+
+`kazsocial-deployment evaluate --config FILE` shows the estimated calls and cost
+and runs nothing. Add `--yes yes` to run it. `--questions FILE` adds your own,
+one a line: `en` or `ar`, a tab, the question, a tab, words the answer must hold,
+separated by `;`. A failure prints the draft and why.

@@ -2789,6 +2789,17 @@ sample, such as `replace_all` or `workplace.`, stays. A hyphenated token such as
 platform's own header, or remove it when the platform has none. Do not keep
 a sample name the platform does not use.
 
+### What a message answers, and the automation notice
+
+A network whose public messages hang under something also implements
+`AnsweredWordsPort.answered(ctx, account_id, external_id)`: the post's words, a
+video's title, the parent comment, at most four, outermost first. It is read when
+a draft is made, fenced as outside text and never stored. Our own post is taken
+from the record first. Instagram implements it; Messenger and WhatsApp carry
+private messages only, so the record already holds the exchange. A network that
+asks an automated reply to say so sets `asks_disclosure = True`; the agent then
+adds the persona's notice after the model.
+
 ## 4. Testing
 
 From the environment where your package is installed:

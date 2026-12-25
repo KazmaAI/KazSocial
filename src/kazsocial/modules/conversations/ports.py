@@ -533,6 +533,29 @@ class Interaction:
 
 
 @dataclass(frozen=True, slots=True)
+class AnsweredText:
+    """Words a message answers: a parent comment, a post, a video's title. Outside text."""
+
+    text: str
+    ours: bool = False  # the account's own words
+
+
+class AnsweredWordsPort(Port):
+    """A network that can say what a public message answers. Optional: beside NetworkPort.
+
+    The words are read when a draft is made and are never stored, so they go when
+    the message goes. ``conversation`` is not used for this: on some networks its
+    id names a person, and it returns messages with their senders.
+    """
+
+    @abstractmethod
+    async def answered(
+        self, ctx: Context, account_id: ConnectedAccountId, external_id: str,
+    ) -> tuple[AnsweredText, ...]:
+        """What the message with this id answers, outermost first; empty when not known."""
+
+
+@dataclass(frozen=True, slots=True)
 class Conversation:
     """``conv_threads``: a public thread or a private conversation."""
 

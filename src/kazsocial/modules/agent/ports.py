@@ -171,6 +171,10 @@ class AgentRequest:
     requested_by: MemberId | None = None
     #: The message came with a picture, a file or a recording that was not read.
     unseen_attachment: bool = False
+    #: The network asks that an automated reply says so.
+    disclose: bool = False
+    #: ``(ctx, text) -> int`` as the network counts; none counts UTF-16 units.
+    text_length: object = None
 
 
 @dataclass(frozen=True, slots=True)

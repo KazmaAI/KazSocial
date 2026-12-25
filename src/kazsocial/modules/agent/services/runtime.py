@@ -20,6 +20,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
+from uuid import UUID
 
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import (
@@ -32,7 +33,7 @@ from kazsocial.kernel.errors import (
     UnknownOutcome,
 )
 from kazsocial.kernel.fence import FenceSource, FencedText
-from kazsocial.kernel.i18n import Locale
+from kazsocial.kernel.i18n import Bilingual, Locale
 from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.text import fold
 from kazsocial.modules.agent.ports import (
@@ -125,6 +126,9 @@ _WORDS = {
         "avoid": "Never use these words", "comment": "Do not comment on",
         "tone": "On {}, keep this tone and never say it", "view": "The organisation's view on {}",
         "forbidden": "Never talk about", "careful": "Take great care and promise nothing about",
+        "length": "Length", "short": "short", "medium": "medium", "long": "long",
+        "most": "At most {} characters.", "end": "End with",
+        "by_name": "Address the person by the name their message gives, if it gives one.",
     },
     "ar": {
         "speak": "تحدث باسم {}.", "formality": "الأسلوب", "voice": "صوت الجهة",
@@ -137,6 +141,9 @@ _WORDS = {
         "avoid": "لا تستعمل هذه الكلمات", "comment": "لا تعلّق على",
         "tone": "في {} التزم هذه النبرة ولا تقلها", "view": "رأي الجهة في {}",
         "forbidden": "لا تتحدث عن", "careful": "احذر كل الحذر ولا تعد بشيء بشأن",
+        "length": "الطول", "short": "قصير", "medium": "متوسط", "long": "طويل",
+        "most": "لا يزيد على {} حرفًا.", "end": "اختم بـ",
+        "by_name": "خاطب الشخص باسمه إن ورد في رسالته.",
     },
 }
 _ENDINGS = (
@@ -162,6 +169,9 @@ UNSEEN = (
 )
 #: Examples of the voice the model is shown.
 _EXAMPLES = 3
+#: The persona an account has before the organisation writes one, and the notice without any.
+_DEFAULT_PERSONA = UUID(int=1)
+_NOTICE = Bilingual("This reply comes from an automated account.", "هذا الرد صادر عن حساب آلي.")
 _KNOWLEDGE_TOOL = "search_knowledge"
 _NO_TRIGGER = "The run has no trigger. التشغيل بلا محفّز."
 _NOT_ALLOWED = "The tool is not allowed. الأداة غير مسموحة."
@@ -707,6 +717,15 @@ class AgentRuntime:
             words = ", ".join(dict.fromkeys((rule.subject, *rule.terms)))
             forbidden = rule.level is SubjectLevel.FORBIDDEN and rule.applies_to_outgoing
             never.append(f"{word['forbidden' if forbidden else 'careful']}: {words}")
+        style = _style(profile)
+        if style is not None:
+            persona.append(f"{word['length']}: {word[style.length.value]}.")
+            if style.max_chars:
+                persona.append(word["most"].format(style.max_chars))
+            if style.address_by_name:
+                persona.append(word["by_name"])
+            if style.sign_off:
+                persona.append(f"{word['end']}: {style.sign_off}")
         return "\n".join(persona), "\n".join(stances), "\n".join(never)
 
     async def _search(self, ctx: Context, run: AgentRun, opened: _Open) -> str:
@@ -968,6 +987,7 @@ class AgentRuntime:
                 opened.reasons.add("review")
         if report is not None and not report.grounded:
             opened.reasons.add("claims_unsupported")
+        draft = await self._finished(ctx, opened, draft)
         await self._moderate(ctx, run, opened, draft)
         await self._check_language(ctx, opened, draft.text)
         self._check_words(opened, draft.text)
@@ -1008,6 +1028,33 @@ class AgentRuntime:
         await self._note(ctx, run, StepKind.MODERATION, f"content checks: {verdict.action.value}")
         if verdict.action is not ModerationAction.ALLOW:
             opened.reasons.add("moderation")
+
+    async def _finished(self, ctx: Context, opened: _Open, draft: DraftOutput) -> DraftOutput:
+        """The sign-off and the automation notice, added by code; then the length."""
+        style = _style(opened.profile)
+        persona = opened.profile.persona if opened.profile is not None else None
+        # The organisation asks by writing a notice of its own.
+        own = None
+        written = None if persona is None else persona.automation_disclosure
+        if persona is not None and persona.id != _DEFAULT_PERSONA:
+            own = written
+        notice = own or ((written or _NOTICE) if opened.request.disclose else None)
+        endings = [style.sign_off] if style is not None and style.sign_off else []
+        if notice is not None:
+            endings.append(" / ".join(getattr(notice, code) for code in _sides(opened.language)))
+        text = draft.text
+        for ending in endings:
+            if fold(ending) not in fold(text):
+                text = f"{text}\n{ending}"
+        opened.sources += endings
+        if style is not None and style.max_chars:
+            count = opened.request.text_length
+            length = (
+                await count(ctx, text) if count is not None
+                else len(text.encode("utf-16-le")) // 2)
+            if length > style.max_chars:
+                opened.reasons.add("too_long")
+        return replace(draft, text=text)
 
     async def _check_language(self, ctx: Context, opened: _Open, text: str) -> None:
         """Whether the draft is in the language it was to be written in."""
@@ -1079,6 +1126,12 @@ class AgentRuntime:
 def _answer(opened: _Open, item: ToolCallRequest, text: str) -> None:
     """The answer to one call, under the id the model gave it."""
     opened.messages.append(_message(MessageRole.TOOL, text, tool_call_id=item.id))
+
+
+def _style(profile):
+    """The reply style that applies: the first one in use."""
+    styles = () if profile is None else profile.reply_styles
+    return next((item for item in styles if not item.archived), None)
 
 
 def _sides(language: str) -> tuple[str, ...]:

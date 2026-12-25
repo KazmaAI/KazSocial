@@ -25,11 +25,13 @@ from uuid import UUID, uuid4
 from kazsocial.kernel.base import Adapter, tenantless
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.effects import EffectResult, Outcome
-from kazsocial.kernel.errors import ConfigError, RefusedBeforeEffect
+from kazsocial.kernel.errors import ConfigError, KazSocialError, RefusedBeforeEffect
 from kazsocial.kernel.i18n import Bilingual as B
 from kazsocial.kernel.ids import WorkspaceId, new_id
 from kazsocial.kernel.permit import Permit
 from kazsocial.modules.conversations.ports import (
+    AnsweredText,
+    AnsweredWordsPort,
     ConnectForm,
     AccountStatus,
     ConnectedAccount,
@@ -291,8 +293,11 @@ def _covering(ctx: Context, permit: object, account_id: object, actions: tuple[s
                  if permit.allows(ctx.tenant_id, action, _NETWORK, str(account_id), now)), "")
 
 
-class InstagramNetwork(Adapter, NetworkPort):
+class InstagramNetwork(Adapter, NetworkPort, AnsweredWordsPort):
     """Instagram, behind NetworkPort."""
+
+    #: Meta asks that an automated experience says it is one.
+    asks_disclosure = True
 
     option_id = _NETWORK
     CONNECT = ConnectForm(sign_in=True)
@@ -580,6 +585,30 @@ class InstagramNetwork(Adapter, NetworkPort):
                 visibility=Visibility.PRIVATE, text=graph.text_of(one.get("message")),
                 conversation_external_id=str(external_id)))
         return tuple(sorted(found, key=lambda entry: entry.occurred_at))
+
+    async def answered(
+        self, ctx: Context, account_id: ConnectedAccountId, external_id: str,
+    ) -> tuple[AnsweredText, ...]:
+        """A comment's post caption, then the comment it replies to. Nothing of media is read."""
+        try:
+            _account, _page, token = await self._signed_in(ctx, account_id)
+
+            async def get(path: str, fields: str) -> dict:
+                return graph.read(*await graph.call(
+                    self.config, ctx, "GET", path, {"fields": fields, "access_token": token}))
+
+            comment = await get(str(external_id), "media,parent_id")
+            found = []
+            media = graph.text_of(graph.inner(comment, "media").get("id"))
+            if media:
+                caption = graph.text_of((await get(media, "caption")).get("caption"))
+                found.append(AnsweredText(caption, ours=True))
+            parent = graph.text_of(comment.get("parent_id"))
+            if parent:
+                found.append(AnsweredText(graph.text_of((await get(parent, "text")).get("text"))))
+        except KazSocialError:  # a mention of media is not a comment: nothing is known
+            return ()
+        return tuple(item for item in found if item.text)
 
     async def lookup_person(
         self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str,

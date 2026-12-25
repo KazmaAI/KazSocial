@@ -40,6 +40,8 @@ REASONS: dict[str, B] = {
                              "المسودة تكرر التعليمات المعطاة للوكيل"),
     "attachment_unseen": B("The message has an attachment that cannot be seen",
                            "في الرسالة مرفق لا يمكن الاطلاع عليه"),
+    "too_long": B("The draft is longer than the reply style allows",
+                  "المسودة أطول مما يسمح به أسلوب الرد"),
     "review_missing": B("No reviewer looked at the draft", "لم يراجع المسودة أي مراجع"),
     "review": B("The reviewer is not content", "المراجع غير راضٍ عن المسودة"),
     "moderation_missing": B("The content checks did not run", "لم تُجرَ فحوص المحتوى"),
