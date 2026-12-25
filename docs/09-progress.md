@@ -32,8 +32,10 @@ order". This file says how far along that plan the code is.
   1. Run all tests of the joined work.
   2. Repair the critical and high lines of `first-run-open.md`, look at the ones
      whose rank is not decided, and bring the out-of-date tests up to date.
-  3. One audit of the whole. Read `modules/security/adapters/websocket.py` first.
-     Repair what is critical or high.
+  3. The one audit of the whole is **postponed by the owner** (25 Dec 2026). Do not
+     start it, or any outside review, until the owner says so. When it starts, read
+     `modules/security/adapters/websocket.py` first. No real account is connected
+     before its critical and high findings are repaired.
   4. Two proof rounds in a row with no serious problem (see "Where we are").
   5. A clean full run on GitHub Actions, then `main`.
 - **Not before all that:** connecting a real account. The owner decides when.
@@ -1309,8 +1311,6 @@ is connected:
   state that Instagram's and Messenger's `start_connect` keeps names the
   organisation and workspace, not the member. The web route has to tie it to the
   browser session too.
-- **X ends Account Activity on 31 March 2027** (docs.x.com, read 25 Dec 2026). X
-  Activity subscriptions have to be built instead.
 - **Staff sign-in counts tries in one process**, checks a new password against the
   default policy and not the organisation's, and cannot yet require a second step.
 - **WhatsApp: a person's new number does not carry an earlier stop or block.**
