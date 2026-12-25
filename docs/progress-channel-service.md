@@ -15,7 +15,7 @@ Nothing here has been run: tests are forbidden on this PC. Done: `--collect-only
 
 ## Choices
 - Migration 0015 drops the rule and notification columns the port has no use for.
-- X declares 280 characters, counted in UTF-16 units. Premium limits and X's weighting are not counted.
+- X declares no text limit here: a count in UTF-16 units refused valid posts with long addresses. X's own count comes separately.
 - A queued send's words are emptied when it ends. An unknown send is never sent again.
 - A time zone that cannot be read holds the notice. Windows needs the `tzdata` package.
 - Digests use the zone of the member's quiet hours, else UTC.
