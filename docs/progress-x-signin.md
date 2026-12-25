@@ -340,6 +340,7 @@ Today nothing raises an escalation by itself.
 
 On paper against the guide, no module built. Not answered by the core:
 
-- A chat app that delivers ordinary channel messages only over a socket (as
-  Discord's gateway) cannot be a network: `stream` is declared only.
+- (Built the same day: `open_stream`, held by the worker under a claim,
+  migration channels 0020. Nothing of it has run. Staff chat: the cursor is
+  saved after the messages are acted on, not in one transaction.)
 - A comment's draft is not given the video or post it hangs under.

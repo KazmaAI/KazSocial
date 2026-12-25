@@ -24,7 +24,7 @@ import hashlib
 import re
 import unicodedata
 from abc import abstractmethod
-from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -36,7 +36,7 @@ from uuid import UUID
 
 from kazsocial.kernel.webhooks import BodyChallenge, DeliveryAnswer
 from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import ConfigError, PolicyRefused
+from kazsocial.kernel.errors import ConfigError, NotWired, PolicyRefused
 from kazsocial.kernel.registry import RegistryKind
 from kazsocial.kernel.effects import EffectResult
 from kazsocial.kernel.i18n import Bilingual
@@ -1091,6 +1091,16 @@ class OutgoingContent:
 
 
 @dataclass(frozen=True, slots=True)
+class StreamEvent:
+    """What a held-open connection gave. No items and no cursor: it is only alive."""
+
+    #: ``ReceivedInteraction`` items of a network, ``IncomingMessage`` of a chat.
+    items: tuple = ()
+    #: Where to resume from, the module's own text. None keeps the last one.
+    cursor: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class NetworkDeletion:
     """Something deleted or hidden on the network, for the forget path."""
 
@@ -1816,6 +1826,23 @@ class NetworkPort(Port):
     @abstractmethod
     async def capabilities(self, ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities:
         """What the network and the account's plan allow. No outside call."""
+
+    #: Seconds of silence after which a held-open connection is taken for dead.
+    #: Yield an empty ``StreamEvent`` for each heartbeat the platform answers.
+    STREAM_IDLE_S: ClassVar[float] = 120.0
+
+    async def open_stream(
+        self, ctx: Context, account_id: ConnectedAccountId, cursor: str | None,
+    ) -> AsyncIterator[StreamEvent]:
+        """A ``stream`` network: connect, resume from *cursor*, and yield what arrives.
+
+        One worker holds it for one account. What you yield is stored, with its
+        cursor, before your generator goes on, so acknowledge after the
+        ``yield``. Close the connection in a ``finally``. Return or raise when
+        it ends: the core connects again, waiting longer after each failure.
+        """
+        raise NotWired("runtime.intake.stream")
+        yield  # pragma: no cover - makes this an async generator
 
     @pure
     async def text_length(self, ctx: Context, text: str) -> int:

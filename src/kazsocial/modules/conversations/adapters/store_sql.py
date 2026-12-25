@@ -3130,6 +3130,20 @@ async def claim_due_polls(
     return await _db(store).transaction(ctx, work)
 
 
+async def renew_poll(store, ctx, account_id, token, lease_s: float) -> bool:
+    """Keep a claim for a held connection. False when it is no longer this one."""
+
+    async def work(session):
+        return await session.fetch_value(
+            "update conv_poll_schedule set "
+            "claim_expires_at = clock_timestamp() + %s * interval '1 second' "
+            "where tenant_id = %s and account_id = %s and claim_id = %s returning id",
+            (float(lease_s), ctx.tenant_id, account_id, token),
+        ) is not None
+
+    return await _db(store).transaction(ctx, work)
+
+
 async def finish_poll(store, ctx, account_id, token, delay_s: float, failed: bool) -> None:
     """Set the account's next poll and give the claim back, if it is still this one."""
 

@@ -28,7 +28,7 @@ from uuid import UUID
 from weakref import WeakKeyDictionary
 
 from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import ConfigError, not_wired
+from kazsocial.kernel.errors import NotWired, ConfigError, not_wired
 from kazsocial.kernel.base import Port, tenantless
 
 SecretRefId = NewType("SecretRefId", UUID)
@@ -1138,8 +1138,37 @@ class CipherPort(Port):
         """The same value under the active key version."""
 
 
+class SocketPort:
+    """A WebSocket a module holds open, given by ``HttpClientPort.socket``."""
+
+    #: What the platform closed it with, when it did and gave a code.
+    close_code: int | None = None
+
+    async def send(self, text: str) -> None:
+        raise NotImplementedError
+
+    async def receive(self) -> str | bytes | None:
+        """The next whole message. None: the platform closed. It raises when it broke off."""
+        raise NotImplementedError
+
+    async def ping(self) -> None:
+        raise NotImplementedError
+
+    async def close(self) -> None:
+        raise NotImplementedError
+
+
 class HttpClientPort(Port):
     """Every outbound HTTP call: the address is checked, then the socket is pinned to it."""
+
+    async def socket(self, ctx: Context, request: OutboundRequest) -> SocketPort:
+        """Open a WebSocket to ``wss://``, under the same address rules as a request.
+
+        ``timeout_s`` bounds the opening, ``max_bytes`` one message. ``ws://``
+        needs ``allow_http``. Redirects are not followed. It is for receiving:
+        never open one during a permitted send.
+        """
+        raise NotWired("security.http.socket")
 
     @abstractmethod
     async def request(self, ctx: Context, request: OutboundRequest) -> OutboundResponse:

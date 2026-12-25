@@ -321,6 +321,8 @@ class Host:
                 )
             else:
                 via, (last, previous) = IntakeReceive.POLLING, polled
+                if self._registry.intake(str(account.network)) == "stream":
+                    via = IntakeReceive.STREAM
             try:
                 refused = await self._keep(ctx, account, received, last, via, previous)
                 return len(seen) + len(received) - refused, ""
@@ -572,8 +574,6 @@ class Host:
 
     def _guard(self, network_id: str) -> str:
         mode = self._registry.intake(network_id)
-        if mode == "stream":
-            raise NotWired("runtime.intake.stream")
         return mode
 
     def _check_names(self, account, item) -> None:

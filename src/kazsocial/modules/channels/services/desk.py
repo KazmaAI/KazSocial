@@ -438,9 +438,16 @@ class ApprovalDesk:
         """
         if not await self.verified(ctx, headers, body):
             return False
+        channel = self._adapter(self._connection())
+        return await self.take(ctx, await channel.parse_webhook(headers, body))
+
+    async def take(self, ctx: Context, messages) -> bool:
+        """Act on parsed messages of a verified delivery or an open connection.
+
+        False when a suspended organisation was asked to do something.
+        """
         connection = self._connection()
-        channel = self._adapter(connection)
-        for message in await channel.parse_webhook(headers, body):
+        for message in messages:
             # A command may carry no text, so neither question needs any.
             asks = (
                 message.kind is MessageKind.BUTTON_PRESS

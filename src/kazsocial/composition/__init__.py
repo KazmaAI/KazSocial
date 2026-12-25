@@ -71,6 +71,7 @@ from dataclasses import dataclass, field
 from kazsocial.kernel.webhooks import check_address_template
 from kazsocial.kernel.errors import ConfigError
 from kazsocial.modules.runtime.services.jobs import job_lender
+from kazsocial.modules.runtime.services.streams import ChannelStreams
 from kazsocial.modules.observability.adapters.alerts import PostgresAlerts
 from kazsocial.modules.conversations.services.audience import AudienceService
 from kazsocial.modules.conversations.services.upkeep import InboxUpkeep
@@ -428,6 +429,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         maintenance_timeout_s=parts * (intake.CLEARING_TIMEOUT_S + _CANCEL_GRACE_S),
         poll_deadline_s=needs.poll_deadline_s,
         pool_limit=getattr(needs.database, "pool_limit", None),
+        streams=(ChannelStreams(channel_store, directory, registry.streaming_channels),),
     )
     holder.append(worker)
     inbox = {

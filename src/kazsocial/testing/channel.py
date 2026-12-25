@@ -42,6 +42,13 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
             f"{module.id}: no adapter implements ChannelPort"))
     for cls in adapters:
         out.extend(with_module(module.id, item) for item in port_method_problems(cls, ChannelPort))
+        if cls.open_stream is not ChannelPort.open_stream:
+            from kazsocial.modules.channels.ports import IncomingMessage
+            from kazsocial.options.gates import _fixtures_of
+            from kazsocial.testing.streams import stream_problems
+
+            out.extend(stream_problems(
+                module.id, cls, IncomingMessage, _fixtures_of(module.package), channel=True))
     if adapter_subclasses(module, NetworkPort):
         out.append(note("implements_networkport",
             f"{module.id}: a staff channel implements NetworkPort"))

@@ -390,6 +390,9 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     ) -> tuple[tuple, float | None]:
         return await store_sql.claim_due_polls(self, ctx, intervals, lease_s, limit)
 
+    async def renew_poll(self, ctx: Context, account_id, token, lease_s: float) -> bool:
+        return await store_sql.renew_poll(self, ctx, account_id, token, lease_s)
+
     async def finish_poll(
         self, ctx: Context, account_id: ConnectedAccountId, token, delay_s: float, failed: bool,
     ) -> None:

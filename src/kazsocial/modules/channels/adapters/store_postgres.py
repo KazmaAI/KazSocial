@@ -266,6 +266,99 @@ class PostgresChannelStore(Adapter, ChannelStore):
              str(row["external_message_id"])) for row in rows
         )
 
+    async def claim_streams(self, ctx: Context, adapters, lease_s: float, limit: int):
+        """Claim the active connections of *adapters* that may be opened now.
+
+        ``(connection_id, adapter, token, failures)`` each, and the seconds
+        until the next one is due, or None when there is none.
+        """
+        wanted = [str(item) for item in adapters]
+
+        async def work(session):
+            for row in await session.fetch_all(
+                "select c.id from channel_connections c where c.tenant_id = %s "
+                "and c.status = 'active' and c.adapter = any (%s) and not exists ("
+                "select 1 from channel_streams s "
+                "where s.tenant_id = c.tenant_id and s.connection_id = c.id)",
+                (ctx.tenant_id, wanted),
+            ):
+                await session.execute(
+                    "insert into channel_streams (id, tenant_id, connection_id) "
+                    "values (%s, %s, %s) on conflict (tenant_id, connection_id) do nothing",
+                    (new_id(), ctx.tenant_id, row["id"]),
+                )
+            due = await session.fetch_all(
+                "select s.connection_id, s.failures, c.adapter from channel_streams s "
+                "join channel_connections c on c.tenant_id = s.tenant_id and c.id = s.connection_id "
+                "where s.tenant_id = %s and c.status = 'active' and c.adapter = any (%s) "
+                "and s.next_at <= clock_timestamp() "
+                "and (s.claim_expires_at is null or s.claim_expires_at <= clock_timestamp()) "
+                "order by s.next_at, s.connection_id limit %s for update of s skip locked",
+                (ctx.tenant_id, wanted, int(limit)),
+            )
+            claimed = []
+            for row in due:
+                token = new_id()
+                await session.execute(
+                    "update channel_streams set claim_id = %s, "
+                    "claim_expires_at = clock_timestamp() + %s * interval '1 second' "
+                    "where tenant_id = %s and connection_id = %s",
+                    (token, float(lease_s), ctx.tenant_id, row["connection_id"]),
+                )
+                claimed.append((row["connection_id"], row["adapter"], token, row["failures"]))
+            due_in = await session.fetch_value(
+                "select extract(epoch from min(greatest(s.next_at, s.claim_expires_at)) "
+                "- clock_timestamp()) from channel_streams s where s.tenant_id = %s",
+                (ctx.tenant_id,),
+            )
+            return tuple(claimed), None if due_in is None else float(due_in)
+
+        return await self._database().transaction(ctx, work)
+
+    async def renew_stream(self, ctx: Context, connection_id, token, lease_s: float) -> bool:
+        async def work(session):
+            return await session.fetch_value(
+                "update channel_streams set "
+                "claim_expires_at = clock_timestamp() + %s * interval '1 second' "
+                "where tenant_id = %s and connection_id = %s and claim_id = %s returning id",
+                (float(lease_s), ctx.tenant_id, connection_id, token),
+            ) is not None
+
+        return await self._database().transaction(ctx, work)
+
+    async def finish_stream(
+        self, ctx: Context, connection_id, token, delay_s: float, failed: bool,
+    ) -> None:
+        async def work(session):
+            await session.execute(
+                "update channel_streams set claim_id = null, claim_expires_at = null, "
+                "next_at = clock_timestamp() + %s * interval '1 second', "
+                "failures = case when %s then least(failures + 1, 1000) else 0 end "
+                "where tenant_id = %s and connection_id = %s and claim_id = %s",
+                (float(delay_s), failed, ctx.tenant_id, connection_id, token),
+            )
+
+        await self._database().transaction(ctx, work)
+
+    async def stream_cursor(self, ctx: Context, connection_id) -> str | None:
+        async def work(session):
+            return await session.fetch_value(
+                "select cursor from channel_streams where tenant_id = %s and connection_id = %s",
+                (ctx.tenant_id, connection_id),
+            )
+
+        return await self._database().transaction(ctx, work)
+
+    async def save_stream_cursor(self, ctx: Context, connection_id, cursor: str) -> None:
+        async def work(session):
+            await session.execute(
+                "update channel_streams set cursor = %s "
+                "where tenant_id = %s and connection_id = %s",
+                (cursor, ctx.tenant_id, connection_id),
+            )
+
+        await self._database().transaction(ctx, work)
+
     async def get_connection(self, ctx: Context, connection_id: ChannelConnectionId) -> ChannelConnection:
         async def work(session):
             return await self._one(session, ctx, connection_id)

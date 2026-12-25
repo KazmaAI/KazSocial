@@ -75,8 +75,8 @@ class AdapterRegistry:
     ``ACTION_METHODS`` on the network's module is ``(action, method, role)``.
     The role is ``in_reply_to``, ``person``, ``conversation``, ``new`` or
     ``external``. ``INTAKE`` is ``polling``, ``stream`` or ``webhook``. A
-    missing ``INTAKE`` means polling. Stream stays unwired: the host raises
-    NotWired and does not open a socket.
+    missing ``INTAKE`` means polling. A ``stream`` network's ``open_stream``
+    is held by the worker for each account.
     """
 
     def __init__(self, networks, channels, methods, intake, about=None) -> None:
@@ -88,6 +88,10 @@ class AdapterRegistry:
         self._about = about or {}
         #: Networks left out for a bad interval, each said once.
         self._unpolled: set[str] = set()
+
+    def streamed(self) -> tuple[str, ...]:
+        """The networks that deliver over a connection held open."""
+        return tuple(network for network in self._networks if self.intake(network) == "stream")
 
     def polled(self) -> dict[str, float]:
         """Each polled network's own shortest seconds between polls, 0 when it has none.
@@ -128,6 +132,12 @@ class AdapterRegistry:
         if found is None:
             raise ConfigError("No adapter is installed for this network. لا محول لهذه الشبكة.")
         return found
+
+    def streaming_channels(self) -> tuple[str, ...]:
+        """The chat adapters that deliver over a connection held open."""
+        return tuple(
+            option for option, adapter in self._channels.items()
+            if getattr(adapter, "STREAMS", False) is True)
 
     def channel(self, channel_id: str):
         """The adapter a connection names."""
