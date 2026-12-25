@@ -174,7 +174,8 @@ class Store:
 
 
 class Index:
-    def __init__(self) -> None:
+    def __init__(self, store: Store | None = None) -> None:
+        self.store = store
         self.items: list = []
         self.queries: list = []
 
@@ -183,7 +184,12 @@ class Index:
 
     async def search_index(self, ctx, query):
         self.queries.append(query)
-        return ()
+        if self.store is None:
+            return ()
+        return tuple(
+            KnowledgeHit(IndexedKind.APPROVED_ANSWER, a.id, a.answer.en, 1.0,
+                         Citation(CitationKind.APPROVED_ANSWER, str(a.id)), KnowledgeAudience.PUBLIC)
+            for a in self.store.answers.values() if a.state is AnswerState.APPROVED)
 
 
 class Scanner:
@@ -308,7 +314,7 @@ def test_a_hit_is_fenced_and_names_its_source_and_version() -> None:
 
 def test_an_answer_is_approved_only_by_the_member_acting_and_withdrawn() -> None:
     store = Store()
-    service = ApprovedAnswerService(store, Index())
+    service = ApprovedAnswerService(store, Index(store))
     ctx = context()
     found = run(service.propose(ctx, ("When do you open?",), Bilingual("At nine.", "في التاسعة.")))
     assert store.answers[found].state is AnswerState.DRAFT
