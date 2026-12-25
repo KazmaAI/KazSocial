@@ -10,6 +10,7 @@ import { home } from "./pages/home.js";
 import { conversation, inbox } from "./pages/inbox.js";
 import { stopPage } from "./pages/stop.js";
 import { accounts } from "./pages/accounts.js";
+import { chat } from "./pages/chat.js";
 
 export const ROUTES = [
   { path: "/", page: "dashboard", title: "page.home", access: "member", menu: true, render: home },
@@ -37,6 +38,8 @@ export const ROUTES = [
   // --- signing in ---
   { path: "/network-accounts", page: "network_accounts", title: "page.accounts", access: "member", menu: true,
     probe: "/v1/x-accounts", render: accounts },
+  { path: "/channels", page: "channels", title: "page.chat_apps", access: "member", menu: true,
+    probe: "/v1/channels", render: chat },
   { path: "/sign-in", page: "sign_in", title: "page.sign_in", access: "public", render: signIn },
   { path: "/sign-in/two-step", page: "two_step", title: "page.two_step", access: "public",
     render: twoStep },
