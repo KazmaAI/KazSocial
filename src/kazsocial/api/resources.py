@@ -837,6 +837,7 @@ RESOURCES: tuple[Resource, ...] = (
         "تطبيقات مطوّري إكس",
         "network_app.view",
         "network_app.manage",
+        "LGCD",
     ),
     R(
         "x-accounts",

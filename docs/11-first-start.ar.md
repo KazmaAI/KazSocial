@@ -136,6 +136,8 @@ docker compose run --rm operator add-account --network whatsapp \
 docker compose run --rm operator add-x-app --name desk --client-id CLIENT_ID --plan basic
 ```
 
+أو املأ **سجّل تطبيقك لدى إكس** في صفحة الحسابات بدل هذا الأمر.
+
 يطلب سر العميل ويطبع عنوان العودة `https://your.domain/v1/x-accounts/callback`. أضف هذا
 العنوان بحروفه إلى التطبيق في X. سجّل الدخول إلى KazSocial، وافتح صفحة الحسابات، واختر
 مساحة العمل والتطبيق، وافتح العنوان الذي يعطيه ووافق في X.

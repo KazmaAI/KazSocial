@@ -133,7 +133,8 @@ once and makes the same first rule.
 
 In the X developer portal make an app with OAuth 2.0 of the confidential "Web App" type, with
 permission to read, write and send direct messages. Then record it, with the plan you pay for
-(`free`, `basic`, `pro`, `enterprise` or `pay_per_use`):
+(`free`, `basic`, `pro`, `enterprise` or `pay_per_use`). Either fill in **Register your X app** on
+the accounts page, or run:
 
 ```sh
 docker compose run --rm operator add-x-app --name desk --client-id CLIENT_ID --plan basic

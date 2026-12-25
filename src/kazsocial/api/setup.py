@@ -11,8 +11,11 @@ from kazsocial.api.http import ApiError, reply
 from kazsocial.api.library import _ask, _subject
 from kazsocial.api.setting_words import ABOUT
 from kazsocial.kernel.errors import NotPermitted, NotWired
+from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.paging import PageRequest
 from kazsocial.kernel.registry import RegistryKind, registries_at_start
+from kazsocial.modules.networks.x.ports import XApiPlan, XAppId, XAppKind, XAppRecord, XSecretRef
+from kazsocial.modules.security.ports import SecretValue
 from kazsocial.modules.tenancy.ports import PERMISSIONS
 
 # --- what is still to set up -------------------------------------------------
@@ -119,6 +122,26 @@ async def x_app(deps, r):
     if found is None:
         raise ApiError(404, "not_found")
     return reply(found)
+
+
+@route("POST", "x-apps", secret_body=True)
+async def add_x_app(deps, r):
+    """The organisation's own developer app, as ``add-x-app`` records it."""
+    service, vault = _need(deps, r, "x_accounts", "secrets")
+    name, client = r.text("name", 100), r.text("client_id", 200)
+    secret = r.text("client_secret", 4096)
+    plans = {str(plan) for plan in XApiPlan if plan is not XApiPlan.UNKNOWN}
+    plan = r.text("plan", 40)
+    if plan not in plans:
+        raise ApiError(400, "field.plan")
+    callback = f"{deps.public_origin}/v1/x-accounts/callback"
+    app_id = XAppId(new_id())
+    held = await vault.put(
+        r.ctx, f"x.app.{app_id}", SecretValue(secret), purpose="x.app.client_secret")
+    await service.register_own_app(r.ctx, XAppRecord(
+        id=app_id, kind=XAppKind.OWN, name=name, client_id=client, plan=XApiPlan(plan),
+        client_secret_ref=XSecretRef(held.uri()), callback_urls=(callback,)))
+    return reply({"id": app_id, "callback_url": callback}, status=201)
 
 
 # --- who linked a chat app ---------------------------------------------------
