@@ -79,7 +79,7 @@ function roleForm(box, role, done) {
     return { all: await rights(), current: found?.data, etag: found?.etag };
   }, ({ all, current, etag }) => {
     const [list, ticked] = ticks(all, current?.permissions || []);
-    return form({
+    return h("div", { class: "stack" }, list, form({
       label: t("more.save"),
       fields: [
         ...(current ? [] : [{ name: "key", label: t("org.role_key"), dir: "ltr",
@@ -89,7 +89,6 @@ function roleForm(box, role, done) {
         { name: "title_ar", label: t("org.name_ar"), dir: "rtl", maxlength: 100,
           value: current?.title?.ar },
       ],
-      extra: list,
       submit: async (values) => {
         const body = { ...values, permissions: ticked() };
         if (current) await request("PATCH", `/v1/roles/${current.id}`, { body, ifMatch: etag });
@@ -97,7 +96,7 @@ function roleForm(box, role, done) {
         notice(t("more.saved"), "good");
         done();
       },
-    });
+    }));
   }));
 }
 
