@@ -348,3 +348,24 @@ def test_every_screen_and_every_menu_entry_is_a_wired_page() -> None:
     options = by_id()
     for page in re.findall(r'page: "([a-z_]+)"', (WEB / "routes.js").read_text(encoding="utf-8")):
         assert options[f"ui.page.{page}"].status is Status.WIRED, page
+
+
+def test_a_correction_and_a_special_day_have_routes_of_their_own() -> None:
+    from kazsocial.api.handlers import HANDLERS
+    from kazsocial.api.routes import ROUTES
+
+    for method, path in (
+        ("POST", "/v1/knowledge/approved-answers/from-correction"), ("GET", "/v1/occasions"),
+        ("GET", "/v1/occasions/{id}"), ("POST", "/v1/occasions"), ("PATCH", "/v1/occasions/{id}"),
+        ("DELETE", "/v1/occasions/{id}"),
+    ):
+        assert (method, path) in HANDLERS
+        assert any(r.method == method and r.path == path for r in ROUTES), path
+    # A change or a removal names the state that was read.
+    assert HANDLERS[("PATCH", "/v1/occasions/{id}")].version is not None
+    assert HANDLERS[("DELETE", "/v1/occasions/{id}")].version is not None
+
+
+def test_a_change_made_elsewhere_reads_again() -> None:
+    more = (WEB / "pages" / "more.js").read_text(encoding="utf-8")
+    assert 'failure.code === "version"' in more
