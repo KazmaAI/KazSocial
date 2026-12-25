@@ -2807,7 +2807,7 @@ INTERNAL_TABLES: dict[str, str] = {
     "channel_streams": "Where one connection is read and who claims it. Not exposed.",
     "conv_connect_attempts": "A sign-in state bound to a member and browser session, used once. Not exposed.",
     "approval_closure_notices": "One notice per closed approval request; the asker hears once. Not exposed.",
-    "approval_policy_changes": "Who changed an approval policy and what they saved; append only. Not exposed.",
+    "approval_policy_changes": "Who changed an approval policy and what they saved; kept. Not exposed.",
     "approval_policy_steps": "The steps of an approval policy, in order; kept with its policy. Not exposed.",
     "approval_step_claims": "That one person was asked about one approval step. Not exposed.",
     "conv_private_kinds": "Registered private interaction kinds. Not an organisation's rows.",
