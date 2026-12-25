@@ -144,7 +144,7 @@ def test_the_search_asks_the_database_for_the_folded_words() -> None:
 
 
 def test_a_new_name_is_folded_again() -> None:
-    sql = (ROOT / "modules/conversations/migrations/0068_people_search.sql").read_text(
+    sql = (ROOT / "modules/conversations/migrations/0069_people_search.sql").read_text(
         encoding="utf-8")
     assert "search_folded := null" in sql and "gin_trgm_ops" in sql
 
