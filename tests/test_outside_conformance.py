@@ -1469,6 +1469,91 @@ def test_a_reply_refused_by_a_stricter_setting_is_not_a_fault(tmp_path: Path) ->
             assert any("raised RefusedBeforeEffect" in item for item in found), found
 
 
+def _private_body(address: str) -> str:
+    """A private send that finishes only for *address*, and refuses a bad permit."""
+    return (
+        "        from datetime import datetime, timezone\n"
+        "        from uuid import uuid4\n"
+        "        from kazsocial.kernel.effects import EffectResult, Outcome\n"
+        "        if not permit.allows(\n"
+        "            ctx.tenant_id, 'conversations.send_private', 'sample.network', "
+        "str(account_id),\n"
+        "            datetime.now(timezone.utc),\n"
+        "        ):\n"
+        "            return EffectResult(Outcome.REFUSED, uuid4(), detail='permit refused')\n"
+        f"        if conversation_external_id != {address!r}:\n"
+        "            return EffectResult(Outcome.REFUSED, uuid4(), detail='no recipient')\n"
+        "        return EffectResult(Outcome.DONE, uuid4())\n"
+    )
+
+
+def _addressed(root: Path, package: str, *, role: str, body: str, address: str | None):
+    """Problems of a private sender. *address* is ``fixtures.ADDRESS`` when set."""
+    _network(root, package)
+    _wire_methods(root, package, ("fetch_new", "send_private"))
+    _actions(
+        root, package, role=role, method="send_private", action="conversations.send_private",
+    )
+    _bodies(root, package, _PORT_FETCH, "        not_wired(self.option_id)\n")
+    adapter = root / package / "adapters" / "network.py"
+    old = (
+        "    async def send_private(self, ctx, permit, account_id, conversation_external_id, "
+        "content):\n"
+        "        not_wired(self.option_id)"
+    )
+    text = adapter.read_text(encoding="utf-8")
+    assert old in text
+    adapter.write_text(
+        text.replace(
+            old,
+            "    async def send_private(self, ctx, permit, account_id, "
+            "conversation_external_id, content):\n" + body,
+            1,
+        ),
+        encoding="utf-8",
+    )
+    if address is not None:
+        (root / package / "fixtures.py").write_text(f"ADDRESS = {address!r}\n", encoding="utf-8")
+    module, installed = _load(root, package, "sample.network")
+    return network_problems(module, installed)
+
+
+@pytest.mark.parametrize(
+    ("role", "declared", "sent"),
+    [
+        ("person", False, "person-harbour"),
+        ("conversation", False, "thread-harbour"),
+        ("person", True, "SA.1000000000000000001"),
+        ("conversation", True, "SA.1000000000000000001"),
+    ],
+)
+def test_the_check_sends_a_declared_address_and_the_harbour_one_otherwise(
+    tmp_path: Path, role: str, declared: bool, sent: str,
+) -> None:
+    """No declaration keeps today's address. One declaration is what is sent."""
+    found = _addressed(
+        tmp_path, f"kx_addr_{role[:4]}_{int(declared)}", role=role,
+        body=_private_body(sent), address="SA.1000000000000000001" if declared else None,
+    )
+    assert found == [], found
+
+
+def test_a_declared_address_does_not_excuse_a_send_that_sends_nothing(tmp_path: Path) -> None:
+    """Declaring an address does not let a send that sends nothing pass."""
+    body = (
+        "        from uuid import uuid4\n"
+        "        from kazsocial.kernel.effects import EffectResult, Outcome\n"
+        "        return EffectResult(Outcome.REFUSED, uuid4(), detail='no recipient')\n"
+    )
+    found = _addressed(
+        tmp_path, "kx_addr_silent", role="person", body=body,
+        address="SA.1000000000000000001",
+    )
+    assert any(
+        "send_private" in item and "does not complete" in item for item in found
+    ), found
+
+
 def test_a_real_port_result_passes_the_binding(tmp_path: Path) -> None:
     _network(tmp_path, "kx_bind_real")
     _wire_methods(tmp_path, "kx_bind_real", ("fetch_new", "reply"))
