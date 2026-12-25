@@ -1,12 +1,15 @@
 """Request signatures for webhooks.
 
-HMAC-SHA256 uses the standard library. Ed25519 verification uses
+HMAC uses the standard library. Ed25519, RSA, ECDSA P-256 and signed tokens use
 ``cryptography``, imported inside the method that needs it: this adapter
 package is its one SDK home (``SDK_HOMES`` in ``kazsocial.options.gates``).
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import time
 from collections.abc import Mapping
 from datetime import datetime
@@ -64,6 +67,174 @@ def verify_ed25519(key: bytes, signature: bytes, message: bytes) -> bool:
     except (InvalidSignature, ValueError):
         return False
     return True
+
+
+#: Bounds on what an outsider can make the core work through.
+_MAX_KEY = 16_384
+_MAX_SIGNATURE = 1_024
+_MAX_RSA_BITS = 8_192
+_MIN_RSA_BITS = 2_048
+_MAX_TOKEN = 8_192
+_MAX_KEY_SET = 65_536
+_MAX_KEYS = 32
+
+
+def _public_key(text: bytes):
+    from cryptography.hazmat.primitives import serialization
+
+    if len(text) > _MAX_KEY:
+        raise ValueError("key too long")
+    if text.lstrip().startswith(b"-----BEGIN"):
+        return serialization.load_pem_public_key(text.strip())
+    return serialization.load_der_public_key(text)
+
+
+def _rsa(key, padding_name: str, digest: str, signature: bytes, message: bytes) -> bool:
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+    if not isinstance(key, rsa.RSAPublicKey):
+        return False
+    if not _MIN_RSA_BITS <= key.key_size <= _MAX_RSA_BITS:
+        return False
+    chosen = {"sha1": hashes.SHA1, "sha256": hashes.SHA256, "sha512": hashes.SHA512}[digest]()
+    pad = padding.PKCS1v15() if padding_name == "pkcs1v15" else padding.PSS(
+        mgf=padding.MGF1(chosen), salt_length=padding.PSS.AUTO)
+    key.verify(signature, message, pad, chosen)
+    return True
+
+
+def _p256(key, signature: bytes, message: bytes, raw: bool) -> bool:
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
+    if not isinstance(key, ec.EllipticCurvePublicKey) or not isinstance(key.curve, ec.SECP256R1):
+        return False
+    if raw:
+        if len(signature) != 64:
+            return False
+        signature = encode_dss_signature(
+            int.from_bytes(signature[:32], "big"), int.from_bytes(signature[32:], "big"))
+    key.verify(signature, message, ec.ECDSA(hashes.SHA256()))
+    return True
+
+
+def verify_public(
+    algorithm: str, digest: str, key: bytes, signature: bytes, message: bytes, *,
+    ecdsa_raw: bool = False,
+) -> bool:
+    """One RSA or ECDSA P-256 verification. Every failure is ``False``."""
+    if not signature or len(signature) > _MAX_SIGNATURE:
+        return False
+    try:
+        public = _public_key(key)
+        if algorithm == "ecdsa_p256":
+            return _p256(public, signature, message, ecdsa_raw)
+        return _rsa(public, algorithm.removeprefix("rsa_"), str(digest), signature, message)
+    except Exception:  # noqa: BLE001 - a key or signature that cannot be read proves nothing
+        return False
+
+
+def _unpad(text: str) -> bytes:
+    import base64
+
+    if not text or not text.isascii() or "=" in text:
+        raise ValueError("not base64url")
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _number(text: object) -> int:
+    return int.from_bytes(_unpad(str(text)), "big")
+
+
+def _jwk(entry: dict, algorithm: str):
+    """The public key of one entry, when it is of the family *algorithm* needs."""
+    from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
+
+    kind = entry.get("kty")
+    if entry.get("use") == "enc" or entry.get("alg", algorithm) != algorithm:
+        return None
+    if algorithm in ("RS256", "PS256") and kind == "RSA":
+        return rsa.RSAPublicNumbers(_number(entry["e"]), _number(entry["n"])).public_key()
+    if algorithm == "ES256" and kind == "EC" and entry.get("crv") == "P-256":
+        return ec.EllipticCurvePublicNumbers(
+            _number(entry["x"]), _number(entry["y"]), ec.SECP256R1()).public_key()
+    if algorithm == "EdDSA" and kind == "OKP" and entry.get("crv") == "Ed25519":
+        return ed25519.Ed25519PublicKey.from_public_bytes(_unpad(str(entry["x"])))
+    return None
+
+
+def _token_signature(key, algorithm: str, signature: bytes, message: bytes) -> bool:
+    if algorithm == "RS256":
+        return _rsa(key, "pkcs1v15", "sha256", signature, message)
+    if algorithm == "PS256":
+        return _rsa(key, "pss", "sha256", signature, message)
+    if algorithm == "ES256":
+        return _p256(key, signature, message, True)
+    key.verify(signature, message)
+    return True
+
+
+def _claims_hold(scheme, claims: dict, audience: str, body: bytes, now: float, leeway: int) -> bool:
+    def number(value: object) -> bool:
+        return isinstance(value, int | float) and not isinstance(value, bool)
+
+    expires = claims.get("exp")
+    if not number(expires) or not now <= expires + leeway:
+        return False
+    for name in ("nbf", "iat"):
+        if name in claims and not (number(claims[name]) and claims[name] <= now + leeway):
+            return False
+    if claims.get("iss") != scheme.issuer:
+        return False
+    named = claims.get("aud")
+    matched = False
+    for item in named if isinstance(named, list) else [named]:
+        if isinstance(item, str):
+            matched |= hmac.compare_digest(item.encode(), audience.encode())
+    if not matched:
+        return False
+    if scheme.body_claim:
+        said = claims.get(scheme.body_claim)
+        if not isinstance(said, str) or not said.isascii():
+            return False
+        return hmac.compare_digest(said.lower(), hashlib.sha256(body).hexdigest())
+    return True
+
+
+def verify_token(
+    scheme, audience: str, token: str, body: bytes, keys: str, *, now: float, leeway_s: int,
+) -> bool:
+    """A JWT against the platform's key set. The algorithm is the scheme's alone."""
+    if not token or len(token) > _MAX_TOKEN or not keys or len(keys) > _MAX_KEY_SET:
+        return False
+    try:
+        head, claims_text, signature_text = token.split(".")
+        header = json.loads(_unpad(head))
+        algorithm = str(scheme.algorithm)
+        if header.get("alg") != algorithm or "crit" in header:
+            return False
+        signature = _unpad(signature_text)
+        if len(signature) > _MAX_SIGNATURE:
+            return False
+        message = f"{head}.{claims_text}".encode("ascii")
+        entries = json.loads(keys)["keys"][:_MAX_KEYS]
+        named = header.get("kid")
+        if named is not None:
+            entries = [item for item in entries if item.get("kid") == named]
+        for entry in entries[:8]:
+            try:
+                key = _jwk(entry, algorithm)
+                if key is None or not _token_signature(key, algorithm, signature, message):
+                    continue
+            except Exception:  # noqa: BLE001 - this key proves nothing
+                continue
+            claims = json.loads(_unpad(claims_text))
+            return _claims_hold(scheme, claims, audience, body, float(now), int(leeway_s))
+        return False
+    except Exception:  # noqa: BLE001 - a proof that cannot be read is false
+        return False
 
 
 async def _optional_secret(adapter: Adapter, ctx: Context, ref: SecretRef) -> str | None:

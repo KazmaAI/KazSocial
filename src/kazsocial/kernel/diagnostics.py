@@ -414,6 +414,13 @@ CODES: dict[str, Code] = {
         "Give CONNECTION = {'secret_refs': ['<name>'], 'settings': {'<name>': '<text>'}}.",
         "اكتب CONNECTION = {'secret_refs': ['<name>'], 'settings': {'<name>': '<text>'}}.",
     ),
+    'job_declaration': Code(
+        'مهمة دورية في jobs.py لا يقبلها وقت التشغيل من وحدة خارجية.',
+        'JOBS is a tuple of Job: a name and an option_id under your prefix, every_s of 60 '
+        'or more, and an async step(ctx, run).',
+        'JOBS مجموعة من Job: اسم ومعرف خيار تحت بادئتك، و every_s لا يقل عن 60، '
+        'ودالة step(ctx, run) غير متزامنة.',
+    ),
     'parsed_item_type': Code(
         'تعيد parse_webhook ما لا يقرؤه مكتب الموافقة.',
         'Return a tuple of IncomingMessage with each field of the port\'s type.',
