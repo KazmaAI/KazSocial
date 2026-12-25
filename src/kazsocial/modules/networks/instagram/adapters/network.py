@@ -223,10 +223,11 @@ def _floor_answers(proposed: ProposedAction) -> dict[str, FloorVerdict]:
     def verdict(floor_id: str, allowed: bool, en: str, ar: str) -> FloorVerdict:
         return FloorVerdict(floor_id, allowed, None if allowed else B(en, ar))
 
-    def person(floor_id: str, applies: bool, en: str, ar: str) -> FloorVerdict:
+    def person(floor_id: str, applies: bool, en: str, ar: str, check: str = "") -> FloorVerdict:
         if known and not applies:
             return FloorVerdict(floor_id, True)
-        return FloorVerdict(floor_id, False, B(en, ar), needs_person=known)
+        return FloorVerdict(
+            floor_id, False, B(en, ar), needs_person=known, check=check if known else "")
 
     answers = (
         verdict("instagram.floor.engaged_first", engaged,
@@ -237,7 +238,8 @@ def _floor_answers(proposed: ProposedAction) -> dict[str, FloorVerdict]:
                 "The human-agent tag is not sent.", "لا يُرسل وسم الوكيل البشري."),
         person("instagram.floor.disclosure", says,
                "A person checks that an automated reply says so.",
-               "يتحقق شخص من أن الرد الآلي يصرح بذلك."),
+               "يتحقق شخص من أن الرد الآلي يصرح بذلك.",
+               "automation_undisclosed"),
         verdict("instagram.floor.one_private_reply",
                 known and (action != "instagram.private_reply" or engaged),
                 "A private reply answers one stored comment.",

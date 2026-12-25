@@ -20,7 +20,7 @@ calling it raises `NotWired`.
 | knowledge | 98 | 41 | 57 |
 | models | 98 | 17 | 81 |
 | tools | 43 | 0 | 43 |
-| moderation | 84 | 15 | 69 |
+| moderation | 85 | 15 | 70 |
 | channels | 103 | 22 | 81 |
 | notifications | 30 | 9 | 21 |
 | scheduling | 20 | 0 | 20 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 15 | 590 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2761** | **376** | **2385** |
+| **all** | **2762** | **376** | **2386** |
 
 ## core
 
@@ -884,6 +884,7 @@ calling it raises `NotWired`.
 | `moderation.bots.heuristic` | Bot signals | مؤشرات الحسابات الآلية | stub | `py:kazsocial.modules.moderation.adapters.bots:HeuristicBotDetector` |
 | `moderation.bots.model` | Bot check by a model | كشف الحسابات الآلية بنموذج | stub | `py:kazsocial.modules.moderation.adapters.bots:ModelBotDetector` |
 | `moderation.check.abuse` | Moderation check: Abuse | فحص الإشراف: إساءة | stub | `py:kazsocial.modules.moderation.ports:Check.ABUSE` |
+| `moderation.check.automation_undisclosed` | Moderation check: Does not say it is automated | فحص الإشراف: لا يذكر أنه آلي | stub | `py:kazsocial.modules.moderation.ports:Check.AUTOMATION_UNDISCLOSED` |
 | `moderation.check.bot` | Moderation check: Automated account | فحص الإشراف: حساب آلي | stub | `py:kazsocial.modules.moderation.ports:Check.BOT` |
 | `moderation.check.child_safety` | Moderation check: Child safety | فحص الإشراف: سلامة الأطفال | stub | `py:kazsocial.modules.moderation.ports:Check.CHILD_SAFETY` |
 | `moderation.check.claims_needing_approval` | Moderation check: Claims that need approval | فحص الإشراف: ادعاءات تحتاج إلى اعتماد | stub | `py:kazsocial.modules.moderation.ports:Check.CLAIMS_NEEDING_APPROVAL` |

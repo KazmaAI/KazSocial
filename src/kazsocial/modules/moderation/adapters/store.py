@@ -233,6 +233,20 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
                 (record.id, ctx.tenant_id, verdict.policy_id, kind, subject, record.stage.value,
                  _VERDICTS.get(verdict.action, "flag"), kept, scores, record.at),
             )
+            if verdict.action is ModerationAction.ALLOW:
+                return
+            # What needs attention, in the same transaction. Never the text.
+            await session.execute(
+                "select kazsocial_append_event(%s, %s, %s, %s, %s, %s::jsonb)",
+                (ctx.tenant_id, new_id(), "moderation.flagged", "moderation_result",
+                 str(record.id), json.dumps({
+                     "result_id": str(record.id), "stage": record.stage.value,
+                     "action": verdict.action.value,
+                     "checks": [item.check.value for item in verdict.results
+                                if item.severity is not Severity.NONE],
+                     "subject_type": kind, "subject_id": str(subject),
+                 })),
+            )
 
         await _db(self).transaction(ctx, work)
         return record.id
