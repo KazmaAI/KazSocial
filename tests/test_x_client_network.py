@@ -893,6 +893,90 @@ def test_reconcile_uses_the_version_that_was_sent() -> None:
     assert "current_version" not in sql
 
 
+def test_a_new_post_is_published_and_an_uninvited_mention_is_refused() -> None:
+    """Kind POST, with no reply target, uses publish and then reconcile.
+
+    A mention of someone who did not write to us is refused. Deleting one
+    of our posts returns the outcome the call gave.
+    """
+    from kazsocial.modules.conversations.ports import ProposedAction
+    from kazsocial.modules.networks.x.kinds import ACTION_METHODS
+
+    assert ("conversations.publish", "publish", "new") in ACTION_METHODS
+    assert ("conversations.delete", "delete", "external") in ACTION_METHODS
+
+    account = _connected("100")
+    ctx = _ctx()
+    effect = _effect()
+    api = _Api()
+    api.write = EffectResult(Outcome.UNKNOWN, effect, detail="X did not say.")
+    quota = _Quota()
+    sent = asyncio.run(_network(account, api, quota).publish(
+        ctx, _permit(ctx, "conversations.publish", account.id), account.id, _content(effect, "A new note"),
+    ))
+    assert sent.outcome is Outcome.UNKNOWN
+    assert [name for name, _arg in api.calls] == ["create_post"]
+    assert quota.released == []
+
+    when = datetime(2026, 6, 2, tzinfo=timezone.utc)
+    record = EffectRecord(
+        id=effect, kind="conversations.publish", target=str(account.id),
+        status=EffectStatus.UNKNOWN, idempotency_key="conversations.publish:made-up:1",
+        attempt=1, created_at=when,
+    )
+    rows = _Rows("A new note")
+    api.timeline = [{
+        "id": "9100", "text": "A new note", "author_id": "100",
+        "created_at": "2026-06-02T00:00:01Z",
+    }]
+    proved = asyncio.run(_network(
+        account, api, quota, journal=_Journal(record), rows=rows,
+    ).reconcile(ctx, account.id, effect))
+    assert proved.outcome is Outcome.DONE and proved.external_id == "9100"
+    assert quota.external[-1][0] is XPublicationKind.POST
+    assert rows.params and rows.params[-1][3] == 1
+
+    class _Db:
+        async def transaction(self, ctx: object, work: object) -> object:
+            del ctx
+            return await work(self)
+
+        async def fetch_value(self, sql: str, params: object = ()) -> object:
+            del params
+            if "automated_label" in sql:
+                return "present"
+            if "remaining" in sql:
+                return 5
+            return None
+
+    network = _network(account, _Api())
+    network.config["database"] = _Db()
+    network.config["store"] = _Store(account)
+
+    async def verdicts(text: str, action: str = "conversations.publish"):
+        found = await network.check(ctx, ProposedAction(
+            action=action, account_id=account.id, text=text,
+        ))
+        return {item.floor_id: item.allowed for item in found}
+
+    plain = asyncio.run(verdicts("A new note"))
+    assert plain["x.floor.engaged_first"] is True
+    assert plain["x.floor.no_uninvited_mention"] is True
+    named = asyncio.run(verdicts("hello @stranger"))
+    assert named["x.floor.engaged_first"] is True
+    assert named["x.floor.no_uninvited_mention"] is False
+
+    api = _Api()
+    for outcome, external in (
+        (Outcome.DONE, "9100"), (Outcome.REFUSED, None), (Outcome.UNKNOWN, None),
+    ):
+        api.write = EffectResult(outcome, effect, external_id=external, detail="said")
+        result = asyncio.run(_network(account, api).delete(
+            ctx, _permit(ctx, "conversations.delete", account.id), account.id, "9100",
+        ))
+        assert result.outcome is outcome
+
+
 
 def test_a_duplicate_and_a_lost_confirm_do_not_release() -> None:
     account = _connected()
