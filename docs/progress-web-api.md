@@ -98,3 +98,61 @@ The services' own parts:
 - The link pages (`/reset-password`, `/accept-invitation`) do not exist.
 - Work after an answer (the forgot mail) is lost if the process stops at once.
 - Cursors are the stores' own, unsigned.
+
+## The staff screens (third round)
+
+Nothing run: compile, import, collect-only (`tests/test_web_api_3.py`, 9), the two
+generators and `rules.py`. No socket, no database.
+
+Routes with a handler now (all under `/v1`):
+
+- Me: `GET`/`PATCH me`, `DELETE me/totp` (password and code), `me/sessions` (list, end one,
+  end the others), `me/preferences`, `me/notification-preferences`, `me/permissions`,
+  `me/api-keys`. Three new options: `identity.account.view`, `identity.account.totp.remove`,
+  `identity.sessions.revoke_others`.
+- Knowledge: `knowledge/collections`, `documents` (add file or page, versions, reindex,
+  search), `approved-answers`.
+- Memory: `memory/facts` (read, history, correct, forget), `episodes`,
+  `forget-ledger/forget`.
+- Privacy: `requests` (receive, verify, fulfil), `consents`, `legal-holds`,
+  `retention-policies` (`{id}` is the data class), `deletion-receipts`.
+- Voice and record: `personas`, `stances`, `audit-log` (list, verify, export).
+- Models: `models/providers` (read, test), `routes`, `budgets`, `usage`.
+- Checks: `moderation/policies`, `blocklists`, `blocklists/{id}/entries` (add).
+- Rules: `approval-policies`, `circuits`, `quiet-hours`, `blackout-periods`,
+  `posting-caps` and `engagement-rules` (`{id}` is the account), `escalations`
+  (unfinished, assign, resolve), `crisis-modes/{id}` (`{id}` is the workspace).
+- Organisation: `tenant` (profile, deletion, ownership), `workspaces`, `roles`,
+  `members/{id}/roles`, `settings`, `workspaces/{id}/settings`, `api-keys`.
+
+How they hold:
+
+- Services that check rights on `ctx` get only those the member holds (`asks`).
+- A change that could lose another's needs `If-Match` with the tag the `GET` gave.
+- An upload is read only for a known, allowed sender, is scanned, and is kept only
+  when a version holds it. An imported page refused by the service stays in the
+  object store (the ingest service writes it before its own scan).
+- After a web decision or edit `Deps.wake(ctx)` is called, if given.
+
+Stays 501, no working service: model provider, route and budget writes (so no key
+is taken), document delete, escalation rules, subject policies, delegations, flows
+(no route), role change and delete, role permissions write, workspace change and
+clone, org units, service accounts, settings import and export, tenant export and
+branding, `x-accounts/{id}/refresh-token` (the callback finishes only X connect),
+`blocklists` entry list and removal, a text test of the checks (no route), brand
+voices, styles and occasions (no route), memory entities. The new routes x-signin
+adds are left alone.
+
+Composition must also give `Deps`: `session_service` (`SessionService(..., members=)`),
+`wake`, `knowledge_store`, `collections`, `ingest`, `search`, `answers`, `objects`,
+`memory_store`, `writer`, `forget`, `privacy_store`, `subjects`, `consent`, `holds`,
+`retention`, `behaviour_store`, `behaviour`, `stances`, `audit`, `model_store`,
+`gateway`, `moderation_store`, `moderation_policies`, `blocklists`,
+`approval_policies`, `governor`, `policy_store`, `timing`, `engagement`,
+`escalations`, `crisis`, `tenants`, `tenant_store`, `org`, `org_store`, `settings`
+(`SettingsService` with `changer` and `notices`), `access`, `role_store`,
+`machine_access`. A missing one answers 501.
+
+Seen in joined code, not changed: `MachineAccessService.list_api_keys` and
+`change_api_key` run without a wired option; `rules.py` lists
+`identity/services/access.py` importing a tenancy service.

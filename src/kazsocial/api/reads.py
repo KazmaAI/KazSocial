@@ -22,6 +22,11 @@ class Reads:
         ):
             raise NotPermitted(permission)
 
+    async def of(self, ctx: Context, permission: str, ask, *args, **kwargs):
+        """``await ask(ctx, ...)`` for a member who holds *permission*."""
+        await self._require(ctx, permission)
+        return await ask(ctx, *args, **kwargs)
+
     async def members_page(self, ctx: Context, page):
         await self._require(ctx, "member.view")
         return await self.members.list_members(ctx, page)
