@@ -594,3 +594,28 @@ def test_a_drafted_reply_never_waits_in_memory_for_a_person() -> None:
     drafting = DraftingService(_Agent(), None)
     assert run(drafting._draft(_ctx(), None, "agent.draft.reply")) == "made up"
     assert asked == [False]
+
+
+def test_each_webhook_delivery_has_its_own_trace() -> None:
+    from kazsocial.kernel.context import log_fields
+    from kazsocial.modules.runtime.services import webhooks
+
+    async def resolve_state(kind, key):
+        return uuid4(), True
+
+    async def no_accounts(ctx, digest):
+        return ()
+
+    host = SimpleNamespace(
+        _routes=SimpleNamespace(resolve_state=resolve_state),
+        _conversations=SimpleNamespace(accounts_at_webhook=no_accounts))
+
+    async def twice():
+        traces = []
+        for _ in range(2):
+            await webhooks._open(host, "made-up")
+            traces.append(log_fields()["trace_id"])
+        return traces
+
+    first, second = run(twice())
+    assert first != second
