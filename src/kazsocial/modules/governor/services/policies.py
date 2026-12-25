@@ -2,21 +2,65 @@
 
 from __future__ import annotations
 
-from uuid import UUID
+from dataclasses import replace
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import not_wired
-from kazsocial.kernel.ids import WorkspaceId
+from kazsocial.kernel.errors import ConfigError, not_wired
+from kazsocial.kernel.ids import WorkspaceId, new_id
 from kazsocial.modules.conversations.ports import ConnectedAccountId
 from kazsocial.modules.governor.kinds import require_action, require_tool
 from kazsocial.modules.governor.ports import (
+    ApprovalMode,
     ApprovalPolicy,
     ApprovalPolicyId,
+    ApprovalStep,
     ApprovalStore,
+    ApproverKind,
+    ApproverRef,
     RiskLevel,
     ToolPolicy,
     ToolPolicyStorePort,
 )
+
+
+#: What the table cannot hold, or nothing reads. A policy that sets one is not saved.
+_PLAIN = ApprovalPolicy(id=ApprovalPolicyId(UUID(int=0)), name="", action_types=frozenset(),
+                        mode=ApprovalMode.SINGLE)
+_UNHELD = ("min_risk", "auto_approve", "on_expiry", "escalate_to", "allow_edit_before_approve",
+           "require_comment_on_reject", "surfaces")
+#: The actions a template covers.
+_TEMPLATE_ACTIONS = ("conversations.publish", "conversations.reply", "conversations.send_private")
+_TEMPLATES = (
+    ("individual", "One person approves. يعتمد شخص واحد", ApprovalMode.SINGLE, 1, ""),
+    ("company", "Another approves what one wrote. يعتمد غير الكاتب", ApprovalMode.FOUR_EYES, 1, "publisher"),
+    ("government", "Two others approve. يعتمد اثنان غير الكاتب", ApprovalMode.FOUR_EYES, 2, "publisher"),
+)
+
+
+def _refuse_unheld(policy: ApprovalPolicy) -> None:
+    said = ""
+    steps = policy.steps
+    if len(policy.action_types) != 1 or len(policy.account_ids) > 1:
+        said = ("A policy covers one action, and one account or all of them. "
+                "السياسة لفعل واحد، ولحساب واحد أو لكل الحسابات.")
+    elif policy.mode is ApprovalMode.SEQUENTIAL or len(steps) > 1:
+        said = "A chain of steps is not kept yet. سلسلة الخطوات لا تُحفظ بعد."
+    elif steps and (
+        len(steps[0].approvers) > 1 or steps[0].sla_minutes
+        or any(item.kind is not ApproverKind.ROLE for item in steps[0].approvers)
+    ):
+        said = ("A policy names one role at most, and no other kind of approver yet. "
+                "تسمّي السياسة دورا واحدا على الأكثر، ولا تقبل نوعا آخر من المعتمدين بعد.")
+    elif steps and (steps[0].required < 1 or (policy.mode is ApprovalMode.SINGLE and steps[0].required > 1)):
+        said = "The number of approvers does not fit the mode. عدد المعتمدين لا يناسب النمط."
+    elif policy.mode is ApprovalMode.N_OF_M and not steps:
+        said = "Say how many approve. حدّد عدد المعتمدين."
+    elif any(getattr(policy, name) != getattr(_PLAIN, name) for name in _UNHELD):
+        said = ("Risk, automatic rules, escalation and surfaces are not kept yet. "
+                "الخطورة والقواعد الآلية والتصعيد وأسطح القرار لا تُحفظ بعد.")
+    if said:
+        raise ConfigError(said)
 
 
 class ApprovalPolicyService:
@@ -26,32 +70,66 @@ class ApprovalPolicyService:
         self.store = store
         self._registries = registries
 
+    async def list_policies(
+        self, ctx: Context, workspace_id: WorkspaceId | None = None,
+    ) -> tuple[ApprovalPolicy, ...]:
+        """Every policy, switched off ones too."""
+        ctx.require("approval.view")
+        return await self.store.list_policies(ctx, workspace_id)
+
     async def save_policy(self, ctx: Context, policy: ApprovalPolicy) -> ApprovalPolicy:
-        """Create or change a policy; a change is itself approved when a policy covers policy changes."""
-        if isinstance(policy, ApprovalPolicy):
-            for action_id in policy.action_types:
-                require_action(self._registries, action_id)
-        not_wired("approvals.policies")
+        """Create or change a policy. What was waiting under it is asked again.
+
+        ``four_eyes`` keeps the author out of the count. No policy lifts a floor.
+        """
+        ctx.require("approval_policy.manage")
+        for action_id in policy.action_types:
+            require_action(self._registries, action_id)
+        _refuse_unheld(policy)
+        return await self.store.save_policy(ctx, policy)
 
     async def delete_policy(self, ctx: Context, policy_id: ApprovalPolicyId) -> None:
-        """Delete a policy; actions it covered fall to the next matching one, or to the default."""
-        not_wired("approvals.policies")
+        """Switch a policy off; actions it covered fall to the next one, or to one person."""
+        ctx.require("approval_policy.manage")
+        await self.store.delete_policy(ctx, policy_id)
 
     async def simulate(
         self, ctx: Context, action: str, account_id: ConnectedAccountId | None, risk: RiskLevel
     ) -> tuple[ApprovalPolicy, ...]:
-        """Which policies would apply to an action, and who would be asked, without asking anyone."""
-        if isinstance(action, str):
-            require_action(self._registries, action)
-        not_wired("approvals.policy.simulate")
+        """Which policies would apply, the chosen one first, without asking anyone.
+
+        Empty: no policy, so one person approves where approval is asked for.
+        """
+        ctx.require("approval.view")
+        require_action(self._registries, action)
+        return await self.store.matching_policies(ctx, action, account_id=account_id, risk=risk)
 
     async def templates(self, ctx: Context) -> tuple[ApprovalPolicy, ...]:
-        """Ready-made policies (an individual, a company team, a ministry's two-step chain)."""
-        not_wired("approvals.policy.templates")
+        """Ready-made policies, for public posts and replies and private messages."""
+        ctx.require("approval.view")
+        return tuple(
+            ApprovalPolicy(
+                id=ApprovalPolicyId(uuid5(NAMESPACE_URL, f"kazsocial:policy:{key}:{action}")),
+                name=name, action_types=frozenset({action}), mode=mode,
+                steps=(ApprovalStep(
+                    (ApproverRef(ApproverKind.ROLE, role),) if role else (), required),),
+            )
+            for key, name, mode, required, role in _TEMPLATES for action in _TEMPLATE_ACTIONS
+        )
 
     async def apply_template(self, ctx: Context, template_key: str) -> tuple[ApprovalPolicy, ...]:
-        """Start from a ready-made set of policies."""
-        not_wired("approvals.policy.templates")
+        """Start from a ready-made set of policies, as new rows the organisation can change."""
+        ctx.require("approval_policy.manage")
+        ids = {
+            uuid5(NAMESPACE_URL, f"kazsocial:policy:{template_key}:{action}")
+            for action in _TEMPLATE_ACTIONS
+        }
+        chosen = [item for item in await self.templates(replace(
+            ctx, permissions=ctx.permissions | {"approval.view"})) if item.id in ids]
+        if not chosen:
+            raise ConfigError("That template is not known. هذا القالب غير معروف.")
+        return tuple([await self.save_policy(ctx, replace(item, id=ApprovalPolicyId(new_id())))
+                      for item in chosen])
 
 
 class ToolPolicyService:

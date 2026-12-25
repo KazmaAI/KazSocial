@@ -144,6 +144,13 @@ class _Rules:
         del ctx
         return ()
 
+    async def engagement_rules(self, ctx, account_id):
+        del ctx, account_id
+
+    async def escalations(self, ctx, state):
+        del ctx, state
+        return ()
+
     async def posting_caps(self, ctx, account_id):
         del ctx, account_id
         return None

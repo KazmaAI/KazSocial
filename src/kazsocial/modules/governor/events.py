@@ -15,4 +15,5 @@ EVENTS = (
     Declaration("governor.kill_switch_released",
                 B("Stop-all switch released", "أُلغي تفعيل مفتاح الإيقاف الشامل")),
     Declaration("governor.escalation_raised", B("Escalation raised", "رُفع تصعيد")),
+    Declaration("governor.crisis_changed", B("The crisis level changed", "تغيّر مستوى الأزمة")),
 )

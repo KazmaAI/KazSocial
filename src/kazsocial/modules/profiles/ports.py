@@ -106,8 +106,11 @@ class SettingChanger(Port):
     """Changes one setting of an organisation after its profile is applied."""
 
     @abstractmethod
-    async def change(self, ctx: Context, setting_id: str, value: SettingValue) -> None:
-        """Store *value* for the organisation in ``ctx``, or refuse and write nothing.
+    async def change(
+        self, ctx: Context, setting_id: str, value: SettingValue, *, workspace_id=None
+    ) -> None:
+        """Store *value* for the organisation in ``ctx`` (or one of its workspaces),
+        or refuse and write nothing.
 
         The actor is a member who holds ``settings.manage``
         (:class:`NotPermitted` otherwise). :class:`ProfileRefused` for an id

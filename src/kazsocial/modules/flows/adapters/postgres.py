@@ -51,8 +51,11 @@ class PostgresFlowStore(Adapter, FlowStorePort, ErasurePort):
     async def list_flows(self, ctx: Context, *, status: FlowStatus | None = None) -> list[Flow]:
         return await flow_sql.list_flows(self, ctx, status=status)
 
+    async def update_flow(self, ctx: Context, flow: Flow) -> None:
+        await flow_sql.update_flow(self, ctx, flow)
+
     async def set_status(self, ctx: Context, flow_id: FlowId, status: FlowStatus) -> None:
-        self._not_wired()
+        await flow_sql.set_status(self, ctx, flow_id, status)
 
     async def start_run(self, ctx: Context, run: FlowRun) -> FlowRunId:
         return await flow_sql.start_run(self, ctx, run)

@@ -150,6 +150,21 @@ class PostgresMachineAccess(Adapter, MachineAccessStore):
         )
         return _page([_key(row) for row in rows], limit)
 
+    async def update_api_key(
+        self, ctx: Context, key_id: ApiKeyId, name: str, scopes: frozenset[str],
+        expires_at: datetime,
+    ) -> ApiKey:
+        """Name, scopes and end date of a live key, checked as at its making."""
+        actor = acting_member(ctx, "api_key.manage")
+        if not name.strip() or not scopes:
+            raise ConfigError("A key needs a name and scopes. المفتاح يحتاج اسمًا ونطاقات.")
+        await run(
+            self, "select kazsocial_change_api_key(%s, %s, %s, %s, %s, %s, %s)",
+            (ctx.tenant_id, actor, key_id, name.strip(), sorted(scopes), expires_at,
+             ctx.trace_id), ctx=ctx,
+        )
+        return await self._get_key(ctx, key_id)
+
     async def rotate_api_key(self, ctx: Context, key_id: ApiKeyId, overlap: timedelta) -> tuple[ApiKey, str]:
         actor = acting_member(ctx, "api_key.manage")
         seconds = int(overlap.total_seconds())

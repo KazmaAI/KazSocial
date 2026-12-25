@@ -168,6 +168,10 @@ class FlowStorePort(Port):
         """The tenant's flows."""
 
     @abstractmethod
+    async def update_flow(self, ctx: Context, flow: Flow) -> None:
+        """Change a stored flow. Refused when it is not stored."""
+
+    @abstractmethod
     async def set_status(self, ctx: Context, flow_id: FlowId, status: FlowStatus) -> None:
         """Pause, resume or archive a flow."""
 

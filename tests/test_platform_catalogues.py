@@ -174,6 +174,8 @@ def test_wired_options_are_few_and_real() -> None:
         "tenancy.store.members",
         "tenancy.store.org",
         "tenancy.store.settings",
+        "whatsapp.account.connect",
+        "whatsapp.account.renew",
         "whatsapp.account.token",
         "whatsapp.disconnect",
         "whatsapp.reconcile",

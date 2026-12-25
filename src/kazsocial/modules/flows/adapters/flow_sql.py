@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from uuid import UUID
+from kazsocial.kernel.context import ActorKind
 from kazsocial.kernel.effects import EffectResult, Outcome
 from kazsocial.kernel.errors import ConfigError, PolicyRefused
 from kazsocial.kernel.ids import new_id
@@ -72,26 +73,32 @@ def _run(row: dict) -> FlowRun:
     )
 
 
-async def create_flow(adapter, ctx, flow: Flow) -> FlowId:
-    async def work(session):
-        await session.execute(
-            "insert into flows (id, tenant_id, workspace_id, workspace_scope, name, status, "
-            "trigger_id, action_id, approval, network_id, interaction_kind, circuit_scope, "
-            "circuit_id, person_scope, person_id, group_ref, subject, language, active_from, "
-            "active_until, active_timezone, approval_policy_id, stopped) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
-            "%s, %s, %s, %s, %s)",
-            (
-                flow.id, ctx.tenant_id, flow.workspace_id, flow.workspace_scope.value, flow.name,
-                flow.status.value, flow.trigger_id, flow.action_id, flow.approval.value,
-                flow.network_id, flow.interaction_kind, flow.circuit_scope.value, flow.circuit_id,
-                flow.person_scope.value, flow.person_id, flow.group_ref, flow.subject, flow.language,
-                flow.active_from, flow.active_until, flow.active_timezone, flow.approval_policy_id,
-                flow.stopped,
-            ),
-        )
-        return flow.id
+_COLUMNS = (
+    "workspace_id", "workspace_scope", "name", "status", "trigger_id", "action_id", "approval",
+    "network_id", "interaction_kind", "circuit_scope", "circuit_id", "person_scope", "person_id",
+    "group_ref", "subject", "language", "active_from", "active_until", "active_timezone",
+    "approval_policy_id", "stopped",
+)
 
+
+def _values(flow: Flow) -> tuple:
+    return tuple(getattr(item, "value", item) for item in (getattr(flow, name) for name in _COLUMNS))
+
+
+async def _audit(session, ctx, action: str, flow_id, details: dict) -> None:
+    await session.execute(
+        "select kazsocial_audit_append(%s, %s, %s, %s, %s, 'flow', %s, %s::jsonb, %s)",
+        (ctx.tenant_id, ctx.actor.kind.value, ctx.actor.id, ctx.workspace_id, action, str(flow_id),
+         json.dumps(details, default=str), ctx.trace_id),
+    )
+
+
+def _told(flow: Flow) -> dict:
+    return {"status": flow.status.value, "action": flow.action_id, "approval": flow.approval.value,
+            "trigger": flow.trigger_id, "policy": flow.approval_policy_id}
+
+
+async def _write_flow(adapter, ctx, work):
     try:
         return await _db(adapter).transaction(ctx, work)
     except Exception as exc:  # the database's own word on a row that is not there
@@ -105,13 +112,51 @@ async def create_flow(adapter, ctx, flow: Flow) -> FlowId:
         raise
 
 
-#: The rows a flow names, and what to say when one is not there.
-_FLOW_ROWS = (
-    ("approval_policy_id", "The approval policy is not stored. سياسة الاعتماد غير مسجّلة."),
-    ("person_id", "The person is not stored. الشخص غير مسجّل."),
-    ("circuit_id", "The circuit is not stored. الدائرة غير مسجّلة."),
-    ("workspace_id", "The workspace is not stored. مساحة العمل غير مسجّلة."),
-)
+async def create_flow(adapter, ctx, flow: Flow) -> FlowId:
+    member = ctx.actor.id if ctx.actor.kind is ActorKind.MEMBER else None
+
+    async def work(session):
+        await session.execute(
+            "insert into flows (id, tenant_id, created_by, " + ", ".join(_COLUMNS) + ") "
+            "values (%s, %s, %s, " + ", ".join(["%s"] * len(_COLUMNS)) + ")",
+            (flow.id, ctx.tenant_id, member, *_values(flow)),
+        )
+        await _audit(session, ctx, "flows.created", flow.id, _told(flow))
+        return flow.id
+
+    return await _write_flow(adapter, ctx, work)
+
+
+async def update_flow(adapter, ctx, flow: Flow) -> None:
+    async def work(session):
+        found = await session.fetch_value(
+            "update flows set " + ", ".join(f"{name} = %s" for name in _COLUMNS)
+            + " where id = %s returning id",
+            (*_values(flow), flow.id),
+        )
+        if found is None:
+            raise ConfigError(_NO_FLOW)
+        await _audit(session, ctx, "flows.updated", flow.id, _told(flow))
+
+    await _write_flow(adapter, ctx, work)
+
+
+async def set_status(adapter, ctx, flow_id, status: FlowStatus) -> None:
+    """An archived flow stays archived."""
+
+    async def work(session):
+        found = await session.fetch_value(
+            "update flows set status = %s where id = %s and (status <> 'archived' or %s) returning id",
+            (status.value, flow_id, status is FlowStatus.ARCHIVED),
+        )
+        if found is None:
+            raise ConfigError(_NO_FLOW)
+        await _audit(session, ctx, f"flows.{status.value}", flow_id, {"status": status.value})
+
+    await _write_flow(adapter, ctx, work)
+
+
+_NO_FLOW = "The flow is not stored or is archived. التدفق غير مسجّل أو مؤرشف."
 
 
 async def get_flow(adapter, ctx, flow_id):

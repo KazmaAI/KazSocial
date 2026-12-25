@@ -261,7 +261,8 @@ def test_saving_a_circuit_again_changes_every_column(ready) -> None:  # noqa: F8
             allowed_tags=("press",), members_allowed=False,
             closed_response=ClosedResponse.SILENCE, per_person_per_day=3,
         )
-        assert await world.governor.save_circuit(world.ctx, second) == first.id
+        assert await world.governor.save_circuit(
+            replace(world.ctx, permissions=frozenset({"settings.manage"})), second) == first.id
         (stored,) = await store.circuits(world.ctx, world.account_id)
         assert stored == replace(second, id=first.id)
 
