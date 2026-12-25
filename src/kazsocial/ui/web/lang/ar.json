@@ -1,4 +1,10 @@
 {
+  "account.save": "حفظ",
+  "account.saved": "حُفظ.",
+  "account.locale": "لغة البريد والإشعارات",
+  "account.remove_app": "إزالة تطبيق المصادقة",
+  "account.remove_body": "سيُطلب عند الدخول كلمة المرور وحدها. اكتبها مع رمز من التطبيق.",
+  "account.removed": "أُوقفت الخطوة الثانية.",
   "page.inbox": "صندوق الوارد",
   "page.conversation": "المحادثة",
   "page.approvals": "الاعتمادات",
@@ -104,7 +110,6 @@
   "account.name": "الاسم",
   "account.no_name": "لم يُذكر اسم",
   "account.joined": "عضو منذ",
-  "account.no_edit": "تغيير الاسم أو البريد غير متاح بعد.",
   "account.password": "كلمة المرور",
   "account.password_body": "بعد التغيير تسجّل الدخول من جديد على كل أجهزتك.",
   "account.current": "كلمة المرور الحالية",

@@ -118,6 +118,7 @@ function field(spec) {
     input = h("textarea", { dir: "auto", ...common }, spec.value || "");
   } else if (spec.type === "select") {
     input = h("select", common, spec.options.map(([value, label]) => h("option", { value }, label)));
+    if (spec.value !== undefined) input.value = spec.value;
   } else if (spec.type === "checkbox") {
     input = h("input", { ...common, type: "checkbox" });
     return [h("div", { class: "check" }, input, h("label", { for: id }, spec.label)), input];

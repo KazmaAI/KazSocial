@@ -25,14 +25,39 @@ function sections(current) {
 
 export function profile() {
   return [heading(t("account.profile")), sections("/me"),
-    card(loaded(async () => (await request("GET", "/v1/me")).data, (me) => h("dl", { class: "stack" },
-      h("div", null, h("dt", { class: "muted" }, t("account.name")),
-        h("dd", null, name(me.display_name || t("account.no_name")))),
-      h("div", null, h("dt", { class: "muted" }, t("field.email")), h("dd", null, name(me.email))),
-      me.joined_at
-        ? h("div", null, h("dt", { class: "muted" }, t("account.joined")),
-          h("dd", null, date(me.joined_at))) : null)),
-    h("p", { class: "muted" }, t("account.no_edit")))];
+    card(loaded(async () => request("GET", "/v1/me"), ({ data: me, etag }, again) => [
+      h("dl", { class: "stack" },
+        h("div", null, h("dt", { class: "muted" }, t("field.email")), h("dd", null, name(me.email))),
+        me.joined_at
+          ? h("div", null, h("dt", { class: "muted" }, t("account.joined")),
+            h("dd", null, date(me.joined_at))) : null),
+      editProfile(me, etag, again)]))];
+}
+
+function editProfile(me, etag, again) {
+  return form({
+    label: t("account.save"),
+    fields: [
+      { name: "display_name", label: t("account.name"), value: me.display_name, maxlength: 200 },
+      { name: "locale", label: t("account.locale"), type: "select", value: me.locale,
+        options: [["en", "English"], ["ar", "العربية"]] },
+    ],
+    submit: async (values) => {
+      try {
+        await request("PATCH", "/v1/me", {
+          body: { display_name: values.display_name.trim(), locale: values.locale }, ifMatch: etag,
+        });
+      } catch (failure) {
+        if (failure.status !== 412) throw failure;
+        notice(t("approval.changed"), "warning");
+        again();
+        return;
+      }
+      notice(t("account.saved"), "good");
+      await state.signedIn();
+      again();
+    },
+  });
 }
 
 function password() {
@@ -101,8 +126,28 @@ function secondStep() {
   });
   return card(h("h2", null, t("account.second_step")), h("p", null, t("account.second_body")),
     h("div", { class: "row" }, start,
-      button(t("account.make_codes"), () => recoveryCodes(shown))),
+      button(t("account.make_codes"), () => recoveryCodes(shown)),
+      button(t("account.remove_app"), removeStep, { class: "danger" })),
     shown);
+}
+
+function removeStep() {
+  dialog({
+    title: t("account.remove_app"),
+    body: t("account.remove_body"),
+    label: t("account.remove_app"),
+    danger: true,
+    fields: [
+      { name: "password", label: t("account.current"), type: "password",
+        autocomplete: "current-password", maxlength: 1024 },
+      { name: "code", label: t("field.code"), autocomplete: "one-time-code", maxlength: 10,
+        dir: "ltr" },
+    ],
+    submit: async ({ password, code }) => {
+      await request("DELETE", "/v1/me/totp", { body: { password, code: code.trim() } });
+      notice(t("account.removed"), "good");
+    },
+  });
 }
 
 function sessions() {

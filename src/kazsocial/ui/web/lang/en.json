@@ -1,4 +1,10 @@
 {
+  "account.save": "Save",
+  "account.saved": "Saved.",
+  "account.locale": "Language of mails and notices",
+  "account.remove_app": "Remove the authenticator app",
+  "account.remove_body": "Sign-in will ask for your password only. Type it and a code from the app.",
+  "account.removed": "The second step is off.",
   "page.inbox": "Inbox",
   "page.conversation": "Conversation",
   "page.approvals": "Approvals",
@@ -104,7 +110,6 @@
   "account.name": "Name",
   "account.no_name": "No name given",
   "account.joined": "Member since",
-  "account.no_edit": "Changing your name or email is not available yet.",
   "account.password": "Password",
   "account.password_body": "After the change you sign in again, everywhere.",
   "account.current": "Current password",
