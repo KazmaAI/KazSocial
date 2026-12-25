@@ -115,7 +115,9 @@ def test_only_choices_are_stored_in_the_browser() -> None:
 
 
 def test_only_the_request_helper_and_the_words_call_the_server() -> None:
-    assert sorted(p.name for p in SCRIPTS if re.search(r"\bfetch\(", text(p))) == ["api.js", "i18n.js"]
+    # download.js takes a file, which request() cannot: one call, nothing sent again.
+    calling = sorted(p.name for p in SCRIPTS if re.search(r"\bfetch\(", text(p)))
+    assert calling == ["api.js", "download.js", "i18n.js"]
     for path in SCRIPTS:
         assert re.search(r"XMLHttpRequest|sendBeacon|WebSocket|EventSource", text(path)) is None
 
