@@ -110,6 +110,8 @@ class Streamer(Poller):
                     break
             if held.done():
                 held.result()
+                # One that ends at once, without an error, waits longer too.
+                failed = loop.time() - started < _WORKED_S
         except asyncio.CancelledError:
             delay = 1.0
             raise
