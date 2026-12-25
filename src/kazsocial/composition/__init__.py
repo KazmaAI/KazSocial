@@ -1424,7 +1424,9 @@ def _moderation(store, models, needs, http, secrets) -> dict[str, object]:
     )
     links = BuiltInLinks({
         "store": store, "documents": PostgresKnowledgeStore({"database": needs.database}),
-        "outside": GoogleWebRiskLinks({"http": http, "secrets": secrets, "settings": settings}),
+        "outside": GoogleWebRiskLinks({
+            "http": http, "secrets": secrets, "settings": settings,
+            "database": needs.database}),
     })
     model = ModelClassifier({"models": models})
     rules = ModerationPolicyService(store)
