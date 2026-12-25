@@ -156,6 +156,12 @@ class FlowStorePort(Port):
     """
 
     @abstractmethod
+    async def finish_waiting(
+        self, ctx: Context, run_id: FlowRunId, decision_id, status: FlowRunStatus,
+    ) -> None:
+        """Finish a run that waited for a person, with the decision that ended the wait."""
+
+    @abstractmethod
     async def create_flow(self, ctx: Context, flow: Flow) -> FlowId:
         """Store a flow."""
 
