@@ -977,6 +977,22 @@ def test_a_new_post_is_published_and_an_uninvited_mention_is_refused() -> None:
         assert result.outcome is outcome
 
 
+def test_a_connected_account_keeps_the_limit_of_280() -> None:
+    """X's create-post page allows more for Premium and does not say the number.
+
+    No user field returns that account's limit, so capabilities stay at 280.
+    """
+    import inspect
+
+    from kazsocial.modules.networks.x.adapters.network import XNetwork
+
+    account = _connected()
+    caps = asyncio.run(_network(account, _Api()).capabilities(_ctx(), account.id))
+    assert caps.max_text_length == 280
+    assert "25000" not in inspect.getsource(XNetwork.capabilities)
+    assert "25_000" not in inspect.getsource(XNetwork.capabilities)
+
+
 
 def test_a_duplicate_and_a_lost_confirm_do_not_release() -> None:
     account = _connected()
