@@ -615,6 +615,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Sessions in Postgres', 'الجلسات في Postgres'),
         'py:kazsocial.modules.identity.adapters.sessions_postgres:PostgresSessionStore',
+        status=Status.WIRED,
     ),
     Option(
         'identity.sessions.redis',
@@ -634,6 +635,7 @@ OPTIONS: tuple[Option, ...] = (
         B('Sign-in policies and SSO connections in Postgres',
           'سياسات الدخول واتصالات الدخول الموحّد في Postgres'),
         'py:kazsocial.modules.identity.adapters.policies_postgres:PostgresAccessPolicies',
+        status=Status.WIRED,
     ),
     Option(
         'identity.tokens.builtin',
@@ -652,6 +654,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Passwords hashed with PBKDF2 (FIPS)', 'كلمات مرور محفوظة بتجزئة PBKDF2 (FIPS)'),
         'py:kazsocial.modules.identity.adapters.password_pbkdf2:Pbkdf2Passwords',
+        status=Status.WIRED,
     ),
     Option(
         'identity.password.breach.hibp',
@@ -670,6 +673,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Authenticator app codes (TOTP)', 'رموز تطبيق المصادقة (TOTP)'),
         'py:kazsocial.modules.identity.adapters.totp:BuiltinTotp',
+        status=Status.WIRED,
     ),
     Option(
         'identity.passkeys',
@@ -682,6 +686,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Recovery codes', 'رموز الاسترداد'),
         'py:kazsocial.modules.identity.adapters.recovery_codes:BuiltinRecoveryCodes',
+        status=Status.WIRED,
     ),
     Option(
         'identity.human_check.altcha',

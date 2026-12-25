@@ -13,7 +13,7 @@ calling it raises `NotWired`.
 |---|---:|---:|---:|
 | core | 19 | 17 | 2 |
 | tenancy | 139 | 19 | 120 |
-| identity | 146 | 1 | 145 |
+| identity | 146 | 6 | 140 |
 | agent | 74 | 4 | 70 |
 | behaviour | 49 | 0 | 49 |
 | memory | 102 | 0 | 102 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 24 | 20 | 4 |
 | networks.x | 588 | 5 | 583 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2733** | **213** | **2520** |
+| **all** | **2733** | **218** | **2515** |
 
 ## core
 
@@ -260,10 +260,10 @@ calling it raises `NotWired`.
 | `identity.magic_link` | Sign in with an emailed link | الدخول برابط عبر البريد | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.send_magic_link` |
 | `identity.mfa.challenge` | Two-step sign-in | التحقق بخطوتين | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.second_factor` |
 | `identity.mfa.phishing_resistant` | Phishing-resistant factors only | عوامل مقاومة للتصيّد فقط | stub | `py:kazsocial.modules.identity.ports:MfaPolicy.phishing_resistant_only` |
-| `identity.mfa.recovery_codes` | Recovery codes | رموز الاسترداد | stub | `py:kazsocial.modules.identity.adapters.recovery_codes:BuiltinRecoveryCodes` |
+| `identity.mfa.recovery_codes` | Recovery codes | رموز الاسترداد | wired | `py:kazsocial.modules.identity.adapters.recovery_codes:BuiltinRecoveryCodes` |
 | `identity.mfa.remember_device` | Remember trusted devices | تذكّر الأجهزة الموثوقة | stub | `py:kazsocial.modules.identity.ports:MfaPolicy.remember_device_days` |
 | `identity.mfa.step_up` | Step-up before sensitive actions | تأكيد إضافي قبل الإجراءات الحساسة | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.step_up` |
-| `identity.mfa.totp` | Authenticator app codes (TOTP) | رموز تطبيق المصادقة (TOTP) | stub | `py:kazsocial.modules.identity.adapters.totp:BuiltinTotp` |
+| `identity.mfa.totp` | Authenticator app codes (TOTP) | رموز تطبيق المصادقة (TOTP) | wired | `py:kazsocial.modules.identity.adapters.totp:BuiltinTotp` |
 | `identity.national.ae_uae_pass` | UAE PASS | الهوية الرقمية الإماراتية (UAE PASS) | stub | `py:kazsocial.modules.identity.adapters.national_ae_uae_pass:UaePass` |
 | `identity.national.bh_ekey` | Bahrain eKey | المفتاح الإلكتروني (البحرين) | stub | `py:kazsocial.modules.identity.adapters.national_bh_ekey:BahrainEKey` |
 | `identity.national.eu_eidas` | EU eIDAS and EUDI Wallet | الهوية الأوروبية eIDAS ومحفظة الهوية الرقمية | stub | `py:kazsocial.modules.identity.adapters.national_eu_eidas:EidasIdentity` |
@@ -301,7 +301,7 @@ calling it raises `NotWired`.
 | `identity.password.expiry` | Password expiry | انتهاء صلاحية كلمة المرور | stub | `py:kazsocial.modules.identity.ports:PasswordPolicy.max_age_days` |
 | `identity.password.history` | No reuse of recent passwords | منع إعادة استخدام كلمات المرور الأخيرة | stub | `py:kazsocial.modules.identity.ports:PasswordPolicy.history` |
 | `identity.password.length` | Minimum password length | الحد الأدنى لطول كلمة المرور | stub | `py:kazsocial.modules.identity.ports:PasswordPolicy.min_length` |
-| `identity.password.pbkdf2` | Passwords hashed with PBKDF2 (FIPS) | كلمات مرور محفوظة بتجزئة PBKDF2 (FIPS) | stub | `py:kazsocial.modules.identity.adapters.password_pbkdf2:Pbkdf2Passwords` |
+| `identity.password.pbkdf2` | Passwords hashed with PBKDF2 (FIPS) | كلمات مرور محفوظة بتجزئة PBKDF2 (FIPS) | wired | `py:kazsocial.modules.identity.adapters.password_pbkdf2:Pbkdf2Passwords` |
 | `identity.password_reset` | Password reset | إعادة تعيين كلمة المرور | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.forgot_password` |
 | `identity.policy.ip_allowlist` | IP allowlists | قوائم عناوين IP المسموحة | stub | `py:kazsocial.modules.identity.services.policies:AccessPolicyService.save_ip_allowlist` |
 | `identity.policy.methods` | Allowed sign-in methods | طرق الدخول المسموحة | stub | `py:kazsocial.modules.identity.services.policies:AccessPolicyService.set_allowed_methods` |
@@ -322,7 +322,7 @@ calling it raises `NotWired`.
 | `identity.session.ip_binding` | Sessions bound to their network | ربط الجلسات بشبكتها | stub | `py:kazsocial.modules.identity.ports:SessionPolicy.bind_to_ip` |
 | `identity.session.limit` | Session limit per person | حد الجلسات لكل شخص | stub | `py:kazsocial.modules.identity.ports:SessionPolicy.max_sessions` |
 | `identity.sessions.list` | See your sessions | عرض جلساتك | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.my_sessions` |
-| `identity.sessions.postgres` | Sessions in Postgres | الجلسات في Postgres | stub | `py:kazsocial.modules.identity.adapters.sessions_postgres:PostgresSessionStore` |
+| `identity.sessions.postgres` | Sessions in Postgres | الجلسات في Postgres | wired | `py:kazsocial.modules.identity.adapters.sessions_postgres:PostgresSessionStore` |
 | `identity.sessions.redis` | Sessions in Redis | الجلسات في Redis | stub | `py:kazsocial.modules.identity.adapters.sessions_redis:RedisSessionStore` |
 | `identity.sessions.revoke` | End a session | إنهاء جلسة | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.revoke_session` |
 | `identity.sessions.revoke_all` | Sign a member out everywhere | إخراج عضو من جميع الجلسات | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.revoke_member_sessions` |
@@ -350,7 +350,7 @@ calling it raises `NotWired`.
 | `identity.sso.key_rotation` | Provider key rotation | تدوير مفاتيح المزوّد | stub | `py:kazsocial.modules.identity.services.sso:SsoService.rotate_provider_keys` |
 | `identity.sso.metadata` | Service provider metadata | البيانات الوصفية لمزوّد الخدمة | stub | `py:kazsocial.modules.identity.services.sso:SsoService.provider_metadata` |
 | `identity.sso.test` | Test a sign-in connection | اختبار اتصال الدخول | stub | `py:kazsocial.modules.identity.services.sso:SsoService.test_connection` |
-| `identity.store.access_policies` | Sign-in policies and SSO connections in Postgres | سياسات الدخول واتصالات الدخول الموحّد في Postgres | stub | `py:kazsocial.modules.identity.adapters.policies_postgres:PostgresAccessPolicies` |
+| `identity.store.access_policies` | Sign-in policies and SSO connections in Postgres | سياسات الدخول واتصالات الدخول الموحّد في Postgres | wired | `py:kazsocial.modules.identity.adapters.policies_postgres:PostgresAccessPolicies` |
 | `identity.store.machine_access` | API keys and service accounts in Postgres | مفاتيح الواجهة البرمجية وحسابات الخدمة في Postgres | stub | `py:kazsocial.modules.identity.adapters.machine_postgres:PostgresMachineAccess` |
 | `identity.store.users` | Users and linked identities in Postgres | المستخدمون والهويات المرتبطة في Postgres | wired | `py:kazsocial.modules.identity.adapters.users_postgres:PostgresUserStore` |
 | `identity.table.api_keys` | Table: API keys | جدول: مفاتيح الواجهة البرمجية | stub | `table:api_keys` |

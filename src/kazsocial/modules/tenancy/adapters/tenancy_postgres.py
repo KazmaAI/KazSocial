@@ -558,6 +558,13 @@ class PostgresMemberStore(Adapter, MemberStore):
         token = f"{ctx.tenant_id.hex}.{secrets.token_urlsafe(32)}"
 
         async def work(session):
+            if email is not None:
+                # The invited person needs an account to set a password on. No
+                # effect when the address has one; a refusal below undoes it.
+                await session.execute(
+                    "select kazsocial_create_user(%s, %s, %s, %s, %s)",
+                    (new_id(), email, folded, "", "en"),
+                )
             return await session.fetch_value(
                 "select kazsocial_create_invitation("
                 "%s, %s, %s, %s, %s, %s, %s::text[], %s, %s, %s, %s, %s, %s)",
