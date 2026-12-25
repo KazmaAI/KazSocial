@@ -791,6 +791,7 @@ def _received_post(account, post, names: dict[str, Mapping[str, object]], read_a
         display_name=str(person.get("name") or ""), language=post.lang,
         conversation_external_id=None if post.conversation_id is None else str(post.conversation_id),
         in_reply_to_external_id=reply_to, has_attachment=attached, unreadable=hidden,
+        automated=person.get("org_only") is True,
     )
 
 
@@ -823,6 +824,7 @@ def _received_dm(account, event, names: dict[str, Mapping[str, object]], read_at
         display_name=str(person.get("name") or ""),
         conversation_external_id=None if event.conversation is None else str(event.conversation),
         has_attachment=attached, unreadable=hidden,
+        automated=person.get("org_only") is True,
     )
 
 
