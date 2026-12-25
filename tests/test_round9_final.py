@@ -16,6 +16,7 @@ import pytest
 
 import test_gap_templates as templates
 import test_private_approval as private
+import test_round5_send as settings
 import test_round7_send as expiry
 from kazsocial.kernel import callguard
 from kazsocial.kernel.effects import EffectResult, Outcome
@@ -139,6 +140,13 @@ async def _sent(ready, kind: str, change=None, **watched) -> list:  # noqa: F811
             await private._approve_and_resume(world)
         return left
     world = await private._sending_world(ready, is_private, label)
+    if kind == "admitted":
+        # Closed to everyone but this person, before the send begins.
+        await _set(
+            "insert into governor_circuits (id, tenant_id, account_id, use, mode, "
+            "members_allowed, allowed_person_ids) values (gen_random_uuid(), '{tenant}', "
+            f"'{{account}}', 'mention', 'closed', false, "
+            f"array['{world.interaction.person_id}']::uuid[])")(world)
     if kind == "window":
         await _window("1 hour")(world)
     left = _departs(world, change, **watched)
@@ -155,7 +163,7 @@ async def _sent(ready, kind: str, change=None, **watched) -> list:  # noqa: F811
 
 @pytest.mark.parametrize("kind", [
     "public", "private", "window", "template", "automatic-public", "automatic-private",
-    "approved-public", "approved-private",
+    "approved-public", "approved-private", "admitted",
 ])
 def test_a_correct_send_leaves(ready, kind) -> None:  # noqa: F811
     async def body() -> None:
@@ -192,3 +200,31 @@ def test_the_last_question_is_one_statement(ready, monkeypatch) -> None:  # noqa
         assert len(asked) == 1 and "kazsocial_send_stopped" in asked[0], asked
 
     run(body())
+
+
+async def _crisis(world) -> None:
+    await _set(
+        "insert into crisis_modes (id, tenant_id, workspace_id, level) values "
+        f"(gen_random_uuid(), '{{tenant}}', '{world.workspace}', 'active') "
+        "on conflict (tenant_id, workspace_id) do update set level = 'active'")(world)
+
+
+@pytest.mark.parametrize("kind", ["public", "private", "approved-public"])
+@pytest.mark.parametrize("change", [
+    _crisis, settings._circuit_closed, settings._circuit_default_closed,
+    private.repair._v_option_off,
+], ids=["crisis", "circuit-closed", "default-closed", "option-off"])
+def test_a_setting_that_stops_sending_holds_what_is_about_to_leave(
+    ready, change, kind,  # noqa: F811
+) -> None:
+    async def body() -> None:
+        assert await _sent(ready, kind, change) == []
+
+    run(body())
+
+
+def test_a_platforms_note_has_words_of_its_own() -> None:
+    from kazsocial.modules.flows.services import loop
+
+    words = loop._REVOKED["noted"]
+    assert "consent was withdrawn" in words and "سُحبت" in words
