@@ -39,3 +39,61 @@ Nobody has looked at these closely. Treat each as high until somebody has. The p
 - `test_the_worker_runs_the_private_text_cleanup` (test_runtime_composition.py:194): assert (<bound metho...17A471C0F20>>) == (<bound metho...17A471C0F20>>
 - `test_a_web_approval_needs_the_drafts_version_in_if_match` (test_web_api_2.py:159): assert 500 == 200
 - `test_arabic_text_is_folded_before_a_name_is_read` (test_x_query.py:39): AssertionError: assert ('123',) == ('١٢٣',)
+
+## fix-rest3 (rest3 and rest5, and the poll tests of rest1)
+
+Repaired: a new compose installation failed at conversations/0069 (the owner may not make pg_trgm);
+`deploy/postgres/init/01-roles.sh` and `upgrade-roles.sql` make it now. Critical: none left known.
+
+- `test_the_chart_runs_the_migrate_job_before_anything_serves`, `test_the_charts_job_settings_migrate_a_database`
+  (test_round6_deploy.py) high, not verified: helm is not on this machine, so the chart was never
+  rendered. Reproduce: install helm, `pytest tests/test_round6_deploy.py -k chart` with Docker.
+  Repair: whatever it then shows. An outside database must be owned by the migrating role (pg_trgm).
+
+Medium and low:
+
+- (test_rules_core.py::test_what_counts_as_a_post_a_reply_and_a_private_message) medium:
+  `governor/services/timing.py` `send_kind` counts an allowed `conversations.delete` as a post, so
+  deletions use up `posts_per_hour`/`posts_per_day` and hold later posts (the delete itself skips
+  quota and quiet hours). Repair: add it to `_UNCOUNTED`, not to `REMOVAL_ONLY_ACTIONS`.
+- (test_webhook_secret.py) low: unconfigured X webhooks raise ConfigError, not False. The composed
+  adapter refuses an empty or blank secret (401, or 503). Repair: return False with no signature
+  header, before any lookup. All other checkers in that test pass.
+- `test_every_error_code_in_kazsocial_has_a_message` low: `not_recorded` has no text in `MESSAGES`;
+  add it in English and Arabic.
+- `test_nothing_in_the_product_sends_a_message_or_records_an_incoming_one` test out of date: the desk
+  and the outbox call `send_message` through the journal, so the stop switch holds it. Repair: expect
+  those two callers, keep `record_message` at none, and name `ChannelPort.send_message` in section 5
+  of both guides.
+- `test_a_card_goes_out_inside_the_journal_and_without_a_permit` test out of date: the version
+  stand-in lacks `needs_person=False`; with it the test passes.
+- `test_a_summary_is_written_without_private_messages` test out of date: read `messages[1].parts[0]`,
+  not `.content[0]`; with that it passes, so private words stay out.
+- `test_the_run_loop_is_not_wired` low: `FlowService.send_times` is wired, public and has no option.
+- `test_every_port_method_is_printed_with_its_parameters` test out of date: `NetworkPort.text_length`
+  is a contract default, not an abstract method.
+- `test_wiring_works_for_every_platform_adapter_option` test out of date: options anchored to a method
+  are not adapter classes. Every class anchor passes. Repair: check class anchors only.
+- `test_every_module_table_can_be_erased_from` low: `users` has a key in tenancy; the check reads
+  identity's `alter table` alone. Repair `effective_table_bodies` use: judge a table where created.
+- `test_a_floor_gets_a_proposed_action_and_answers_with_verdicts` low: guides omit
+  `ProposedAction.subject_id`.
+- `test_the_python_deletion_handler_raises_until_wired` test out of date: the starter clears text by
+  `kazsocial_keep_copy`, not by a trigger on `conv_network_deletions`.
+- `test_a_line_message_in_a_mode_that_is_not_text_is_read_for_withdrawals_only` test out of date:
+  no reply token is `""` now, not None.
+- `test_the_check_takes_a_module_whose_only_trigger_is_the_one_call` test out of date: the starter
+  has its touch trigger too.
+- `test_stream_intake_is_unwired` test out of date: streams are wired; a poll of one returns 0.
+- `test_staff_screens.py` (three) test out of date: a fourth request (approved answer from a
+  correction, no version to send), `download()` in api.js sends once with its own fetch, and more.js
+  reads again on 412 or `version`.
+- `test_whole_path.py` (six) test out of date: its member lacks `behaviour.manage`; with it all six
+  pass, so the main path works.
+- `test_x_ports_and_options.py` (three) low: three `x_quota_*` tables are not in the data model's
+  count and have no record in `networks/x/ports.py`.
+- `test_round6_poller.py` (rest1; five) test out of date: the stand-in contexts lack `trace_id` and
+  `workspace_id`, which `bind_log` reads, so no stand-in poll starts. Real contexts have them; with
+  them the two claim tests pass. The three others need the same.
+- (no test) low: on a compose installation made before this fix and not yet at conversations/0069,
+  the migrate step names the missing privilege, not `upgrade-roles.sql`.
