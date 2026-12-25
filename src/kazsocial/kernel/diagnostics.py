@@ -421,6 +421,20 @@ CODES: dict[str, Code] = {
         'JOBS مجموعة من Job: اسم ومعرف خيار تحت بادئتك، و every_s لا يقل عن 60، '
         'ودالة step(ctx, run) غير متزامنة.',
     ),
+    'stream_fixture': Code(
+        'ينقص fixtures.STREAM لاتصال مفتوح.',
+        'Give STREAM = {"frames": [...], "external_ids": [...]} in fixtures.py: made-up frames '
+        'of one connection.',
+        'ضع STREAM = {"frames": [...], "external_ids": [...]} في fixtures.py: إطارات مختلقة '
+        'لاتصال واحد.',
+    ),
+    'stream_contract': Code(
+        'لا يفي open_stream بعقد الاتصال المفتوح. راجع السطر الإنجليزي.',
+        'Read through config["http"].socket, yield the port\'s items with a cursor, close in a '
+        'finally, and end or raise when the connection breaks.',
+        'اقرأ عبر config["http"].socket، وأعد عناصر المنفذ مع مؤشر، وأغلق في finally، وانته '
+        'أو ارفع خطأ حين ينقطع الاتصال.',
+    ),
     'parsed_item_type': Code(
         'تعيد parse_webhook ما لا يقرؤه مكتب الموافقة.',
         'Return a tuple of IncomingMessage with each field of the port\'s type.',

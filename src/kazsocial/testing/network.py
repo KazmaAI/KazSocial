@@ -139,6 +139,13 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
     for cls in adapters:
         out.extend(with_module(module.id, item) for item in port_method_problems(cls, NetworkPort))
         out.extend(_inbound_problems(module, installed, cls))
+        if cls.open_stream is not NetworkPort.open_stream:
+            from kazsocial.modules.conversations.ports import ReceivedInteraction
+            from kazsocial.options.gates import _fixtures_of
+            from kazsocial.testing.streams import stream_problems
+
+            out.extend(stream_problems(
+                module.id, cls, ReceivedInteraction, _fixtures_of(module.package), channel=False))
     sql = module_sql(module.path)
     if _keeps_copy(sql):
         if not has_deletion_handler(module):
