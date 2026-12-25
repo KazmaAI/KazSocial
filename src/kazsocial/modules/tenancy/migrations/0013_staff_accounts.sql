@@ -266,7 +266,8 @@ begin
             using errcode = 'KZ002';
     end if;
     select u.email, u.display_name into v_email, v_name
-        from kazsocial_find_user(p_user, null) as u where u.status = 'active';
+        from kazsocial_find_user(p_user, null) as u
+        where u.status = 'active' and u.email_verified;
     if v_email is null
        or (v_invitation.kind = 'email'
            and lower(normalize(v_email, nfc)) <> lower(normalize(v_invitation.email, nfc))) then

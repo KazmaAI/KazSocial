@@ -208,6 +208,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Change your password', 'تغيير كلمة المرور'),
         'py:kazsocial.modules.identity.services.accounts:AccountService.change_password',
+        status=Status.WIRED,
     ),
     Option(
         'identity.account.email',
@@ -216,11 +217,28 @@ OPTIONS: tuple[Option, ...] = (
         'py:kazsocial.modules.identity.services.accounts:AccountService.change_email',
     ),
     Option(
+        'identity.account.totp.confirm',
+        _M,
+        B('Confirm an authenticator app', 'تأكيد تطبيق المصادقة'),
+        'py:kazsocial.modules.identity.services.accounts:AccountService.confirm_totp',
+        requires=('identity.mfa.totp',),
+        status=Status.WIRED,
+    ),
+    Option(
+        'identity.password_reset.complete',
+        _M,
+        B('Set a password from a reset link', 'ضبط كلمة المرور من رابط الاستعادة'),
+        'py:kazsocial.modules.identity.services.sign_in:SignInService.reset_password',
+        requires=('identity.tokens.builtin',),
+        status=Status.WIRED,
+    ),
+    Option(
         'identity.account.totp',
         _M,
         B('Add an authenticator app', 'إضافة تطبيق مصادقة'),
         'py:kazsocial.modules.identity.services.accounts:AccountService.enrol_totp',
         requires=('identity.mfa.totp',),
+        status=Status.WIRED,
     ),
     Option(
         'identity.account.passkeys',
@@ -235,6 +253,7 @@ OPTIONS: tuple[Option, ...] = (
         B('Make new recovery codes', 'إنشاء رموز استرداد جديدة'),
         'py:kazsocial.modules.identity.services.accounts:AccountService.new_recovery_codes',
         requires=('identity.mfa.recovery_codes',),
+        status=Status.WIRED,
     ),
     Option(
         'identity.account.linked_identities',
@@ -477,6 +496,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Sign in with a password', 'الدخول بكلمة المرور'),
         'py:kazsocial.modules.identity.services.sign_in:SignInService.sign_in_password',
+        status=Status.WIRED,
     ),
     Option(
         'identity.magic_link',
@@ -522,6 +542,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Two-step sign-in', 'التحقق بخطوتين'),
         'py:kazsocial.modules.identity.services.sign_in:SignInService.second_factor',
+        status=Status.WIRED,
     ),
     Option(
         'identity.password_reset',
@@ -529,6 +550,7 @@ OPTIONS: tuple[Option, ...] = (
         B('Password reset', 'إعادة تعيين كلمة المرور'),
         'py:kazsocial.modules.identity.services.sign_in:SignInService.forgot_password',
         requires=('identity.tokens.builtin',),
+        status=Status.WIRED,
     ),
     Option(
         'identity.lockout',
@@ -541,12 +563,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Switch between organisations', 'التنقّل بين الجهات'),
         'py:kazsocial.modules.identity.services.sign_in:SignInService.switch_organisation',
+        status=Status.WIRED,
     ),
     Option(
         'identity.sign_out',
         _M,
         B('Sign out', 'تسجيل الخروج'),
         'py:kazsocial.modules.identity.services.sign_in:SignInService.sign_out',
+        status=Status.WIRED,
     ),
     Option(
         'identity.sign_out.federated',
@@ -615,6 +639,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Sessions in Postgres', 'الجلسات في Postgres'),
         'py:kazsocial.modules.identity.adapters.sessions_postgres:PostgresSessionStore',
+        status=Status.WIRED,
     ),
     Option(
         'identity.sessions.redis',
@@ -627,6 +652,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('API keys and service accounts in Postgres', 'مفاتيح الواجهة البرمجية وحسابات الخدمة في Postgres'),
         'py:kazsocial.modules.identity.adapters.machine_postgres:PostgresMachineAccess',
+        status=Status.WIRED,
     ),
     Option(
         'identity.store.access_policies',
@@ -634,12 +660,14 @@ OPTIONS: tuple[Option, ...] = (
         B('Sign-in policies and SSO connections in Postgres',
           'سياسات الدخول واتصالات الدخول الموحّد في Postgres'),
         'py:kazsocial.modules.identity.adapters.policies_postgres:PostgresAccessPolicies',
+        status=Status.WIRED,
     ),
     Option(
         'identity.tokens.builtin',
         _M,
         B('One-time tokens and codes', 'الرموز والأكواد لمرة واحدة'),
         'py:kazsocial.modules.identity.adapters.tokens:BuiltinOneTimeTokens',
+        status=Status.WIRED,
     ),
     Option(
         'identity.password.argon2',
@@ -652,6 +680,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Passwords hashed with PBKDF2 (FIPS)', 'كلمات مرور محفوظة بتجزئة PBKDF2 (FIPS)'),
         'py:kazsocial.modules.identity.adapters.password_pbkdf2:Pbkdf2Passwords',
+        status=Status.WIRED,
     ),
     Option(
         'identity.password.breach.hibp',
@@ -670,6 +699,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Authenticator app codes (TOTP)', 'رموز تطبيق المصادقة (TOTP)'),
         'py:kazsocial.modules.identity.adapters.totp:BuiltinTotp',
+        status=Status.WIRED,
     ),
     Option(
         'identity.passkeys',
@@ -682,6 +712,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Recovery codes', 'رموز الاسترداد'),
         'py:kazsocial.modules.identity.adapters.recovery_codes:BuiltinRecoveryCodes',
+        status=Status.WIRED,
     ),
     Option(
         'identity.human_check.altcha',

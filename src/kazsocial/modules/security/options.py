@@ -218,7 +218,7 @@ OPTIONS: tuple[Option, ...] = (
     ),
     Option(
         "security.rate_limit.memory", _M, B("In-process rate limiter", "محدِّد معدل داخل العملية"),
-        "py:kazsocial.modules.security.adapters.rate_limit:InProcessRateLimiter",
+        "py:kazsocial.modules.security.adapters.rate_limit:InProcessRateLimiter", status=Status.WIRED,
     ),
     Option(
         "security.rate_limit.redis", _M,

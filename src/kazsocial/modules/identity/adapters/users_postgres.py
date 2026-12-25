@@ -10,6 +10,7 @@ from kazsocial.kernel.i18n import Locale
 from kazsocial.kernel.ids import TenantId, UserId, new_id
 from kazsocial.kernel.base import Adapter, tenantless
 from kazsocial.kernel.text import fold
+from kazsocial.modules.identity.adapters.calls import run
 from kazsocial.modules.identity.ports import ExternalIdentity, User, UserStore
 
 _NOT_AN_ADDRESS = "That is not an email address. هذا ليس عنوان بريد."
@@ -36,8 +37,9 @@ def _spelled(email: str) -> str:
 class PostgresUserStore(Adapter, UserStore):
     """Users and their linked provider identities, in users and user_identities.
 
-    A person is created and looked up by id or by folded address, before any
-    organisation is known. The rest raises ``NotWired``. No address is logged.
+    A person is created, looked up by id or by folded address, and changed, and
+    their organisations are listed. Disabling, deleting and provider identities
+    raise ``NotWired``. No address is logged.
     """
 
     option_id = "identity.store.users"
@@ -98,8 +100,27 @@ class PostgresUserStore(Adapter, UserStore):
             disabled=row["status"] != "active", created_at=row["created_at"],
         )
 
+    @tenantless
     async def update_user(self, user_id: UserId, changes: Mapping[str, object]) -> User:
-        self._not_wired()
+        """``display_name``, ``locale``, and ``email_verified`` set to True. The
+        caller has checked the mailbox."""
+        if not changes or set(changes) - {"display_name", "locale", "email_verified"} or (
+            changes.get("email_verified", True) is not True
+        ):
+            raise ConfigError(
+                "Only the name, the language and a proved address change. "
+                "يتغير الاسم واللغة وإثبات العنوان فقط."
+            )
+        locale = Locale(changes["locale"]).value if "locale" in changes else None
+        name = str(changes["display_name"]).strip() if "display_name" in changes else None
+
+        await run(
+            self, "select kazsocial_update_user(%s, %s, %s, %s)",
+            (user_id, name, locale, "email_verified" in changes),
+        )
+        found = await self._find(user_id, None)
+        assert found is not None
+        return found
 
     async def set_disabled(self, user_id: UserId, disabled: bool) -> None:
         self._not_wired()
@@ -119,5 +140,8 @@ class PostgresUserStore(Adapter, UserStore):
     async def identities_of(self, user_id: UserId) -> tuple[ExternalIdentity, ...]:
         self._not_wired()
 
+    @tenantless
     async def tenants_of(self, user_id: UserId) -> tuple[TenantId, ...]:
-        self._not_wired()
+        rows = await run(
+            self, "select id from kazsocial_user_organisations(%s) as id", (user_id,), many=True)
+        return tuple(TenantId(row["id"]) for row in rows)

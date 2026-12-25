@@ -1,40 +1,63 @@
 # Staff accounts (branch staff-accounts)
 
 Not run: tests are forbidden on this PC. The code and the SQL were checked by
-reading; `tests/test_staff_accounts.py` collects (7 tests) and has never run.
+reading. `tests/test_staff_accounts.py` (7) and `tests/test_staff_sign_in.py`
+(8) collect and have never run.
 
-## Built (group 1, the staff part of the tenancy and authz stores)
+## Built
 
-- Migration `0013_staff_accounts.sql` of tenancy.
-- Roles: `update_role`, `delete_role`, `grants_on`. `PostgresRoleStore` now has
-  no unwired method (grants to other than members are still refused).
-- Members: `update_member` and the five invitation methods.
+- Tenancy `0013_staff_accounts.sql`: custom roles changed and deleted, members
+  changed, invitations.
+- Identity `0002_sign_in.sql`: the functions through which the runtime reaches
+  credentials and sessions, the lock of an account, session-ending triggers,
+  API keys and service accounts, the platform organisation (for TOTP seeds).
+- Stores: users, PBKDF2 passwords, one-time tokens, recovery codes, TOTP,
+  sessions, the session policy, API keys and service accounts, and the
+  in-process rate limiter.
+- Services: provision; invite, revoke, accept, suspend, reactivate, offboard;
+  password sign-in, second factor, sign-out, forgot and reset password, switch
+  organisation; change password, enrol and confirm TOTP, recovery codes.
+- New options `identity.account.totp.confirm` and
+  `identity.password_reset.complete`: the gate allows one wired method per
+  option.
+
+## The path of a new person
+
+1. The operator calls `TenantService.provision` over the owner's connection.
+2. The owner (or an invited person) asks `forgot_password`, sets a password
+   with `reset_password`, which proves the address, and signs in.
+3. An owner invites with `invite_by_email`; the person, signed in, accepts with
+   `accept_invitation` and moves there with `switch_organisation`.
+4. The person adds an authenticator app and recovery codes.
 
 ## What holds
 
-- A custom role's added and removed permissions must both be held by the actor,
-  tenant-wide and with no end. A built-in role is never changed or deleted.
-- A role that any row with a foreign key on `roles` names, expired or revoked
-  rows included, or that an open invitation names, is not deleted.
-- An invitation token is `<organisation hex>.<256-bit secret>`, returned once,
-  stored as SHA-256. It lasts 30 days at most.
-- The inviter needs `member.invite`, `role.assign` and every permission of the
-  roles, when the invitation is made and again when it is accepted.
-- A workspace invitation whose workspace is gone cannot be used.
-- Accepting never wakes a suspended member.
+- Secrets are stored as hashes (TOTP seeds sealed by the vault). PBKDF2 is
+  HMAC-SHA256 with 600,000 iterations:
+  <https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html>,
+  read 2026-12-25. A weaker hash is renewed at sign-in.
+- Suspension, removal, a new grant or a changed role end the sessions in the
+  same transaction, so the next session has a new secret. Removal also revokes
+  the member's keys. A password change ends every session.
+- 10 attempts per account and 50 per address in 15 minutes, counted whether or
+  not the account exists; 10 failures also lock a known account in the database.
 
 ## Open
 
-- Still `NotWired` in `tenancy_postgres.py`: organisation list, lookups, update,
-  deletion and domains; org units; workspace update, archive and delete; join
-  requests; settings and preferences other than one organisation setting.
-- Still `NotWired` in `authz_postgres.py`: access governance, all of it.
-- Groups 2 to 4 are not started: users (rest), sessions, policies, PBKDF2,
-  recovery codes, TOTP, one-time tokens, machine access, and every service.
-- `redeem_invitation` takes no token. The service must call `find_invitation`
-  first and pass only the signed-in person's own user id. An email invitation
-  also compares the address, which proves nothing for a user created with an
-  unverified one.
-- When sessions are built: rotate them when a role's permissions rise, and end
-  them when a member is removed.
-- `InvitationRequest.message` is not stored; the service that mails it keeps it.
+- Nothing sends mail. `InvitationMail` and `AccountMail` are protocols the
+  installation must supply; without one, invite and forgot raise `ConfigError`.
+- Nothing composes these services or serves them over HTTP. The vault must be
+  given to `BuiltinTotp` as `config["secrets"]`, and `TenantService` needs a
+  tenant store over the owner's connection.
+- The rate limiter counts in one process.
+- `forgot_password` takes longer for an address that exists (it sends mail).
+- `redeem_invitation` takes no token; only `accept_invitation` should call it.
+- Organisations cannot require two-step sign-in yet: that setter is not wired.
+- Removing an authenticator app is not wired, and enrolling while one is in use
+  is refused. A person who loses it signs in with a recovery code.
+- Attempts and sign-ins are not kept as events; `sign_in_events` and devices
+  are `NotWired`.
+- `tenants_of` asks each organisation in turn; it is slow with very many.
+- Still `NotWired`: IP allowlists, SSO connections, workload identity, access
+  governance, the machine services, the rest of the organisation and workspace
+  stores, and handing over a removed member's work.

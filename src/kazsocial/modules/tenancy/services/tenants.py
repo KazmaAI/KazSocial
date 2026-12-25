@@ -40,12 +40,14 @@ class TenantService:
         self.flags = flags
 
     async def provision(self, request: TenantRequest) -> Tenant:
-        """Create an organisation with its built-in roles, default settings and the owner's invitation.
+        """Create an organisation with its built-in roles and its owner, who then
+        sets a password through a reset link.
 
-        It runs before the organisation exists (from the operator console or a
-        self sign-up), so it takes no context; everything after it does.
+        It runs before the organisation exists, so it takes no context. The
+        database allows it only over the database owner's connection, so give
+        this service that tenant store.
         """
-        not_wired("tenancy.tenant.provision")
+        return await self.tenants.create_tenant(request)
 
     async def apply_kind_defaults(self, ctx: Context) -> None:
         """Apply the defaults of the organisation's kind (a government body gets two-step sign-in,

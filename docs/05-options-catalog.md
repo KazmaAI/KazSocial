@@ -12,8 +12,8 @@ calling it raises `NotWired`.
 | Area | Options | Wired | Stub |
 |---|---:|---:|---:|
 | core | 19 | 17 | 2 |
-| tenancy | 139 | 19 | 120 |
-| identity | 146 | 1 | 145 |
+| tenancy | 139 | 26 | 113 |
+| identity | 148 | 18 | 130 |
 | agent | 74 | 4 | 70 |
 | behaviour | 49 | 0 | 49 |
 | memory | 102 | 0 | 102 |
@@ -26,7 +26,7 @@ calling it raises `NotWired`.
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
 | effects | 9 | 4 | 5 |
-| security | 58 | 9 | 49 |
+| security | 58 | 10 | 48 |
 | privacy | 45 | 0 | 45 |
 | audit | 17 | 0 | 17 |
 | events | 29 | 1 | 28 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 24 | 20 | 4 |
 | networks.x | 602 | 13 | 589 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2752** | **291** | **2461** |
+| **all** | **2754** | **316** | **2438** |
 
 ## core
 
@@ -144,12 +144,12 @@ calling it raises `NotWired`.
 | `tenancy.hosting.multi_tenant` | Many organisations in one database | عدة جهات في قاعدة بيانات واحدة | wired | `py:kazsocial.modules.tenancy.adapters.tenancy_postgres:PostgresTenantStore` |
 | `tenancy.hosting.silo` | One database per organisation | قاعدة بيانات مستقلة لكل جهة | stub | `py:kazsocial.modules.tenancy.adapters.tenancy_silo:SiloTenantStore` |
 | `tenancy.hosting.single_tenant` | One organisation, self-hosted | جهة واحدة باستضافة ذاتية | stub | `py:kazsocial.modules.tenancy.adapters.tenancy_single:SingleTenantStore` |
-| `tenancy.invitations.accept` | Accept an invitation | قبول دعوة | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.accept_invitation` |
+| `tenancy.invitations.accept` | Accept an invitation | قبول دعوة | wired | `py:kazsocial.modules.tenancy.services.members:MemberService.accept_invitation` |
 | `tenancy.invitations.bulk` | Invite many at once | دعوة عدة أشخاص معًا | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.bulk_invite` |
-| `tenancy.invitations.email` | Invite by email | الدعوة عبر البريد الإلكتروني | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.invite_by_email` |
+| `tenancy.invitations.email` | Invite by email | الدعوة عبر البريد الإلكتروني | wired | `py:kazsocial.modules.tenancy.services.members:MemberService.invite_by_email` |
 | `tenancy.invitations.link` | Invite by link | الدعوة عبر رابط | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.create_invite_link` |
 | `tenancy.invitations.resend` | Resend invitations | إعادة إرسال الدعوات | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.resend_invitation` |
-| `tenancy.invitations.revoke` | Revoke invitations | إلغاء الدعوات | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.revoke_invitation` |
+| `tenancy.invitations.revoke` | Revoke invitations | إلغاء الدعوات | wired | `py:kazsocial.modules.tenancy.services.members:MemberService.revoke_invitation` |
 | `tenancy.join_requests.create` | Ask to join | طلب الانضمام | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.request_to_join` |
 | `tenancy.join_requests.decide` | Decide join requests | البتّ في طلبات الانضمام | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.decide_join_request` |
 | `tenancy.kind.company` | Companies | الشركات | stub | `py:kazsocial.modules.tenancy.ports:TenantKind.COMPANY` |
@@ -159,10 +159,10 @@ calling it raises `NotWired`.
 | `tenancy.kind.non_profit` | Non-profit organisations | المنظمات غير الربحية | stub | `py:kazsocial.modules.tenancy.ports:TenantKind.NON_PROFIT` |
 | `tenancy.member_kind.agency` | Agency partners | الوكالات الشريكة | stub | `py:kazsocial.modules.tenancy.ports:MemberKind.AGENCY_PARTNER` |
 | `tenancy.member_kind.guest` | Guest members (outside reviewers) | أعضاء ضيوف (مراجعون من الخارج) | stub | `py:kazsocial.modules.tenancy.ports:MemberKind.GUEST` |
-| `tenancy.members.offboard` | Offboard members and hand over their work | إنهاء عضوية الأعضاء وتسليم أعمالهم | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.offboard` |
+| `tenancy.members.offboard` | Offboard members and hand over their work | إنهاء عضوية الأعضاء وتسليم أعمالهم | wired | `py:kazsocial.modules.tenancy.services.members:MemberService.offboard` |
 | `tenancy.members.org_unit` | Place members in units | إلحاق الأعضاء بالوحدات | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.set_unit` |
-| `tenancy.members.reactivate` | Reactivate members | إعادة تفعيل الأعضاء | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.reactivate` |
-| `tenancy.members.suspend` | Suspend members | تعليق الأعضاء | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.suspend` |
+| `tenancy.members.reactivate` | Reactivate members | إعادة تفعيل الأعضاء | wired | `py:kazsocial.modules.tenancy.services.members:MemberService.reactivate` |
+| `tenancy.members.suspend` | Suspend members | تعليق الأعضاء | wired | `py:kazsocial.modules.tenancy.services.members:MemberService.suspend` |
 | `tenancy.org_unit_kinds` | Unit kinds: ministry, authority, department, team | أنواع الوحدات: وزارة وهيئة وإدارة وفريق | stub | `py:kazsocial.modules.tenancy.ports:OrgUnitKind` |
 | `tenancy.org_units.create` | Add organisational units | إضافة وحدات تنظيمية | stub | `py:kazsocial.modules.tenancy.services.org:OrgService.add_unit` |
 | `tenancy.org_units.delete` | Remove organisational units | إزالة الوحدات التنظيمية | stub | `py:kazsocial.modules.tenancy.services.org:OrgService.remove_unit` |
@@ -207,7 +207,7 @@ calling it raises `NotWired`.
 | `tenancy.tenant.export` | Export all of an organisation's data | تصدير جميع بيانات الجهة | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.export_all` |
 | `tenancy.tenant.kind_defaults` | Defaults by kind of organisation | إعدادات افتراضية حسب نوع الجهة | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.apply_kind_defaults` |
 | `tenancy.tenant.profile` | Organisation profile in both languages | ملف الجهة باللغتين | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.update_profile` |
-| `tenancy.tenant.provision` | Create an organisation | إنشاء جهة | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.provision` |
+| `tenancy.tenant.provision` | Create an organisation | إنشاء جهة | wired | `py:kazsocial.modules.tenancy.services.tenants:TenantService.provision` |
 | `tenancy.tenant.purge` | Purge a deleted organisation | الإزالة النهائية لبيانات جهة محذوفة | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.purge_due` |
 | `tenancy.tenant.resume` | Resume an organisation | استئناف جهة | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.resume` |
 | `tenancy.tenant.suspend` | Suspend an organisation | تعليق جهة | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.suspend` |
@@ -228,10 +228,11 @@ calling it raises `NotWired`.
 | `identity.account.export` | Export your own data | تصدير بياناتك | stub | `py:kazsocial.modules.identity.services.accounts:AccountService.export_my_data` |
 | `identity.account.linked_identities` | Linked sign-ins | حسابات الدخول المرتبطة | stub | `py:kazsocial.modules.identity.services.accounts:AccountService.linked_identities` |
 | `identity.account.passkeys` | Manage your passkeys | إدارة مفاتيح المرور | stub | `py:kazsocial.modules.identity.services.accounts:AccountService.add_passkey` |
-| `identity.account.password` | Change your password | تغيير كلمة المرور | stub | `py:kazsocial.modules.identity.services.accounts:AccountService.change_password` |
+| `identity.account.password` | Change your password | تغيير كلمة المرور | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.change_password` |
 | `identity.account.profile` | Edit your own profile | تعديل ملفك الشخصي | stub | `py:kazsocial.modules.identity.services.accounts:AccountService.update_profile` |
-| `identity.account.recovery_codes` | Make new recovery codes | إنشاء رموز استرداد جديدة | stub | `py:kazsocial.modules.identity.services.accounts:AccountService.new_recovery_codes` |
-| `identity.account.totp` | Add an authenticator app | إضافة تطبيق مصادقة | stub | `py:kazsocial.modules.identity.services.accounts:AccountService.enrol_totp` |
+| `identity.account.recovery_codes` | Make new recovery codes | إنشاء رموز استرداد جديدة | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.new_recovery_codes` |
+| `identity.account.totp` | Add an authenticator app | إضافة تطبيق مصادقة | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.enrol_totp` |
+| `identity.account.totp.confirm` | Confirm an authenticator app | تأكيد تطبيق المصادقة | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.confirm_totp` |
 | `identity.api_keys` | API keys with scopes | مفاتيح الواجهة البرمجية مع النطاقات | stub | `py:kazsocial.modules.identity.services.machine:MachineAccessService.create_api_key` |
 | `identity.api_keys.expiry` | API key expiry | انتهاء صلاحية مفاتيح الواجهة البرمجية | stub | `py:kazsocial.modules.identity.services.machine:MachineAccessService.expire_due_keys` |
 | `identity.api_keys.personal` | Personal API keys | مفاتيح واجهة برمجية شخصية | stub | `py:kazsocial.modules.identity.services.machine:MachineAccessService.create_personal_key` |
@@ -258,12 +259,12 @@ calling it raises `NotWired`.
 | `identity.ldap.generic` | LDAP directory | دليل LDAP | stub | `py:kazsocial.modules.identity.adapters.ldap:LdapDirectory` |
 | `identity.lockout` | Lockout after repeated failures | القفل بعد محاولات فاشلة متكررة | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.check_lockout` |
 | `identity.magic_link` | Sign in with an emailed link | الدخول برابط عبر البريد | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.send_magic_link` |
-| `identity.mfa.challenge` | Two-step sign-in | التحقق بخطوتين | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.second_factor` |
+| `identity.mfa.challenge` | Two-step sign-in | التحقق بخطوتين | wired | `py:kazsocial.modules.identity.services.sign_in:SignInService.second_factor` |
 | `identity.mfa.phishing_resistant` | Phishing-resistant factors only | عوامل مقاومة للتصيّد فقط | stub | `py:kazsocial.modules.identity.ports:MfaPolicy.phishing_resistant_only` |
-| `identity.mfa.recovery_codes` | Recovery codes | رموز الاسترداد | stub | `py:kazsocial.modules.identity.adapters.recovery_codes:BuiltinRecoveryCodes` |
+| `identity.mfa.recovery_codes` | Recovery codes | رموز الاسترداد | wired | `py:kazsocial.modules.identity.adapters.recovery_codes:BuiltinRecoveryCodes` |
 | `identity.mfa.remember_device` | Remember trusted devices | تذكّر الأجهزة الموثوقة | stub | `py:kazsocial.modules.identity.ports:MfaPolicy.remember_device_days` |
 | `identity.mfa.step_up` | Step-up before sensitive actions | تأكيد إضافي قبل الإجراءات الحساسة | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.step_up` |
-| `identity.mfa.totp` | Authenticator app codes (TOTP) | رموز تطبيق المصادقة (TOTP) | stub | `py:kazsocial.modules.identity.adapters.totp:BuiltinTotp` |
+| `identity.mfa.totp` | Authenticator app codes (TOTP) | رموز تطبيق المصادقة (TOTP) | wired | `py:kazsocial.modules.identity.adapters.totp:BuiltinTotp` |
 | `identity.national.ae_uae_pass` | UAE PASS | الهوية الرقمية الإماراتية (UAE PASS) | stub | `py:kazsocial.modules.identity.adapters.national_ae_uae_pass:UaePass` |
 | `identity.national.bh_ekey` | Bahrain eKey | المفتاح الإلكتروني (البحرين) | stub | `py:kazsocial.modules.identity.adapters.national_bh_ekey:BahrainEKey` |
 | `identity.national.eu_eidas` | EU eIDAS and EUDI Wallet | الهوية الأوروبية eIDAS ومحفظة الهوية الرقمية | stub | `py:kazsocial.modules.identity.adapters.national_eu_eidas:EidasIdentity` |
@@ -301,8 +302,9 @@ calling it raises `NotWired`.
 | `identity.password.expiry` | Password expiry | انتهاء صلاحية كلمة المرور | stub | `py:kazsocial.modules.identity.ports:PasswordPolicy.max_age_days` |
 | `identity.password.history` | No reuse of recent passwords | منع إعادة استخدام كلمات المرور الأخيرة | stub | `py:kazsocial.modules.identity.ports:PasswordPolicy.history` |
 | `identity.password.length` | Minimum password length | الحد الأدنى لطول كلمة المرور | stub | `py:kazsocial.modules.identity.ports:PasswordPolicy.min_length` |
-| `identity.password.pbkdf2` | Passwords hashed with PBKDF2 (FIPS) | كلمات مرور محفوظة بتجزئة PBKDF2 (FIPS) | stub | `py:kazsocial.modules.identity.adapters.password_pbkdf2:Pbkdf2Passwords` |
-| `identity.password_reset` | Password reset | إعادة تعيين كلمة المرور | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.forgot_password` |
+| `identity.password.pbkdf2` | Passwords hashed with PBKDF2 (FIPS) | كلمات مرور محفوظة بتجزئة PBKDF2 (FIPS) | wired | `py:kazsocial.modules.identity.adapters.password_pbkdf2:Pbkdf2Passwords` |
+| `identity.password_reset` | Password reset | إعادة تعيين كلمة المرور | wired | `py:kazsocial.modules.identity.services.sign_in:SignInService.forgot_password` |
+| `identity.password_reset.complete` | Set a password from a reset link | ضبط كلمة المرور من رابط الاستعادة | wired | `py:kazsocial.modules.identity.services.sign_in:SignInService.reset_password` |
 | `identity.policy.ip_allowlist` | IP allowlists | قوائم عناوين IP المسموحة | stub | `py:kazsocial.modules.identity.services.policies:AccessPolicyService.save_ip_allowlist` |
 | `identity.policy.methods` | Allowed sign-in methods | طرق الدخول المسموحة | stub | `py:kazsocial.modules.identity.services.policies:AccessPolicyService.set_allowed_methods` |
 | `identity.policy.mfa` | Two-step sign-in policy | سياسة التحقق بخطوتين | stub | `py:kazsocial.modules.identity.services.policies:AccessPolicyService.set_mfa_policy` |
@@ -322,7 +324,7 @@ calling it raises `NotWired`.
 | `identity.session.ip_binding` | Sessions bound to their network | ربط الجلسات بشبكتها | stub | `py:kazsocial.modules.identity.ports:SessionPolicy.bind_to_ip` |
 | `identity.session.limit` | Session limit per person | حد الجلسات لكل شخص | stub | `py:kazsocial.modules.identity.ports:SessionPolicy.max_sessions` |
 | `identity.sessions.list` | See your sessions | عرض جلساتك | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.my_sessions` |
-| `identity.sessions.postgres` | Sessions in Postgres | الجلسات في Postgres | stub | `py:kazsocial.modules.identity.adapters.sessions_postgres:PostgresSessionStore` |
+| `identity.sessions.postgres` | Sessions in Postgres | الجلسات في Postgres | wired | `py:kazsocial.modules.identity.adapters.sessions_postgres:PostgresSessionStore` |
 | `identity.sessions.redis` | Sessions in Redis | الجلسات في Redis | stub | `py:kazsocial.modules.identity.adapters.sessions_redis:RedisSessionStore` |
 | `identity.sessions.revoke` | End a session | إنهاء جلسة | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.revoke_session` |
 | `identity.sessions.revoke_all` | Sign a member out everywhere | إخراج عضو من جميع الجلسات | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.revoke_member_sessions` |
@@ -331,10 +333,10 @@ calling it raises `NotWired`.
 | `identity.sign_in.directory` | Sign in with a directory account | الدخول بحساب الدليل | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.sign_in_directory` |
 | `identity.sign_in.federated` | Sign in through an identity provider | الدخول عبر مزوّد هوية | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.begin_federated` |
 | `identity.sign_in.passkey` | Passwordless sign-in with passkeys | الدخول دون كلمة مرور بمفاتيح المرور | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.sign_in_passkey` |
-| `identity.sign_in.password` | Sign in with a password | الدخول بكلمة المرور | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.sign_in_password` |
+| `identity.sign_in.password` | Sign in with a password | الدخول بكلمة المرور | wired | `py:kazsocial.modules.identity.services.sign_in:SignInService.sign_in_password` |
 | `identity.sign_in.push_approval` | Sign in by approving in an identity app | الدخول بالموافقة في تطبيق الهوية | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.poll_federated` |
 | `identity.sign_in_events` | Sign-in events | أحداث تسجيل الدخول | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.sign_in_events` |
-| `identity.sign_out` | Sign out | تسجيل الخروج | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.sign_out` |
+| `identity.sign_out` | Sign out | تسجيل الخروج | wired | `py:kazsocial.modules.identity.services.sign_in:SignInService.sign_out` |
 | `identity.sign_out.federated` | Single logout with the identity provider | الخروج الموحّد مع مزوّد الهوية | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.handle_provider_logout` |
 | `identity.sign_up` | Sign up | إنشاء حساب | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.sign_up` |
 | `identity.social.apple` | Sign in with Apple | الدخول بحساب آبل | stub | `py:kazsocial.modules.identity.adapters.social_apple:AppleSignIn` |
@@ -350,8 +352,8 @@ calling it raises `NotWired`.
 | `identity.sso.key_rotation` | Provider key rotation | تدوير مفاتيح المزوّد | stub | `py:kazsocial.modules.identity.services.sso:SsoService.rotate_provider_keys` |
 | `identity.sso.metadata` | Service provider metadata | البيانات الوصفية لمزوّد الخدمة | stub | `py:kazsocial.modules.identity.services.sso:SsoService.provider_metadata` |
 | `identity.sso.test` | Test a sign-in connection | اختبار اتصال الدخول | stub | `py:kazsocial.modules.identity.services.sso:SsoService.test_connection` |
-| `identity.store.access_policies` | Sign-in policies and SSO connections in Postgres | سياسات الدخول واتصالات الدخول الموحّد في Postgres | stub | `py:kazsocial.modules.identity.adapters.policies_postgres:PostgresAccessPolicies` |
-| `identity.store.machine_access` | API keys and service accounts in Postgres | مفاتيح الواجهة البرمجية وحسابات الخدمة في Postgres | stub | `py:kazsocial.modules.identity.adapters.machine_postgres:PostgresMachineAccess` |
+| `identity.store.access_policies` | Sign-in policies and SSO connections in Postgres | سياسات الدخول واتصالات الدخول الموحّد في Postgres | wired | `py:kazsocial.modules.identity.adapters.policies_postgres:PostgresAccessPolicies` |
+| `identity.store.machine_access` | API keys and service accounts in Postgres | مفاتيح الواجهة البرمجية وحسابات الخدمة في Postgres | wired | `py:kazsocial.modules.identity.adapters.machine_postgres:PostgresMachineAccess` |
 | `identity.store.users` | Users and linked identities in Postgres | المستخدمون والهويات المرتبطة في Postgres | wired | `py:kazsocial.modules.identity.adapters.users_postgres:PostgresUserStore` |
 | `identity.table.api_keys` | Table: API keys | جدول: مفاتيح الواجهة البرمجية | stub | `table:api_keys` |
 | `identity.table.ip_allowlists` | Table: IP allowlists | جدول: قوائم العناوين المسموحة | stub | `table:ip_allowlists` |
@@ -366,8 +368,8 @@ calling it raises `NotWired`.
 | `identity.table.user_sessions` | Table: sessions and devices | جدول: الجلسات والأجهزة | stub | `table:user_sessions` |
 | `identity.table.users` | Table: users (global) | جدول: المستخدمون (عامة) | stub | `table:users` |
 | `identity.table.workload_identities` | Table: workload identities | جدول: هويات أعباء العمل | stub | `table:workload_identities` |
-| `identity.tenant_switch` | Switch between organisations | التنقّل بين الجهات | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.switch_organisation` |
-| `identity.tokens.builtin` | One-time tokens and codes | الرموز والأكواد لمرة واحدة | stub | `py:kazsocial.modules.identity.adapters.tokens:BuiltinOneTimeTokens` |
+| `identity.tenant_switch` | Switch between organisations | التنقّل بين الجهات | wired | `py:kazsocial.modules.identity.services.sign_in:SignInService.switch_organisation` |
+| `identity.tokens.builtin` | One-time tokens and codes | الرموز والأكواد لمرة واحدة | wired | `py:kazsocial.modules.identity.adapters.tokens:BuiltinOneTimeTokens` |
 | `identity.workload_identity` | Workload identity, with no stored keys | هوية أعباء العمل دون مفاتيح مخزّنة | stub | `py:kazsocial.modules.identity.services.machine:MachineAccessService.add_workload_identity` |
 
 ## agent
@@ -1223,7 +1225,7 @@ calling it raises `NotWired`.
 | `security.mtls.inbound` | Mutual TLS for API clients | مصادقة TLS المتبادلة لعملاء الواجهة البرمجية | stub | `py:kazsocial.modules.security.ports:WebGuardPort.verify_client_certificate` |
 | `security.mtls.outbound` | Client certificates on outbound calls | شهادات العميل في الاتصالات الصادرة | stub | `py:kazsocial.modules.security.ports:ClientCertificate` |
 | `security.rate_limit.api` | API rate limits | حدود معدل الواجهة البرمجية | stub | `py:kazsocial.config.security:ApiRateLimits` |
-| `security.rate_limit.memory` | In-process rate limiter | محدِّد معدل داخل العملية | stub | `py:kazsocial.modules.security.adapters.rate_limit:InProcessRateLimiter` |
+| `security.rate_limit.memory` | In-process rate limiter | محدِّد معدل داخل العملية | wired | `py:kazsocial.modules.security.adapters.rate_limit:InProcessRateLimiter` |
 | `security.rate_limit.redis` | Rate limiter on Redis or Valkey | محدِّد معدل على Redis أو Valkey | stub | `py:kazsocial.modules.security.adapters.rate_limit:RedisRateLimiter` |
 | `security.rate_limit.sign_in` | Sign-in rate limits | حدود معدل تسجيل الدخول | stub | `py:kazsocial.config.security:SignInRateLimits` |
 | `security.read_url.pinned` | Read a web page through the pinned fetch | قراءة صفحة ويب عبر الجلب المثبّت | stub | `py:kazsocial.modules.security.adapters.http:PinnedPageReader` |
