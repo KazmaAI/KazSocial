@@ -403,6 +403,9 @@ class ConnectedAccount:
     Its tokens never live here: the network module keeps them in the vault.
     """
 
+    __columns__: ClassVar[dict[str, str]] = {
+        "address_shared": "webhook_shared", "closed": "withdrawn_at"}
+
     id: ConnectedAccountId
     workspace_id: WorkspaceId
     network: NetworkId

@@ -116,8 +116,8 @@ class PostgresNotificationStore(Adapter, NotificationStore):
             return ()
         rows = await self._rows(
             ctx,
-            "select m.id from members m where m.tenant_id = %s "
-            f"and kazsocial_member_active(m.tenant_id, m.id) and {where}",
+            "select m.id from kazsocial_member_ids(%s) as m "
+            f"where kazsocial_member_active(m.tenant_id, m.id) and {where}",
             (ctx.tenant_id, *values),
         )
         return tuple(MemberId(row["id"]) for row in rows)

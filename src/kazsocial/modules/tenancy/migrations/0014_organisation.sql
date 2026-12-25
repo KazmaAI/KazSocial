@@ -381,22 +381,19 @@ begin
     perform kazsocial_require_database_owner();
     perform kazsocial_access_lock(p_tenant);
     select status, delete_after into v_status, v_due
-        from tenants where id = p_tenant for update;
+        from kazsocial_locked_tenant(p_tenant);
     -- A suspended organisation is not purged: its members cannot cancel.
     if v_status is distinct from 'deleted'
        and (v_status is distinct from 'active' or v_due is null or v_due > now()) then
         raise exception 'No deletion is due. لا يوجد حذف حان موعده.' using errcode = 'KZ010';
     end if;
-    if kazsocial_tenant_on_hold(p_tenant) then
-        raise exception 'A legal hold keeps this organisation. حجز قانوني يحفظ هذه الجهة.'
-            using errcode = 'KZ009';
-    end if;
+    -- A legal hold refuses this change (privacy's trigger on tenants).
+    update tenants set status = 'deleted', deleted_at = now() where id = p_tenant;
     -- With no object store to empty, stored files would be left behind.
-    if not p_objects and exists (select 1 from media_objects where tenant_id = p_tenant) then
+    if not p_objects and kazsocial_tenant_has_files(p_tenant) then
         raise exception 'No object store to empty. لا يوجد مخزن ملفات لإفراغه.'
             using errcode = 'KZ008';
     end if;
-    update tenants set status = 'deleted', deleted_at = now() where id = p_tenant;
     perform kazsocial_audit_append(
         p_tenant, 'system', null, null, 'tenant.purge_begun', 'tenant', p_tenant::text,
         '{}'::jsonb, p_trace);
@@ -421,13 +418,12 @@ declare
 begin
     perform kazsocial_require_database_owner();
     perform kazsocial_access_lock(p_tenant);
-    if not exists (select 1 from tenants where id = p_tenant and status = 'deleted') then
+    if (kazsocial_locked_tenant(p_tenant)).status is distinct from 'deleted' then
         raise exception 'No deletion is waiting. لا يوجد حذف مجدول.' using errcode = 'KZ010';
     end if;
-    if kazsocial_tenant_on_hold(p_tenant) then
-        raise exception 'A legal hold keeps this organisation. حجز قانوني يحفظ هذه الجهة.'
-            using errcode = 'KZ009';
-    end if;
+    -- Nothing changes here. It asks every guard on a deleted organisation before
+    -- any row goes, the holds themselves among them.
+    update tenants set deleted_at = deleted_at where id = p_tenant;
     select coalesce(array_agg(user_id), '{}') into v_users
         from members where tenant_id = p_tenant;
     loop

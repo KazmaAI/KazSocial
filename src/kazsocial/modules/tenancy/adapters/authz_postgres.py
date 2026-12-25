@@ -222,7 +222,8 @@ class PostgresRoleStore(Adapter, RoleStore):
         return permission in await self.permissions_of(ctx, principal, (permission,), scope)
 
     async def permissions_of(
-        self, ctx: Context, principal: Principal, permissions: tuple[str, ...], scope: Scope
+        self, ctx: Context, principal: Principal, permissions: tuple[str, ...] | None,
+        scope: Scope,
     ) -> frozenset[str]:
         """Judged by the database, so a right taken back counts at once. Members only."""
         if principal.kind is not PrincipalKind.MEMBER:
@@ -234,7 +235,8 @@ class PostgresRoleStore(Adapter, RoleStore):
             self, ctx,
             "select p from unnest(cast(%s as text[])) as p "
             "where kazsocial_member_may(%s, %s, p, cast(%s as uuid))",
-            (list(permissions), ctx.tenant_id, principal.id, workspace),
+            (list(PERMISSIONS if permissions is None else permissions),
+             ctx.tenant_id, principal.id, workspace),
         )
         return frozenset(str(row["p"]) for row in rows)
 

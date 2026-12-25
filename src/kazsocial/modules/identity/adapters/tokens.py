@@ -15,6 +15,7 @@ from kazsocial.kernel.ids import UserId, new_id
 from kazsocial.kernel.base import Adapter, tenantless
 from kazsocial.modules.identity.adapters.calls import run, value
 from kazsocial.modules.identity.ports import OneTimeTokenPort, TokenPurpose
+from kazsocial.modules.security.ports import pbkdf2_sha256
 
 #: Wrong answers before a code's challenge is dead.
 _CODE_TRIES = 5
@@ -27,8 +28,8 @@ def _digest(token: str) -> str:
 
 def _code_digest(challenge: UUID, code: str) -> str:
     """A code is short, so its hash is slow and salted with its challenge."""
-    return hashlib.pbkdf2_hmac(
-        "sha256", code.encode("utf-8", "surrogatepass"), challenge.bytes, 600_000).hex()
+    return pbkdf2_sha256(
+        code.encode("utf-8", "surrogatepass"), challenge.bytes, 600_000).hex()
 
 
 def _seconds(valid_for: timedelta) -> int:
