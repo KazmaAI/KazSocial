@@ -47,9 +47,9 @@ calling it raises `NotWired`.
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 24 | 20 | 4 |
-| networks.x | 591 | 6 | 585 |
+| networks.x | 591 | 7 | 584 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2736** | **214** | **2522** |
+| **all** | **2736** | **215** | **2521** |
 
 ## core
 
@@ -2610,7 +2610,7 @@ calling it raises `NotWired`.
 | `x.api.policy.quota` | Local post and read caps | الحدود المحلية للنشر والقراءة | stub | `py:kazsocial.modules.networks.x.ports:XQuotaPolicy` |
 | `x.api.policy.rate_limit` | Rate-limit waiting policy | سياسة الانتظار عند حدود المعدل | stub | `py:kazsocial.modules.networks.x.ports:XRateLimitPolicy` |
 | `x.api.quota.ledger_postgres` | Post ledger: quota and duplicates (Postgres) | سجل المنشورات: الحصة والتكرار (Postgres) | wired | `py:kazsocial.modules.networks.x.adapters.quota_ledger:PostgresXQuotaLedger` |
-| `x.api.rate_limit.local` | Rate limiter from X's headers | محدِّد المعدل من ترويسات X | stub | `py:kazsocial.modules.networks.x.adapters.rate_limit:HeaderRateLimiter` |
+| `x.api.rate_limit.local` | Rate limiter from X's headers | محدِّد المعدل من ترويسات X | wired | `py:kazsocial.modules.networks.x.adapters.rate_limit:HeaderRateLimiter` |
 | `x.api.rate_limit.shared` | Rate limiter shared by every worker | محدِّد معدل مشترك بين كل العمليات | stub | `py:kazsocial.modules.networks.x.adapters.rate_limit:SharedRateLimiter` |
 | `x.api.records.postgres` | Store of X integration state | مخزن حالة التكامل مع X | stub | `py:kazsocial.modules.networks.x.adapters.records:PostgresXIntegrationRecords` |
 | `x.api.reject_chat_group_admin_request` | Reject an Admin Request in a Chat Group Conversation | رفض طلب صلاحيات المسؤول في محادثة دردشة جماعية | stub | `xop:rejectChatGroupAdminRequest` |

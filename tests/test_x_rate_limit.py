@@ -129,6 +129,16 @@ def test_a_new_window_does_not_let_more_than_the_limit_go(limiter, clock) -> Non
     assert limiter.before().wait_seconds == 0
 
 
+def test_an_answer_from_a_window_that_is_over_frees_nothing(limiter, clock) -> None:
+    limiter.policy(headroom=0)
+    old = _headers(clock, 9, limit=1, seconds=60)
+    limiter.observe(_headers(clock, 0, limit=1, seconds=60))
+    clock.pass_(seconds=62)
+    assert limiter.before().wait_seconds == 0
+    limiter.observe(old)
+    assert limiter.before().wait_seconds > 0
+
+
 def test_a_late_answer_of_an_old_window_changes_nothing(limiter, clock) -> None:
     limiter.observe(_headers(clock, 0, seconds=900))
     limiter.observe(_headers(clock, 9, seconds=60))
