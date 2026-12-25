@@ -36,7 +36,7 @@ class ScriptLanguageDetector(Adapter, LanguageDetectorPort):
     option_id = "model.language.script"
 
     async def detect_language(self, ctx: Context, text: str) -> DetectedLanguage:
-        """The script most words are in; ``""`` when there are no words. Latin is English only with an English word, else unknown."""
+        """The script most words are in. Latin with no English word, and no words, give ``""``."""
         words = _WORD.findall(_ADDRESS.sub(" ", text))
         arabic = sum(1 for word in words if _ARABIC.match(word))
         latin = len(words) - arabic
@@ -46,7 +46,8 @@ class ScriptLanguageDetector(Adapter, LanguageDetectorPort):
         most, least = (arabic, latin) if is_arabic else (latin, arabic)
         english = not is_arabic and any(word.lower() in _ENGLISH for word in words)
         return DetectedLanguage(
-            "ar" if is_arabic else "en" if english else "", most / len(words), "Arab" if is_arabic else "Latn",
+            "ar" if is_arabic else "en" if english else "", most / len(words),
+            "Arab" if is_arabic else "Latn",
             mixed=least >= _SECOND and least * 4 >= len(words))
 
 
