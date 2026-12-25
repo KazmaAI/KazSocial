@@ -1145,8 +1145,7 @@ What you return is applied as a deletion by webhook: `DeletionKind.CONTENT`
 names a message, `PERSON` the person's platform id. Raise on any failure: it
 deletes nothing and moves no mark. `CredentialsRefused` asks for a new sign-in,
 and one account's read has 15 seconds. A network that reports deletions by
-webhook leaves `deletions` unwired. *`build_runtime` does not yet give the job
-its part (`host`); until it does, nothing is asked.*
+webhook leaves `deletions` unwired.
 
 **A reply refused before anybody was asked.** A floor, a closed reply window, a
 governor rule or a missing approval desk can end a matched flow before anyone is
@@ -1658,8 +1657,6 @@ JOBS = (Job("place.tidy", 3600, _tidy, option_id="place.network"),)
   `delivers_nothing=True` on a token renewal or a query sent by POST. Sending is
   the governor's. This holds for the core's client only (see "What the core
   cannot stop").
-- *`build_runtime` does not yet lend `adapters`, `http` and `secrets`; until it
-  does, a job has `database`.*
 
 ### The effect journal, the permit, and the governor
 
@@ -3570,7 +3567,7 @@ own; the module records the platform's terms and its data duties in
 ### The supported composition
 
 Do not assemble the runtime by hand. `build_runtime` in
-[src/kazsocial/composition.py](../src/kazsocial/composition.py) builds the whole
+[src/kazsocial/composition](../src/kazsocial/composition/__init__.py) builds the whole
 runtime from the installed modules and a documented set of dependencies:
 the stores, the governor, the effect service, the drafting service, the flow
 loop, the `Host`, the one worker, and one desk per chat connection.
