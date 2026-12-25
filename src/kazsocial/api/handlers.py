@@ -417,7 +417,26 @@ async def members(deps, r):
 
 @route("GET", "members/{id}")
 async def member(deps, r):
-    return reply(await _reads(deps, r, "members").member(r.ctx, r.id()))
+    return shown(await _reads(deps, r, "members").member(r.ctx, r.id()))
+
+
+async def _member_version(deps, r) -> str:
+    return tag(await _reads(deps, r, "members").member(r.ctx, r.id()))
+
+
+@route("PATCH", "members/{id}", version=_member_version)
+async def change_member(deps, r):
+    """Name or kind."""
+    data = r.json()
+    if not data or not all(isinstance(v, str) and len(v) <= 200 for v in data.values()):
+        raise ApiError(400, "field.invalid")
+    service = _need(deps, r, "member_service")
+    return reply(await service.change_member(r.ctx, r.id(), data))
+
+
+@route("POST", "invitations/{id}/resend")
+async def resend(deps, r):
+    return reply(await _need(deps, r, "member_service").resend_invitation(r.ctx, r.id()))
 
 
 @route("POST", "members/{id}/suspend")

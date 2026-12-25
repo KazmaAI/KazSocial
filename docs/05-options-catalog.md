@@ -12,7 +12,7 @@ calling it raises `NotWired`.
 | Area | Options | Wired | Stub |
 |---|---:|---:|---:|
 | core | 19 | 17 | 2 |
-| tenancy | 151 | 59 | 92 |
+| tenancy | 152 | 61 | 91 |
 | identity | 158 | 35 | 123 |
 | agent | 75 | 53 | 22 |
 | behaviour | 54 | 25 | 29 |
@@ -27,7 +27,7 @@ calling it raises `NotWired`.
 | jobs | 40 | 0 | 40 |
 | effects | 9 | 6 | 3 |
 | security | 58 | 11 | 47 |
-| privacy | 45 | 18 | 27 |
+| privacy | 46 | 19 | 27 |
 | audit | 22 | 10 | 12 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 23 | 582 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2840** | **683** | **2157** |
+| **all** | **2842** | **686** | **2156** |
 
 ## core
 
@@ -152,7 +152,7 @@ calling it raises `NotWired`.
 | `tenancy.invitations.bulk` | Invite many at once | دعوة عدة أشخاص معًا | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.bulk_invite` |
 | `tenancy.invitations.email` | Invite by email | الدعوة عبر البريد الإلكتروني | wired | `py:kazsocial.modules.tenancy.services.members:MemberService.invite_by_email` |
 | `tenancy.invitations.link` | Invite by link | الدعوة عبر رابط | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.create_invite_link` |
-| `tenancy.invitations.resend` | Resend invitations | إعادة إرسال الدعوات | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.resend_invitation` |
+| `tenancy.invitations.resend` | Resend invitations | إعادة إرسال الدعوات | wired | `py:kazsocial.modules.tenancy.services.members:MemberService.resend_invitation` |
 | `tenancy.invitations.revoke` | Revoke invitations | إلغاء الدعوات | wired | `py:kazsocial.modules.tenancy.services.members:MemberService.revoke_invitation` |
 | `tenancy.join_requests.create` | Ask to join | طلب الانضمام | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.request_to_join` |
 | `tenancy.join_requests.decide` | Decide join requests | البتّ في طلبات الانضمام | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.decide_join_request` |
@@ -163,6 +163,7 @@ calling it raises `NotWired`.
 | `tenancy.kind.non_profit` | Non-profit organisations | المنظمات غير الربحية | stub | `py:kazsocial.modules.tenancy.ports:TenantKind.NON_PROFIT` |
 | `tenancy.member_kind.agency` | Agency partners | الوكالات الشريكة | stub | `py:kazsocial.modules.tenancy.ports:MemberKind.AGENCY_PARTNER` |
 | `tenancy.member_kind.guest` | Guest members (outside reviewers) | أعضاء ضيوف (مراجعون من الخارج) | stub | `py:kazsocial.modules.tenancy.ports:MemberKind.GUEST` |
+| `tenancy.members.change` | Change a member | تعديل عضو | wired | `py:kazsocial.modules.tenancy.services.members:MemberService.change_member` |
 | `tenancy.members.offboard` | Offboard members and hand over their work | إنهاء عضوية الأعضاء وتسليم أعمالهم | wired | `py:kazsocial.modules.tenancy.services.members:MemberService.offboard` |
 | `tenancy.members.org_unit` | Place members in units | إلحاق الأعضاء بالوحدات | stub | `py:kazsocial.modules.tenancy.services.members:MemberService.set_unit` |
 | `tenancy.members.reactivate` | Reactivate members | إعادة تفعيل الأعضاء | wired | `py:kazsocial.modules.tenancy.services.members:MemberService.reactivate` |
@@ -1315,6 +1316,7 @@ calling it raises `NotWired`.
 | `privacy.dsr.receive` | Receive a data subject request | استلام طلب صاحب البيانات | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.receive` |
 | `privacy.dsr.records` | Data subject request records | سجلات طلبات أصحاب البيانات | stub | `table:data_subject_requests` |
 | `privacy.dsr.rectify` | Right to rectification | حق التصحيح | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.rectify` |
+| `privacy.dsr.refuse` | Refuse a data subject request | رفض طلب صاحب البيانات | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.refuse` |
 | `privacy.dsr.restrict` | Right to restrict processing | حق تقييد المعالجة | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.restrict` |
 | `privacy.dsr.verify_identity` | Verify the requester | التحقق من هوية مقدّم الطلب | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.verify_identity` |
 | `privacy.erasure.tables` | Register-driven erasure of Postgres tables | محو بيانات جداول بوستغريس وفق سجل الجداول | stub | `py:kazsocial.modules.privacy.adapters.privacy:PostgresTableEraser` |

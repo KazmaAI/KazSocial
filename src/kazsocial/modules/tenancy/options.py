@@ -388,6 +388,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Resend invitations', 'إعادة إرسال الدعوات'),
         'py:kazsocial.modules.tenancy.services.members:MemberService.resend_invitation',
+        status=Status.WIRED,
     ),
     Option(
         'tenancy.invitations.revoke',
@@ -420,6 +421,13 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Auto-join through a verified domain', 'الانضمام التلقائي عبر نطاق موثّق'),
         'py:kazsocial.modules.tenancy.services.members:MemberService.join_by_domain',
+    ),
+    Option(
+        'tenancy.members.change',
+        _M,
+        B('Change a member', 'تعديل عضو'),
+        'py:kazsocial.modules.tenancy.services.members:MemberService.change_member',
+        status=Status.WIRED,
     ),
     Option(
         'tenancy.members.suspend',

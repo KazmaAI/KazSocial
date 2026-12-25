@@ -94,6 +94,11 @@ OPTIONS: tuple[Option, ...] = (
         status=Status.WIRED,
     ),
     Option(
+        "privacy.dsr.refuse", _M, B("Refuse a data subject request", "رفض طلب صاحب البيانات"),
+        "py:kazsocial.modules.privacy.services.subjects:DataSubjectService.refuse",
+        status=Status.WIRED,
+    ),
+    Option(
         "privacy.dsr.verify_identity", _M, B("Verify the requester", "التحقق من هوية مقدّم الطلب"),
         "py:kazsocial.modules.privacy.services.subjects:DataSubjectService.verify_identity",
         status=Status.WIRED,

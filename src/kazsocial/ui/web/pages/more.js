@@ -10,9 +10,6 @@ import { button, card, dialog, empty, failed, loading, name, notice } from "../p
 const LATER = new Set([
   "DELETE /v1/moderation/policies/{id}",
   "DELETE /v1/blocklists/{id}",
-  "PATCH /v1/members/{id}",
-  "POST /v1/invitations/{id}/resend",
-  "POST /v1/privacy/requests/{id}/refuse",
 ]);
 
 export const offered = (key) => !LATER.has(key);
