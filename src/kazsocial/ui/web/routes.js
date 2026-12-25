@@ -21,6 +21,9 @@ import { rules } from "./pages/rules.js";
 import { members, invitations, workspaces, settings, apiKeys } from "./pages/organisation.js";
 import { privacy, audit } from "./pages/privacy.js";
 import { setup, setupDone } from "./pages/setup.js";
+import { calendar } from "./pages/calendar.js";
+import { compose } from "./pages/compose.js";
+import { published } from "./pages/published.js";
 
 export const ROUTES = [
   { path: "/", page: "dashboard", title: "page.home", access: "member", menu: true, render: home },
@@ -37,6 +40,12 @@ export const ROUTES = [
     probe: "/v1/approval-requests?limit=1", render: approvals },
   { path: "/approvals/{id}", page: "approval", title: "page.approval", access: "member",
     render: approval },
+  { path: "/compose", page: "compose", title: "page.compose", access: "member", menu: true,
+    probe: "/v1/x-accounts", render: compose },
+  { path: "/calendar", page: "calendar", title: "page.calendar", access: "member", menu: true,
+    probe: "/v1/x-accounts", render: calendar },
+  { path: "/published", page: "published", title: "page.published", access: "member", menu: true,
+    probe: "/v1/x-accounts", render: published },
   { path: "/drafts", page: "drafts", title: "page.drafts", access: "member", menu: true,
     probe: "/v1/x-accounts", render: drafts },
   { path: "/drafts/{id}", page: "draft", title: "page.draft", access: "member", render: draft },

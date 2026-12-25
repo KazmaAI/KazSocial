@@ -248,3 +248,15 @@ Still open:
 - A reply edited while it waits is asked about again, as before; an edited
   post is refused and submitted again.
 - Threads, several posts at once, campaigns and repeated posts: not built.
+
+## A member's own posts in the web
+
+- Routes: `api/publishing.py`. New migrations: governor 0041, conversations
+  0068, tenancy 0019. Screens `/compose`, `/calendar`, `/published`, looked at
+  in the built-in browser with made-up data only (desktop, and published on a
+  phone width).
+- Open: none of it has run against the server or a database. The delete button
+  shows to anyone who sees the list; the server refuses without `post.delete`.
+  A refused or rejected deletion tells nobody after the request is decided.
+  The agent's help is in the web page's language, with no persona chooser.
+

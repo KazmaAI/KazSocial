@@ -10,7 +10,7 @@ from kazsocial.api.handlers import _draft_tag, _need, route
 from kazsocial.api.http import ApiError, reply
 from kazsocial.kernel.errors import ConfigError, NotPermitted
 from kazsocial.kernel.i18n import Locale
-from kazsocial.modules.conversations.ports import DraftBrief, DraftState
+from kazsocial.modules.conversations.ports import DraftBrief, DraftState, PublicationState
 from kazsocial.modules.flows.ports import DeletionPending
 
 #: What a page of published and waiting words shows: never a private message.
@@ -89,7 +89,8 @@ async def _shown(service, ctx, found) -> dict:
 async def publications(deps, r):
     """Public posts and replies, newest first, with their words."""
     service = _need(deps, r, "drafts")
-    page = await service.publications(r.ctx, common.given(r, "account_id"), r.page())
+    page = await service.publications(
+        r.ctx, common.given(r, "account_id"), r.page(), states=desk._states(r, PublicationState))
     items = [await _shown(service, r.ctx, each) for each in page.items if each.action in _PUBLIC]
     return reply({"items": items, "next_cursor": page.next_cursor})
 
@@ -117,14 +118,15 @@ async def delete_publication(deps, r):
 async def calendar(deps, r):
     """What waits to go out for one account, with the time chosen for it."""
     service, flows = _need(deps, r, "drafts", "flows")
+    account_id = common.given(r, "account_id")
     found = await service.list(
-        r.ctx, common.given(r, "account_id"), r.page(),
+        r.ctx, account_id, r.page(),
         states=frozenset({DraftState.SUBMITTED, DraftState.APPROVED}))
     mine = [each for each in found.items if each.action in _PUBLIC]
-    times = await flows.send_times(r.ctx, tuple(each.id for each in mine))
+    zone, times = await flows.send_times(r.ctx, account_id, tuple(each.id for each in mine))
     items = [{
         "draft_id": each.id, "action": each.action, "state": each.state,
         "send_at": times.get(each.id), "current_version": each.current_version,
         **await _words(service, r.ctx, each.id),
     } for each in mine]
-    return reply({"items": items, "next_cursor": found.next_cursor})
+    return reply({"items": items, "next_cursor": found.next_cursor, "timezone": zone})

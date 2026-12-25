@@ -1077,24 +1077,29 @@ class FlowService:
         state = await self._waiting(ctx, await self._store.get_run(ctx, run_id))
         return state.request_id or run_id
 
-    async def send_times(self, ctx: Context, draft_ids: tuple[DraftId, ...]) -> dict:
-        """The time chosen for each of these drafts that still waits for one.
+    async def send_times(
+        self, ctx: Context, account_id, draft_ids: tuple[DraftId, ...],
+    ) -> tuple[str, dict]:
+        """The account's workspace zone, and the time chosen for each draft that waits for one.
 
-        The caller passes only drafts this member may see.
+        The caller passes only an account and drafts this member may see.
         """
-        if not draft_ids:
-            return {}
+        account = await self._conversations.get_account(ctx, account_id)
 
         async def work(session):
-            return await session.fetch_all(
+            zone = await session.fetch_value(
+                "select kazsocial_workspace_timezone(%s, %s)",
+                (ctx.tenant_id, account.workspace_id),
+            )
+            rows = await session.fetch_all(
                 "select draft_id, send_at from flow_runs where tenant_id = %s "
                 "and draft_id = any(%s::uuid[]) and status = 'waiting_for_approval' "
                 "and send_at is not null",
                 (ctx.tenant_id, list(draft_ids)),
             )
+            return zone or "UTC", {row["draft_id"]: row["send_at"] for row in rows}
 
-        rows = await flow_sql._db(self._store).transaction(ctx, work)
-        return {row["draft_id"]: row["send_at"] for row in rows}
+        return await flow_sql._db(self._store).transaction(ctx, work)
 
     async def set_send_time(self, ctx: Context, draft_id: DraftId, send_at: datetime) -> None:
         """Change a submitted reply's time, until it begins."""

@@ -31,7 +31,7 @@ calling it raises `NotWired`.
 | audit | 22 | 10 | 12 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
-| ui | 191 | 32 | 159 |
+| ui | 191 | 35 | 156 |
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 87 | 4 | 83 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 23 | 582 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2841** | **686** | **2155** |
+| **all** | **2841** | **689** | **2152** |
 
 ## core
 
@@ -1556,14 +1556,14 @@ calling it raises `NotWired`.
 | `ui.page.branding` | Branding | الهوية البصرية | stub | `py:kazsocial.ui.pages:Pages.branding` |
 | `ui.page.breaches` | Data breach register | سجل حوادث خرق البيانات | stub | `py:kazsocial.ui.pages:Pages.breaches` |
 | `ui.page.budgets` | Model budgets | ميزانيات النماذج | stub | `py:kazsocial.ui.pages:Pages.budgets` |
-| `ui.page.calendar` | Content calendar | تقويم المحتوى | stub | `py:kazsocial.ui.pages:Pages.calendar` |
+| `ui.page.calendar` | Content calendar | تقويم المحتوى | wired | `py:kazsocial.ui.pages:Pages.calendar` |
 | `ui.page.calendars` | Calendars and holidays | التقاويم والعطل | stub | `py:kazsocial.ui.pages:Pages.calendars` |
 | `ui.page.campaign` | Campaign | الحملة | stub | `py:kazsocial.ui.pages:Pages.campaign` |
 | `ui.page.campaigns` | Campaigns | الحملات | stub | `py:kazsocial.ui.pages:Pages.campaigns` |
 | `ui.page.channels` | Chat apps | تطبيقات المحادثة | wired | `py:kazsocial.ui.pages:Pages.channels` |
 | `ui.page.choose_organisation` | Choose an organisation | اختيار جهة | wired | `py:kazsocial.ui.pages:Pages.choose_organisation` |
 | `ui.page.communities` | Communities and Spaces | المجتمعات والمساحات الصوتية | stub | `py:kazsocial.ui.pages:Pages.communities` |
-| `ui.page.compose` | Compose | كتابة منشور | stub | `py:kazsocial.ui.pages:Pages.compose` |
+| `ui.page.compose` | Compose | كتابة منشور | wired | `py:kazsocial.ui.pages:Pages.compose` |
 | `ui.page.consents` | Consent records | سجلات الموافقة | stub | `py:kazsocial.ui.pages:Pages.consents` |
 | `ui.page.conversation` | Conversation | المحادثة | stub | `py:kazsocial.ui.pages:Pages.conversation` |
 | `ui.page.crisis_modes` | Crisis modes | أوضاع الأزمات | stub | `py:kazsocial.ui.pages:Pages.crisis_modes` |
@@ -1632,7 +1632,7 @@ calling it raises `NotWired`.
 | `ui.page.privacy_requests` | Data subject requests | طلبات أصحاب البيانات | stub | `py:kazsocial.ui.pages:Pages.privacy_requests` |
 | `ui.page.processing_records` | Record of processing | سجل أنشطة المعالجة | stub | `py:kazsocial.ui.pages:Pages.processing_records` |
 | `ui.page.prompts` | Prompts | الموجّهات | stub | `py:kazsocial.ui.pages:Pages.prompts` |
-| `ui.page.published` | Published posts | المنشورات الصادرة | stub | `py:kazsocial.ui.pages:Pages.published` |
+| `ui.page.published` | Published posts | المنشورات الصادرة | wired | `py:kazsocial.ui.pages:Pages.published` |
 | `ui.page.reports` | Reports | التقارير | stub | `py:kazsocial.ui.pages:Pages.reports` |
 | `ui.page.reset_password` | Set a new password | تعيين كلمة مرور جديدة | wired | `py:kazsocial.ui.pages:Pages.reset_password` |
 | `ui.page.retention` | Retention | الاحتفاظ بالبيانات | stub | `py:kazsocial.ui.pages:Pages.retention` |
