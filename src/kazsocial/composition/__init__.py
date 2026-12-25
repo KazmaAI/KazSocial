@@ -1062,7 +1062,7 @@ class Runtime:
     #: X's parts by name; empty when X is off.
     x: Mapping[str, object] = field(default_factory=dict)
     #: What is not configured, and why.
-    off: Mapping[str, str] = field(default_factory=dict)
+    off: Mapping[str, tuple[str, str]] = field(default_factory=dict)
     started: bool = False
 
     @property
@@ -1177,7 +1177,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
             "Give module_config or a built registry, not both. "
             "أعط module_config أو سجلا مبنيا، لا الاثنين."
         )
-    off: dict[str, str] = {}
+    off: dict[str, tuple[str, str]] = {}
     models = needs.models
     if models is None:
         models = _OrganisationModels(
@@ -1234,28 +1234,28 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     )
     knowledge = _build_part(off, "knowledge", lambda: _knowledge(needs, models, http))
     if knowledge is not None and "ingest" not in knowledge:
-        off["knowledge uploads"] = "they need a file store and a malware scanner"
+        off["knowledge uploads"] = (
+            "they need a file store and a malware scanner",
+            "يحتاج إلى مخزن ملفات وماسح للبرمجيات الخبيثة")
     x = {}
     factory = needs.xdk_client
     if factory is None and x_client is not None:
         factory = x_client.xdk_client
     if factory is None:
-        off["X sign-in"] = "no X client factory is given"
+        off["X sign-in"] = ("no X client factory is given", "لم يُعط مصنع عميل X")
     else:
         x = _build_part(
             off, "X", lambda: _x_parts(needs, secrets, store, tenant_routes, factory),
         ) or {}
     if needs.objects is None:
-        off["files"] = "no object store is configured"
-    for part, why in off.items():
-        logger.warning("Off: %s. %s.", part, why)
+        off["files"] = _NO_FILES
     behaviour = _build_part(off, "behaviour", lambda: _behaviour(needs, models))
     audit = _build_part(off, "audit", lambda: AuditService(
         PostgresAuditLog({"database": needs.database})))
     # Outside _build_part: a wired eraser left out stops the start.
     privacy = _privacy_parts(needs, store, flow_store)
     if not privacy:
-        off["consent and requests"] = "no master key file is given"
+        off["consent and requests"] = ("no master key file is given", "لم يُعط ملف المفتاح الرئيسي")
     approvals = ApprovalService(
         PostgresApprovalStore(config), PostgresRoleStore(config), None, {},
         database=needs.database, drafts=store, revise=directory._revise, limit=directory._limit)
@@ -1317,6 +1317,10 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     metrics = _build_part(off, "numbers", lambda: MetricsService(
         PostgresAnalyticsStore(config), ModelSentiment({"models": models}),
         ModelTopics({"models": models}), None, counts=PostgresCounts(config)))
+    rules = _build_part(off, "rules", lambda: _rule_services(
+        policies, moderation, store, needs.registries, PostgresApprovalStore(config),
+    )) or {}
+    _say_off(off)
     return Runtime(
         inbox=inbox, metrics=metrics,
         database=needs.database, registry=registry, store=store, journal=journal,
@@ -1326,9 +1330,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         notifications=notifications, jobs=jobs, models=models, moderation=checks,
         knowledge=knowledge, behaviour=behaviour, audit=audit,
         privacy=privacy, x=x, x_client=x_client, off=off, policy_store=policies,
-        objects=needs.objects, rules=_build_part(off, "rules", lambda: _rule_services(
-            policies, moderation, store, needs.registries, PostgresApprovalStore(config),
-        )) or {},
+        objects=needs.objects, rules=rules,
     )
 
 
@@ -1354,13 +1356,28 @@ def _rule_services(policies, moderation, people, registries, approvals=None) -> 
     }
 
 
+_NO_FILES = ("no object store is configured", "لم يُضبط مخزن ملفات")
+_PART_NAMES = {
+    "knowledge": "المعرفة", "knowledge uploads": "رفع ملفات المعرفة", "X": "منصة X",
+    "X sign-in": "تسجيل الدخول إلى X", "files": "الملفات", "behaviour": "صوت الجهة",
+    "audit": "سجل التدقيق", "consent and requests": "الموافقات والطلبات", "agent": "الوكيل",
+    "periodic jobs": "المهام الدورية", "rules": "القواعد", "numbers": "الأرقام",
+}
+
+
+def _say_off(off: Mapping[str, tuple[str, str]]) -> None:
+    """Each part that does not run, and why, in both languages."""
+    for name, (en, ar) in off.items():
+        logger.warning("Off: %s. %s. متوقف: %s. %s.", name, en, _PART_NAMES.get(name, name), ar)
+
+
 def _build_part(off: dict, name: str, build):
     """A part, or None with its line: one that cannot be built never stops the rest."""
     try:
         return build()
     except Exception as exc:
-        off[name] = f"it could not be built ({type(exc).__name__})"
-        logger.warning("Off: %s. %s.", name, off[name])
+        kind = type(exc).__name__
+        off[name] = (f"it could not be built ({kind})", f"تعذر بناؤه ({kind})")
         return None
 
 

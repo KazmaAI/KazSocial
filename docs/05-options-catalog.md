@@ -18,7 +18,7 @@ calling it raises `NotWired`.
 | behaviour | 54 | 25 | 29 |
 | memory | 102 | 50 | 52 |
 | knowledge | 102 | 45 | 57 |
-| models | 107 | 26 | 81 |
+| models | 107 | 27 | 80 |
 | tools | 43 | 4 | 39 |
 | moderation | 89 | 21 | 68 |
 | channels | 104 | 23 | 81 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 22 | 583 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2823** | **657** | **2166** |
+| **all** | **2823** | **658** | **2165** |
 
 ## core
 
@@ -767,7 +767,7 @@ calling it raises `NotWired`.
 | `model.language.fasttext` | fastText language identification | تحديد اللغة بنموذج fastText | stub | `py:kazsocial.modules.models.adapters.language:FastTextLanguageDetector` |
 | `model.language.lingua` | Lingua language detection | تحديد اللغة بمكتبة Lingua | stub | `py:kazsocial.modules.models.adapters.language:LinguaLanguageDetector` |
 | `model.language.model` | Language and dialect by a model | تحديد اللغة واللهجة بنموذج | stub | `py:kazsocial.modules.models.adapters.language:ModelLanguageDetector` |
-| `model.language.script` | Language by script | تحديد اللغة من نوع الحروف | stub | `py:kazsocial.modules.models.adapters.language:ScriptLanguageDetector` |
+| `model.language.script` | Language by script | تحديد اللغة من نوع الحروف | wired | `py:kazsocial.modules.models.adapters.language:ScriptLanguageDetector` |
 | `model.policy.local_only` | Local-only mode | وضع النماذج المحلية فقط | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.local_only` |
 | `model.policy.pii_redaction` | Personal data hidden from outside models | إخفاء البيانات الشخصية عن النماذج الخارجية | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.redact_for_outside` |
 | `model.policy.residency` | Processing region | منطقة المعالجة | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.enforce_residency` |

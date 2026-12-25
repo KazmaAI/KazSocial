@@ -553,6 +553,9 @@ class AgentRuntime:
             found = await self._part(
                 opened, "language", self._language.detect(ctx, opened.message))
             asker = (found.code or "").lower() if found is not None else ""
+            unsure = found is not None and not asker.startswith(("ar", "en"))
+            if unsure and policy is ReplyLanguagePolicy.MATCH_ASKER:
+                opened.reasons.add("language")  # not sure whom to match: a person looks
         chosen = None
         if self._language is None:
             opened.reasons.add("language")

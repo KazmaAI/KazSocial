@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
+from kazsocial.modules.storage.services.migrations import discover as discover_migrations
 from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 from kazsocial.modules.governor.ports import ApprovalMode, ApprovalPolicy, ApprovalPolicyId
 from kazsocial.modules.observability.adapters.logs import JsonLogging
@@ -162,12 +163,37 @@ def _dsn_config(config: Mapping, *, owner: bool = False) -> dict[str, object]:
     database = config.get("database", {})
     user = database.get("owner_user", "kazsocial_owner") if owner else database.get(
         "user", "kazsocial_app")
-    password = _secret_file(database.get("owner_password_file" if owner else "password_file"))
+    key = "owner_password_file" if owner else "password_file"
+    if not database.get(key):
+        raise ConfigError(_say(
+            f"'database.{key}' is missing from the settings file.",
+            f"‏'database.{key}' مفقود من ملف الإعداد."))
+    password = _secret_file(database[key])
     dsn = connection_string(
         host=database.get("host", "localhost"), port=database.get("port", 5432),
         dbname=database.get("name", "kazsocial"),
         sslmode=database.get("sslmode", "verify-full"), user=user, password=password)
     return {"dsn_ref": "secret://database", "secrets": _Connection(dsn)}
+
+
+async def check_schema(config: Mapping) -> None:
+    """Refuse to start on a database that does not fit this version. Nothing is changed."""
+    migrator = PostgresMigrator(_dsn_config(config))
+    applied = {(record.source, record.version) for record in await migrator.applied()}
+    files = discover_migrations(modules=loader.find_modules())
+    known = {(item.source, item.version) for item in files}
+    if applied - known:
+        raise ConfigError(_say(
+            "The database was migrated by a newer version of KazSocial. Run that version.",
+            "رحّل إصدار أحدث من KazSocial قاعدة البيانات. شغّل ذلك الإصدار."))
+    if known - applied:
+        raise ConfigError(_say(
+            "The database is older than this version of KazSocial. Run migrate first.",
+            "قاعدة البيانات أقدم من هذا الإصدار من KazSocial. شغّل migrate أولا."))
+    if await migrator.verify():
+        raise ConfigError(_say(
+            "A migration differs from the one that was applied. Run the version that was installed.",
+            "ترحيل يختلف عما طُبّق. شغّل الإصدار الذي ثُبّت."))
 
 
 def _runtime_needs(config: Mapping, database, modules, registries, vault) -> RuntimeNeeds:
@@ -393,7 +419,9 @@ def web_parts(config: Mapping) -> dict[str, object]:
     totp = BuiltinTotp({**base, "secrets": vault})
     limiter = InProcessRateLimiter({})
     mail = None
-    if config.get("mail"):
+    if not config.get("mail"):
+        logger.warning("Off: mail. No mail server is set. متوقف: البريد. لم يُضبط خادم بريد.")
+    else:
         mail = SmtpMail({
             **config["mail"], "link_base": str(config["public_url"]), "secrets": vault,
             "users": users,
@@ -485,6 +513,7 @@ async def operate(command: str, config: Mapping, args: Mapping[str, str], ask, s
     if command == "restore-forgets":
         await _restore_forgets(config, show)
         return
+    await check_schema(config)
     database, vault, runtime = _open_parts(config)
 
     def secret(prompt: str) -> str:
