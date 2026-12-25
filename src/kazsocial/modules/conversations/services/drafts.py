@@ -483,12 +483,48 @@ class DraftService:
         await database.transaction(ctx, work)
 
     async def publication(self, ctx: Context, publication_id: PublicationId) -> Publication:
-        """One publication."""
-        not_wired("conversations.publication.get")
+        """One publication, when the member sees the account's posts."""
+        database = access.database_of(self._database, "conversations.publication.get")
+
+        async def work(session):
+            row = await session.fetch_one(
+                "select * from conv_publications where tenant_id = %s and id = %s",
+                (ctx.tenant_id, publication_id),
+            )
+            if row is None:
+                raise access.missing("publication")
+            await access.require(session, ctx, row["account_id"], "publication", ("post.view",))
+            return _publication(row)
+
+        return await database.transaction(ctx, work)
 
     async def publications(
         self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest, *,
         states: frozenset[PublicationState] = frozenset(),
     ) -> PageOf[Publication]:
         """Publications, newest first. Every state when *states* is empty."""
-        not_wired("conversations.publication.list")
+        database = access.database_of(self._database, "conversations.publication.list")
+        limit = min(max(page.limit, 1), _MOST_PER_PAGE)
+
+        async def work(session):
+            await access.require(session, ctx, account_id, "account", ("post.view",))
+            where, params = "where tenant_id = %s and account_id = %s", [ctx.tenant_id, account_id]
+            if states:
+                where += " and state = any(%s)"
+                params.append(sorted(state.value for state in states))
+            if page.cursor:
+                at, _, found = page.cursor.partition("|")
+                where += " and (created_at, id) < (%s, %s)"
+                params += [datetime.fromisoformat(at), found]
+            return await session.fetch_all(
+                f"select * from conv_publications {where} "
+                "order by created_at desc, id desc limit %s",
+                (*params, limit + 1),
+            )
+
+        rows = await database.transaction(ctx, work)
+        kept = rows[:limit]
+        after = None
+        if len(rows) > limit:
+            after = f"{kept[-1]['created_at'].isoformat()}|{kept[-1]['id']}"
+        return PageOf(tuple(_publication(row) for row in kept), after)

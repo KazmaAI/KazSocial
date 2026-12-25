@@ -86,12 +86,16 @@ def can_reply(capabilities) -> bool:
     )
 
 
-def card_words(version, locale, writer: str = "", *, new_post: bool = False) -> str:
+def card_words(
+    version, locale, writer: str = "", *, new_post: bool = False, delete: bool = False,
+) -> str:
     """The draft's words, that they are a new public post when they are, who
     wrote them when a member did, and why the agent asked for a person."""
     arabic_card = locale == Locale.AR
     if not version.needs_person:
         notes = []
+        if delete:
+            notes.append("حذف هذا المنشور" if arabic_card else "Delete this post")
         if new_post:
             notes.append("منشور عام جديد" if arabic_card else "A new public post")
         if writer:
@@ -915,9 +919,13 @@ class ApprovalDesk:
                 card_words(
                     version, locale, writer,
                     new_post=getattr(interaction, "new_post", False),
+                    delete=getattr(interaction, "deleting", False),
                 ), card_id, locale,
                 buttons=Capability.BUTTONS in capabilities,
-                edit=self._revise is not None and can_reply(capabilities),
+                edit=(
+                    self._revise is not None and can_reply(capabilities)
+                    and not getattr(interaction, "deleting", False)
+                ),
             ), expires_at=expires_at)
             chat = str(link.direct_chat_id)
             thread = await self._thread_of(

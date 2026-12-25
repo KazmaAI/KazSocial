@@ -798,6 +798,9 @@ class ProposedAction:
     #: The draft this action would send. An approval matches this id, its version and digest.
     draft_id: DraftId | None = None
     draft_version: int | None = None
+    #: What an approval is about where that is neither a message nor the draft:
+    #: the publication a deletion removes.
+    subject_id: UUID | None = None
 
 
 def content_digest(text: str) -> str:

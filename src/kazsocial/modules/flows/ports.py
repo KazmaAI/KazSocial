@@ -35,7 +35,9 @@ from kazsocial.modules.conversations.ports import (
     InteractionId,
     NetworkPersonId,
 )
-from kazsocial.modules.governor.ports import ApprovalPolicyId, CircuitId, DecisionId
+from kazsocial.modules.governor.ports import (
+    ApprovalPolicyId, ApprovalRequestId, CircuitId, DecisionId,
+)
 
 FlowId = NewType("FlowId", UUID)
 FlowRunId = NewType("FlowRunId", UUID)
@@ -135,6 +137,13 @@ class ApprovalPending:
     """
 
     run_id: FlowRunId
+
+
+@dataclass(frozen=True, slots=True)
+class DeletionPending:
+    """Nothing was deleted. A person must approve this request first."""
+
+    request_id: ApprovalRequestId
 
 
 @dataclass(frozen=True, slots=True)

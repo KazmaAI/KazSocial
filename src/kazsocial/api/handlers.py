@@ -828,6 +828,6 @@ def _hook(found) -> Response:
 
 # Each registers its handlers with ``route`` above.
 from kazsocial.api import (  # noqa: E402,F401
-    admin, audience, connect, desk, governance, library, organisation, oversight, rules, setup,
-    watch,
+    admin, audience, connect, desk, governance, library, organisation, oversight, publishing,
+    rules, setup, watch,
 )

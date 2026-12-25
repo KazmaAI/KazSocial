@@ -104,6 +104,7 @@ def test_every_draft_and_flow_method_raises_not_wired() -> None:
         "set_send_time": "flows.reply_now",
         "take_back": "flows.reply_now",
         "delete_post": "flows.delete_post",
+        "send_times": "flows.reply_now",
         "draft_from_brief": "flows.draft_from_brief",
         "draft_thread": "flows.draft_thread",
         "draft_variants": "flows.draft_variants",

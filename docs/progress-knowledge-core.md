@@ -240,10 +240,23 @@ Routes (staff-accounts) and screens (web-pages):
 
 Still open:
 
-- Where the organisation asks approval for public actions, a deletion is
-  refused: an approval needs a draft.
+- A deletion that needs a person has its own request (subject `action`, the
+  publication; governor 0041) and cards; approval carries it out, once. It
+  needs the sent words still kept, else it is refused where approval is asked.
 - The X client's `delete_post` gets an effect id of the adapter's own, not the
   journal's; x-client should check that its client accepts it.
 - A reply edited while it waits is asked about again, as before; an edited
   post is refused and submitted again.
 - Threads, several posts at once, campaigns and repeated posts: not built.
+
+## A member's own posts in the web
+
+- Routes: `api/publishing.py`. New migrations: governor 0041, conversations
+  0068, tenancy 0019. Screens `/compose`, `/calendar`, `/published`, looked at
+  in the built-in browser with made-up data only (desktop, and published on a
+  phone width).
+- Open: none of it has run against the server or a database. The delete button
+  shows to anyone who sees the list; the server refuses without `post.delete`.
+  A refused or rejected deletion tells nobody after the request is decided.
+  The agent's help is in the web page's language, with no persona chooser.
+

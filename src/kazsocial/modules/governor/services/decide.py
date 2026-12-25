@@ -123,10 +123,15 @@ _APPROVAL_MATCH = (
 )
 
 
+#: A deletion says nothing, so what is asked about words is not asked of it.
+_DELETE = "conversations.delete"
+
+
 def _approval_args(proposed: ProposedAction, digest: str) -> tuple:
     return (
-        # A new post answers no message: its request is about the draft.
-        proposed.interaction_id or proposed.draft_id, proposed.draft_id,
+        # A new post answers no message: its request is about the draft. A
+        # deletion's is about the publication.
+        proposed.interaction_id or proposed.subject_id or proposed.draft_id, proposed.draft_id,
         proposed.draft_version, digest,
         proposed.action, proposed.account_id, proposed.action,
     )
@@ -200,19 +205,19 @@ class Governor:
                 watch, found = watch or found, None
         if found is None:
             found = await self.check_feature(ctx, proposed)
-        if found is None:
+        if found is None and proposed.action != _DELETE:
             found = await self.check_quota(ctx, proposed)
             if found is not None and found.outcome is Outcome.ASK:
                 watch, found = watch or found, None
-        if found is None:
+        if found is None and proposed.action != _DELETE:
             found = await self.check_subject(ctx, proposed)
             if found is not None and found.outcome is Outcome.ASK:
                 watch, found = watch or found, None
-        if found is None:
+        if found is None and proposed.action != _DELETE:
             found = await self.check_moderation(ctx, proposed)
             if found is not None and found.outcome is Outcome.ASK:
                 watch, found = watch or found, None
-        if found is None:
+        if found is None and proposed.action != _DELETE:
             found = await self.check_person_mark(ctx, proposed)
             if found is not None and found.outcome is Outcome.ASK:
                 watch, found = watch or found, None
@@ -257,6 +262,8 @@ class Governor:
             functools.partial(self.check_moderation, models=False),
             self.check_person_mark,
         )
+        if proposed.action == _DELETE:
+            steps = steps[:4]
         watched = False
         for step in steps:
             found = await step(ctx, proposed)
@@ -1213,6 +1220,17 @@ class Governor:
             if action_visibility(self._registries, proposed.action) == "private"
             else "A public reply is waiting."
         )
+        kind, subject = (
+            ("draft", draft_id) if proposed.interaction_id is None
+            else ("thread", proposed.interaction_id)
+        )
+        asker, asked_by = "agent", None
+        if proposed.subject_id is not None:
+            # A member asks to remove what left: the request names them, and
+            # a person always decides.
+            kind, subject = "action", proposed.subject_id
+            summary = "Delete this post. حذف هذا المنشور."
+            asker, asked_by, person_required = "member", ctx.actor.id, True
 
         async def work(session):
             try:
@@ -1245,17 +1263,18 @@ class Governor:
             inserted = await session.fetch_one(
                 "insert into approval_requests (id, tenant_id, policy_id, workspace_id, "
                 "subject_type, subject_id, draft_id, draft_version, requested_by_kind, "
-                "required_approvals, expires_at, summary, action, subject_digest, account_id) "
-                "values (%s, %s, %s, %s, %s, %s, %s, %s, 'agent', %s, %s, %s, %s, %s, %s) "
+                "required_approvals, expires_at, summary, action, subject_digest, account_id, "
+                "requested_by) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
                 "on conflict (tenant_id, draft_id, draft_version, subject_id, account_id, action) "
                 "where status = 'pending' and executed_at is null "
                 "do nothing returning id",
                 (
                     request_id, ctx.tenant_id, policy_id, account.workspace_id,
-                    "draft" if proposed.interaction_id is None else "thread",
-                    proposed.interaction_id or draft_id, draft_id, version, required,
+                    kind, subject, draft_id, version, asker, required,
                     now + timedelta(seconds=seconds), summary,
                     proposed.action, content_digest(proposed.text), proposed.account_id,
+                    asked_by,
                 ),
             )
             if inserted is not None:
@@ -1267,8 +1286,7 @@ class Governor:
                 "and status = 'pending' and executed_at is null "
                 "order by created_at, id limit 1",
                 (
-                    draft_id, version, proposed.interaction_id or draft_id,
-                    proposed.account_id, proposed.action,
+                    draft_id, version, subject, proposed.account_id, proposed.action,
                 ),
             )
             if existing is None:
@@ -1286,17 +1304,18 @@ class Governor:
                 inserted = await session.fetch_one(
                     "insert into approval_requests (id, tenant_id, policy_id, workspace_id, "
                     "subject_type, subject_id, draft_id, draft_version, requested_by_kind, "
-                    "required_approvals, expires_at, summary, action, subject_digest, account_id) "
-                    "values (%s, %s, %s, %s, %s, %s, %s, %s, 'agent', %s, %s, %s, %s, %s, %s) "
+                    "required_approvals, expires_at, summary, action, subject_digest, account_id, "
+                    "requested_by) "
+                    "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
                     "on conflict (tenant_id, draft_id, draft_version, subject_id, account_id, action) "
                     "where status = 'pending' and executed_at is null "
                     "do nothing returning id",
                     (
                         request_id, ctx.tenant_id, policy_id, account.workspace_id,
-                        "draft" if proposed.interaction_id is None else "thread",
-                    proposed.interaction_id or draft_id, draft_id, version, required,
+                        kind, subject, draft_id, version, asker, required,
                         now + timedelta(seconds=seconds), summary,
                         proposed.action, content_digest(proposed.text), proposed.account_id,
+                    asked_by,
                     ),
                 )
                 if inserted is None:
@@ -1630,7 +1649,10 @@ class Governor:
             row = await session.fetch_one(
                 "update approval_requests r set claimed_at = now() "
                 "where r.id = %s and r.tenant_id = %s and "
-                + _APPROVAL_MATCH
+                # A deletion's request is about its publication, which the
+                # decision does not carry: ``decide`` matched it by id.
+                + (_APPROVAL_MATCH.replace("r.subject_id = %s", "r.subject_id <> %s")
+                   if decision.action == _DELETE else _APPROVAL_MATCH)
                 + " and kazsocial_request_permits(r.tenant_id, r.id) returning r.id",
                 (
                     decision.approval_request_id, ctx.tenant_id,

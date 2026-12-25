@@ -31,7 +31,7 @@ calling it raises `NotWired`.
 | audit | 22 | 10 | 12 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
-| ui | 191 | 47 | 144 |
+| ui | 191 | 50 | 141 |
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 87 | 4 | 83 |
@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 7 | 28 |
 | plugins | 11 | 4 | 7 |
-| conversations | 82 | 42 | 40 |
+| conversations | 82 | 44 | 38 |
 | evals | 41 | 0 | 41 |
 | flows | 26 | 16 | 10 |
 | governor | 178 | 58 | 120 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 24 | 581 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2851** | **713** | **2138** |
+| **all** | **2851** | **718** | **2133** |
 
 ## core
 
@@ -1560,14 +1560,14 @@ calling it raises `NotWired`.
 | `ui.page.branding` | Branding | الهوية البصرية | stub | `py:kazsocial.ui.pages:Pages.branding` |
 | `ui.page.breaches` | Data breach register | سجل حوادث خرق البيانات | stub | `py:kazsocial.ui.pages:Pages.breaches` |
 | `ui.page.budgets` | Model budgets | ميزانيات النماذج | stub | `py:kazsocial.ui.pages:Pages.budgets` |
-| `ui.page.calendar` | Content calendar | تقويم المحتوى | stub | `py:kazsocial.ui.pages:Pages.calendar` |
+| `ui.page.calendar` | Content calendar | تقويم المحتوى | wired | `py:kazsocial.ui.pages:Pages.calendar` |
 | `ui.page.calendars` | Calendars and holidays | التقاويم والعطل | stub | `py:kazsocial.ui.pages:Pages.calendars` |
 | `ui.page.campaign` | Campaign | الحملة | stub | `py:kazsocial.ui.pages:Pages.campaign` |
 | `ui.page.campaigns` | Campaigns | الحملات | stub | `py:kazsocial.ui.pages:Pages.campaigns` |
 | `ui.page.channels` | Chat apps | تطبيقات المحادثة | wired | `py:kazsocial.ui.pages:Pages.channels` |
 | `ui.page.choose_organisation` | Choose an organisation | اختيار جهة | wired | `py:kazsocial.ui.pages:Pages.choose_organisation` |
 | `ui.page.communities` | Communities and Spaces | المجتمعات والمساحات الصوتية | stub | `py:kazsocial.ui.pages:Pages.communities` |
-| `ui.page.compose` | Compose | كتابة منشور | stub | `py:kazsocial.ui.pages:Pages.compose` |
+| `ui.page.compose` | Compose | كتابة منشور | wired | `py:kazsocial.ui.pages:Pages.compose` |
 | `ui.page.consents` | Consent records | سجلات الموافقة | stub | `py:kazsocial.ui.pages:Pages.consents` |
 | `ui.page.conversation` | Conversation | المحادثة | wired | `py:kazsocial.ui.pages:Pages.conversation` |
 | `ui.page.crisis_modes` | Crisis modes | أوضاع الأزمات | stub | `py:kazsocial.ui.pages:Pages.crisis_modes` |
@@ -1636,7 +1636,7 @@ calling it raises `NotWired`.
 | `ui.page.privacy_requests` | Data subject requests | طلبات أصحاب البيانات | stub | `py:kazsocial.ui.pages:Pages.privacy_requests` |
 | `ui.page.processing_records` | Record of processing | سجل أنشطة المعالجة | stub | `py:kazsocial.ui.pages:Pages.processing_records` |
 | `ui.page.prompts` | Prompts | الموجّهات | stub | `py:kazsocial.ui.pages:Pages.prompts` |
-| `ui.page.published` | Published posts | المنشورات الصادرة | stub | `py:kazsocial.ui.pages:Pages.published` |
+| `ui.page.published` | Published posts | المنشورات الصادرة | wired | `py:kazsocial.ui.pages:Pages.published` |
 | `ui.page.reports` | Reports | التقارير | stub | `py:kazsocial.ui.pages:Pages.reports` |
 | `ui.page.reset_password` | Set a new password | تعيين كلمة مرور جديدة | wired | `py:kazsocial.ui.pages:Pages.reset_password` |
 | `ui.page.retention` | Retention | الاحتفاظ بالبيانات | stub | `py:kazsocial.ui.pages:Pages.retention` |
@@ -2077,8 +2077,8 @@ calling it raises `NotWired`.
 | `conversations.private.opt_out` | Honour a request to stop private messages | احترام طلب إيقاف الرسائل الخاصة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.opt_out` |
 | `conversations.private.opt_out_words` | Words an organisation adds to the opt-out words | كلمات تضيفها الجهة إلى كلمات الإيقاف | wired | `py:kazsocial.modules.conversations.ports:ConversationStorePort.add_opt_out_words` |
 | `conversations.private.release_text` | Release one interaction's private text | تحرير نص تفاعل واحد | wired | `py:kazsocial.modules.conversations.ports:ConversationStorePort.release_interaction_text` |
-| `conversations.publication.get` | Show a publication | عرض سجل نشر | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.publication` |
-| `conversations.publication.list` | List publications | عرض سجلات النشر | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.publications` |
+| `conversations.publication.get` | Show a publication | عرض سجل نشر | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.publication` |
+| `conversations.publication.list` | List publications | عرض سجلات النشر | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.publications` |
 | `conversations.store.in_memory` | Conversations in the process | المحادثات داخل العملية | stub | `py:kazsocial.modules.conversations.adapters.in_memory:InMemoryConversationStore` |
 | `conversations.store.postgres` | Conversations in Postgres | المحادثات في Postgres | wired | `py:kazsocial.modules.conversations.adapters.postgres:PostgresConversationStore` |
 | `conversations.store_contract` | The shared store of every network's conversations | المخزن المشترك لمحادثات كل المنصات | wired | `py:kazsocial.modules.conversations.ports:ConversationStorePort` |
