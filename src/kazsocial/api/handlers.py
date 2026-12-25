@@ -657,7 +657,7 @@ async def approval_request(deps, r):
     return reply({
         "request": _request(view.request), "asked_version": view.asked_version,
         "current_version": view.current_version, "versions": view.versions,
-        "can_decide": view.can_decide, "can_edit": view.can_edit,
+        "can_decide": view.can_decide, "can_edit": view.can_edit, "why": view.why,
     }, headers=[("etag", f'"{view.current_version}"')])
 
 
