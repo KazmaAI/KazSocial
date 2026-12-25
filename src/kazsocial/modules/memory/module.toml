@@ -4,6 +4,6 @@ title_en = "Memory"
 title_ar = "الذاكرة"
 layer = 4
 kernel = ">=0.1,<1"
-requires = ["storage", "tenancy", "privacy", "models", "conversations"]
+requires = ["storage", "tenancy", "privacy", "security", "models", "conversations"]
 prefixes = ["memory."]
 table_prefixes = ["memory_", "audience_", "forget_"]

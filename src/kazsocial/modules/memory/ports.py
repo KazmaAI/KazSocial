@@ -45,6 +45,17 @@ from kazsocial.modules.conversations.ports import (
     NetworkPersonId,
 )
 
+#: Consent needed to keep or use anything about an audience person.
+CONSENT_MEMORY: Final = "audience_memory"
+#: The further consent private messages need.
+CONSENT_PRIVATE: Final = "store_private_text"
+
+#: The most text one memory keeps, and the most rows one call returns.
+MAX_TEXT: Final = 8000
+MAX_LIMIT: Final = 200
+#: The recent interactions a summary reads.
+SUMMARY_EPISODES: Final = 20
+
 EpisodeId = NewType("EpisodeId", UUID)
 FactId = NewType("FactId", UUID)
 EntityId = NewType("EntityId", UUID)
@@ -288,7 +299,8 @@ class Episode:
         "text": "body", "said_at": "occurred_at", "speaker": "speaker_kind", "content_id": "source_id"}
 
     id: EpisodeId
-    person_id: NetworkPersonId
+    #: None only for the organisation's own post.
+    person_id: NetworkPersonId | None
     kind: EpisodeKind
     text: str
     provenance: Provenance
@@ -297,6 +309,8 @@ class Episode:
     content_id: str | None = None
     conversation_id: ConversationId | None = None
     language: str | None = None
+    #: Needed when there is no person; otherwise the person's account is used.
+    account_id: ConnectedAccountId | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -339,6 +353,8 @@ class FactCandidate:
     provenance: Provenance
     confidence: float
     source_ref: str | None = None
+    #: Only when the person stated a like or dislike in their own words.
+    polarity: Polarity | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -368,6 +384,9 @@ class PersonSummary:
     language: str
     covers_until: datetime
     version: int = 1
+    #: How many current facts and recent interactions it was written from. The store refuses
+    #: a summary when that number changed, so erased memory cannot come back through it.
+    source_count: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -450,6 +469,8 @@ class MemorySearch:
     as_of: datetime | None = None
     include_ended: bool = False
     limit: int = 20
+    #: The model that made ``vector``; vectors of another model are not compared.
+    embedding_model: str = ""
 
 
 @dataclass(frozen=True, slots=True)
