@@ -1220,6 +1220,23 @@ nothing is built. Leave them so until the owner asks.
 
 ## Known debts
 
+Found while the networks were built (25 Dec 2026), to do before a real account
+is connected:
+
+- **A sign-in at a platform must be finished by the member who began it.** The
+  state that Instagram's and Messenger's `start_connect` keeps names the
+  organisation and workspace, not the member. The web route has to tie it to the
+  browser session too.
+- **X ends Account Activity on 31 March 2027** (docs.x.com, read 25 Dec 2026). X
+  Activity subscriptions have to be built instead.
+- **WhatsApp: a person's new number does not carry an earlier stop or block.**
+- **A platform's rules about the words of a reply** (disclosure, health,
+  impersonation and others) ask for a person each time until moderation can
+  answer for them.
+- **Which of several Pages is meant** cannot be chosen when Instagram or
+  Messenger is connected: exactly one Page must be granted.
+
+
 These are left for the steps named; none of them blocks step 5.
 
 Found by the ninth outside review (25 Dec 2026), rated medium, and left for
