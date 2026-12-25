@@ -43,7 +43,7 @@ from kazsocial.modules.agent.services.fence import DataFence
 from kazsocial.modules.agent.services.grounding import GroundingChecker
 from kazsocial.modules.agent.services.injection import InjectionScreen
 from kazsocial.modules.agent.services.language import LanguageService
-from kazsocial.modules.agent.services.limits import TurnLimiter
+from kazsocial.modules.agent.services.limits import TurnLimiter, tighter
 from kazsocial.modules.agent.services.prompts import PromptService
 from kazsocial.modules.agent.services.review import ReviewerAgent
 from kazsocial.modules.agent.services.runtime import AgentRuntime
@@ -375,13 +375,14 @@ def test_a_limit_is_the_first_one_reached_and_a_request_cannot_loosen_it() -> No
         floor = await limiter.limits_for(ctx, "flows.interaction", DraftKind.REPLY)
         assert floor.max_steps == 12
         asked = TurnLimits(max_steps=100, max_seconds=10, max_input_tokens=4, max_cost_micros=9)
-        tight = limiter.tighter(floor, asked)
+        tight = tighter(floor, asked)
         assert tight.max_steps == 12
         assert tight.max_seconds == 10
         assert tight.max_input_tokens == 4
+        started = datetime.now(timezone.utc) - timedelta(seconds=30)
         run = AgentRun(
             id=AgentRunId(new_id()), trigger="flows.interaction", kind=DraftKind.REPLY,
-            status=RunStatus.RUNNING, started_at=_NOW - timedelta(seconds=30),
+            status=RunStatus.RUNNING, started_at=started,
             usage=TokenUsage(input_tokens=10), cost_micros=50,
         )
         hit = await limiter.reached(ctx, run, TurnLimits(max_seconds=10, max_input_tokens=3), 0)

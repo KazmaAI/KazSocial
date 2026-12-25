@@ -97,6 +97,10 @@ def test_wired_options_are_few_and_real() -> None:
         if opt.status is Status.WIRED and ".adapters." in opt.anchor
     )
     assert wired_adapters == [
+        "agent.dialect.model",
+        "agent.engine.own",
+        "agent.prompts.postgres",
+        "agent.records.postgres",
         "approvals.kill_switch.postgres",
         "authz.store.roles",
         "channel.links.postgres",

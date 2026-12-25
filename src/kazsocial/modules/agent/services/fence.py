@@ -51,7 +51,8 @@ class DataFence:
                 break
             covered = covered[:start] + covered[end + len(_END):]
         for item in outside:
-            body = item.text.replace("<<<", "< < <")
-            if body and body in covered:
+            raw = item.text
+            neutral = raw.replace("<<<", "< < <")
+            if (raw and raw in covered) or (neutral and neutral in covered):
                 return True
         return False
