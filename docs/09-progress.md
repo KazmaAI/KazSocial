@@ -11,8 +11,8 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 25 Dec 2026. `main` is the last version with a clean full run; the
-work since then is on `round9`, which has 5,369 tests that were not run and
-2,851 options. The full run of `main` is on GitHub Actions:
+work since then is on `round9`, which has 5,403 tests that were not run and
+2,852 options. The full run of `main` is on GitHub Actions:
 4,065 tests in 32 independent parts (4,069 on Windows, which has two event
 loops to try). The catalogue is 2,710 options. Finish line (the owner,
 24 Dec 2026): two proof rounds in a row with no serious problem, each an outside
@@ -143,6 +143,9 @@ it is needed. Joined on `round9`, each with its record, none of it tested:
 | `docs/progress-x-ledger.md` | X's post ledger and rate limits |
 | `docs/progress-agent-core.md` | The agent that drafts, its tools and its checks; a doubt always needs a person |
 | `docs/progress-web-pages.md` | The staff screens: frame, sign-in, home, approvals, inbox, my account |
+| `docs/progress-link-checks.md` | Checks of links and bots, and the pages for unknown outcomes, approval policies and agent runs |
+| `docs/progress-runtime-jobs.md` | The runtime's jobs, and how the parts are put together |
+| `docs/progress-sql-check.md` | The SQL read by Postgres' own grammar, and names and types compared; no database was started |
 
 Also joined, in the records above: approval policies, quiet hours, caps,
 escalation and crisis (`moderation-core`); workspaces, roles, settings, API keys
@@ -150,475 +153,16 @@ and connecting accounts (`x-signin`); setting up from the command line
 (`telegram-desk`); the staff's inbox and backups (`knowledge-core`); costs, logs,
 health, alerts and numbers (`memory-core`).
 
-Being built, each on its own branch:
+Joined later on 25 Dec 2026, in the same records: platforms that keep a
+connection open (`stream`, in `x-signin`); deleting a post with an approval, and
+the pages to write, schedule and list posts (`knowledge-core`); people and memory
+pages, private words kept from staff without `dm.view` (`memory-core`); setting up
+X from the web, approvals with no chat app, and an organisation of one
+(`telegram-desk`); trying an answer without sending it (`web-pages`).
 
-| Branch | What |
-|---|---|
-| `agent-core` | The agent's tool policies; no draft can leave unasked until they are read |
-| `x-signin` | What a new platform still could not do without a change to the core |
-| `knowledge-core` | A person's own posts, from the draft to the platform |
-| `telegram-desk` | A language detector, and the whole path traced through the real code |
-| `x-client` | The rest of X as a network, and a text length each network counts itself |
-| `staff-accounts` | The remaining web routes |
-| `memory-core` | The seams between parts that different builders wrote |
-| `web-pages`, `moderation-core` | The inbox for real, numbers, first use, and every platform's connection |
-| `link-checks` | What is left of the link and bot checks; attachments nobody read |
-
-The structure rules that only read code find four faults in the joined tree, all in
-`networks/x/adapters/network.py`, which `x-client` repairs; until then those gates
-fail. The other sixteen are repaired. A person's words no longer stay in a waiting
-staff card or notice after an erasure (`channels` 0019).
-
-Next, in order: join these; the full test run (GitHub's minutes return on
-1 January 2027); one audit of everything, with its fixes; then the two proof
-rounds.
-
-One exception to "the stop-all switch is checked first": replacing a staff card
-whose words are gone (`REMOVAL_ONLY_ACTIONS`). A switch stops sending, and this
-only takes words away.
-
-A poll whose time ends while it queues for the database is not counted against
-its account. Polls use at most a third of the database's connections and hold none while
-they wait for a platform. At most 64 run at once in one worker, so 64 accounts
-that hang together delay the other polls by up to the poll deadline. An
-organisation claims at most 20 at a time.
-
-Step 15 part B is under way. The supported composition is in:
-`kazsocial.composition.build_runtime` builds the whole runtime (stores,
-governor, effects, drafting, flow loop, Host, worker, one desk per chat
-connection) from the installed modules and a documented `RuntimeNeeds`;
-`Runtime.start`/`stop` run it and leave nothing open. Both guides document it,
-and the two runtime proofs (`tests/test_step11_proof.py`,
-`tests/test_company_path.py`) build their runtime through it instead of by hand. The worker was repaired after the review of
-473b5a8 and 548fb05: it wakes for every store that keeps due work (cards,
-approval completions and approval expiries, each through its owner's
-function), walks every organisation from storage at start so a restart needs
-no wake, gives blocked and stopped work its own retry instead of spinning,
-bounds each unit by a fixed item count and a time budget, isolates one
-failing organisation, renews a claim while its item runs (and stops the item
-when the renewal fails), and stops with a bounded wait that cancels and gives
-the claim back. Housekeeping runs beside the units, never before them: one
-bounded run per organisation at a time, with a time limit, so a hanging
-clean-up delays nobody. Two more repairs came before it: a pool release wakes its
-waiter before it expires the
-connection, so a slow, failed or cancelled close is not the caller's error;
-and intake writes people and threads in one fixed order (external id), so two
-workers with the same batch in another order cannot deadlock. The Postgres pool
-keeps the adapter that owns `_HELD` and nests only for that adapter, expires
-every due idle connection on acquire and release, and closes a connection that
-fails to configure after it opened. The journal's `begin`, `finish`, `refuse`
-and `reclaim`, and `EffectService.perform`, refuse to run inside the caller's
-open transaction, where the record would be a savepoint. A card refused before
-sending waits on the same stored, increasing delay as a fault; a card the chat
-app itself refused is settled, and its run is marked with the reason instead
-of being drained for ever. A role grant or delegation that confers
-`approval.decide` has the desk's `reviewers_changed` event (the same path as a
-new link); its role and delegation stores are still stubs, so nothing raises it
-in production yet. The worker now stops a drained item and waits for it
-before giving its claim back (stop during a slow draft or send runs nothing
-afterwards; a stopped send is reconciled, never repeated), blocks only a
-closed account instead of its whole organisation, and bounds its idle wait
-by the declared `runtime.worker.idle_s`, so work stored by another process
-is served within it. Units of different organisations now run together up to
-the declared `runtime.worker.units`, lowered to the database pool's limit;
-one organisation still runs one unit at a time, and stop cancels and waits
-for every unit. Passes no longer meet at a barrier: while any unit runs, a
-freed place starts the next ready organisation at once, so a slow unit holds
-only its own place. The Postgres repair tests keep one administrator connection
-per event loop, closed at the end of its run, instead of one per migrator
-call: a run of `tests/test_runtime_repair.py` opened 2,470 connections
-before and 419 after. `Runtime.start` now marks the runtime started only
-after the worker started, so a failure half way leaves nothing running; the
-composition says the caller owns and closes the database and the HTTP
-client. K6 is repaired: a request names no single desk. It is opened once,
-and `DeskDirectory.send_card` asks every active connection of the
-organisation, so each eligible reviewer gets their card through the
-connection where they are linked. `desk_for` no longer narrows by a
-request's card, and its unused card lookup is gone. K3 is done:
-`RuntimeNeeds.policies` and `moderation` are optional, and the built-in
-`PostgresPolicyStore` and `PostgresModerationStore` are the defaults. They
-read what a decision needs (subject policies, quiet hours, blackout periods,
-posting caps, crisis mode; moderation policies and blocklist matches),
-answer with no rule when their tables are empty, and raise on a failed read,
-so the governor denies. Their saves, the escalation methods and the
-moderation-provider checks are still unwired, and both guides say so.
-Blocklist matching applies each match kind the table allows (`exact`,
-`whole_word`) and refuses an unknown one, so a list it cannot apply denies
-instead of silently not applying; the table allows no regular-expression
-kind, so stored text is never run as a pattern.
-K4 is done: the composition and both guides say the caller owns and closes
-the database, the HTTP client and the registries, and the runtime owns only
-the worker's task. `test_start_and_stop_leave_no_session_open` holds one
-server-side session on a dedicated pool, runs start/stop twice, finds no new
-session, then closes the pool and finds none.
-K5 is done: both guides print one runtime example (`python runtime`,
-the same code in English and Arabic), and
-`test_the_composition_example_in_both_guides_runs` executes each exactly as
-printed. From an empty organisation and the installed modules, it creates the
-account, the interaction and the draft through documented calls, then
-`reply_now` asks the governor (which stores the waiting run, opens the request
-once and sends every reviewer's card through their own connection), a press
-decides it, and one worker pass resumes the waiting run and sends the
-approved reply on the simulators.
-Group 6 is done: Third 28 (the starter's reply route is declared as a flow
-action and bound, with a simulated delivery), Third 29 (the intake walkthrough
-resolves the platform account id, keeps stable event ids, advances the cursor
-and runs through `Host.poll`), and the Discord builder's guide items 1 to 14
-and 17 to 22 answered in both guides; the channel contract tables are
-generated from the code by `scripts/gen_guide_contracts.py`.
-2,455 tests (the whole suite passed at the end of the review-repair pass). The catalogue is 2,700 options, 123 wired (`storage.pool.builtin`,
-`governor.store.postgres` and `moderation.store.postgres` are wired). Group 1
-is done: Third 33 (circuit), 13, 15, 19, 35, 17 (rechecks), 18 (no request
-path runs completion work), 34 (claim token, lease, bounded retries), the
-worker split (`RuntimeWorker`: start, stop, one pass, what is due next,
-fair across organisations), and the one-transaction intake. Then groups 2
-to 6 of t15b.md. The worker's worst case between a due time and its work is
-one pass plus one rotation: after a pass every organisation's next time is
-the minimum of its retry, its blocked time, its claim lease and its stores'
-next due times, and the pass waits exactly that long (never less than one
-second when a due time is already past). A wake runs a pass at once, so the
-release of a switch or a reopened account is served without waiting.
-
-The record of the pass before it:
-
-Step 15 has started: the third outside review is recorded, unchanged, at
-`docs/reviews/2026-12-19-codex-third-review.md`. Its runtime findings are
-repaired by rebuilding the flows send path around one record and one executor,
-and its profiles finding 8 by reconciling held options when rules are installed.
-The one send path is in: `SendRecord`, `ActionSemantics`, one resolver
-(`_semantics`) and one executor (`_execute`). Every route (`run`,
-`reply_now`, `send_private`, `_publish_approved`, `_recover_approved`) only
-builds the record. The permit binding is checked in `_deliver` for every
-route, and recovery rebuilds from the claimed decision's version and digest.
-The governor now takes the flow's approval mode, the desk carries the
-original proposal, and the waiting run is stored before the card is sent.
-EffectService enforces `needs_permit`, the HTTP transport separates
-"not sent" (`DeliveryNotStarted`) from "may have been sent"
-(`DeliveryUnknown`), and a failed delivery no longer releases a claim it does
-not own. The second builder pass repairs what the review of those commits
-found: the module import and SQL-ownership gates are green again; the final
-gate re-reads the interaction; a release names the effect or waiting run it
-owns; a flow that names a policy is satisfied only by a request under that
-policy; an early completion is retried and then recorded as failed; the
-cards of a stored waiting run are retried under the request-and-link key;
-recovery settles the effect of the claimed decision's own version; the
-journal permit check compares EffectIntent fields (network, interaction,
-draft, version, digest); the held-option install reconciles every
-organisation as an ordinary role; and the literal gate covers all of
-src/kazsocial. The Settlement table now has one line per third-review finding
-("Third 1" to "Third 40"), an `open` state, and the earlier lines the third
-review judged overstated are corrected to `partly` with what is missing.
-Third 8 (held option) and Third 9 (permit at the journal) are settled with
-tests; the rest say what is missing. Races 6, 7 and 11 are proved with two connections
-(`test_a_live_delivery_is_not_reconciled_from_under_its_worker`,
-`test_a_failed_preflight_does_not_release_another_workers_claim`,
-`test_an_approval_that_completes_before_the_run_names_it_sends_once`).
-The repair list is done (policy, early completion, durable cards, recovery by the
-claimed version, the journal binding fields, the held-option install as a
-plain role, the widened literal gate). A third builder pass closed what the
-review of those commits found: the waiting send loads its own flow's approval
-mode and policy, names the exact request it waits for, and only that request
-releases it; a crash at any of the three card steps is drained by the same
-worker that drains completions, with the waiting run as the durable record;
-a run whose outcome another delivery stored is settled from it; an exhausted
-completion or a lasting refusal after approval ends the run and releases its
-slot by its owner. The route-by-violation matrix now runs eight routes
-(automatic, automatic private, reply_now, send_private, a module's own public
-action, a module's own private action, approved, recovered) against all
-sixteen violations. Every cell asserts its own refusal (policy id, governor
-step or recorded status), the slot, the run status and the journal, every
-request it opens names the action being sent, and the impossible cells are
-one named list with reasons, checked for completeness and not parametrised.
-The real transport matrix runs six cases through `PinnedHttpClient` to a
-local server: refused connection, reset, timeout after the request, truncated
-response, oversized response and a redirect to a refused address.
-2,319 tests.
-Step 5 is complete. Step 6a is complete. Step 6b is complete.
-Step 7 is complete. Step 8 is complete. Step 9 is complete on the
-simulator. Step 10 is complete. Step 11 is complete on the simulator.
-Step 12 is complete, including the isolation repair.
-Step 13 is complete, including the return repair.
-Step 14 is open. The second outside review is recorded, unchanged, at
-`docs/reviews/2026-12-18-codex-second-review.md`. Every finding in it is
-settled, the eight critical ones, the twenty high ones and the twelve
-significant ones. Three parts of step 14 remain after that repair: the
-Mastodon builder's guide gaps, the first review's 37 findings that the
-second review judged partly or not settled, and an honest settlement table.
-The first part is done: both guides answer items 1 to 14 and 23 of
-`examples/mastodon/STUCK.md` under "The answers a builder needs" /
-«أجوبة يحتاجها الباني», with four runnable fences from the network starter.
-Part 2 is done: every one of the first review's 37 findings is settled
-or recorded as debt, and so is every one of the second review's 40. Part 3 is done: the
-Settlement table below is one line per item, with a state and the test that
-proves it, and `tests/test_settlement_table.py` fails when a named test does
-not exist. A later review of that work found two defects, now settled in one
-commit: recovery after a claimed approval sent a module's own action as a
-public reply (it now uses the run's registered action and refuses when there
-is none), and a module's own action counted as private when it was undeclared
-(it now runs on a private interaction only when declared private, and the
-check reports an undeclared or doubly declared flow action). The rest of
-part 2 continues from the table: each line marked
-partly says what is still missing. Critical findings 6, 5, 1, 2, 3, 4, 7 and 8 are settled. High findings 9, 10, 11, 12, 13 and 14 are settled. An approval policy is resolved
-for the account, the workspace and the flow's named policy. Another
-account's policy is not a candidate. A named policy that does not cover
-this account is refused, and two policies of equal specificity and
-priority are a conflict. The desk sends a draft only to a member who may
-decide that request, and a press decides a card only on the link that
-issued it. The channel stored at issue does not change. An approval binds one
-account, action, interaction, draft, version and content digest, and
-that approval is claimed before the send. One delivery claims the answer
-slot and the journal in one database function before the network call.
-An approval card is journaled under one request-and-link key. The stop
-switch is checked before the request is opened. An unknown card is not
-sent again. Two `open_request` calls for one account, action, interaction,
-draft and version leave one pending request. The insert is the claim.
-Finding 8 is settled. A one-time code is consumed by one conditional
-update that requires it to be unspent, unrevoked and unexpired, and that
-stores the sender and the direct chat in that same statement. A second
-redemption cannot replace either. An action's option is the option's
-`action` field. `option_for_action` does not read notes. Two options for
-one action deny. `action_option_problems` requires exactly one option,
-in the module that owns the kind.
-A refused or unknown send after approval is not recorded as a completed
-run. The waiting run stores the delivery outcome. A refused send releases
-the answer slot and the run stays. An unknown send stays unknown and keeps
-the slot. The approval is marked sent only when the outcome is done.
-The permit still claims the approval before the network call. The database
-records that claim once, so a refusal cannot clear it.
-Finding 13 is settled. A request that leaves pending writes one completion
-event in that same transaction. The desk and the intake loop resume that
-event. An approval sends the waiting run once. A rejection, an expiry, a
-cancellation and a request for changes refuse the run and do not send. A
-superseded request does not send, and the run stays so the replacement
-approval can. A second worker leases nothing and does not send. A card
-with no other live card expires its request.
-Every send, including recovery after a claim, passes one gate in
-`_deliver` before the journal is opened. The gate reads the feature, the
-person's opt-out and restriction, and the network adapter's `check()`.
-A floor grants only when the verdict is a real `FloorVerdict`, the
-declared floors are covered, and `allowed is True`. The string `"false"`
-does not grant. An opt-out or a restriction stored after the claim sends
-nothing, and a floor that now refuses sends nothing. A claim with no
-journal row still sends once, through `_permit_for_claimed`. The stop
-switch stays in `EffectService.perform`.
-Finding 14 is settled. A private send names the account, the person and the
-thread of the interaction it answers. Intake stores one thread for that
-account and external id. A second insert keeps the first row, including
-when the second connection waits on the first's lock. A conversation-role
-send uses that thread's external id. A missing thread is refused before a
-permit and writes no journal row. Another account's thread with the same
-external id is not used. The opt-out, the reply window and the approved
-template are read before the permit. An unknown or closed window refuses a
-free-form send. A closed window allows only a template approved for this
-account. A network that declares no reply window, and whose account is not
-`timed`, is treated as window kind `none`, so an `unknown` stored window
-on X does not refuse a private send. A `timed` account is still enforced.
-A draft whose conversation differs from the interaction's is refused.
-Finding 15 is settled. `advance_intake` stores each interaction, a pending
-`conv_intake_work` row, and the cursor in one transaction, and returns the
-stored interaction ids. A repeat keeps the stored id and does not reopen
-work that is claimed or done. Intake then claims pending work one row at a
-time. A model failure releases that row and the rest of the batch still
-runs. The next poll claims what is still pending, including when the fetch
-is empty because the cursor already moved. Two polls of one batch hand each
-stored interaction once. A claim older than 60 seconds can be claimed again.
-A request timeout must be shorter than the 60 second stale mark. The pinned
-client refuses a longer request before it connects. Start refuses when a
-declared adapter timeout meets the mark.
-Finding 16 is settled. Private text without consent is kept only until
-`kazsocial_private_text_max_age`. A setting of 0 stores the interaction with
-empty text, so intake does not ask for a day the organisation refused. A
-missing expiry uses that cap. A longer request is shortened. A read of an
-expired row clears it, and the job clears the rows nobody read. Consent, a
-public row and an expiry that has not passed stay. A handled or refused
-interaction releases its text. A model failure does not, so the retry still
-has the words. An unknown send keeps the text until the cap. Two reads of
-one expired row overlap on its lock and leave the text clear.
-Finding 17 is settled. A reconciliation uses the effect's stored account
-and network. Another account, another network, or a result that names
-another effect writes nothing. A finished effect is not asked again.
-`kazsocial_apply_reconciliation` moves an unresolved effect, its publication
-and its run in one transaction. Two checks take the row lock, and the
-second keeps the first outcome. Absence releases the answer slot there.
-A deleted publication stays deleted.
-Finding 18 is settled. A missing adapter, binding, method or role argument
-is a refusal before the journal and the publication exist. A dispatch
-refusal that still surfaces inside the send is recorded as refused, and
-the publication is marked failed. A transport failure after the call stays
-unknown.
-Finding 19 is settled. `add_module` accepts a profile only when the module
-ships it. Another module's profile writes nothing. A module that ships
-more than one profile requires the caller to name it. The addition uses
-the same extends chain as `apply_profile`, so a parent input stays required
-when the caller names the options. A profile that does not name the module
-is not used to add it.
-Finding 20 is settled. The database keeps a catalogue of each module's
-options, profiles, required inputs and networks. An addition that omits a
-dependency, or sends an input list other than the profile's, writes nothing.
-A removal that names another module's option, or leaves one of the module's
-options enabled, writes nothing.
-Finding 21 is settled. `choice_sql` records `off_cause` `organisation` and
-clears `removed_with`. `module_choice_sql` clears `kept_floors`. An off
-made while a module is removed is not restored by the next addition.
-Finding 22 is settled. Disabling `bluesky.reply`, removing Bluesky and
-adding it again leaves reply off. The same addition a second time does
-not raise. The returned options omit reply and include an option the
-removal turned off. The service reads `kazsocial_tenant_option_choices_json`.
-Finding 23 is settled. Profile apply, add, remove and a deliberate choice
-take one tenant lock before they read what is enabled. Two connections,
-one adding `security` and one removing `storage`, cannot leave `security`
-on while `storage` is off.
-Finding 24 is settled. An upgrade from a removal that recorded no origin
-does not classify those options as the organisation's own off. They stay
-off, with `off_cause` `unresolved` and `removed_with` naming the module.
-An option turned off on a module that stayed on remains `organisation`.
-`add_module` restores the module, leaves the unresolved options off, and
-names them on the return. A deliberate choice turns one of them on and
-leaves the others unresolved. The classification runs once, on the first
-install of the rules after the upgrade.
-Finding 25 is settled. The check builds the runtime registry. A network id
-that is not the adapter's option id is not reachable. An action role the
-runtime rejects, a duplicate binding, a method the adapter does not have,
-a signature the role cannot call, and an action id that is not an action
-kind each fail the check. Intake and each declared action run through
-`Host` and `perform_network`, twice, with the port's own types and two
-different realistic values. A `FetchResult` or an `EffectResult` passes.
-A module that returns its own result type fails. A module that returns
-the port type only when it sees `_Arg`, or only for one of the two texts,
-fails. `NotWired` from a stub is still allowed. A wired method that raises
-is finding 26.
-Finding 26 is settled for an outside module. A wired method that raises
-`NotWired` or any other error fails the check. `verify_webhook` is false
-for a missing signature, a wrong signature, a stale timestamp and a body
-that is not text. A staff module that is not built in must ship its
-simulator. The built-in network classes stay marked wired while single
-methods are still stubs, so that rule is not applied inside
-`kazsocial.modules`. The product `channels` module is the desk, so it is not
-asked for a staff simulator.
-The check does not take its permit from `governor/ports.py`. A function
-there built a valid `Permit` with a new `decision_id` and no stored
-decision, and every module may import a module's `ports.py`. The check
-calls `_permit_for_check` in `kazsocial.testing.permits`. `permit_problems`
-allows `Permit(...)` only in the governor and in that module. A module
-that imports the factory fails. A call through an alias, or through a
-helper that is handed the class, fails. No public function outside the
-governor returns a new permit. The factory is private because the binding
-drive and the wired-method probe have no organisation database: `decide`
-then `permit` needs a stored allow decision, an account and the decision
-log. `kazsocial.options` cannot import `kazsocial.testing`, so the option gate
-receives the factory as an argument from the check and from the tests
-that drive built-in adapters.
-`Permit.allows` does not prove that decision exists. That is a known debt.
-Finding 27 is settled. The deletion proof uses one account per network,
-writes the probe text `back` before the tombstone, and requires every text
-copy to be cleared. An insert that does not clear is a failure even when a
-later kind change would clear the row. A constraint that rejects `back` is
-not counted as protection. A kind change that drops the lift must clear text
-written while the tombstone was lifted. The tombstone does not change the
-external id it names. `examples/mastodon` still fails the check: it returns
-its own result types and does not answer a wired call. That failure is the
-record that the check catches a module that does not answer.
-Finding 28 is settled. A person tombstone does not clear a note that shares
-its external id. The note write and the content tombstone take one
-transaction lock on the tenant, the account, the subject `content` and the
-external id, in the starter and in the Bluesky and Mastodon note migrations.
-A person and a post that share external id 42 keep the post's note. A
-content insert and a content tombstone on two connections, forced to overlap
-before either commits, cannot both commit while the note still holds text.
-Finding 29 is settled. `kazsocial_add_module` stores a profile's `options_off`
-for an option that has no row yet. The guard records `off_cause`
-`organisation`, the same origin `apply_profile` records. An option this
-addition also turns on stays on. A later addition does not turn the stored
-off on.
-Finding 30 is settled. Installed setting rules include the declared type
-and the choice list, and the rules digest covers both. A token outside
-its choices is refused. An integer with no numeric floor is still refused
-when the value is not a number. `governor.public_approval` set to
-`sometimes` writes nothing. The personal path no longer stores the
-unknown token `wide`. The governor still names an unknown mode when that
-value is already present. That answer stays in the in-memory circuit test.
-The Bluesky Personal path and the Slack Company path run through the
-runtime in one process, beside the step 9 X and Telegram paths. The
-Personal path adds Bluesky with `add_module`.
-Finding 31 is settled. `add_module` consults the organisation's stored
-governor settings only when the addition names a network. Adding an
-independent module such as `i18n` does not require the addition to
-include `governor`, and writes none of those settings.
-Finding 32 is settled. Intake refuses a report that names another account
-or another network than the account's, a visibility that is not the
-port's own type, and a kind no installed module registered. The batch is
-refused, not half stored. `advance_intake` makes the same checks against
-the account's stored network before it writes.
-Finding 33 is settled. Handle history is written from the stored person
-row, so a tombstoned person's blank handle records nothing, and a trigger
-on `conv_handles` refuses a direct insert while the tombstone applies.
-After a lift, a new handle is recorded again.
-Finding 34 is settled. The desk reads the active links with a direct chat
-for its own connection from the database, in one query, so an old
-connection's links cannot fill a page and hide a reviewer. Only a linking
-request takes an attempt, the count expires after 15 minutes, and a
-verified link clears it.
-Finding 35 is settled. A card is in the connection's language, English or
-Arabic, and carries text commands when the app has no buttons. The desk's
-text decision goes through the same linked-member check as a button
-press.
-Finding 36 is settled. Both guides give the pure-method matrix - `False`,
-`None`, `()`, one floor value per declared id - and none lets a stub call
-the platform before it raises `NotWired` or calls a pure method unwired.
-Finding 37 is settled. The documented channel command keeps the `riverch.`
-prefix, the guides use the starter's real setting example, and they state
-what the runtime does with polling, webhook and stream intake. The
-documented pair is run together by `tests/test_module_template.py`.
-Finding 38 is settled. Both guides explain the transition from the starter
-to a working path. Each starter's tests wire one capability to its
-simulator through the runtime registry, and the guide fences are that
-starter text: `tests/test_doc_paths.py` runs them, and the copied packages
-run the same tests when they are installed.
-Finding 39 is settled. `kazsocial.kernel.decisions` carries the decided
-numbers, versioned, so the check reads no repository checkout. An outside
-module records its own decision in `decisions.md` beside `module.toml`, and
-a test keeps the repository document in agreement with the packaged set.
-Finding 40 is settled. The check reads the public schema's catalogue before
-and after each migration file, refuses a relation it did not see (or one
-created outside the modules) by name, and runs the row insert, the row
-security probe and the deletion proof on the actual relations.*
-
-- **Scope agreed with the owner: foundations and rules only.** Steps 3 to 8
-  build structure and contracts: modules, ports, records, tables, options,
-  gates. Nothing is wired. Wiring starts at step 9 (the first working path).
-- **Branch:** `modules-step-5`, from `modules-step-1`, not pushed. The last pass repaired the review of cdd8994 to b89d60f: housekeeping runs beside the units (bounded, timed, cancellable); the profile read in the writing transaction holds a removal out; the drain rechecks the account at the hand (Third 17); the claim is recorded apart from the execution (Second 12); an outside module runs from its wheel through the guide's runtime (Second 38); and the vault, connection store and tenant routes are inventoried (Codex 12, partly: see "Codex 12: what is not wired"). One commit per step or sub-step,
-  each with the test count in its message. `.cursor/` is never committed.
-- **Tests:** 2,463 pass, including the schema load when
-  `KAZSOCIAL_TEST_PG_CONTAINER` or `KAZSOCIAL_TEST_DATABASE` is set. The database
-  name must contain `test` (the container database is `kazsocial_test`). Without
-  a database that test skips. The start path uses psycopg against a
-  pgvector Postgres 18 container published on 127.0.0.1, or
-  `KAZSOCIAL_TEST_DATABASE` when that is set. The catalogue is current
-  (`scripts\gen_catalog.py --check`).
-- **Modules:** 34, in `src/kazsocial/modules/`, with 2,700 options in the
-  catalogue (127 wired). `profiles.load`, `profiles.validate`,
-  `profiles.apply`, `profiles.add_module` and `profiles.remove_module`
-  are wired. They are services, not adapters. The examples
-  gained three wired options: `bluesky.fetch_new`, `bluesky.reply.send`
-  and `slack.send_card`. `profiles` holds the loader and the validator. `plugins` holds
-  the installation record. `x.network`, `instagram.network`, `whatsapp.network`,
-  `messenger.network` and `x.quota_used` are registered. `client_v2` is gone.
-
-| Layer | Modules | State |
-|---|---|---|
-| 0 | `kazsocial.kernel` | done (step 1) |
-| 1 | storage, backups, security, events, effects, jobs, audit, observability, i18n | done (step 3) |
-| 2 | tenancy, identity, privacy, metering, profiles, plugins | done (steps 3 and 8) |
-| 3 | conversations | done (step 2) |
-| 4 | models, knowledge, moderation, memory, scheduling, governor, behaviour, tools, agent | done (step 4) |
-| 5 | flows, analytics, evals | done (unwired) |
-| 6 | networks.x, instagram, whatsapp, messenger, channels | done (unwired). The conformance checks are `kazsocial.testing`. `channel.links.postgres` is wired |
-| 7 | runtime | done (step 11). api and ui stay outside |
-
-Still legacy, outside `modules/`: `kazsocial/api`, `kazsocial/ui`, and
-`kazsocial/plugins` (discovery, compatibility, signatures and wiring).
-The legacy migrations no longer create tables. `0022_plugins_backups.sql`
-is a stub. The UI stack is still the owner's decision.
+Being built: only the last pieces of X, on `x-client`. Read first at the final
+audit, because no installed package does it for us and nothing has run it:
+`security/adapters/websocket.py`.
 
 ## What step 4 built
 
@@ -1307,6 +851,10 @@ Found while the second half was built (25 Dec 2026), left for later work:
 - **The web service** has no limit for slow headers or for the number of
   connections (the proxy must set one), counts its limits per process, and takes
   no address ranges in `web.trusted_proxies`.
+- **By web alone only X can be connected.** WhatsApp, Instagram and Messenger, and
+  the first organisation, need a command on the server (`docs/11-first-start.md`).
+- **The first flows name an approval policy for the whole organisation,** so a
+  stricter policy added later for one account does not change them.
 - **Routes with no handler** are listed in `docs/13-routes-not-built.md`.
 - **A rejected or expired request to delete a post** tells nobody; approval
   policies have no history; an agent run does not record its sources.
@@ -1684,8 +1232,11 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **25 Dec 2026**, the first usable version is joined on `round9`, apart from the
+  last pieces of X. No test, schema load or container ran. Next: join `x-client`,
+  then the full run when the owner allows it, the one audit, and the proof rounds.
 - **25 Dec 2026**, first usable version. Ten parts joined on `round9` (the table in
-  "Where we are"). Nothing was run as a test. Next: join the nine still being built.
+  "Where we are"). Nothing was run as a test.
 - **25 Dec 2026**, the eighth proof round's repairs: 8 serious findings of an
   outside review, 3 of an outside YouTube builder, and one found at the merge.
 - **24 Dec 2026**, the seventh proof round's repairs: 14 serious findings of an
