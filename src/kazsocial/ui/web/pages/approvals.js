@@ -7,6 +7,7 @@ import {
   badge, button, card, date, dialog, heading, loaded, notice, said, table,
 } from "../parts.js";
 import { state } from "../state.js";
+import { gone } from "./desk.js";
 
 const STATUS_KIND = { pending: "warning", approved: "good", rejected: "danger" };
 // The two sentences the server writes about a request, in the reader's language.
@@ -135,7 +136,8 @@ function draw(found, again) {
   const context = card(h("h2", null, t("approval.based_on")),
     found.message && found.message.text
       ? said(found.message.text, t("approval.answering"))
-      : h("p", { class: "muted" }, t("approval.message_unavailable")),
+      : h("p", { class: "muted" }, found.message
+        ? gone(found.message.taken) : t("approval.message_unavailable")),
     shown && shown.note
       ? said(shown.note, shown.by_agent ? t("approval.agent_note") : t("approval.member_note"))
       : null);

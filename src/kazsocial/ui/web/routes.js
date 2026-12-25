@@ -7,7 +7,10 @@ import {
 import { chatApps, notifications, profile, security } from "./pages/account.js";
 import { approval, approvals } from "./pages/approvals.js";
 import { home } from "./pages/home.js";
+import { draft, drafts } from "./pages/drafts.js";
 import { conversation, inbox } from "./pages/inbox.js";
+import { numbers } from "./pages/numbers.js";
+import { alerts, health } from "./pages/operations.js";
 import { stopPage } from "./pages/stop.js";
 
 export const ROUTES = [
@@ -22,6 +25,15 @@ export const ROUTES = [
     probe: "/v1/approval-requests?limit=1", render: approvals },
   { path: "/approvals/{id}", page: "approval", title: "page.approval", access: "member",
     render: approval },
+  { path: "/drafts", page: "drafts", title: "page.drafts", access: "member", menu: true,
+    probe: "/v1/x-accounts", render: drafts },
+  { path: "/drafts/{id}", page: "draft", title: "page.draft", access: "member", render: draft },
+  { path: "/analytics", page: "analytics", title: "page.numbers", access: "member", menu: true,
+    probe: "/v1/analytics", render: numbers },
+  { path: "/operations/health", page: "health", title: "page.health", access: "member",
+    menu: true, probe: "/v1/health/checks", render: health },
+  { path: "/operations/alerts", page: "alerts", title: "page.alerts", access: "member",
+    menu: true, probe: "/v1/alerts", render: alerts },
   { path: "/stop-all", page: "stop_all", title: "page.stop", access: "member", menu: true,
     probe: "/v1/kill-switches", render: stopPage },
   { path: "/me", page: "my_profile", title: "page.account", access: "member", menu: true,

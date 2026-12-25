@@ -568,3 +568,38 @@ th {
     scroll-behavior: auto !important;
   }
 }
+
+/* The desk: rows to choose from, filters, the exchange, figures and bars. */
+.wrap { flex-wrap: wrap; }
+.rows, .chat, .bars { list-style: none; margin: 0; padding: 0; }
+.rows { display: grid; gap: 0.75rem; }
+.row-card {
+  display: grid; gap: 0.35rem; inline-size: 100%; padding: 0.85rem 1rem; text-align: start;
+  background: var(--card); border: 1px solid var(--line); border-radius: 0.75rem;
+  color: var(--text); text-decoration: none; font: inherit; cursor: pointer;
+}
+.row-card:hover { border-color: var(--edge); }
+.row-card .row { flex-wrap: wrap; }
+.preview {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  margin: 0;
+}
+.filters { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+.chat { display: grid; gap: 0.75rem; }
+.bubble {
+  max-inline-size: 85%; padding: 0.7rem 0.9rem; border-radius: 0.75rem; border: 1px solid var(--edge);
+}
+.bubble p { margin: 0; }
+.bubble.theirs { justify-self: start; background: var(--inset); border-inline-start-width: 4px; }
+.bubble.ours {
+  justify-self: end; background: var(--soft); border-style: dashed; border-inline-end-width: 4px;
+}
+.who { font-size: 0.85rem; color: var(--muted); }
+.stats { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); margin: 0; }
+.stat { background: var(--inset); border-radius: 0.75rem; padding: 0.75rem; }
+.stat dd, .big { margin: 0; font-size: 1.4rem; font-weight: 600; }
+.bars { inline-size: 100%; border-collapse: collapse; }
+.bars th { text-align: start; font-weight: 400; }
+.bars th, .bars td { padding-block: 0.25rem; padding-inline-end: 0.75rem; }
+.bar { inline-size: 40%; }
+.bar progress { inline-size: 100%; block-size: 0.7rem; accent-color: var(--accent); }
