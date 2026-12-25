@@ -412,6 +412,12 @@ _LITERAL: tuple[Option, ...] = (
         B("Notification inbox", "صندوق الإشعارات"),
         _CHS + "notifications:NotificationService.inbox", status=W,
     ),
+    _o(
+        "notify.mark_read",
+        N,
+        B("Mark notifications read", "تعليم الإشعارات مقروءة"),
+        _CHS + "notifications:NotificationService.mark_read", status=W,
+    ),
     # ============================== REST API ====================================================
     _o(
         "api.rest",

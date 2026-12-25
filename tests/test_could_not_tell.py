@@ -822,6 +822,7 @@ _ASK_ASIDE = frozenset("""
 composition._stored<composition.clear_cards|channel_connections
 composition._stored<composition.next_card_cleanup_at|channel_connections
 desk.claim<desk.clear_cards|channel_card_cleanups
+desk._show_closed<desk.clear_cards|kazsocial_request_closing
 desk.next_card_cleanup_at<loop._next_resume_at|channel_card_cleanups
 store_sql._unsettled<store_sql.settle_publications|conv_publications
 """.split())
@@ -923,6 +924,7 @@ _APPROVED_ASIDE = frozenset("""
 composition._stored<composition.clear_cards|channel_connections
 composition._stored<composition.next_card_cleanup_at|channel_connections
 desk.claim<desk.clear_cards|channel_card_cleanups
+desk._show_closed<desk.clear_cards|kazsocial_request_closing
 desk.next_card_cleanup_at<loop._next_resume_at|channel_card_cleanups
 store_sql.due_intake_accounts<host.due_accounts|conv_intake_work
 flow_sql.restore_slot<loop._deliver|flow_answers
