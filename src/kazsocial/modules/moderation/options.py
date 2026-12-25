@@ -116,7 +116,18 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Google Web Risk', 'خدمة Google Web Risk'),
         'py:kazsocial.modules.moderation.adapters.links:GoogleWebRiskLinks',
-        notes='The Web Risk API (the commercial Safe Browsing).',
+        status=Status.WIRED,
+        notes=("The Web Risk Lookup API (the commercial Safe Browsing), with the organisation's own "
+               "key. Off until moderation.links.web_risk_key is set. Only the address leaves."),
+    ),
+    Option(
+        'moderation.links.builtin',
+        _M,
+        B("The organisation's sites and the address itself", 'مواقع الجهة وشكل العنوان نفسه'),
+        'py:kazsocial.modules.moderation.adapters.links:BuiltInLinks',
+        status=Status.WIRED,
+        notes=("Domain lists that allow, block or ask for review; not https, IP addresses, user "
+               "names, lookalike letters, short links and hidden targets. Nothing is fetched."),
     ),
     Option(
         'moderation.links.virustotal',
@@ -130,7 +141,8 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('URLhaus', 'قائمة URLhaus'),
         'py:kazsocial.modules.moderation.adapters.links:UrlhausLinks',
-        notes='abuse.ch URLhaus, downloaded list or API.',
+        notes=('abuse.ch URLhaus, downloaded list or API. Its free use is for not-for-profit '
+               'purposes only, so it is not built.'),
     ),
     Option(
         'moderation.injection.heuristic',
@@ -175,8 +187,9 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Bot signals', 'مؤشرات الحسابات الآلية'),
         'py:kazsocial.modules.moderation.adapters.bots:HeuristicBotDetector',
-        notes=("Account age, default picture, follow ratio and posting rate "
-               "from the network's user fields; no model."),
+        status=Status.WIRED,
+        notes=("Labelled as automated, our own accounts, the same message again and again, "
+               "answers within a second and too many turns in a day; no model, no profile."),
     ),
     Option(
         'moderation.bots.model',

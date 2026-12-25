@@ -27,14 +27,24 @@ from kazsocial.modules.moderation.services.policies import stricter
 
 _log = logging.getLogger(__name__)
 _URL = re.compile(r"(?:https?://|www\.)[^\s<>\"']{1,2048}", re.IGNORECASE)
+#: An address written without a scheme: an app links it all the same.
+_BARE = re.compile(
+    r"(?<![\w@./:-])(?:[\w-]{1,63}\.){1,10}"
+    r"(?:xn--[a-z0-9-]{2,59}|[a-z]{2,24}|السعودية|مصر|[اإ]مارات|قطر|عمان|البحرين|الاردن|فلسطين"
+    r"|المغرب|تونس|الجزائر|سوريا|عراق|السودان|شبكة|موقع|عرب)"
+    r"(?![\w@-])(?:[/?#][^\s<>\"']{0,2048})?", re.IGNORECASE)
+#: Punctuation that ends a sentence, not the address.
+_ENDING = ".,;:!?)]،؛؟"
 
 #: Checks answered by their own detector, never by a classifier.
-OWN_CHECKERS = frozenset({Check.PII_LEAK, Check.LINK_SAFETY, Check.PROMPT_INJECTION})
+OWN_CHECKERS = frozenset({Check.PII_LEAK, Check.LINK_SAFETY, Check.PROMPT_INJECTION, Check.BOT})
 
 
 def links_of(item_links: tuple[str, ...], text: str) -> tuple[str, ...]:
     """The links given and those written in *text*."""
-    return tuple(dict.fromkeys((*item_links, *(found.rstrip(".,)،") for found in _URL.findall(text)))))
+    whole = [found.rstrip(_ENDING) for found in _URL.findall(text)]
+    bare = [found.rstrip(_ENDING) for found in _BARE.findall(_URL.sub(" ", text))]
+    return tuple(dict.fromkeys((*item_links, *whole, *bare)))
 
 
 def domains_of(links: tuple[str, ...]) -> tuple[str, ...]:
@@ -75,9 +85,14 @@ async def with_blocklists(
     if not hits:
         return verdict
     actions = {found.id: found.action for found in await store.blocklists(ctx)}
+    found = [actions.get(hit.list_id, ModerationAction.BLOCK) for hit in hits]
+    # A list of allowed sites is not a hit against anything.
+    found = [one for one in found if one is not ModerationAction.ALLOW]
+    if not found:
+        return verdict
     action = verdict.action
-    for hit in hits:
-        action = stricter(action, actions.get(hit.list_id, ModerationAction.BLOCK), item.stage)
+    for one in found:
+        action = stricter(action, one, item.stage)
     reason = Bilingual("On a blocklist", "ضمن قائمة حظر")
     return ModerationVerdict(action, verdict.results, verdict.policy_id, (*verdict.reasons, reason))
 
