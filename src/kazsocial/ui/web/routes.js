@@ -16,6 +16,7 @@ import { knowledge } from "./pages/knowledge.js";
 import { voice } from "./pages/voice.js";
 import { rules } from "./pages/rules.js";
 import { members, invitations, workspaces, settings, apiKeys } from "./pages/organisation.js";
+import { privacy, audit } from "./pages/privacy.js";
 
 export const ROUTES = [
   { path: "/", page: "dashboard", title: "page.home", access: "member", menu: true, render: home },
@@ -63,6 +64,10 @@ export const ROUTES = [
     probe: "/v1/settings", render: settings },
   { path: "/settings/api-keys", page: "api_keys", title: "page.api_keys", access: "member", menu: true,
     probe: "/v1/api-keys", render: apiKeys },
+  { path: "/privacy", page: "privacy", title: "page.privacy", access: "member", menu: true,
+    probe: "/v1/privacy/requests", render: privacy },
+  { path: "/governance/audit-log", page: "audit_log", title: "page.audit", access: "member", menu: true,
+    probe: "/v1/audit-log", render: audit },
   { path: "/sign-in", page: "sign_in", title: "page.sign_in", access: "public", render: signIn },
   { path: "/sign-in/two-step", page: "two_step", title: "page.two_step", access: "public",
     render: twoStep },
