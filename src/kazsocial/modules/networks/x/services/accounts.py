@@ -42,6 +42,8 @@ class XAccountService:
         self._records = records
         self._capabilities = capabilities
         self._secrets = secrets
+        #: Told of each account that signs in; composition makes its first flows there.
+        self.connected = None
         self._outbox = outbox
         self._alerts = alerts
         self._webhooks = webhooks
@@ -72,6 +74,8 @@ class XAccountService:
         found = await self._records.account_by_x_user(ctx, grant.x_user)
         if found is None:
             raise PolicyRefused(_NO_ACCOUNT, policy_id="x.account.not_found")
+        if self.connected is not None:
+            await self.connected(ctx, found.id)
         return found
 
     async def connect_with_keys(

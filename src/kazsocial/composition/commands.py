@@ -25,8 +25,6 @@ from kazsocial.modules.governor.services.subjects import SubjectPolicyService
 from kazsocial.modules.storage.services.migrations import discover as discover_migrations
 from kazsocial.modules.governor.adapters.tool_policies import PostgresToolPolicyStore
 from kazsocial.modules.governor.services.policies import ToolPolicyService
-from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
-from kazsocial.modules.governor.ports import ApprovalMode, ApprovalPolicy, ApprovalPolicyId
 from kazsocial.modules.observability.adapters.logs import JsonLogging
 from kazsocial.modules.observability.adapters.logs import TextLogging
 from kazsocial.modules.observability.adapters.alerts import PostgresAlerts
@@ -114,6 +112,7 @@ from kazsocial.modules.tenancy.adapters.tenancy_postgres import PostgresMemberSt
 from kazsocial.modules.tenancy.ports import TenantKind, TenantRequest
 from kazsocial.modules.tenancy.services.members import MemberService
 from kazsocial.modules.tenancy.services.tenants import TenantService
+from kazsocial.composition.first_flows import ask_first, on_connect
 from kazsocial.composition import (
     Runtime,
     RuntimeNeeds,
@@ -363,7 +362,7 @@ def _screen_parts(
         "subject_policies": SubjectPolicyService(runtime.policy_store, runtime.models),
         "x_records": runtime.x.get("records"),
         "account_connect": AccountConnectService(
-            runtime.registry, runtime.store, webhook_address),
+            runtime.registry, runtime.store, webhook_address, connected=on_connect(runtime)),
     }
 
 
@@ -900,7 +899,7 @@ async def _x_rules(args, show, runtime, ctx) -> None:
             "then run this again.",
             "لا حساب إكس مربوط بهذا الاسم. شغّل add-x-app ثم سجّل الدخول من صفحة الحسابات "
             "ثم أعد هذا الأمر."))
-    await _ask_first(ctx, runtime, account, public=True)
+    await ask_first(ctx, runtime.rules["approvals"], runtime.flow, account)
     show(_say("A reply to a mention or a private message now waits for your approval.",
               "الرد على إشارة أو رسالة خاصة ينتظر الآن موافقتك."))
 
@@ -959,35 +958,9 @@ async def _add_account(config, args, ask, secret, show, vault, runtime, ctx) -> 
         "Register this callback address at Meta and subscribe to messages. It is shown once:",
         "سجّل عنوان الاستدعاء هذا لدى ميتا واشترك في الرسائل. يظهر مرة واحدة:"))
     show(address_of(network_hook(public), key))
-    await _ask_first(ctx, runtime, account)
+    await ask_first(ctx, runtime.rules["approvals"], runtime.flow, account)
     show(_say("A reply to a private message now waits for your approval.",
               "صار الرد على الرسالة الخاصة ينتظر موافقتك."))
-
-
-async def _ask_first(ctx: Context, runtime: Runtime, account, *, public: bool = False) -> None:
-    """The account's first flows: what arrives is drafted and waits for a person.
-
-    Private messages always; mentions and replies too with *public*.
-    """
-    ctx = replace(ctx, permissions=ctx.permissions | {"approval_policy.manage", "behaviour.manage"})
-    # One flow for each kind of message, so a mention is never answered in private.
-    private = (
-        "Private messages of", "flows.send_private", "conversations.send_private",
-        ("conversations.private_message",) if public else ("",))
-    mentions = (
-        "Mentions of", "flows.answer", "conversations.reply",
-        ("conversations.mention", "conversations.public_reply", "conversations.summon"))
-    for title, flow_action, action, kinds in (mentions, private) if public else (private,):
-        policy = ApprovalPolicy(
-            ApprovalPolicyId(new_id()), f"{title} {account.handle}", frozenset({action}),
-            ApprovalMode.SINGLE, account_ids=frozenset({account.id}))
-        await runtime.rules["approvals"].save_policy(ctx, policy)
-        for kind in kinds:
-            await runtime.flow.create(ctx, Flow(
-                id=FlowId(new_id()), name=f"{title} {account.handle} {kind}".strip(),
-                status=FlowStatus.ACTIVE, trigger_id="flows.interaction", action_id=flow_action,
-                approval=FlowApproval.POLICY, approval_policy_id=policy.id,
-                network_id=str(account.network), interaction_kind=kind))
 
 
 async def _work(runtime: Runtime, stop) -> None:

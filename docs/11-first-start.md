@@ -140,15 +140,13 @@ docker compose run --rm operator add-x-app --name desk --client-id CLIENT_ID --p
 It asks for the client secret and prints the return address,
 `https://your.domain/v1/x-accounts/callback`. Add exactly that address to the app at X. Sign in
 to KazSocial, open the accounts page, choose the workspace and the app, open the address it
-gives and approve at X. Then make the account's first rules:
+gives and approve at X.
 
-```sh
-docker compose run --rm operator add-account --network x --handle NAME
-```
-
-Mentions, replies and private messages are now drafted and wait for a person. KazSocial reads X
-by asking it from time to time; nothing has to be registered for that. X's rules apply to what
-you send: it answers only people who wrote to the account first.
+As soon as the account is connected, mentions, replies and private messages are drafted and wait
+for a person. This is true of every account, however you connect it, and connecting it again adds
+nothing. (`add-account --network x --handle NAME` makes the same rules, if they are missing.)
+KazSocial reads X by asking it from time to time; nothing has to be registered for that. X's
+rules apply to what you send: it answers only people who wrote to the account first.
 
 ## 7. The first approved reply
 
