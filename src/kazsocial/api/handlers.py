@@ -75,6 +75,8 @@ class Deps:
     stances: object = None
     audit: object = None
     model_store: object = None
+    model_admin: object = None
+    knowledge_admin: object = None
     gateway: object = None
     moderation_store: object = None
     moderation_policies: object = None

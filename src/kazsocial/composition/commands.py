@@ -52,6 +52,8 @@ from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLi
 from kazsocial.modules.channels.ports import ChannelConnection
 from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
 from kazsocial.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+from kazsocial.modules.knowledge.services.admin import KnowledgeAdminService
+from kazsocial.modules.models.services.admin import ModelAdminService
 from kazsocial.modules.models.adapters.store import PostgresModelStore
 from kazsocial.modules.models.ports import ProviderKind
 from kazsocial.kernel import loader
@@ -88,11 +90,7 @@ from kazsocial.modules.identity.services.accounts import AccountService
 from kazsocial.modules.identity.services.machine import MachineAccessService
 from kazsocial.modules.identity.services.sign_in import SignInService
 from kazsocial.modules.models.ports import (
-    ModelProviderConfig,
-    ModelProviderId,
     ModelRole,
-    ModelRoute,
-    ModelRouteId,
     ModelTarget,
 )
 from kazsocial.modules.profiles.services.profiles import add_module, apply_profile, load_registered
@@ -306,6 +304,11 @@ def _screen_parts(runtime: Runtime, database, vault, members, sessions, totp, to
         "behaviour_store": PostgresBehaviourStore(base), "behaviour": behaviour.get("profile"),
         "stances": behaviour.get("stances"), "audit": runtime.audit,
         "model_store": PostgresModelStore(base), "gateway": runtime.models,
+        "model_admin": ModelAdminService(
+            PostgresModelStore(base), vault, runtime.models.gateway),
+        "knowledge_admin": KnowledgeAdminService(
+            knowledge["store"], knowledge["ingest"], knowledge["search"],
+        ) if "ingest" in knowledge else None,
         "moderation_store": PostgresModerationStore(base),
         "moderation_policies": runtime.moderation["policies"],
         "blocklists": runtime.moderation["blocklists"],
@@ -685,18 +688,17 @@ async def _add_model(args, secret, show, database, vault, ctx) -> None:
         raise ConfigError(_say(f"--type is one of {', '.join(_PROVIDERS)}.",
                                f"‏--type أحد {', '.join(_PROVIDERS)}."))
     local = args.get("local", "no") == "yes"
-    ref = None
+    key = None
     # A local server may take no key.
     if not local or args.get("secret-file"):
-        ref = await vault.put(
-            ctx, f"model/{name}/{new_id()}", SecretValue(secret("API key / المفتاح: ")),
-            purpose="model.api_key")
+        key = secret("API key / المفتاح: ")
     store = PostgresModelStore({"database": database})
-    provider = ModelProviderId(new_id())
-    await store.save_provider(ctx, ModelProviderConfig(
-        id=provider, option_id=f"model.provider.{kind}", name=name,
+    admin = ModelAdminService(store, vault)
+    ctx = replace(ctx, permissions=ctx.permissions | {"model.manage"})
+    provider = await admin.add_provider(
+        ctx, f"model.provider.{kind}", name,
         kind=ProviderKind.SELF_HOSTED if local else ProviderKind.HOSTED,
-        base_url=args.get("url") or None, secret_ref=ref, region=args.get("region") or None))
+        base_url=args.get("url") or None, region=args.get("region") or None, key=key)
     wanted = [(role, model) for role in _FIRST_ROLES]
     if args.get("embedding-model"):
         wanted.append((ModelRole.EMBEDDINGS, args["embedding-model"]))
@@ -705,9 +707,7 @@ async def _add_model(args, secret, show, database, vault, ctx) -> None:
         if role in taken:
             show(_say(f"{role.value} already has a model.", f"للدور {role.value} نموذج من قبل."))
             continue
-        await store.save_route(ctx, ModelRoute(
-            id=ModelRouteId(new_id()), role=role, primary=ModelTarget(provider, chosen),
-            max_output_tokens=1024))
+        await admin.set_route(ctx, role, ModelTarget(provider, chosen))
     show(_say(f"Model added: {provider}", f"أُضيف النموذج: {provider}"))
 
 

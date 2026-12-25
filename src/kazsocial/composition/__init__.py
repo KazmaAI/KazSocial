@@ -1391,6 +1391,10 @@ class _OrganisationModels:
         }
         return ModelGateway(self._store, providers, policy=self._policy)
 
+    async def gateway(self, ctx) -> ModelGateway:
+        """The organisation's gateway, for a test of one of its providers."""
+        return await self._gateway(ctx)
+
     async def complete(self, ctx, request):
         return await (await self._gateway(ctx)).complete(ctx, request)
 

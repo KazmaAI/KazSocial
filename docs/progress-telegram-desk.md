@@ -120,3 +120,25 @@ the content checks, and `_Rules` answers the three new questions.
 - `scheduler` and `dispatcher` are not wired; compose keeps them in the profile `not-wired`.
 - `deploy/helm` and `deploy/systemd` were not changed for the configuration file.
 - The image was not built, and the entry points need the package installed anew.
+
+## operator-2 (25 December 2026)
+
+Built: the rule services composed and their notices (approval asked, escalation, crisis);
+SettingsService, AccountConnectService and TenantService for the API; `purge-organisation` and
+`restore-forgets`; the consent question found by person and recorded once per message; the agent,
+X, inbox, logs, health, watch and numbers composed; the operator's commands in
+`composition/commands.py`; link checks composed; `add-model` and the web share
+`ModelAdminService`; a connected account gets a flow whose private replies wait for a person;
+the first-start guide, systemd and helm read the settings file; `tests/test_whole_path.py`.
+
+No test was run, no database was loaded and no platform was called.
+
+Open:
+
+- `governor.tool_policies.postgres` is a stub, so the agent is offered no tool and marks every
+  draft: each reply waits for a person. The read and the profile's three rows are needed.
+- Language detectors are stubs, so a message whose language is not named marks the draft.
+- `tests/test_could_not_tell.py` may not list the agent's new reads.
+- `account_connect`, `inbox`, `metrics`, `model_admin` and `knowledge_admin` have no web routes.
+- `add-account` does not connect X; it is connected through the web API.
+- Submitting a draft in `DraftService` is a stub. Nothing binds a log's trace where work starts.
