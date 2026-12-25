@@ -76,6 +76,7 @@ from kazsocial.kernel.webhooks import check_address_template
 from kazsocial.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused
 from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.registry import RegistryKind
+from kazsocial.modules.runtime.services.jobs import job_lender
 from kazsocial.modules.observability.adapters.alerts import PostgresAlerts
 from kazsocial.modules.conversations.services.upkeep import InboxUpkeep
 from kazsocial.modules.conversations.services.inbox import InboxService
@@ -1261,7 +1262,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         "stopped": _stopped(_SwitchesWhileActive(switches, needs.database)),
         "database": needs.database, "alerts": PostgresAlerts(config),
         "model_store": PostgresModelStore(config), "inbox_upkeep": InboxUpkeep(needs.database),
-    }))
+    }, job_lender(registry, needs.registries, http, secrets)))
     flow = FlowService(
         flow_store, store, needs.registries, governor, effects, None, drafting,
         directory, registry, modules=needs.modules, triage=checks["incoming"],
@@ -1270,6 +1271,8 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         registry, store, flow, effects, clock=needs.clock, wake=wake, routes=tenant_routes,
         webhook_url=needs.network_webhook_url,
     )
+    if jobs is not None:
+        jobs.parts["host"] = host
     if privacy:
         reader = _Privacy(
             needs.database, store, flow, privacy["store"], privacy["consent"], privacy["requests"])
@@ -1544,7 +1547,7 @@ def _stopped(switches):
     return stopped
 
 
-def _jobs(needs: RuntimeNeeds, parts: Mapping[str, object]) -> JobRunner:
+def _jobs(needs: RuntimeNeeds, parts: Mapping[str, object], lend=None) -> JobRunner:
     database = needs.database
 
     async def active(ctx) -> bool:
@@ -1556,7 +1559,7 @@ def _jobs(needs: RuntimeNeeds, parts: Mapping[str, object]) -> JobRunner:
 
     limit = getattr(database, "pool_limit", None)
     return JobRunner(
-        discover(needs.modules), parts, tenants=getattr(database, "tenant_ids", None),
+        discover(needs.modules, lend), parts, tenants=getattr(database, "tenant_ids", None),
         active=active, schedule=JobSchedule(database), open_for=open_for,
         together=min(2, limit - 1) if isinstance(limit, int) and limit > 1 else 1,
     )

@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
+from kazsocial.kernel.webhooks import address_of
 from kazsocial.modules.governor.services.subjects import SubjectPolicyService
 from kazsocial.modules.storage.services.migrations import discover as discover_migrations
 from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
@@ -298,9 +299,15 @@ def _x_accounts(runtime: Runtime, vault):
         conversations=runtime.store)
 
 
-def _screen_parts(runtime: Runtime, database, vault, members, sessions, totp, tokens) -> dict:
+def _screen_parts(
+    runtime: Runtime, database, vault, members, sessions, totp, tokens, hook: str,
+) -> dict:
     """What the staff screens' routes read and write. A part that is off stays None."""
     base = {"database": database}
+
+    async def webhook_address(ctx, account_id) -> str:
+        return address_of(hook, await runtime.host.open_webhook(ctx, account_id))
+
     roles, settings = PostgresRoleStore(base), PostgresSettingsStore(base)
     orgs, tenants = PostgresOrgStore(base), PostgresTenantStore(base)
     notices = PostgresNotificationStore(base)
@@ -356,7 +363,7 @@ def _screen_parts(runtime: Runtime, database, vault, members, sessions, totp, to
         "subject_policies": SubjectPolicyService(runtime.policy_store, runtime.models),
         "x_records": runtime.x.get("records"),
         "account_connect": AccountConnectService(
-            runtime.registry, runtime.store, runtime.host.open_webhook),
+            runtime.registry, runtime.store, webhook_address),
     }
 
 
@@ -433,7 +440,9 @@ def web_parts(config: Mapping) -> dict[str, object]:
             "users": users,
         })
     return {
-        **_screen_parts(runtime, database, vault, members, sessions, totp, tokens),
+        **_screen_parts(
+            runtime, database, vault, members, sessions, totp, tokens,
+            f"{str(config['public_url']).rstrip('/')}/v1/hooks/x/{{key}}"),
         "public_origin": f"{public.scheme}://{public.netloc}",
         "limiter": limiter, "sessions": sessions, "members": members,
         "may": _member_may(database),
