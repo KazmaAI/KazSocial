@@ -216,3 +216,18 @@ def test_the_list_can_show_only_private_or_only_public() -> None:
     database, _ = rows_of(query=InboxFilter(private=True))
     sql, params = database.ran[0]
     assert "and i.visibility = %s" in sql and "private" in params
+
+
+def test_the_private_list_names_the_person_in_one_read() -> None:
+    row = {
+        "id": uuid4(), "account_id": ACCOUNT, "network": "x", "external_id": "made-up",
+        "visibility": "private", "status": "open", "started_at": NOW, "last_activity_at": NOW,
+        "reply_window_ends_at": None, "read_at": None,
+        "person_name": "Made Up Person", "person_handle": "made_up_person",
+    }
+    database = Database({"dm.view"}, rows={"from conv_threads t": [row]})
+    page = run(ThreadService(None, database).list(CTX, ACCOUNT, PageRequest()))
+    assert [(r.person_name, r.person_handle) for r in page.items] == [
+        ("Made Up Person", "made_up_person")]
+    reads = [sql for sql, _ in database.ran if "conv_people" in sql]
+    assert len(reads) == 1 and "p.deleted_on_network_at is null" in reads[0]

@@ -175,8 +175,13 @@ async def conversation(deps, r):
 
 @route("GET", "dm-conversations/{conversation_id}/events")
 async def conversation_messages(deps, r):
+    """Opening the newest page marks the conversation read."""
     service = _need(deps, r, "threads")
-    return reply(await service.read(r.ctx, r.id("conversation_id"), r.page()))
+    found, page = r.id("conversation_id"), r.page()
+    messages = await service.read(r.ctx, found, page)
+    if not page.cursor:
+        await service.mark_read(r.ctx, found)
+    return reply(messages)
 
 
 @route("POST", "dm-conversations/{id}/close")

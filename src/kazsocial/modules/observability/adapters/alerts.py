@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from dataclasses import dataclass, fields
 from uuid import UUID
 
 from kazsocial.kernel.base import Adapter
@@ -24,6 +25,22 @@ def _firing(row) -> AlertFiring:
         details = json.loads(details)
     return AlertFiring(row["alert_id"], row["fingerprint"], row["fired_at"], row["resolved_at"],
                        row["acknowledged_by"], details or {})
+
+
+@dataclass(frozen=True, slots=True)
+class TitledFiring(AlertFiring):
+    """A firing with the catalogue's title, for a screen that has no words of its own."""
+
+    title: object = None
+
+
+def _titled(row) -> TitledFiring:
+    found = _firing(row)
+    definition = ALERT_CATALOGUE.get(found.alert_id)
+    return TitledFiring(
+        **{f.name: getattr(found, f.name) for f in fields(AlertFiring)},
+        title=None if definition is None else definition.title,
+    )
 
 
 def _platform() -> Context:
@@ -99,7 +116,7 @@ class PostgresAlerts(Adapter, AlertPort):
                 "order by fired_at, id", (ctx.tenant_id,),
             )
 
-        return [_firing(row) for row in await self._run(ctx, "alert.view", work)]
+        return [_titled(row) for row in await self._run(ctx, "alert.view", work)]
 
     async def fire_platform(
         self, alert_id: str, *, fingerprint: str = "", details: Mapping[str, object] | None = None
