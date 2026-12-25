@@ -130,6 +130,7 @@ async def _demo(admin: str) -> int:
     ctx = Context(
         tenant_id=TenantId(UUID(_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
         trace_id="demo", workspace_id=UUID(_WORKSPACE),
+        permissions=frozenset({"behaviour.manage"}),
     )
     app = PostgresDatabase({"dsn_ref": _REF, "secrets": vault})
     seen: list[bytes] = []
