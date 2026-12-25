@@ -1431,6 +1431,36 @@ def test_only_org_only_marks_the_sender_automated() -> None:
     assert "org_only" in _query(http)["user.fields"][0]
 
 
+def test_posts_left_come_from_the_quota_port_the_composition_gives() -> None:
+    """The ledger composition passes is the cap. The old window table is not that ledger."""
+    from types import SimpleNamespace
+
+    class _Ledger:
+        def __init__(self, status: SimpleNamespace) -> None:
+            self.status = status
+
+        async def quota_status(self, ctx: object, account_id: object) -> SimpleNamespace:
+            del ctx, account_id
+            return self.status
+
+    account = _connected()
+    tight = _Ledger(SimpleNamespace(
+        limit=2, used=2, monthly_posts_cap=9, monthly_posts_used=1,
+    ))
+    caps = asyncio.run(_network(account, _Api(), tight).capabilities(_ctx(), account.id))
+    assert caps.extras["posts_remaining"] == 0
+    open_month = _Ledger(SimpleNamespace(
+        limit=None, used=0, monthly_posts_cap=4, monthly_posts_used=4,
+    ))
+    caps = asyncio.run(_network(account, _Api(), open_month).capabilities(_ctx(), account.id))
+    assert caps.extras["posts_remaining"] == 0
+    none = _Ledger(SimpleNamespace(
+        limit=None, used=0, monthly_posts_cap=None, monthly_posts_used=0,
+    ))
+    caps = asyncio.run(_network(account, _Api(), none).capabilities(_ctx(), account.id))
+    assert "posts_remaining" not in caps.extras
+
+
 def test_a_reply_or_a_quote_is_one_read_and_its_posts_are_counted() -> None:
     """The words a reply or a quote answers, from that one lookup. Nothing is stored."""
     from dataclasses import replace
