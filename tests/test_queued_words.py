@@ -102,3 +102,23 @@ def test_a_send_stored_after_the_words_went_holds_none(ready) -> None:
         assert await _row(ready, await _queued(ready, world, case)) == "failed {}"
 
     run(body())
+
+
+def test_the_governor_is_told_who_wrote_into_a_draft(ready) -> None:
+    async def body() -> None:
+        world, case = await _case(ready)
+        asked = (
+            f"select kazsocial_draft_wrote('{repair._RESUME_TENANT}', '{case['draft']}', "
+            f"'{world.member}')::text")
+        direct = (
+            "select exists (select 1 from conv_draft_versions "
+            f"where draft_id = '{case['draft']}' and written_by = '{world.member}' "
+            "and not by_agent)::text")
+        for by_agent in ("true", "false"):
+            await ready.migrator.execute(
+                f"update conv_draft_versions set written_by = '{world.member}', "
+                f"by_agent = {by_agent} where draft_id = '{case['draft']}'")
+            assert await ready.migrator.fetch_text(asked) == (
+                await ready.migrator.fetch_text(direct))
+
+    run(body())

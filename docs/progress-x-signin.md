@@ -248,3 +248,24 @@ Nothing was run: no test, no database. Read, compiled and collected only.
   the operator's routes.
 - `networks.x` still reads four tables of conversations (another task's).
 
+
+## Guide repair (25 Dec)
+
+No test was run. Followed the developer guide for a platform that is not in the
+repository (a Lemmy sketch, outside the repository, imported and removed).
+
+Added to both guides: connecting without a sign-in page (`connect_with_keys`,
+`renew_token`, `AccountConnectService`), module jobs (`jobs.py`), `NotRecorded`,
+`challenge_headers`, the `objects` loan. `08-modules.md` says what Telegram is
+now. Tests of the lent reads and the held purge; one long line.
+
+Open:
+
+- Not written: `text_length` on `NetworkPort` and a list of a module's own tables
+  in the erasure list. Neither was in x-client's or knowledge-core's copy.
+- `build_runtime` does not build `AccountConnectService`, and the routes
+  `networks/{network_id}/accounts/*` and `network-accounts/*` have no handler.
+- Job `conversations.inbox.return` does nothing: composition gives no
+  `inbox_upkeep` part (also listed in progress-knowledge-core.md).
+- A job gets no adapter, secrets or HTTP client, so a stranger cannot poll for
+  deletions from one without a change to the core.

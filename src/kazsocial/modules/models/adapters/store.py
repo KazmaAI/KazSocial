@@ -126,6 +126,28 @@ async def _event(session, ctx: Context, event_type: str, aggregate: str, key: st
     )
 
 
+async def _expect(session, ctx: Context, table: str, row_id, version: datetime | None) -> None:
+    """Refuse a change made from an older copy. No version: the command line's own write."""
+    if version is None:
+        return
+    found = await session.fetch_value(
+        f"select updated_at from {table} where tenant_id = %s and id = %s for update",
+        (ctx.tenant_id, row_id),
+    )
+    if found != version:
+        raise _refuse("It changed since you read it. Read it again.",
+                      "تغيّر بعد أن قرأته. أعد قراءته.", "version")
+
+
+async def _audit(session, ctx: Context, action: str, target: str, row_id) -> None:
+    """One line of the audit log in the change's own transaction: what and which, no words."""
+    await session.execute(
+        "select kazsocial_audit_append(%s, %s, %s, %s, %s, %s, %s, '{}'::jsonb, %s)",
+        (ctx.tenant_id, ctx.actor.kind.value, ctx.actor.id, ctx.workspace_id, action, target,
+         str(row_id), ctx.trace_id),
+    )
+
+
 async def _lock_routes(session, ctx: Context) -> None:
     await session.execute(
         "select pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"model_routes:{ctx.tenant_id}",),
@@ -146,6 +168,18 @@ class PostgresModelStore(Adapter, ModelStorePort):
     async def _run(self, ctx: Context, work):
         return await self._database().transaction(ctx, work)
 
+    async def versions(self, ctx: Context) -> dict[UUID, datetime]:
+        """``id -> updated_at`` of every provider, route and budget, to name in a change."""
+        async def work(session):
+            return await session.fetch_all(
+                "select id, updated_at from model_providers where tenant_id = %s union all "
+                "select id, updated_at from model_routes where tenant_id = %s and priority = 0 "
+                "union all select id, updated_at from model_budgets where tenant_id = %s",
+                (ctx.tenant_id,) * 3,
+            )
+
+        return {row["id"]: row["updated_at"] for row in await self._run(ctx, work)}
+
     # -- providers -----------------------------------------------------------
 
     async def providers(self, ctx: Context) -> tuple[ModelProviderConfig, ...]:
@@ -157,7 +191,9 @@ class PostgresModelStore(Adapter, ModelStorePort):
 
         return tuple(_provider(row) for row in await self._run(ctx, work))
 
-    async def save_provider(self, ctx: Context, provider: ModelProviderConfig) -> ModelProviderId:
+    async def save_provider(
+        self, ctx: Context, provider: ModelProviderConfig, version: datetime | None = None,
+    ) -> ModelProviderId:
         if not provider.option_id.startswith("model.provider."):
             raise _refuse("That is not a model provider.", "هذا ليس مزوّد نماذج.", "provider_option")
         if provider.base_url:
@@ -177,6 +213,8 @@ class PostgresModelStore(Adapter, ModelStorePort):
                           "لا يُحفظ إلا مرجع الخزنة المدمجة.", "secret_ref")
 
         async def work(session):
+            await _expect(session, ctx, "model_providers", provider.id, version)
+            await _audit(session, ctx, "model.provider.saved", "model_provider", provider.id)
             await session.execute(
                 "insert into model_providers (id, tenant_id, option_id, name, kind, base_url, "
                 "api_key_ref_id, region, residency, enabled, retry, requests_per_minute, extra) "
@@ -196,22 +234,68 @@ class PostgresModelStore(Adapter, ModelStorePort):
         await self._run(ctx, work)
         return provider.id
 
-    async def remove_provider(self, ctx: Context, provider_id: ModelProviderId) -> None:
+    async def remove_provider(
+        self, ctx: Context, provider_id: ModelProviderId, version: datetime | None = None, *,
+        confirm: bool = False,
+    ) -> tuple[str, ...]:
+        """Take a provider out of every route, then remove it; the jobs left with no model.
+
+        A job it alone answers is named and refused unless *confirm*, then its route goes too.
+        """
         async def work(session):
             await _lock_routes(session, ctx)
+            await _expect(session, ctx, "model_providers", provider_id, version)
             used = await session.fetch_value(
                 "select count(*) as count from model_routes where tenant_id = %s and provider_id = %s",
                 (ctx.tenant_id, provider_id),
             )
+            changed, stops = [], []
             if used:
-                raise _refuse("A route still uses this provider.", "لا يزال مسار يستخدم هذا المزوّد.",
-                              "provider_in_use")
+                rows = await session.fetch_all(
+                    "select id, role, provider_id, model, fallback_route_ids, priority from model_routes "
+                    "where tenant_id = %s", (ctx.tenant_id,),
+                )
+                backups = {row["id"]: row for row in rows if row["priority"] == 1}
+                for row in (r for r in rows if r["priority"] == 0):
+                    spare = [backups[i] for i in row["fallback_route_ids"] or () if i in backups]
+                    left = [b for b in spare if b["provider_id"] != provider_id]
+                    if row["provider_id"] != provider_id and len(left) == len(spare):
+                        continue
+                    if row["provider_id"] == provider_id and not left:
+                        stops.append(str(row["role"]))
+                        changed.append((row, None, spare))
+                        continue
+                    head = row if row["provider_id"] != provider_id else left.pop(0)
+                    changed.append((row, (head["provider_id"], head["model"], [b["id"] for b in left]),
+                                    [b for b in spare if b not in left]))
+                if not confirm:
+                    named = ", ".join(sorted(stops)) or "-"
+                    raise _refuse(f"It is in use. Removing it stops these jobs: {named}.",
+                                  f"المزوّد مستخدم. حذفه يوقف هذه المهام: {named}.", "provider_in_use")
+                gone: list = []
+                for row, kept, dropped in changed:
+                    gone += [b["id"] for b in dropped]
+                    if kept is None:
+                        gone.append(row["id"])
+                        continue
+                    await session.execute(
+                        "update model_routes set provider_id = %s, model = %s, "
+                        "fallback_route_ids = %s::uuid[] where tenant_id = %s and id = %s",
+                        (kept[0], kept[1], kept[2], ctx.tenant_id, row["id"]),
+                    )
+                if gone:
+                    await session.execute(
+                        "delete from model_routes where tenant_id = %s and id = any(%s::uuid[])",
+                        (ctx.tenant_id, gone),
+                    )
             await session.execute(
                 "delete from model_providers where tenant_id = %s and id = %s",
                 (ctx.tenant_id, provider_id),
             )
+            await _audit(session, ctx, "model.provider.removed", "model_provider", provider_id)
+            return tuple(sorted(stops))
 
-        await self._run(ctx, work)
+        return await self._run(ctx, work)
 
     # -- routes ----------------------------------------------------------------
 
@@ -247,7 +331,9 @@ class PostgresModelStore(Adapter, ModelStorePort):
             for row in found
         )
 
-    async def save_route(self, ctx: Context, route: ModelRoute) -> ModelRouteId:
+    async def save_route(
+        self, ctx: Context, route: ModelRoute, version: datetime | None = None,
+    ) -> ModelRouteId:
         if not route.notify_on_fallback:
             raise _refuse("Switching the fallback notice off cannot be stored yet.",
                           "لا يمكن بعد حفظ إيقاف التنبيه عند استخدام البديل.", "route_notice")
@@ -256,6 +342,8 @@ class PostgresModelStore(Adapter, ModelStorePort):
 
         async def work(session):
             await _lock_routes(session, ctx)
+            await _expect(session, ctx, "model_routes", route.id, version)
+            await _audit(session, ctx, "model.route.saved", "model_route", route.id)
             other = await session.fetch_one(
                 "select id from model_routes where tenant_id = %s and priority = 0 and role = %s "
                 "and workspace_id is not distinct from %s::uuid and id <> %s limit 1",
@@ -299,15 +387,19 @@ class PostgresModelStore(Adapter, ModelStorePort):
         await self._run(ctx, work)
         return route.id
 
-    async def remove_route(self, ctx: Context, route_id: ModelRouteId) -> None:
+    async def remove_route(
+        self, ctx: Context, route_id: ModelRouteId, version: datetime | None = None,
+    ) -> None:
         async def work(session):
             await _lock_routes(session, ctx)
+            await _expect(session, ctx, "model_routes", route_id, version)
             old = await session.fetch_one(
                 "select fallback_route_ids from model_routes where tenant_id = %s and id = %s "
                 "and priority = 0 for update", (ctx.tenant_id, route_id),
             )
             if old is None:
                 return
+            await _audit(session, ctx, "model.route.removed", "model_route", route_id)
             await session.execute(
                 "delete from model_routes where tenant_id = %s and (id = %s or (priority = 1 "
                 "and id = any(%s::uuid[])))",
@@ -383,12 +475,16 @@ class PostgresModelStore(Adapter, ModelStorePort):
 
         return tuple(_budget(row) for row in await self._run(ctx, work))
 
-    async def save_budget(self, ctx: Context, budget: ModelBudget) -> ModelBudgetId:
+    async def save_budget(
+        self, ctx: Context, budget: ModelBudget, version: datetime | None = None,
+    ) -> ModelBudgetId:
         if budget.limit_micros < 0 or not 0 <= budget.warn_at_percent <= 100:
             raise _refuse("The budget's limit is not valid.", "حد الميزانية غير صحيح.", "budget_limit")
         scope = "role" if budget.role else "workspace" if budget.workspace_id else "tenant"
 
         async def work(session):
+            await _expect(session, ctx, "model_budgets", budget.id, version)
+            await _audit(session, ctx, "model.budget.saved", "model_budget", budget.id)
             await session.execute(
                 "insert into model_budgets (id, tenant_id, workspace_id, scope, period, "
                 "limit_micros, warn_at_percent, currency, on_exhaust, role) "
@@ -405,6 +501,18 @@ class PostgresModelStore(Adapter, ModelStorePort):
 
         await self._run(ctx, work)
         return budget.id
+
+    async def remove_budget(
+        self, ctx: Context, budget_id: ModelBudgetId, version: datetime | None = None,
+    ) -> None:
+        async def work(session):
+            await _expect(session, ctx, "model_budgets", budget_id, version)
+            await session.execute(
+                "delete from model_budgets where tenant_id = %s and id = %s", (ctx.tenant_id, budget_id),
+            )
+            await _audit(session, ctx, "model.budget.removed", "model_budget", budget_id)
+
+        await self._run(ctx, work)
 
     async def budget_status(self, ctx: Context, budget_id: ModelBudgetId) -> BudgetStatus:
         async def work(session):

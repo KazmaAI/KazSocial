@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime
 
 from kazsocial.kernel.context import ActorKind, Context
-from kazsocial.kernel.errors import NotPermitted, not_wired
+from kazsocial.kernel.errors import NotPermitted, RefusedBeforeEffect, not_wired
 from kazsocial.kernel.ids import MemberId, OrgUnitId, WorkspaceId
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.modules.tenancy.ports import (
@@ -16,6 +17,9 @@ from kazsocial.modules.tenancy.ports import (
     Workspace,
     WorkspaceContent,
 )
+
+
+_CHANGEABLE = frozenset({"name", "name_ar", "default_locale", "timezone"})
 
 
 def _viewer(ctx: Context, permission: str) -> MemberId | None:
@@ -72,6 +76,23 @@ class OrgService:
         """Create a workspace."""
         return await self.orgs.create_workspace(
             ctx, name, org_unit_id=org_unit_id, name_ar=name_ar)
+
+    async def update_workspace(
+        self, ctx: Context, workspace_id: WorkspaceId, version: datetime,
+        changes: Mapping[str, object],
+    ) -> Workspace:
+        """Change a workspace's names, language or time zone."""
+        if version is None:
+            raise RefusedBeforeEffect(
+                "Name the version you are changing. حدّد الإصدار الذي تغيّره.", reason="version")
+        if not changes or set(changes) - _CHANGEABLE:
+            raise RefusedBeforeEffect(
+                "That cannot be changed here. لا يمكن تغيير ذلك هنا.", reason="workspace_field")
+        return await self.orgs.update_workspace(ctx, workspace_id, changes, version)
+
+    async def workspace_version(self, ctx: Context, workspace_id: WorkspaceId) -> datetime:
+        """The version a change of this workspace names."""
+        return await self.orgs.workspace_version(ctx, workspace_id)
 
     async def clone_workspace(self, ctx: Context, source_id: WorkspaceId, name: str) -> Workspace:
         """Create a workspace from another one's settings, policies and templates (no data, no accounts)."""

@@ -580,4 +580,16 @@ OPTIONS: tuple[Option, ...] = (
         B('Blocklist entries', 'عناصر قوائم الحظر'),
         'table:blocklist_entries',
     ),
+    Option(
+        "moderation.blocklists.entries", _M,
+        B("Read a word list", "قراءة قائمة كلمات"),
+        "py:kazsocial.modules.moderation.services.blocklists:BlocklistService.entries",
+        status=Status.WIRED,
+    ),
+    Option(
+        "moderation.checks.try", _M,
+        B("Try a text against the checks", "تجربة نص على الفحوص"),
+        "py:kazsocial.modules.moderation.services.outgoing:DraftModeration.try_text",
+        status=Status.WIRED,
+    ),
 )

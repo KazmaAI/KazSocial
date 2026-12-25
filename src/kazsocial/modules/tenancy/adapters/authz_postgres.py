@@ -67,6 +67,19 @@ def _role(row: Mapping[str, object]) -> Role:
     )
 
 
+async def _expect_role(session, ctx: Context, role_id: RoleId, version: datetime | None) -> None:
+    """Under the access lock the change itself takes, so two changes take turns."""
+    if version is None:
+        return
+    await session.execute("select kazsocial_access_lock(%s)", (ctx.tenant_id,))
+    found = await session.fetch_value(
+        "select updated_at from roles where tenant_id = %s and id = %s", (ctx.tenant_id, role_id))
+    if found != version:
+        raise PolicyRefused(
+            "It changed since you read it. Read it again. تغيّر بعد أن قرأته. أعد قراءته.",
+            policy_id="tenancy.version")
+
+
 class PostgresRoleStore(Adapter, RoleStore):
     """Roles and grants, in roles, role_permissions and member_roles.
 
@@ -141,6 +154,7 @@ class PostgresRoleStore(Adapter, RoleStore):
         title: Bilingual | None = None,
         permissions: frozenset[str] | None = None,
         description: Bilingual | None = None,
+        version: datetime | None = None,
     ) -> Role:
         """By a member with ``role.manage`` who holds, for good, every
         permission added or taken away. ``None`` leaves a field as it is."""
@@ -153,6 +167,7 @@ class PostgresRoleStore(Adapter, RoleStore):
             wanted = sorted(permissions)
 
         async def work(session):
+            await _expect_role(session, ctx, role_id, version)
             await session.execute(
                 "select kazsocial_update_role(%s, %s, %s, %s, %s, %s, %s, %s::text[], %s)",
                 (
@@ -167,11 +182,23 @@ class PostgresRoleStore(Adapter, RoleStore):
         await change(self, ctx, "role.manage", work)
         return await self.get_role(ctx, role_id)
 
-    async def delete_role(self, ctx: Context, role_id: RoleId) -> None:
+    async def role_version(self, ctx: Context, role_id: RoleId) -> datetime:
+        acting_member(ctx, "role.view")
+        rows = await read(
+            self, ctx, "select updated_at from roles where tenant_id = %s and id = %s",
+            (ctx.tenant_id, role_id))
+        if not rows:
+            raise missing()
+        return rows[0]["updated_at"]
+
+    async def delete_role(
+        self, ctx: Context, role_id: RoleId, version: datetime | None = None,
+    ) -> None:
         """A custom role that no grant, open invitation or rule names."""
         actor = acting_member(ctx, "role.manage")
 
         async def work(session):
+            await _expect_role(session, ctx, role_id, version)
             await session.execute(
                 "select kazsocial_delete_role(%s, %s, %s, %s)",
                 (ctx.tenant_id, actor, role_id, ctx.trace_id),

@@ -443,9 +443,30 @@ class PostgresOrgStore(Adapter, OrgStore):
         return _page([_workspace(row) for row in rows], page)
 
     async def update_workspace(
-        self, ctx: Context, workspace_id: WorkspaceId, changes: Mapping[str, object]
+        self, ctx: Context, workspace_id: WorkspaceId, changes: Mapping[str, object],
+        version: datetime | None = None,
     ) -> Workspace:
-        self._not_wired()
+        actor = acting_member(ctx, "workspace.manage")
+
+        async def work(session):
+            await session.execute(
+                "select kazsocial_update_workspace(%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (ctx.tenant_id, actor, workspace_id, version, changes.get("name"),
+                 changes.get("name_ar"), changes.get("default_locale"), changes.get("timezone"),
+                 ctx.trace_id),
+            )
+
+        await change(self, ctx, "workspace.manage", work)
+        return await self.get_workspace(ctx, workspace_id)
+
+    async def workspace_version(self, ctx: Context, workspace_id: WorkspaceId) -> datetime:
+        acting_member(ctx, "workspace.view")
+        rows = await read(
+            self, ctx, "select updated_at from workspaces where tenant_id = %s and id = %s",
+            (ctx.tenant_id, workspace_id))
+        if not rows:
+            raise missing()
+        return rows[0]["updated_at"]
 
     async def set_archived(self, ctx: Context, workspace_id: WorkspaceId, archived: bool) -> Workspace:
         actor = acting_member(ctx, "workspace.manage")

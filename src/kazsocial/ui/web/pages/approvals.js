@@ -2,7 +2,7 @@
 
 import { request } from "../api.js";
 import { h, link } from "../dom.js";
-import { has, t } from "../i18n.js";
+import { has, language, t } from "../i18n.js";
 import {
   badge, button, card, date, dialog, heading, loaded, notice, said, table,
 } from "../parts.js";
@@ -154,6 +154,10 @@ function draw(found, again) {
     shown
       ? h("div", { class: "words", dir: "auto", lang: shown.language || null }, shown.text)
       : h("p", { class: "muted" }, t("approval.no_words")),
+    shown && shown.needs_person
+      ? h("p", { class: "notice warning" }, t("approval.marked"), " ",
+        shown.person_reason.split(" | ")[language() === "ar" ? 1 : 0] || "")
+      : null,
     shown ? h("p", { class: "muted" },
       shown.by_agent ? t("approval.by_agent") : t("approval.by_member"), " · ",
       t("approval.version", { number: shown.number })) : null,

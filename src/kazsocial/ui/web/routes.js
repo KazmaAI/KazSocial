@@ -12,6 +12,14 @@ import { conversation, inbox } from "./pages/inbox.js";
 import { numbers } from "./pages/numbers.js";
 import { alerts, health } from "./pages/operations.js";
 import { stopPage } from "./pages/stop.js";
+import { accounts } from "./pages/accounts.js";
+import { chat } from "./pages/chat.js";
+import { models } from "./pages/models.js";
+import { knowledge } from "./pages/knowledge.js";
+import { voice } from "./pages/voice.js";
+import { rules } from "./pages/rules.js";
+import { members, invitations, workspaces, settings, apiKeys } from "./pages/organisation.js";
+import { privacy, audit } from "./pages/privacy.js";
 
 export const ROUTES = [
   { path: "/", page: "dashboard", title: "page.home", access: "member", menu: true, render: home },
@@ -44,6 +52,34 @@ export const ROUTES = [
     render: chatApps },
   { path: "/me/notifications", page: "my_notifications", title: "account.notices",
     access: "member", render: notifications },
+
+  // --- the organisation and its rules ---
+  { path: "/network-accounts", page: "network_accounts", title: "page.accounts", access: "member", menu: true,
+    probe: "/v1/x-accounts", render: accounts },
+  { path: "/channels", page: "channels", title: "page.chat_apps", access: "member", menu: true,
+    probe: "/v1/channels", render: chat },
+  { path: "/models", page: "models", title: "page.models", access: "member", menu: true,
+    probe: "/v1/models/providers", render: models },
+  { path: "/knowledge", page: "knowledge", title: "page.knowledge", access: "member", menu: true,
+    probe: "/v1/knowledge/collections", render: knowledge },
+  { path: "/behaviour/personas", page: "personas", title: "page.voice", access: "member", menu: true,
+    probe: "/v1/personas", render: voice },
+  { path: "/behaviour/rules", page: "behaviour_rules", title: "page.rules", access: "member", menu: true,
+    probe: "/v1/approval-policies", render: rules },
+  { path: "/members", page: "members", title: "page.members", access: "member", menu: true,
+    probe: "/v1/members", render: members },
+  { path: "/members/invitations", page: "invitations", title: "page.invitations", access: "member", menu: true,
+    probe: "/v1/invitations", render: invitations },
+  { path: "/workspaces", page: "workspaces", title: "page.workspaces", access: "member", menu: true,
+    probe: "/v1/workspaces", render: workspaces },
+  { path: "/settings", page: "settings", title: "page.settings", access: "member", menu: true,
+    probe: "/v1/settings", render: settings },
+  { path: "/settings/api-keys", page: "api_keys", title: "page.api_keys", access: "member", menu: true,
+    probe: "/v1/api-keys", render: apiKeys },
+  { path: "/privacy", page: "privacy", title: "page.privacy", access: "member", menu: true,
+    probe: "/v1/privacy/requests", render: privacy },
+  { path: "/governance/audit-log", page: "audit_log", title: "page.audit", access: "member", menu: true,
+    probe: "/v1/audit-log", render: audit },
 
   // --- signing in ---
   { path: "/sign-in", page: "sign_in", title: "page.sign_in", access: "public", render: signIn },

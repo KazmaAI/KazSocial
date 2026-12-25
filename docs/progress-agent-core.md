@@ -58,17 +58,87 @@ Second version (the checked turn):
 - `tool.escalate` only marks the run. It raises no escalation record.
 - Without a token counter the cost of text is its UTF-8 bytes divided by three.
 
+## The mark reaches the send (flows)
+
+- `conv_draft_versions.needs_person` and `person_reason` are written with the
+  version (conversations `0058`). The mark is never taken off a row.
+- The governor reads it from the stored row at the decision and at every
+  recheck. Only a person's vote for exactly that version lets it leave. A
+  version that cannot be read permits nothing and ends nothing.
+- `kazsocial_send_stopped` asks it too (flows `0021`, governor `0036`).
+- The card and the web's approval page show the reason in the reader's language.
+- A version a member wrote, and a template draft, carry no mark.
+- `flows` gives the agent the person, this product's conversation id, the
+  account's workspace and up to six earlier messages with the replies sent.
+- No draft: a refusal is told to a person at once. A failed read, a silent
+  model or a fault is tried again after longer waits, and after a day it is
+  refused and a person is told (`flows.agent`). The day is counted from the
+  same record as quiet hours use, so the two waits share one bound.
+
+**Until the composition passes the runtime, every draft is marked,** so every
+automatic flow asks a person. That is the plain path: it checks nothing.
+
+## What the composition must pass
+
+Today: `_DraftsWhileActive.__init__` calls `DraftingService(None, models)`. It
+must call `super().__init__(runtime, models)`.
+
+`AgentRuntime(records, models, tools, prompts, window, limits, ...)`:
+
+| Argument | What |
+| --- | --- |
+| `records` | `PostgresAgentRecords({"database": database})` |
+| `models` | the chat model |
+| `tools` | `ToolRegistry(policies, records, tools, mcp, effects=, governor=, approvals=)` |
+| `prompts` | `PromptService(PostgresPromptRegistry({"database": database}), records)` or None |
+| `window` | `ContextWindow(models)` |
+| `limits` | `TurnLimiter()` |
+| `fence` | `DataFence()` |
+| `screen` | `InjectionScreen(detectors)` |
+| `language` | the models module's language detector |
+| `grounding` | `GroundingChecker(models, knowledge)` |
+| `reviewer` | `ReviewerAgent(models)` |
+| `moderation` | the moderation service that checks a final text |
+| `behaviour` | `BehaviourService` |
+| `subjects` | the governor's subject policy store |
+| `memory`, `consent` | the memory recall and consent services |
+| `knowledge` | the knowledge search service |
+
+An argument that is missing does not stop a run: the draft is marked for a
+person and the card says why.
+
+`tools` maps names to built-in tools, each with its config:
+
+| Tool name | Class | config |
+| --- | --- | --- |
+| `search_knowledge` | `KnowledgeSearchTool` | `search` |
+| `recall_person` | `MemoryRecallTool` | `recall`, `consent` |
+| `read_conversation` | `ReadConversationTool` | `store` (conversations) |
+| `hand_to_person` | `EscalateTool` | none |
+
+### The first tool policies
+
+A tool with no policy is denied. Applying a profile must write these three rows
+in `tool_policies` for the organisation, with no default in code:
+
+| tool | tier | decision |
+| --- | --- | --- |
+| `search_knowledge` | `safe` | `allow` |
+| `recall_person` | `safe` | `allow` |
+| `read_conversation` | `safe` | `allow` |
+
+Nothing writes them yet, and `governor.tool_policies.postgres` is a stub: every
+method raises `NotWired`. With that stub the runtime offers no tools and marks
+every draft. The store's read and the profile's three rows are needed before an
+automatic flow can send without a person.
+
 ## Still open
 
-- **`flows` does not read `needs_human`.** `modules/flows/services/loop.py`
-  uses the draft's text and language only, so on an automatic flow a draft that
-  needs a person is sent if the governor allows it. The owner of `flows` must
-  make it ask a person, and keep `escalation_reason` as the version's note.
-- `flows` passes no `person_id` and no `conversation_id`, so memory and the
-  conversation tool have nothing to read.
-- The composition still builds the plain path (`DraftingService(None, models)`).
-- `AgentRequest.conversation_id` is a string. `read_conversation` needs this
-  product's own conversation id.
+- `AgentRequest.history` is put with the memory in the model's context, so it is
+  left out first when space runs out, and a draft that lost it is marked.
+- `answer_member` is not asked for by `channels`, so nothing was added for it.
+- A draft the organisation schedules is not sent by anything yet
+  (`DraftService` is a stub). A new way to send must go through the governor.
 - `agent.dialect.gulf_lexicon`, `agent.dialect.camel_tools`, the file and
   Langfuse prompt registries, the five framework engines, `DataFence.fence_all`.
 - `find_runs` does not apply `cursor`. Prompt outcomes do not count approved,

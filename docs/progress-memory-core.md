@@ -164,3 +164,40 @@ Still open:
 - A worker that has stopped cannot run its own watch: the server process should also call `watch()`
   on a timer, or an outside monitor should read the readiness answer.
 - Alerts `secrets.vault_unreachable` and `migrations.pending` are health checks only.
+
+## Services behind the staff screens
+
+Built (tests/test_admin_services.py). Every method below is a wired option.
+
+| Service | Build it with | Methods |
+| --- | --- | --- |
+| `models.services.admin.ModelAdminService` | store, vault, `gateway(ctx)` | `versions`, `add_provider`, `change_provider`, `remove_provider(confirm=)`, `test_provider`, `set_route`, `remove_route`, `save_budget`, `remove_budget` |
+| `knowledge.services.admin.KnowledgeAdminService` | store, IngestService, KnowledgeSearch | `version`, `remove_document`, `refresh`, `ask` |
+| `identity.services.access.AuthzService` | as before | `role_version`, `update_custom_role`, `delete_custom_role` |
+| `tenancy.services.org.OrgService` | as before | `workspace_version`, `update_workspace` |
+| `tenancy.services.settings.SettingsService` | as before | `export_settings`, `import_settings(data, version)` |
+| `governor.services.subjects.SubjectPolicyService` | policy store, models | `save_policy(policy, version)`, `policy_versions` |
+| `moderation.services` | as before | `BlocklistService.entries`, `DraftModeration.try_text` |
+
+What holds: a model key goes to the vault once and no method returns it; a new address for a provider asks
+for the key again; a provider in use is not removed without `confirm`, and the refusal names the jobs
+that would stop. Role rules (only rights the actor holds, the last administrator stays, one change at a
+time) are the database's own, unchanged.
+
+The API (staff-accounts) should pass the `version` from the matching `*_version(s)` method and call these.
+The composition (telegram-desk) should build the two admin services, give `ModelAdminService` the
+organisation's gateway, and make the command line's `add-model` call `add_provider` and `set_route`.
+
+Already whole, so not changed: brand voices, reply styles, personas, templates (`BehaviourService`, with
+history and restore), special days (`OccasionService.confirm`), adding and removing words
+(`BlocklistService`).
+
+Still open:
+
+- Nothing was run against a database; new SQL (tenancy 0016, the version checks) is checked by reading.
+- Behaviour records, special days, word lists and their words take no version: their services already
+  existed without one. A special day cannot be edited or removed.
+- `import_settings` reads the version, then applies one setting at a time: a change made between the two
+  is not seen, and a refused setting leaves the ones before it applied. Workspace settings are not
+  exported.
+- `ask` shows the knowledge pieces; approved answers are matched by `ApprovedAnswerService.match`.

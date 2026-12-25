@@ -420,6 +420,10 @@ class ModerationStorePort(Port):
         """Add entries; the count added."""
 
     @abstractmethod
+    async def entries(self, ctx: Context, list_id: BlocklistId) -> tuple[str, ...]:
+        """The words of one list."""
+
+    @abstractmethod
     async def remove_entries(self, ctx: Context, list_id: BlocklistId, values: tuple[str, ...]) -> int:
         """Remove entries; the count removed."""
 

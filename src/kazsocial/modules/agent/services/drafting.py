@@ -189,11 +189,12 @@ class DraftingService:
 
     async def _plain(self, ctx: Context, request: AgentRequest) -> DraftOutput:
         fence = DataFence()
-        blocks = [await fence.fence(ctx, item) for item in request.outside]
+        said = (*request.history, *request.outside)
+        blocks = [await fence.fence(ctx, item) for item in said]
         prompt = request.instructions
         if blocks:
             prompt = (prompt + "\n" if prompt else "") + "\n".join(blocks)
-        if await fence.holds_unfenced_outside_text(ctx, prompt, request.outside):
+        if await fence.holds_unfenced_outside_text(ctx, prompt, said):
             raise PolicyRefused(_AUDIT, policy_id="agent.fence.audit")
         role = ModelRole.REPLYING if request.kind in {
             DraftKind.REPLY, DraftKind.QUOTE, DraftKind.DM,
