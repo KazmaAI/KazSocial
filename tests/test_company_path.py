@@ -38,6 +38,7 @@ from kazsocial.modules.profiles.services.profiles import apply_profile, load_reg
 from kazsocial.modules.security.adapters.http import PinnedHttpClient
 from kazsocial.modules.security.ports import redact_secrets
 from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
+from conftest import CheckedDrafts
 from test_personal_path import _Rules, answer_model
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
 
@@ -201,6 +202,7 @@ async def _walk(ready, ctx, model_port, channel_port, bot_ref, hook_ref, connect
             },
         ),),
     ))
+    runtime.flow._drafting = CheckedDrafts(runtime.flow._drafting)
     store, flow, worker, governor = runtime.store, runtime.flow, runtime.worker, runtime.governor
     desk = runtime.desk
     telegram = runtime.registry.channel("channel.telegram")

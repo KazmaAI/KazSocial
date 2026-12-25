@@ -86,6 +86,17 @@ def can_reply(capabilities) -> bool:
     )
 
 
+def card_words(version, locale) -> str:
+    """The draft's words, and why the agent asked for a person, when it did."""
+    if not version.needs_person:
+        return version.text
+    english, _, arabic = version.person_reason.partition(" | ")
+    arabic_card = locale == Locale.AR
+    reason = arabic if arabic_card else english
+    lead = "يطلب الوكيل أن تقرأ هذا" if arabic_card else "The agent asks you to read this"
+    return f"{version.text}\n\n⚠ {lead}: {reason}" if reason else f"{version.text}\n\n⚠ {lead}."
+
+
 def approval_card(
     text: str, card_id, locale: Locale = Locale.EN, *, buttons: bool = True, edit: bool = False,
 ):
@@ -880,8 +891,9 @@ class ApprovalDesk:
             capabilities = channel_capabilities(
                 connection.kind, self._registries, str(connection.adapter),
             )
+            locale = _locale(connection.default_locale)
             card = replace(approval_card(
-                text, card_id, _locale(connection.default_locale),
+                card_words(version, locale), card_id, locale,
                 buttons=Capability.BUTTONS in capabilities,
                 edit=self._revise is not None and can_reply(capabilities),
             ), expires_at=expires_at)

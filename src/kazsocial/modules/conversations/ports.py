@@ -626,6 +626,11 @@ class DraftVersion:
     #: The revision of the message's words it was written from. None: the draft's,
     #: or the live one.
     source_revision: int | None = None
+    #: The agent asks a person to look at this version. Stored with it, never
+    #: taken off: only that person's approval, or a later version, ends it.
+    needs_person: bool = False
+    #: Why, in fixed words, ``English | Arabic``. It holds no words of a person.
+    person_reason: str = ""
 
 
 @dataclass(frozen=True, slots=True)

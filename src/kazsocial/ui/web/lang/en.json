@@ -25,6 +25,7 @@
   "approval.no_words": "The words are no longer kept.",
   "approval.by_agent": "Written by the agent",
   "approval.by_member": "Written by a member",
+  "approval.marked": "The agent asks you to read this:",
   "approval.version": "version {number}",
   "approval.based_on": "What it is based on",
   "approval.answering": "The person's message",
