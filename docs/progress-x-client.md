@@ -113,7 +113,7 @@ our own posts and says only what that read can prove. `text_length` is
 - Direct messages have no `since_id`. The cursor keeps the newest event id.
 - Reconciliation of a send with no id reads `getUsersPosts` through `call`.
   The draft text comes from `kazsocial_draft_of_effect` in conversations
-  migration `0058_draft_of_effect.sql`. `network.py` does not name a
+  migration `0064_draft_of_effect.sql`. `network.py` does not name a
   `conv_` table.
 
 ## What composition must pass
@@ -170,7 +170,7 @@ does not do these today:
 
 ## Finishing the network
 
-- `0058_draft_of_effect.sql` adds `kazsocial_draft_of_effect`. It is the next
+- `0064_draft_of_effect.sql` adds `kazsocial_draft_of_effect`. It is the next
   conversations migration after `0057_running_counts.sql`.
 - A missing `created_at` on a post or a direct message is the time of the
   reading. It is not `connected_at`, and the item is not dropped as old.

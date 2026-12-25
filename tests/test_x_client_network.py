@@ -1068,7 +1068,7 @@ def test_the_draft_lookup_is_a_conversations_function() -> None:
     source = inspect.getsource(mod)
     for name in ("conv_publications", "conv_drafts", "conv_draft_versions", "conv_interactions"):
         assert name not in source
-    migration = Path("src/kazsocial/modules/conversations/migrations/0058_draft_of_effect.sql")
+    migration = Path("src/kazsocial/modules/conversations/migrations/0064_draft_of_effect.sql")
     text = migration.read_text(encoding="utf-8")
     assert "kazsocial_draft_of_effect" in text
     assert "conv_publications" in text and "conv_draft_versions" in text
