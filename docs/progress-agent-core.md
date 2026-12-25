@@ -196,13 +196,20 @@ reverse. Recall without an embedding model is called partial.
 
 ## A member's correction as an approved answer
 
-Nothing offers this. `ApprovedAnswerService.propose` and `approve` exist, and
-the API has `POST knowledge/approved-answers` and `.../approve`, but no
-approval card, desk or web page takes a corrected draft there. Missing: an
-action a person chooses on an edited approval ("keep as an approved answer"),
-which takes the question that was asked and the corrected words in both
-languages, strips what is about the one person, proposes a draft answer, and
-leaves approval to someone with the right. Nothing was built.
+`ApprovedAnswerService.offer_correction(ctx, question, answer, private)` proposes
+a draft answer. Only a member may. It takes out mail addresses, handles, numbers
+of seven digits or more and the names in `private`, and never approves.
+
+Still needed, none built:
+
+- Card: on an approval whose version a member edited, "Keep as an approved
+  answer". Nothing happens unless it is pressed.
+- Route: `POST knowledge/approved-answers/from-correction` with `question`,
+  `answer_en`, `answer_ar` and the interaction id; the server fills `private`
+  with the person's display name and handle and calls the service
+  (`knowledge.manage`).
+- Screen: both languages prefilled and editable (the correction is in one only),
+  what was removed shown, then the existing approve action.
 
 ## Still open
 
