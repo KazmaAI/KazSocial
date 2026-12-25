@@ -367,6 +367,22 @@ def test_a_part_that_fails_makes_the_draft_need_a_person() -> None:
     _go(check())
 
 
+def test_a_part_whose_read_failed_gives_no_draft_and_is_tried_again() -> None:
+    async def check():
+        from kazsocial.modules.storage.ports import CouldNotTell, StorageUnavailable
+
+        class Unread:
+            async def profile_for(self, ctx, account_id, at):
+                raise StorageUnavailable("no connection")
+
+        runtime = _checked(behaviour=Unread())
+        with pytest.raises(CouldNotTell):
+            await DraftingService(runtime, runtime.reviewer_model).draft_reply(_ctx(), _request())
+        assert [run.status for run in runtime.records.runs.values()] == [RunStatus.FAILED]
+
+    _go(check())
+
+
 def test_an_injection_finding_reaches_the_reviewer_and_a_person() -> None:
     async def check():
         runtime = _checked()

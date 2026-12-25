@@ -515,12 +515,19 @@ class AgentRuntime:
         return await self._model_loop(ctx, run, opened)
 
     async def _part(self, opened: _Open, code: str, work: Awaitable):
-        """The answer of one part, or None and the reason *code* when it gave none."""
+        """The answer of one part, or None and the reason *code* when it gave none.
+
+        A part whose read failed gave no answer either way: it ends the run, so
+        the draft is made again later and not without that part.
+        """
         try:
             return await asyncio.wait_for(work, opened.left(1.0))
         except KillSwitchEngaged:
             raise
         except Exception as exc:  # noqa: BLE001 - counted: the draft then needs a person
+            # A model that cannot be reached is a part that gave none, not a read.
+            if could_not_tell(exc) and not isinstance(exc, ConnectionError):
+                raise
             _log.warning("A part of the run gave no answer (%s): %s", code, type(exc).__name__)
             opened.reasons.add(code)
             return None

@@ -58,6 +58,7 @@ from kazsocial.modules.networks.x.ports import (
     XReadOptions, XUserRef,
 )
 from kazsocial.modules.effects.ports import EffectId
+from kazsocial.modules.storage.ports import could_not_tell
 from kazsocial.modules.networks.x.adapters.webhooks import EVENT_EFFECTS, end_activity_subscriptions
 
 #: X's standard post, in weighted characters. Premium is longer; this module
@@ -506,6 +507,11 @@ class XNetwork(Adapter, NetworkPort, AnsweredWordsPort):
             account = await self.config["store"].get_account(ctx, account_id)
             if account.closed or account.status is not AccountStatus.CONNECTED:
                 return ()
+        except KazSocialError as exc:
+            if could_not_tell(exc):
+                raise
+            return ()
+        try:
             response = await self.config["api"].call(
                 ctx, XAccountId(account_id), "getPostsById", {
                     "id": str(external_id),

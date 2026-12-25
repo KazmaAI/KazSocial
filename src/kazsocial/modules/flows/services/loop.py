@@ -933,6 +933,8 @@ class FlowService:
         try:
             said = await adapter.answered(ctx, interaction.account_id, interaction.external_id)
         except KazSocialError as exc:  # the draft is made without it
+            if could_not_tell(exc) and not isinstance(exc, NotYet):
+                raise  # our own read failed: drafted later, with the words
             logger.warning("What a message answers was not read: %s", type(exc).__name__)
             return ()
         return tuple(

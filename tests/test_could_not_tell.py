@@ -574,6 +574,10 @@ def test_a_failed_read_neither_ends_nor_releases_nor_sends(
 # GATE: nothing is sent while it fails, and the message is answered once after.
 # ASIDE: the read serves the next poll or bookkeeping, not this reply. The reply
 #   that is already decided may go out while it fails, still exactly once.
+#
+# What a draft is made from (voice, subjects, knowledge, tools) is a gate: the
+#   test drops the drafter's "needs a person" mark, so a draft made without one
+#   of them would be sent here.
 _PRIVATE_GATE = frozenset("""
 store.blocklists<decide.check_moderation|blocklists
 store.results<decide._triaged|moderation_results
@@ -608,7 +612,7 @@ decide.check_feature<loop._outward_open|profile_modules
 flow_sql.claim_delivery<loop.slot|flow_runs
 flow_sql.claim_delivery<loop.slot|kazsocial_claim_delivery
 flow_sql.get_flow<loop.run|flows
-flow_sql.list_flows<loop.match|flows
+flow_sql.list_flows<loop._matching|flows
 flow_sql.next_card_attempt_at<loop._next_resume_at|flow_runs
 flow_sql.next_reconciliation_at<loop._next_resume_at|kazsocial_unresolved_effects
 flow_sql.runs_for_interaction<loop._runs_for_interaction|flow_runs
@@ -629,8 +633,6 @@ loop._private_problem<loop._execute_route|kazsocial_private_open
 loop._private_problem<loop._final_gate|kazsocial_private_open
 loop.expire<loop.look|kazsocial_expire_due_approvals
 network._label<network._check|x_account_details
-network._posts_remaining<network._quota|x_quota_ledger
-network._posts_remaining<network.capabilities|x_quota_ledger
 rule_sql.blackout_periods<decide.check_quota|blackout_periods
 rule_sql.circuits<decide._effective_circuit|governor_circuits
 rule_sql.crisis_mode<decide.check_quota|crisis_modes
@@ -702,6 +704,22 @@ store_sql.take_reply_token<loop.act|conv_reply_tokens
 store_sql.versions<decide.check_person_mark|conv_draft_versions
 store_sql.get_account<loop._ask_agent|conv_accounts
 store_sql.versions<loop._record|conv_draft_versions
+quota_ledger._policy<quota_ledger.quota_status|x_quota_policies
+quota_ledger._used<quota_ledger.quota_status|x_quota_entries
+quota_ledger.quota_status<network._posts_remaining|?
+quota_ledger.quota_status<network._posts_remaining|x_quota_entries
+quota_ledger.quota_status<network._posts_remaining|x_quota_reads
+behaviour_store._rows<behaviour_store._run|brand_voices
+behaviour_store._rows<behaviour_store._run|personas
+behaviour_store._rows<behaviour_store._run|reply_styles
+behaviour_store._rows<behaviour_store._run|response_templates
+behaviour_store._rows<behaviour_store._run|stances
+behaviour_store._run<behaviour_store.confirmed_occasions|behaviour_occasions
+postgres._run<postgres.search_index|approved_answers
+postgres._run<postgres.search_index|kb_chunks
+records.record_step<runtime._note|agent_steps
+rule_sql.subject_policies<runtime._part|subject_policies
+tool_policies.tool_policies<tools.available|tool_policies
 """.split())
 _PRIVATE_ASIDE = frozenset("""
 desks._stored<desks.clear_cards|channel_connections
@@ -748,7 +766,7 @@ flow_sql.get_flow<loop.run|flows
 flow_sql.held_since<loop._execute_route|flow_holds
 flow_sql.get_run<loop._wait|flow_runs
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
-flow_sql.list_flows<loop.match|flows
+flow_sql.list_flows<loop._matching|flows
 flow_sql.next_card_attempt_at<loop._next_resume_at|flow_runs
 flow_sql.next_reconciliation_at<loop._next_resume_at|kazsocial_unresolved_effects
 flow_sql.runs_for_interaction<loop._runs_for_interaction|flow_runs
@@ -770,7 +788,6 @@ loop._next_resume_at<host.next_work_at|kazsocial_next_approval_expiry
 loop._record_due_executions<loop.look|kazsocial_record_due_executions
 loop.expire<loop.look|kazsocial_expire_due_approvals
 network._label<network._check|x_account_details
-network._posts_remaining<network._quota|x_quota_ledger
 rule_sql.blackout_periods<decide.check_quota|blackout_periods
 rule_sql.circuits<decide._effective_circuit|governor_circuits
 rule_sql.crisis_mode<decide.check_quota|crisis_modes
@@ -842,6 +859,27 @@ store_sql.versions<decide.check_person_mark|conv_draft_versions
 store_sql.get_account<loop._ask_agent|conv_accounts
 store_sql.versions<loop._record|conv_draft_versions
 store_sql.versions<loop._resend_cards|conv_draft_versions
+quota_ledger._policy<quota_ledger.quota_status|x_quota_policies
+quota_ledger._used<quota_ledger.quota_status|x_quota_entries
+quota_ledger.quota_status<network._posts_remaining|?
+quota_ledger.quota_status<network._posts_remaining|x_quota_entries
+quota_ledger.quota_status<network._posts_remaining|x_quota_reads
+behaviour_store._rows<behaviour_store._run|brand_voices
+behaviour_store._rows<behaviour_store._run|personas
+behaviour_store._rows<behaviour_store._run|reply_styles
+behaviour_store._rows<behaviour_store._run|response_templates
+behaviour_store._rows<behaviour_store._run|stances
+behaviour_store._run<behaviour_store.confirmed_occasions|behaviour_occasions
+postgres._run<postgres.search_index|approved_answers
+postgres._run<postgres.search_index|kb_chunks
+records.record_step<runtime._note|agent_steps
+rule_sql.subject_policies<runtime._part|subject_policies
+tool_policies.tool_policies<tools.available|tool_policies
+desk._open<desks.open_request|channel_connections
+desk._open<desks.open_request|kazsocial_option_enabled
+desk._open<desks.open_request|kazsocial_profile_read_lock
+desk._open<desks.open_request|profile_modules
+store_sql.get_account<network.answered|conv_accounts
 """.split())
 _ASK_ASIDE = frozenset("""
 desks._stored<desks.clear_cards|channel_connections
@@ -903,7 +941,6 @@ loop._next_resume_at<host.next_work_at|kazsocial_next_approval_expiry
 loop._request_state<loop._adopt_request|kazsocial_request_state
 loop.expire<loop.look|kazsocial_expire_due_approvals
 network._label<network._check|x_account_details
-network._posts_remaining<network._quota|x_quota_ledger
 rule_sql.blackout_periods<decide.check_quota|blackout_periods
 rule_sql.circuits<decide._effective_circuit|governor_circuits
 rule_sql.crisis_mode<decide.check_quota|crisis_modes
@@ -931,8 +968,8 @@ store_sql.get_interaction<decide._stored|conv_interactions
 store_sql.get_interaction<decide._stored|kazsocial_read_interaction_text
 store_sql.get_interaction<loop._final_gate|conv_interactions
 store_sql.get_interaction<loop._final_gate|kazsocial_read_interaction_text
-store_sql.get_interaction<loop._publish_approved|conv_interactions
-store_sql.get_interaction<loop._publish_approved|kazsocial_read_interaction_text
+store_sql.get_interaction<loop._hung|conv_interactions
+store_sql.get_interaction<loop._hung|kazsocial_read_interaction_text
 store_sql.get_interaction<network._check|conv_interactions
 store_sql.get_interaction<network._check|kazsocial_read_interaction_text
 store_sql.get_person<decide._blocked|conv_people
@@ -949,6 +986,11 @@ store_sql.take_reply_token<loop.act|conv_reply_tokens
 store_sql.versions<loop._publish_approved|conv_draft_versions
 store_sql.versions<decide.check_person_mark|conv_draft_versions
 store_sql.versions<loop._record|conv_draft_versions
+quota_ledger._policy<quota_ledger.quota_status|x_quota_policies
+quota_ledger._used<quota_ledger.quota_status|x_quota_entries
+quota_ledger.quota_status<network._posts_remaining|?
+quota_ledger.quota_status<network._posts_remaining|x_quota_entries
+quota_ledger.quota_status<network._posts_remaining|x_quota_reads
 """.split())
 # The due accounts are read for new messages, beside an approved send and not for it.
 _APPROVED_ASIDE = frozenset("""
@@ -972,6 +1014,7 @@ store_sql.advance_intake<host._keep|profile_modules
 store_sql.get_account<host.poll|conv_accounts
 store_sql.intake_cursor<host.poll|conv_intake_cursors
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
+store_sql._hold_ids<store_sql.advance_intake|kazsocial_hold_ids
 """.split())
 
 _TABLES = {
