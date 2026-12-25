@@ -339,3 +339,12 @@ def test_a_firing_alert_carries_its_own_title_in_both_languages() -> None:
 
 def test_drawing_again_does_not_lose_the_keyboard_s_place() -> None:
     assert "box.focus()" in (WEB / "parts.js").read_text(encoding="utf-8")
+
+
+def test_every_screen_and_every_menu_entry_is_a_wired_page() -> None:
+    from kazsocial.options.model import Status
+    from kazsocial.options.registry import by_id
+
+    options = by_id()
+    for page in re.findall(r'page: "([a-z_]+)"', (WEB / "routes.js").read_text(encoding="utf-8")):
+        assert options[f"ui.page.{page}"].status is Status.WIRED, page
