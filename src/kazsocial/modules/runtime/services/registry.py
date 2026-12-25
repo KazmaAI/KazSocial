@@ -22,9 +22,10 @@ from collections.abc import Mapping
 from kazsocial.kernel.base import Adapter
 from kazsocial.kernel.effects import MAX_DEFER_S
 from kazsocial.kernel.errors import ConfigError, PolicyRefused
+from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.registry import RegistryKind
 from kazsocial.modules.channels.ports import ChannelPort
-from kazsocial.modules.conversations.ports import NetworkPort
+from kazsocial.modules.conversations.ports import ConnectForm, NetworkPort
 
 _INTAKE = frozenset({"polling", "stream", "webhook"})
 
@@ -78,11 +79,13 @@ class AdapterRegistry:
     NotWired and does not open a socket.
     """
 
-    def __init__(self, networks, channels, methods, intake) -> None:
+    def __init__(self, networks, channels, methods, intake, about=None) -> None:
         self._networks = networks
         self._channels = channels
         self._methods = methods
         self._intake = intake
+        #: Network id to the module that brings it and that module's title.
+        self._about = about or {}
         #: Networks left out for a bad interval, each said once.
         self._unpolled: set[str] = set()
 
@@ -105,6 +108,12 @@ class AdapterRegistry:
                         "The network %s is not polled: %s", network, type(exc).__name__,
                     )
         return found
+
+    def offered(self) -> tuple[tuple[str, str, Bilingual, ConnectForm], ...]:
+        """Each installed network: its id, its module, its title and how to connect."""
+        return tuple(
+            (network, module, title, getattr(self._networks[network], "CONNECT", ConnectForm()))
+            for network, (module, title) in sorted(self._about.items()))
 
     def content_limits(self) -> dict[str, timedelta]:
         """Each network that limits how long its content is kept, and for how long."""
@@ -198,17 +207,20 @@ def build_registry(
         )
     methods: dict[str, tuple] = {}
     intake: dict[str, str] = {}
+    about: dict[str, tuple] = {}
     for entry in registries.entries:
         if entry.kind is not RegistryKind.NETWORKS:
             continue
         declared, mode = _declared(by_id.get(entry.module))
         methods[entry.id] = declared
+        if entry.id in networks and entry.module in by_id:
+            about[entry.id] = (entry.module, by_id[entry.module].manifest.title)
         intake[entry.id] = mode
         if mode == "polling" and entry.id in networks:
             poll_interval(networks[entry.id])
         if entry.id in networks:
             content_max_age(networks[entry.id])
-    return AdapterRegistry(networks, channels, methods, intake)
+    return AdapterRegistry(networks, channels, methods, intake, about)
 
 
 def _reader(registries):

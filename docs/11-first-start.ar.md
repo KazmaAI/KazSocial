@@ -227,3 +227,14 @@ sh deploy/upgrade/upgrade.sh kazsocial:NEW
 و`api` و`all` (خدمة الويب والعامل معا). و`purge-organisation --organisation ID` يزيل جهة حان
 موعد حذفها، و`restore-forgets` هو ما يشغّله سكربت الاستعادة. لويندوز انظر `deploy/windows`،
 ولـ systemd انظر `deploy/systemd`، ولـ Kubernetes انظر `deploy/helm`.
+
+## النسخ الاحتياطي والملفات المرفوعة
+
+يحفظ `deploy/backup/backup.sh` (مع Docker Compose) قاعدة البيانات والملفات المرفوعة في
+`/var/lib/kazsocial/objects` مشفّرة، ويمحو `restore.sh` من جديد ما مُحي بعد أخذ النسخة قبل أن
+تُستعمل الملفات وقاعدة البيانات. وما لا يشمله، فتولَّه بنفسك:
+
+- **MinIO وS3** لا يمكن اختيارهما بعد: لا يخزّن KazSocial الملفات إلا في المجلد المحلي.
+- **systemd وويندوز وKubernetes** بلا سكربت للنسخ الاحتياطي. انسخ قاعدة البيانات ومجلد
+  `objects` المذكور في إعداداتك في الوقت نفسه، وأبقِ النسخة مشفّرة. وبعد أي استعادة امحُ من
+  جديد ما مُحي منذ أخذ النسخة، قبل أن يستعملها أحد.

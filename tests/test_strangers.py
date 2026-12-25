@@ -342,3 +342,49 @@ def test_the_key_set_is_fetched_once_and_again_only_after_a_while() -> None:
     at[0] += 3601
     fetch()
     assert Http.asked == 3
+
+
+def test_a_module_fixture_signs_with_a_made_up_key_without_a_signing_library() -> None:
+    from kazsocial.modules.security.ports import (
+        SignatureAlgorithm, fixture_public_key, fixture_signature, verify_signed_request,
+    )
+
+    seed = bytes(range(32)).hex()
+    scheme = SignatureScheme(
+        algorithm=SignatureAlgorithm.ED25519, signature_header="x-signature",
+        timestamp_header=None, message_id_header=None, signed="{body}",
+        signature_encoding=SignatureEncoding.HEX, signature_prefix="",
+        secret_encoding=SignatureEncoding.HEX, secret_prefix="",
+    )
+    public = fixture_public_key(SignatureAlgorithm.ED25519, seed)
+    signature = fixture_signature(SignatureAlgorithm.ED25519, seed, b"made up")
+    headers = {"x-signature": signature.hex()}
+    assert verify_signed_request(scheme, public, headers, b"made up", now=0, tolerance_s=0)
+    assert not verify_signed_request(scheme, public, headers, b"made up!", now=0, tolerance_s=0)
+
+
+@pytest.mark.parametrize("algorithm,kind", [
+    ("rsa_pkcs1v15", "rsa"), ("rsa_pss", "rsa"), ("ecdsa_p256", "ec"),
+])
+def test_a_fixture_signs_with_a_made_up_pem_key(algorithm: str, kind: str) -> None:
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec, rsa
+
+    from kazsocial.modules.security.ports import (
+        fixture_public_key, fixture_signature, verify_signed_request,
+    )
+
+    key = (rsa.generate_private_key(65537, 2048) if kind == "rsa"
+           else ec.generate_private_key(ec.SECP256R1()))
+    pem = key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption()).decode()
+    scheme = SignatureScheme(
+        algorithm=PublicKeyAlgorithm(algorithm), signature_header="x-signature",
+        timestamp_header=None, message_id_header=None, signed="{body}",
+        signature_encoding=SignatureEncoding.HEX, signature_prefix="",
+        secret_encoding=SignatureEncoding.TEXT, secret_prefix="",
+    )
+    headers = {"x-signature": fixture_signature(algorithm, pem, b"made up").hex()}
+    public = fixture_public_key(algorithm, pem)
+    assert verify_signed_request(scheme, public, headers, b"made up", now=0, tolerance_s=0)

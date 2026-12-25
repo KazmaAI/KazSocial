@@ -7,9 +7,13 @@ create table place_notes (
     external_id text not null,
     body text not null default '',
     cleared_at timestamptz,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
     foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id),
     unique (tenant_id, id)
 );
+create trigger place_notes_touch before update on place_notes
+    for each row execute function kazsocial_touch_updated_at();
 alter table place_notes enable row level security;
 alter table place_notes force row level security;
 create policy place_notes_tenant on place_notes

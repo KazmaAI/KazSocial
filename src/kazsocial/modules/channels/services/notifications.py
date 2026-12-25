@@ -134,6 +134,15 @@ class NotificationService:
                         held[2] = rule.urgency
                     if rule.digest is DigestCadence.NONE:  # the sooner one wins
                         held[3] = rule.digest
+        # The member whose own send this was is told, whatever the rules say.
+        writer = _uuid(payload.get("writer_id"))
+        if writer is not None:
+            told.setdefault(MemberId(writer), [None, set(), Urgency.NORMAL, DigestCadence.NONE])
+            payload = {
+                "title_en": "A post or reply was not sent", "title_ar": "لم يُرسل منشور أو رد",
+                "body_en": payload.get("reason_en"), "body_ar": payload.get("reason_ar"),
+                **payload,
+            }
         fixed = _WORDS.get(event_type, {})
         payload = {**fixed, **{key: value for key, value in payload.items() if value}}
         title = str(payload.get("title_en") or event_type)

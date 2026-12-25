@@ -216,3 +216,21 @@ notices are read past the first page; the two ports and the fakes are repaired;
 changing a model route no longer raises.
 
 Open: no route yet changes or removes a special day.
+
+## People and memory, for staff
+
+Built: `AudienceService` (list, search by name or handle, one person), `api/audience.py`,
+`POST memory/facts/{id}/end`, and the screens audience, person and memory. Memory answers no
+longer carry the quote or source of a private message.
+
+Holds: each read asks its right on the person's account. A private message is not read on these
+screens. A restricted person's messages are not shown. Nobody is scored.
+
+Open:
+- A search reads the newest 5000 people of an account; older ones are not found.
+- The menu shows both screens to whoever may list accounts; a member without the right is refused
+  on opening.
+- Consent is shown only to who holds `privacy.view`.
+- A fact learned from a private message still shows its value to who holds `memory.view`.
+- The private conversations of a person link to the inbox, not to the one conversation.
+- Tests were written after the build, not before it. None has run.

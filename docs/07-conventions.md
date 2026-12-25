@@ -68,6 +68,8 @@ demand `NotWired` from a method that returns.
 
 A tenant table has `tenant_id uuid not null`, row-level security enabled
 and forced, and one tenant policy. `table_problems` checks this.
+A table has `created_at` and `updated_at`, the second kept by a trigger that
+runs `kazsocial_touch_updated_at()`, and a primary key.
 A global table is listed in the manifest and has no `tenant_id`; `tenants`,
 whose rows are the organisations, is the only one that names a tenant.
 

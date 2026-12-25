@@ -14,7 +14,6 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 images="$image ${POSTGRES_IMAGE:-pgvector/pgvector:pg17} ${CLAMAV_IMAGE:-clamav/clamav:stable}"
-[ -n "${WITH_MINIO:-}" ] && images="$images ${MINIO_IMAGE:-minio/minio:latest}"
 [ -n "${WITH_VALKEY:-}" ] && images="$images ${VALKEY_IMAGE:-valkey/valkey:8}"
 
 for ref in $images; do

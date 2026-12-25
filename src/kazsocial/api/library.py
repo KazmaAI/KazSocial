@@ -209,16 +209,24 @@ async def withdraw_answer(deps, r):
 # --- what is remembered about one person -------------------------------------
 
 
+def _without_private_words(found):
+    """A private message's words are read in its conversation only, where the right is asked."""
+    if found.provenance is Provenance.PRIVATE_MESSAGE:
+        return replace(found, quote="", source_ref=None)
+    return found
+
+
 @route("GET", "memory/facts")
 async def facts(deps, r):
     found = await _ask(
         deps, r, "memory.view", "memory_store", "facts", common.given(r, "person_id"), None,
         r.query.get("include_ended") == "true")
-    return common.paged(r, found)
+    return common.paged(r, [_without_private_words(one) for one in found])
 
 
 async def _fact(deps, r):
-    return await _ask(deps, r, "memory.view", "memory_store", "get_fact", r.id())
+    return _without_private_words(
+        await _ask(deps, r, "memory.view", "memory_store", "get_fact", r.id()))
 
 
 @route("GET", "memory/facts/{id}")
@@ -246,6 +254,13 @@ async def correct(deps, r):
         old.topic, old.subject, old.predicate, value, value, Speaker("a_member"),
         Provenance("member_note"), 1.0, polarity=old.polarity), ChangeReason("correction"))
     return reply({"id": new})
+
+
+@route("POST", "memory/facts/{id}/end")
+async def end_fact(deps, r):
+    """It stopped being true. The history is kept."""
+    await _need(deps, r, "writer").end_fact(r.ctx, r.id(), ChangeReason.ENDED)
+    return reply()
 
 
 @route("DELETE", "memory/facts/{id}")
@@ -324,6 +339,13 @@ async def verify_request(deps, r):
     service = _need(deps, r, "subjects")
     return reply({"verified": await service.verify_identity(
         r.ctx, r.id(), evidence=r.text("evidence", 2000))})
+
+
+@route("POST", "privacy/requests/{id}/refuse", version=_request_version, asks=_DSR)
+async def refuse(deps, r):
+    service = _need(deps, r, "subjects")
+    await service.refuse(r.ctx, r.id(), reason=r.text("reason", 1000))
+    return reply()
 
 
 @route("POST", "privacy/requests/{id}/fulfil", asks=_DSR)

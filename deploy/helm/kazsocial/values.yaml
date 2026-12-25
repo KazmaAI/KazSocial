@@ -49,7 +49,6 @@ secrets:
 # Port name to option id, merged over the shipped defaults (kazsocial.config.settings.DEFAULT_OPTIONS).
 options:
   LeasePort: jobs.leases.kubernetes
-  ObjectStorePort: objects.s3
 
 podDisruptionBudget:
   minAvailable: 1

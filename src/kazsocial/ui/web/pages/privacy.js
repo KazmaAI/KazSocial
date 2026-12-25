@@ -73,7 +73,10 @@ function dsr(r, reload) {
       offered("POST /v1/privacy/requests/{id}/refuse") && act(t("priv.refuse"), {
         body: t("priv.refuse_body"), danger: true,
         fields: [{ name: "reason", label: t("org.reason"), maxlength: 1000 }],
-        run: (v) => request("POST", `/v1/privacy/requests/${r.id}/refuse`, { body: v }),
+        run: async (v) => {
+          const { etag } = await request("GET", `/v1/privacy/requests/${r.id}`);
+          await request("POST", `/v1/privacy/requests/${r.id}/refuse`, { body: v, ifMatch: etag });
+        },
         done: reload,
       })),
     found,

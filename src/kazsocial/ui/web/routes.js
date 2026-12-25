@@ -12,10 +12,13 @@ import { conversation, inbox } from "./pages/inbox.js";
 import { numbers } from "./pages/numbers.js";
 import { alerts, health } from "./pages/operations.js";
 import { stopPage } from "./pages/stop.js";
+import { audience, person } from "./pages/audience.js";
+import { memory } from "./pages/memory.js";
 import { accounts } from "./pages/accounts.js";
 import { chat } from "./pages/chat.js";
 import { models } from "./pages/models.js";
 import { knowledge } from "./pages/knowledge.js";
+import { answers } from "./pages/answers.js";
 import { voice } from "./pages/voice.js";
 import { rules } from "./pages/rules.js";
 import { members, invitations, workspaces, settings, apiKeys } from "./pages/organisation.js";
@@ -33,6 +36,11 @@ export const ROUTES = [
     probe: "/v1/inbox?limit=1", render: inbox },
   { path: "/inbox/{id}", page: "conversation", title: "page.conversation", access: "member",
     render: conversation },
+  { path: "/audience", page: "audience", title: "page.audience", access: "member", menu: true,
+    probe: "/v1/x-accounts", render: audience },
+  { path: "/audience/{id}", page: "person", title: "page.person", access: "member", render: person },
+  { path: "/memory", page: "memory", title: "page.memory", access: "member", menu: true,
+    probe: "/v1/x-accounts", render: memory },
   { path: "/approvals", page: "approvals", title: "page.approvals", access: "member", menu: true,
     probe: "/v1/approval-requests?limit=1", render: approvals },
   { path: "/approvals/{id}", page: "approval", title: "page.approval", access: "member",
@@ -66,6 +74,8 @@ export const ROUTES = [
     probe: "/v1/models/providers", render: models },
   { path: "/knowledge", page: "knowledge", title: "page.knowledge", access: "member", menu: true,
     probe: "/v1/knowledge/collections", render: knowledge },
+  { path: "/knowledge/approved-answers", page: "approved_answers", title: "answers.title",
+    access: "member", menu: true, probe: "/v1/knowledge/approved-answers?limit=1", render: answers },
   { path: "/behaviour/personas", page: "personas", title: "page.voice", access: "member", menu: true,
     probe: "/v1/personas", render: voice },
   { path: "/behaviour/rules", page: "behaviour_rules", title: "page.rules", access: "member", menu: true,

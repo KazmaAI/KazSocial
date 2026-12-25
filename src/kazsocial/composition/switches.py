@@ -48,6 +48,11 @@ class _DraftsWhileActive(DraftingService):
         """Draft through the checked agent run. Without one the plain path asks a person."""
         self._runtime = runtime
 
+    @property
+    def agent(self):
+        """The checked agent run, or None when its parts are not there."""
+        return self._runtime
+
     async def draft_reply(self, ctx, request):
         if not await tenant_active(self._database, ctx):
             raise KillSwitchEngaged("suspended")

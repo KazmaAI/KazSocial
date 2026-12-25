@@ -75,6 +75,7 @@ class Deps:
     holds: object = None
     retention: object = None
     behaviour_store: object = None
+    occasions: object = None
     behaviour: object = None
     stances: object = None
     audit: object = None
@@ -105,6 +106,7 @@ class Deps:
     subject_policies: object = None
     draft_moderation: object = None
     inbox: object = None
+    audience: object = None
     threads: object = None
     drafts: object = None
     flows: object = None
@@ -116,7 +118,8 @@ class Deps:
         # The composition hands the three desk services over together, under ``inbox``.
         if isinstance(self.inbox, Mapping):
             desk = self.inbox
-            for name, key in (("inbox", "items"), ("threads", "threads"), ("drafts", "drafts")):
+            for name, key in (("inbox", "items"), ("threads", "threads"), ("drafts", "drafts"),
+                              ("audience", "audience")):
                 object.__setattr__(self, name, desk.get(key))
     approvals: object = None
     x_auth: object = None
@@ -302,6 +305,9 @@ async def change_me(deps, r):
 @route("DELETE", "me/totp", secret_body=True)
 async def remove_totp(deps, r):
     service = _need(deps, r, "accounts")
+    policies = getattr(deps.sign_in, "policies", None)
+    if policies is not None and (await policies.get_policies(r.ctx)).mfa.required:
+        raise ApiError(409, "second_step_required")
     await service.remove_totp(r.ctx, r.text("password", 1024), r.text("code", 10))
     return reply()
 
@@ -416,7 +422,26 @@ async def members(deps, r):
 
 @route("GET", "members/{id}")
 async def member(deps, r):
-    return reply(await _reads(deps, r, "members").member(r.ctx, r.id()))
+    return shown(await _reads(deps, r, "members").member(r.ctx, r.id()))
+
+
+async def _member_version(deps, r) -> str:
+    return tag(await _reads(deps, r, "members").member(r.ctx, r.id()))
+
+
+@route("PATCH", "members/{id}", version=_member_version)
+async def change_member(deps, r):
+    """Name or kind."""
+    data = r.json()
+    if not data or not all(isinstance(v, str) and len(v) <= 200 for v in data.values()):
+        raise ApiError(400, "field.invalid")
+    service = _need(deps, r, "member_service")
+    return reply(await service.change_member(r.ctx, r.id(), data))
+
+
+@route("POST", "invitations/{id}/resend")
+async def resend(deps, r):
+    return reply(await _need(deps, r, "member_service").resend_invitation(r.ctx, r.id()))
 
 
 @route("POST", "members/{id}/suspend")
@@ -795,5 +820,5 @@ def _hook(found) -> Response:
 
 # Each registers its handlers with ``route`` above.
 from kazsocial.api import (  # noqa: E402,F401
-    admin, connect, desk, governance, library, organisation, rules, setup, watch,
+    admin, audience, connect, desk, governance, library, organisation, rules, setup, watch,
 )

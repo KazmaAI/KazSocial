@@ -56,6 +56,10 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
 
     option_id = "conversations.store.in_memory"
 
+    async def network_open(self, ctx: Context, module_id: str) -> bool:
+        """In memory there is no profile: every installed module is on."""
+        return True
+
     async def save_account(self, ctx: Context, account: ConnectedAccount) -> ConnectedAccountId:
         self._not_wired()
 
