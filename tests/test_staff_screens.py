@@ -369,3 +369,29 @@ def test_a_correction_and_a_special_day_have_routes_of_their_own() -> None:
 def test_a_change_made_elsewhere_reads_again() -> None:
     more = (WEB / "pages" / "more.js").read_text(encoding="utf-8")
     assert 'failure.code === "version"' in more
+
+
+def test_the_web_risk_key_is_typed_hidden_and_never_shown() -> None:
+    rules = (WEB / "pages" / "rules.js").read_text(encoding="utf-8")
+    assert "/v1/moderation/web-risk" in rules and 'type: "password"' in rules
+    assert "data.key}" not in rules and "data.key)" not in rules
+
+
+def test_trying_the_agent_sends_nothing_and_waits_for_its_service() -> None:
+    from kazsocial.api.handlers import HANDLERS
+    from kazsocial.api.routes import ROUTES
+
+    assert ("POST", "/v1/agent/try") in HANDLERS
+    assert any(r.path == "/v1/agent/try" and r.permission == "moderation.view" for r in ROUTES)
+
+
+def test_the_screens_ask_which_buttons_this_member_may_press() -> None:
+    from kazsocial.api.additions import BUTTON_RIGHTS
+    from kazsocial.api.routes import ROUTES
+
+    named = {r.permission for r in ROUTES}
+    assert set(BUTTON_RIGHTS) <= named
+    used = set()
+    for script in SCRIPTS:
+        used |= set(re.findall(r'may\("([a-z_.]+)"\)', script.read_text(encoding="utf-8")))
+    assert used and used <= set(BUTTON_RIGHTS)
