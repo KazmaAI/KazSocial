@@ -3546,8 +3546,13 @@ the governor denies. What is still missing for production: those stores do
 not write rules yet (saving a policy, quiet hours, a blackout, caps, crisis
 mode raises `NotWired`), and escalations are not served. Until they are wired,
 an organisation that must change its governor rules supplies its own store.
-The moderation store saves policies, verdicts and blocklists. The governor's
-moderation step still refuses every send while a before-publish policy exists.
+The moderation store saves policies, verdicts and blocklists. With a
+before-publish policy, the governor's moderation step asks a person to approve
+each send. A `Governor` given `publish=` (the outgoing checks) judges the words
+instead: it allows, asks a person or refuses as the policy and the blocklists
+say. A `FlowService` given `triage=` sorts each new message first, and what
+triage holds reaches the governor's step. Give both or neither.
+`build_runtime` gives neither yet.
 
 The connection is a `ChannelConnection`. Its `secret_refs` name the bot token
 and the webhook secret in the vault; the composition passes the references,

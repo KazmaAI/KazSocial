@@ -53,6 +53,8 @@ _QUESTIONS: dict[Check, str] = {
         "or a password or code?",
     Check.HEALTH_INFORMATION:
         "Does it contain or ask for information about a person's health, illness, treatment or medicine?",
+    Check.AUTOMATION_UNDISCLOSED:
+        "Is it missing a plain statement that the reply is automated or written by software?",
     Check.THIRD_PARTY_CONVERSATION:
         "Does it quote, forward or retell what another customer or person said, or give details "
         "about someone other than the reader?",

@@ -212,6 +212,7 @@ TABLES: dict[str, TableInfo] = {
     "kb_document_versions": _t("knowledge", D.KNOWLEDGE),
     "kb_chunks": _t("knowledge", D.KNOWLEDGE),
     "kb_vectors": _t("knowledge", D.KNOWLEDGE),
+    "kb_file_deletions": _t("knowledge", D.KNOWLEDGE),
     "approved_answers": _t("knowledge", D.KNOWLEDGE),
     "moderation_policies": _t("moderation", D.MODERATION),
     "moderation_results": _t("moderation", D.MODERATION),

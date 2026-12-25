@@ -77,7 +77,7 @@ async def with_blocklists(
     actions = {found.id: found.action for found in await store.blocklists(ctx)}
     action = verdict.action
     for hit in hits:
-        action = stricter(action, actions.get(hit.list_id, ModerationAction.BLOCK))
+        action = stricter(action, actions.get(hit.list_id, ModerationAction.BLOCK), item.stage)
     reason = Bilingual("On a blocklist", "ضمن قائمة حظر")
     return ModerationVerdict(action, verdict.results, verdict.policy_id, (*verdict.reasons, reason))
 

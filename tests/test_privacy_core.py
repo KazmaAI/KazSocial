@@ -170,7 +170,7 @@ def test_a_member_without_the_right_places_no_hold() -> None:
 
 
 def test_the_migrations_exist_for_lifted_deletions_and_failed_erasures() -> None:
-    conv = (MODULES / "conversations/migrations/0053_memory_deletions.sql").read_text(encoding="utf-8")
+    conv = (MODULES / "conversations/migrations/0054_memory_deletions.sql").read_text(encoding="utf-8")
     memory = (MODULES / "memory/migrations/0005_withdrawal_always.sql").read_text(encoding="utf-8")
     assert "function kazsocial_network_deletion_lifted" in conv
     assert "exception" in memory

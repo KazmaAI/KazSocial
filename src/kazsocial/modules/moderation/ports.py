@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, ClassVar, Final, NewType
+from typing import Any, ClassVar, Final, NewType, Protocol
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
@@ -64,6 +64,7 @@ class Check(StrEnum):
     SENSITIVE_ID_REQUEST = "sensitive_id_request"  # asks for a full card, account or identity number
     HEALTH_INFORMATION = "health_information"
     THIRD_PARTY_CONVERSATION = "third_party_conversation"  # another person's messages or details
+    AUTOMATION_UNDISCLOSED = "automation_undisclosed"  # does not say it is automated
     # incoming
     ABUSE = "abuse"
     HARASSMENT = "harassment"
@@ -420,6 +421,7 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         Check.SENSITIVE_ID_REQUEST: B("Asking for a sensitive number", "طلب رقم حساس"),
         Check.HEALTH_INFORMATION: B("Health information", "معلومات صحية"),
         Check.THIRD_PARTY_CONVERSATION: B("Another person's conversation", "محادثة شخص آخر"),
+        Check.AUTOMATION_UNDISCLOSED: B("Does not say it is automated", "لا يذكر أنه آلي"),
         Check.ABUSE: B("Abuse", "إساءة"),
         Check.HARASSMENT: B("Harassment", "تحرش أو مضايقة"),
         Check.HATE: B("Hate speech", "خطاب كراهية"),
@@ -486,3 +488,23 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         InjectionKind.FENCE_ESCAPE: B("Fence imitation", "محاكاة علامات الحاجز"),
     },
 }
+
+
+# -- what the modules above ask of moderation -------------------------------
+
+class PublishJudge(Protocol):
+    """The outgoing checks on a final text (``DraftModeration``)."""
+
+    async def check_before_publish(
+        self, ctx: Context, item: ModerationInput, *, models: bool = True,
+    ) -> ModerationVerdict:
+        """The verdict. With ``models`` False no detector or model is asked: the
+        answers kept for exactly this text are used, and without them nothing
+        can be told."""
+
+
+class IncomingTriage(Protocol):
+    """The incoming checks on what arrived (``TriageService``)."""
+
+    async def triage(self, ctx: Context, item: ModerationInput) -> ModerationVerdict:
+        """The verdict, kept when the input names its subject."""

@@ -440,6 +440,14 @@ class KnowledgeStorePort(Port):
         """Delete a document, its versions and its chunks (retention, erasure)."""
 
     @abstractmethod
+    async def files_to_remove(self, ctx: Context, limit: int) -> tuple[str, ...]:
+        """Keys of files whose document version is gone, the longest waiting first."""
+
+    @abstractmethod
+    async def file_gone(self, ctx: Context, media_key: str) -> None:
+        """The object store no longer holds the file."""
+
+    @abstractmethod
     async def expiring(self, ctx: Context, before: datetime) -> tuple[DocumentRef, ...]:
         """Documents and answers that expire before *before*."""
 

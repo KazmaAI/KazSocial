@@ -2350,11 +2350,14 @@ def third_party_top_imports(sources: dict[str, tuple[str, bool]]) -> list[str]:
 #: A vendor SDK lives in exactly one adapter package (AGENTS.md, "Third-party packages").
 SDK_HOMES: dict[str, str] = {
     "xdk": "kazsocial.modules.networks.x.adapters",  # X's official SDK, only behind XApiPort
+    "uvicorn": "kazsocial.adapters.server_uvicorn",  # the web server, only behind serve()
     "slack_sdk": "kazsocial.modules.channels.slack.adapters",  # Slack's official SDK
     "botbuilder": "kazsocial.modules.channels.teams.adapters",  # Microsoft Bot Framework SDK
     "psycopg": "kazsocial.modules.storage.adapters",  # Postgres driver, only behind the storage adapters
     "httpx": "kazsocial.modules.security.adapters",  # pinned HTTP client, only behind HttpClientPort
     "cryptography": "kazsocial.modules.security.adapters",  # signatures and ciphers, never hand-written
+    "pypdf": "kazsocial.modules.knowledge.adapters",  # PDF text
+    "docx": "kazsocial.modules.knowledge.adapters",  # python-docx: Word text
 }
 
 

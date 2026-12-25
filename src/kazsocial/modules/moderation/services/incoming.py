@@ -1,8 +1,8 @@
 """Triage of incoming mentions and messages: abuse, threats, spam, bots, crisis and self-harm.
 
 Crisis, self-harm, threat, legal and child-safety signals go to escalation,
-never to an automatic reply, and no policy loosens that. ``moderation.flagged``
-is not written yet: the service is given no event outbox.
+never to an automatic reply, and no policy loosens that. The store writes
+``moderation.flagged`` when it keeps a verdict that needs attention.
 """
 
 from __future__ import annotations

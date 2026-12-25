@@ -246,6 +246,8 @@ class InvitationRequest:
     max_uses: int = 1
     member_kind: MemberKind = MemberKind.STAFF
     message: str = ""
+    #: The language of an account made for an invited address.
+    locale: Locale = Locale.EN
 
 
 @dataclass(frozen=True, slots=True)

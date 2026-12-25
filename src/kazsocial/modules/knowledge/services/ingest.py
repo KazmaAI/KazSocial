@@ -351,7 +351,8 @@ class IngestService:
     ) -> DocumentRef | None:
         cursor = None
         while True:
-            page = await self._store.documents(ctx, collection_id, None, PageRequest(limit=200, cursor=cursor))
+            page = await self._store.documents(
+                ctx, collection_id, None, PageRequest(limit=200, cursor=cursor))
             for document in page.items:
                 if document.state is not DocumentState.ARCHIVED and same(document):
                     return document

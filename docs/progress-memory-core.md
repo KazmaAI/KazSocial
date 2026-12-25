@@ -62,7 +62,7 @@ Built: the Postgres store (consent, holds, retention, requests, receipts), the
 consent, request, hold and retention services, the words that give and withdraw
 consent (`privacy/words.py`), `conversations.erasure.subjects`, the jobs
 `privacy.retention` and `memory.converge`, and a blind index in the envelope
-cipher, derived from the master key. Migrations: conversations `0053`, privacy
+cipher, derived from the master key. Migrations: conversations `0054`, privacy
 `0006`, memory `0005`. `converge` no longer applies a deletion the network
 lifted after it was recorded. Nothing has run.
 

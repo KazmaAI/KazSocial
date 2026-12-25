@@ -61,14 +61,16 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('PDF reader', 'قارئ ملفات PDF'),
         'py:kazsocial.modules.knowledge.adapters.parsers:PdfParser',
-        notes='pypdf and pdfplumber in the sandbox; Arabic text order fixed; scans flagged for OCR.',
+        status=Status.WIRED,
+        notes='pypdf, by page, within limits; a scan says it needs OCR.',
     ),
     Option(
         'knowledge.parser.docx',
         _M,
         B('Word reader', 'قارئ مستندات Word'),
         'py:kazsocial.modules.knowledge.adapters.parsers:DocxParser',
-        notes='python-docx.',
+        status=Status.WIRED,
+        notes='python-docx, over a package unpacked within limits.',
     ),
     Option(
         'knowledge.parser.xlsx',
@@ -521,6 +523,13 @@ OPTIONS: tuple[Option, ...] = (
         status=Status.WIRED,
     ),
     Option(
+        'knowledge.files.removal',
+        _M,
+        B('Removing the files of deleted documents', 'حذف ملفات المستندات المحذوفة'),
+        'py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.remove_deleted_files',
+        status=Status.WIRED,
+    ),
+    Option(
         'knowledge.retention',
         _M,
         B('Knowledge retention', 'الاحتفاظ بالمعرفة'),
@@ -659,6 +668,12 @@ OPTIONS: tuple[Option, ...] = (
     ),
     Option('knowledge.data.chunks', _M, B('Document chunks', 'مقاطع المستندات'), 'table:kb_chunks'),
     Option('knowledge.data.vectors', _M, B('Knowledge vectors', 'متجهات المعرفة'), 'table:kb_vectors'),
+    Option(
+        'knowledge.data.file_deletions',
+        _M,
+        B('Files waiting to be removed', 'ملفات تنتظر الحذف'),
+        'table:kb_file_deletions',
+    ),
     Option(
         'knowledge.data.approved_answers',
         _M,

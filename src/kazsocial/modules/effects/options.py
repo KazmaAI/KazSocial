@@ -17,12 +17,14 @@ OPTIONS: tuple[Option, ...] = (
         B("Idempotency-Key on the API", "مفتاح منع التكرار في الواجهة البرمجية"),
         "py:kazsocial.modules.effects.services.idempotency:IdempotencyService.run",
         requires=("effects.idempotency.postgres",),
+        status=Status.WIRED,
     ),
     Option(
         "effects.idempotency.postgres", _M,
         B("Idempotency keys in Postgres", "مفاتيح منع التكرار في بوستغريس"),
         "py:kazsocial.modules.effects.adapters.effects:PostgresIdempotencyStore",
         requires=("storage.postgres",),
+        status=Status.WIRED,
     ),
     Option(
         "effects.idempotency_records", _M,

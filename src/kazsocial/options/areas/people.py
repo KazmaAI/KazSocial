@@ -374,7 +374,8 @@ _LITERAL: tuple[Option, ...] = (
         _CHS + "notifications:NotificationService.on_event", status=W,
     ),
     _o(
-        "notify.send", N, B("Notify a member", "إشعار عضو"), _CHS + "notifications:NotificationService.notify", status=W,
+        "notify.send", N, B("Notify a member", "إشعار عضو"),
+        _CHS + "notifications:NotificationService.notify", status=W,
     ),
     _o(
         "notify.digest",

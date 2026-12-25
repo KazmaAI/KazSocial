@@ -4473,7 +4473,8 @@ async def _reconcile_org(ready: SimpleNamespace, label: str):
     ))
     account_b = await store.save_account(ctx, ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=WorkspaceId(UUID(workspace)),
-        network=NetworkId("whatsapp.network"), external_id=f"b-{label}-{uuid4().hex[:8]}", handle=f"b-{label}",
+        network=NetworkId("whatsapp.network"), external_id=f"b-{label}-{uuid4().hex[:8]}",
+        handle=f"b-{label}",
         status=AccountStatus.CONNECTED, connected_at=now,
     ))
     interaction = str(uuid4())

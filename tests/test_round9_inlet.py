@@ -629,7 +629,9 @@ async def _until(ready, sql: str, wanted: str) -> None:
     await asyncio.wait_for(poll(), _HANGS_S)
 
 
-def test_a_stalled_verification_does_not_stop_anothers_from_starting(ready, monkeypatch) -> None:  # noqa: F811
+def test_a_stalled_verification_does_not_stop_anothers_from_starting(  # noqa: F811
+    ready, monkeypatch,
+) -> None:
     async def body() -> None:
         at = await _address_of(ready, "a", "b")
         a, b = at.names

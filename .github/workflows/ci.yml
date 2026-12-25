@@ -34,7 +34,7 @@ jobs:
       - name: Install the project and the examples
         run: |
           uv venv --python 3.12
-          uv pip install -e ".[test,x]" -e examples/bluesky -e examples/discord -e examples/mastodon -e examples/slack
+          uv pip install -e ".[test,x,documents]" -e examples/bluesky -e examples/discord -e examples/mastodon -e examples/slack
       - name: Chosen tests
         env:
           CHOSEN: ${{ inputs.tests }}
@@ -64,7 +64,7 @@ jobs:
       - name: Install the project and the examples
         run: |
           uv venv --python 3.12
-          uv pip install -e ".[test,x]" -e examples/bluesky -e examples/discord -e examples/mastodon -e examples/slack
+          uv pip install -e ".[test,x,documents]" -e examples/bluesky -e examples/discord -e examples/mastodon -e examples/slack
       - name: Generated documents are current
         run: |
           .venv/bin/python scripts/gen_catalog.py --check
@@ -89,7 +89,7 @@ jobs:
       - name: Install the project and the examples
         run: |
           uv venv --python 3.12
-          uv pip install -e ".[test,x]" -e examples/bluesky -e examples/discord -e examples/mastodon -e examples/slack
+          uv pip install -e ".[test,x,documents]" -e examples/bluesky -e examples/discord -e examples/mastodon -e examples/slack
       - name: Tests, part ${{ matrix.job }} of 8
         run: |
           docker pull --quiet pgvector/pgvector:pg18

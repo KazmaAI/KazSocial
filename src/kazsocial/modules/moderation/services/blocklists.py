@@ -28,14 +28,17 @@ class BlocklistService:
 
     async def save_list(self, ctx: Context, blocklist: Blocklist) -> BlocklistId:
         """Add or change a blocklist."""
+        ctx.require("moderation.manage")
         return await self._store.save_blocklist(ctx, blocklist)
 
     async def add(self, ctx: Context, entries: tuple[BlocklistEntry, ...]) -> int:
         """Add entries, folded; the count added."""
+        ctx.require("moderation.manage")
         return await self._store.add_entries(ctx, entries)
 
     async def remove(self, ctx: Context, list_id: BlocklistId, values: tuple[str, ...]) -> int:
         """Remove entries; the count removed."""
+        ctx.require("moderation.manage")
         return await self._store.remove_entries(ctx, list_id, values)
 
     async def import_file(self, ctx: Context, list_id: BlocklistId, file: MediaRef) -> int:
