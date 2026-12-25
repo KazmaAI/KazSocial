@@ -133,6 +133,16 @@ class Host:
             )
         return 0
 
+    async def take_delivered(self, ctx, account, items) -> None:
+        """Store the items of a delivery whose signature the caller already checked.
+
+        For a platform that signs for a whole app, so no account's secret can
+        verify it. A fault raises, and the route asks for the delivery again.
+        """
+        operational = await self._operational(ctx, account, delivery=True)
+        adapter = self._registry.network(str(account.network))
+        await self._take(ctx, account, adapter, tuple(items), operational)
+
     async def webhook(self, ctx, account_id, headers, body: bytes) -> int:
         """Verify a webhook, parse it, and store it. A bad signature stores nothing.
 

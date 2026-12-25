@@ -45,6 +45,9 @@ class Deps:
     x_auth: object = None
     kill_switch: object = None
     host: object = None
+    #: ``(key, method, query, headers, body)``: a delivery signed for an app, or
+    #: None when the key is not an app's.
+    app_events: Callable[..., Awaitable[object]] | None = None
     #: Addresses of the proxies whose ``X-Forwarded-For`` is believed.
     trusted_proxies: frozenset[str] = frozenset()
 
@@ -498,9 +501,14 @@ async def release(deps, r):
 @route("GET", "hooks/x/{subscription_key}")
 @route("POST", "hooks/x/{subscription_key}")
 async def network_hook(deps, r):
-    host = _need(deps, r, "host")
-    found = await host.receive_webhook(
-        r.params["subscription_key"], r.method, r.query, r.headers, r.body)
+    found = None
+    if deps.app_events is not None:
+        found = await deps.app_events(
+            r.params["subscription_key"], r.method, r.query, r.headers, r.body)
+    if found is None:
+        host = _need(deps, r, "host")
+        found = await host.receive_webhook(
+            r.params["subscription_key"], r.method, r.query, r.headers, r.body)
     return _hook(found)
 
 

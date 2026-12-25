@@ -35,10 +35,10 @@ calling it raises `NotWired`.
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 85 | 0 | 85 |
-| storage | 59 | 12 | 47 |
+| storage | 59 | 13 | 46 |
 | observability | 19 | 1 | 18 |
 | metering | 30 | 0 | 30 |
-| deployment | 35 | 5 | 30 |
+| deployment | 35 | 7 | 28 |
 | plugins | 11 | 4 | 7 |
 | conversations | 74 | 8 | 66 |
 | evals | 41 | 0 | 41 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 16 | 589 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2762** | **377** | **2385** |
+| **all** | **2762** | **380** | **2382** |
 
 ## core
 
@@ -1799,7 +1799,7 @@ calling it raises `NotWired`.
 | `cache.valkey` | Valkey | خادم Valkey | stub | `py:kazsocial.modules.storage.adapters.cache.redis:ValkeyCache` |
 | `objects.azure_blob` | Azure Blob Storage | تخزين Azure Blob | stub | `py:kazsocial.modules.storage.adapters.objects.azure_blob:AzureBlobObjectStore` |
 | `objects.gcs` | Google Cloud Storage | التخزين السحابي من Google | stub | `py:kazsocial.modules.storage.adapters.objects.gcs:GcsObjectStore` |
-| `objects.local` | Local file system | نظام الملفات المحلي | stub | `py:kazsocial.modules.storage.adapters.objects.local:LocalObjectStore` |
+| `objects.local` | Local file system | نظام الملفات المحلي | wired | `py:kazsocial.modules.storage.adapters.objects.local:LocalObjectStore` |
 | `objects.media_records` | Media object records | سجلات ملفات الوسائط | stub | `table:media_objects` |
 | `objects.minio` | MinIO | خادم التخزين MinIO | stub | `py:kazsocial.modules.storage.adapters.objects.s3:MinioObjectStore` |
 | `objects.presigned_urls` | Short-lived download and upload addresses | عناوين تنزيل ورفع قصيرة الأجل | stub | `py:kazsocial.modules.storage.ports:ObjectStorePort.presign_get` |
@@ -1940,11 +1940,11 @@ calling it raises `NotWired`.
 | `deploy.offline` | Offline install bundle | حزمة تثبيت دون اتصال بالإنترنت | stub | `py:kazsocial.config.deployment:check_offline_bundle` |
 | `deploy.restore` | Restore | الاستعادة | stub | `py:kazsocial.modules.backups.services.backup:BackupRunner.restore` |
 | `deploy.restore_drill` | Restore drill | تمرين الاستعادة | stub | `py:kazsocial.modules.backups.services.backup:BackupRunner.restore_drill` |
-| `deploy.roles.api` | API process | عملية الواجهة البرمجية | stub | `py:kazsocial.config.deployment:ProcessRole.API` |
+| `deploy.roles.api` | API process | عملية الواجهة البرمجية | wired | `py:kazsocial.config.deployment:ProcessRole.API` |
 | `deploy.roles.dispatcher` | Event dispatcher process | عملية موزّع الأحداث | stub | `py:kazsocial.config.deployment:ProcessRole.DISPATCHER` |
 | `deploy.roles.migrate` | Migration step | خطوة الترحيل | wired | `py:kazsocial.config.deployment:ProcessRole.MIGRATE` |
 | `deploy.roles.scheduler` | Scheduler process | عملية المُجدوِل | stub | `py:kazsocial.config.deployment:ProcessRole.SCHEDULER` |
-| `deploy.roles.worker` | Worker process | عملية العامل | stub | `py:kazsocial.config.deployment:ProcessRole.WORKER` |
+| `deploy.roles.worker` | Worker process | عملية العامل | wired | `py:kazsocial.config.deployment:ProcessRole.WORKER` |
 | `deploy.systemd` | Linux systemd services | خدمات systemd على لينكس | stub | `py:kazsocial.config.deployment:DeploymentMode.SYSTEMD` |
 | `deploy.upgrade.apply` | Rolling upgrade | ترقية متدرجة | stub | `py:kazsocial.config.deployment:UpgradePlanner.apply` |
 | `deploy.upgrade.check` | Upgrade check | فحص الترقية | stub | `py:kazsocial.config.deployment:UpgradePlanner.check` |

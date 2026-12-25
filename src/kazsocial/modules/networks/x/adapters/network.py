@@ -39,10 +39,14 @@ from kazsocial.modules.conversations.ports import (
 )
 from kazsocial.modules.networks.x.ports import XDmMessage, XPostRef, XPostRequest, XUserRef
 from kazsocial.modules.effects.ports import EffectId
+from kazsocial.modules.networks.x.adapters.webhooks import EVENT_EFFECTS
 
 
 class XNetwork(Adapter, NetworkPort):
     """X, behind NetworkPort. The Personal path's methods run; the rest raise NotWired."""
+
+    #: A deletion in a delivery is not a message.
+    EVENT_EFFECTS = EVENT_EFFECTS
 
     option_id = "x.network"
     #: What build_runtime lends this adapter, and no more.

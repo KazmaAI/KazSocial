@@ -8,9 +8,11 @@ reaper) elect a leader through a lease, so a replica can die without stopping th
 from __future__ import annotations
 
 import asyncio
+import getpass
 import logging
 import os
 import sys
+import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -18,7 +20,7 @@ from importlib.metadata import entry_points
 from pathlib import Path
 
 from kazsocial.config.settings import DatabaseSettings
-from kazsocial.kernel.errors import ConfigError, not_wired
+from kazsocial.kernel.errors import ConfigError, KazSocialError, not_wired
 
 logger = logging.getLogger(__name__)
 
@@ -113,6 +115,177 @@ _PASSWORD_FILES = ("KAZSOCIAL_DATABASE__PASSWORD_FILE", "KAZSOCIAL_DATABASE__APP
 _STEPS = "kazsocial.deployment"
 
 
+# -- the configuration file -----------------------------------------------------
+
+#: The sections of the file and the keys each may hold. Secrets are never values:
+#: a key ending in ``_file`` names a file, one ending in ``_ref`` a vault reference.
+_SECTIONS: dict[str, tuple[str, ...]] = {
+    "database": (
+        "host", "port", "name", "sslmode", "user", "password_file", "owner_user",
+        "owner_password_file",
+    ),
+    "secrets": ("master_key_file",),
+    "objects": ("folder", "max_mb"),
+    "scanner": ("host", "port"),
+    "web": (
+        "listen_host", "listen_port", "certificate_file", "certificate_key_file",
+        "trusted_proxies",
+    ),
+    "mail": ("host", "port", "security", "sender", "username", "password_ref"),
+    "models": ("allow_private",),
+    "organisation": ("id", "residency_region"),
+    "instagram": ("app_id", "app_secret_ref", "verify_token_ref"),
+    "messenger": ("app_id", "app_secret_ref", "verify_token_ref"),
+}
+_SECRET_WORDS = ("password", "token", "secret", "key")
+
+
+def _read_config(path: Path) -> tuple[dict, list[str]]:
+    """The file and what is wrong with its shape. A value is never repeated."""
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError):
+        return {}, [f"The file {path} cannot be read. تعذرت قراءة الملف {path}."]
+    except tomllib.TOMLDecodeError:
+        return {}, [f"The file {path} is not valid TOML. الملف {path} ليس TOML صحيحا."]
+    problems: list[str] = []
+    for name, value in data.items():
+        if name == "public_url":
+            continue
+        if name not in _SECTIONS or not isinstance(value, dict):
+            problems.append(f"Unknown entry '{name}'. مدخل غير معروف '{name}'.")
+            continue
+        for key, item in value.items():
+            where = f"{name}.{key}"
+            if any(word in key for word in _SECRET_WORDS) and not key.endswith(("_file", "_ref")):
+                problems.append(
+                    f"'{where}' holds a secret: give a file or a secret:// reference. "
+                    f"‏'{where}' يحمل سرا: أعط ملفا أو مرجع secret://.")
+            elif key not in _SECTIONS[name]:
+                problems.append(f"Unknown entry '{where}'. مدخل غير معروف '{where}'.")
+            elif key.endswith("_ref") and not str(item).startswith("secret://"):
+                problems.append(
+                    f"'{where}' is a secret:// reference. ‏'{where}' مرجع secret://.")
+    return data, problems
+
+
+def check_config(path: Path) -> list[str]:
+    """What is missing or wrong in the file at *path*, in English and Arabic."""
+    data, problems = _read_config(path)
+    database = data.get("database", {}) if isinstance(data.get("database"), dict) else {}
+    secrets = data.get("secrets", {}) if isinstance(data.get("secrets"), dict) else {}
+
+    def need(value: object, name: str) -> None:
+        if not value:
+            problems.append(f"'{name}' is missing. ‏'{name}' مفقود.")
+
+    need(data.get("public_url"), "public_url")
+    if data.get("public_url") and not str(data["public_url"]).startswith("https://"):
+        problems.append(
+            "public_url must start with https:// for the web service and Telegram. "
+            "يجب أن يبدأ public_url بـ https:// لخدمة الويب وتيليجرام.")
+    files = (
+        (database.get("password_file"), "database.password_file", 1),
+        (database.get("owner_password_file"), "database.owner_password_file", 1),
+        (secrets.get("master_key_file"), "secrets.master_key_file", 32),
+    )
+    for value, name, least in files:
+        need(value, name)
+        if not value:
+            continue
+        try:
+            size = Path(str(value)).stat().st_size
+        except OSError:
+            size = 0
+        if size < least:
+            problems.append(
+                f"The file of '{name}' is missing or too short. ملف '{name}' مفقود أو قصير.")
+    return problems
+
+
+#: The operator's commands and the options each takes. No option holds a secret.
+_COMMANDS: dict[str, tuple[str, ...]] = {
+    "check": (),
+    "migrate": (),
+    "first-org": ("name", "name-ar", "email", "kind", "profile", "language"),
+    "set-password": ("link-file", "password-file"),
+    "add-secret": ("name", "secret-file"),
+    "add-model": (
+        "type", "name", "model", "embedding-model", "url", "region", "local", "secret-file"),
+    "add-bot": ("name", "secret-file"),
+    "add-account": ("network", "phone-id", "messaging-id", "handle", "secret-file"),
+    "worker": (),
+    "api": (),
+    "all": (),
+}
+
+
+def _options(command: str, given: Sequence[str]) -> dict[str, str] | None:
+    """``--name value`` pairs the command takes; None for anything else."""
+    allowed = (*_COMMANDS[command], "config")
+    if len(given) % 2:
+        return None
+    found: dict[str, str] = {}
+    for flag, value in zip(given[::2], given[1::2], strict=True):
+        if not flag.startswith("--") or flag[2:] not in allowed or flag[2:] in found:
+            return None
+        found[flag[2:]] = value
+    return found
+
+
+def _operate(command: str, path: str, options: dict[str, str]) -> int:
+    """Run *command* with the file at *path*; the step is the composition's."""
+    if command == "check":
+        problems = check_config(Path(path))
+        for problem in problems:
+            logger.error("%s", problem)
+        if problems:
+            return 1
+    data, problems = _read_config(Path(path))
+    if problems:
+        return _refuse(" ".join(problems), "")
+    found = entry_points(group=_STEPS, name="operator")
+    if not found:
+        return _refuse(
+            "This command is not installed: install the KazSocial package.",
+            "هذا الأمر غير مثبت: ثبّت حزمة KazSocial.",
+        )
+    try:
+        found_step = next(iter(found)).load()
+        found_step(command, data, options, getpass.getpass, _show)
+    except KazSocialError as exc:
+        return _refuse(str(exc), "")
+    except KeyboardInterrupt:
+        return 0
+    except Exception as exc:  # its own text may hold anything, so only its kind is told
+        return _refuse(
+            f"The command failed ({type(exc).__name__}).",
+            f"فشل الأمر ({type(exc).__name__}).",
+        )
+    return 0
+
+
+def _show(text: str) -> None:
+    """For the terminal only: a one-time link is never logged."""
+    print(text, flush=True)
+
+
+def _migrate_from(path: str) -> int:
+    """The ``migrate`` step with the database of the configuration file."""
+    data, problems = _read_config(Path(path))
+    if problems:
+        return _refuse(" ".join(problems), "")
+    database = data.get("database", {})
+    for name, key in (
+        ("PASSWORD_FILE", "owner_password_file"), ("APP_PASSWORD_FILE", "password_file"),
+        ("HOST", "host"), ("PORT", "port"), ("NAME", "name"), ("SSLMODE", "sslmode"),
+        ("USER", "owner_user"), ("APP_USER", "user"),
+    ):
+        if database.get(key):
+            os.environ[f"KAZSOCIAL_DATABASE__{name}"] = str(database[key])
+    return _migrate()
+
+
 def _migrate() -> int:
     """The ``migrate`` role: the database's settings, then the one shared step."""
     missing = [name for name in _PASSWORD_FILES if not os.environ.get(name)]
@@ -158,25 +331,46 @@ def _refuse(en: str, ar: str, code: int = 1) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run one process role. ``migrate`` is wired; every other role says that it is not.
+    """Run one command: ``<command> [--config FILE] [--name value]...``.
 
-    The one argument is the role. It is never repeated back, and no password is
-    taken as an argument.
+    ``KAZSOCIAL_CONFIG`` names the file when ``--config`` does not. Without a
+    file ``migrate`` reads the environment, as the container image does. An
+    argument is never repeated back, and no secret is taken as an argument.
     """
     given = list(sys.argv[1:] if argv is None else argv)
-    if len(given) != 1 or given[0] not in {role.value for role in ProcessRole}:
-        roles = ", ".join(role.value for role in ProcessRole)
-        return _refuse(f"Give one role: {roles}.", f"أعطِ دوراً واحداً: {roles}.", 2)
-    role = ProcessRole(given[0])
-    if role is ProcessRole.MIGRATE:
-        return _migrate()
-    option = _ROLE_OPTIONS.get(role)
-    named = f" (option {option})" if option else ""
-    named_ar = f" (الخيار {option})" if option else ""
-    return _refuse(
-        f"The role '{role.value}' is not wired yet{named}. Only migrate runs.",
-        f"الدور '{role.value}' غير موصول بعد{named_ar}. لا يعمل إلا migrate.",
-    )
+    known = dict.fromkeys([*_COMMANDS, *(role.value for role in ProcessRole)])
+    options = None
+    if given and given[0] in known:
+        options = _options(given[0], given[1:]) if given[0] in _COMMANDS else (
+            {} if len(given) == 1 else None)
+    if options is None:
+        commands = ", ".join(known)
+        return _refuse(
+            f"Give one command and its own options: {commands}.",
+            f"أعطِ أمراً واحداً وخياراته: {commands}.", 2)
+    command = given[0]
+    path = options.pop("config", None) or os.environ.get("KAZSOCIAL_CONFIG")
+    if command not in _COMMANDS:
+        role = ProcessRole(command)
+        option = _ROLE_OPTIONS.get(role)
+        return _refuse(
+            f"The role '{command}' is not wired yet (option {option}).",
+            f"الدور '{command}' غير موصول بعد (الخيار {option}).",
+        )
+    if command == "migrate":
+        return _migrate() if path is None else _migrate_from(path)
+    if not path:
+        return _refuse(
+            f"'{command}' needs the configuration file: --config FILE.",
+            f"‏'{command}' يحتاج ملف الإعداد: --config FILE.",
+        )
+    return _operate(command, path, options)
+
+
+def run() -> None:
+    """The ``kazsocial-deployment`` command."""
+    _to_console()
+    sys.exit(main())
 
 
 def _to_console() -> None:
@@ -193,5 +387,4 @@ def _to_console() -> None:
 
 
 if __name__ == "__main__":
-    _to_console()
-    sys.exit(main(sys.argv[1:]))
+    run()

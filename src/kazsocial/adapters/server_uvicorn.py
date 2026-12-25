@@ -5,6 +5,8 @@ uvicorn 0.58.0, BSD-3-Clause (https://pypi.org/pypi/uvicorn/json, read 2026-12-2
 
 from __future__ import annotations
 
+import sys
+
 from kazsocial.kernel.errors import ConfigError
 
 
@@ -26,4 +28,6 @@ def serve(
     uvicorn.run(
         app, host=host, port=port, ssl_certfile=certfile, ssl_keyfile=keyfile,
         access_log=False, proxy_headers=False, server_header=False,
+        # psycopg's async connections need the selector loop, which Windows does not default to.
+        loop="asyncio:SelectorEventLoop" if sys.platform == "win32" else "auto",
     )
