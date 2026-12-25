@@ -1062,7 +1062,7 @@ _FROM_CODE: tuple[Option, ...] = (
         "ui.page.approved_answers",
         UI,
         B("Approved answers", "الإجابات المعتمدة"),
-        "py:kazsocial.ui.pages:Pages.approved_answers",
+        "py:kazsocial.ui.pages:Pages.approved_answers", status=W,
     ),
     _o(
         "ui.page.personas",

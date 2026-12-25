@@ -608,6 +608,17 @@ EXTRA_ROUTES: tuple[Route, ...] = (
        "Try a text against the checks", "تجربة نص على الفحوص"),
     _x(POST, "privacy/consents/lookup", "privacy.view", "privacy",
        "One person's consents", "موافقات شخص واحد"),
+    # --- a correction offered as an approved answer, and the written special days ---
+    _x(POST, "knowledge/approved-answers/from-correction", "knowledge.manage", "knowledge",
+       "Offer a correction as an approved answer", "اقتراح تصحيح إجابةً معتمدة"),
+    _x(GET, "occasions", "behaviour.view", "behaviour", "The written special days",
+       "المناسبات المدوَّنة", paginated=True),
+    _x(GET, "occasions/{id}", "behaviour.view", "behaviour", "One special day", "مناسبة واحدة"),
+    _x(POST, "occasions", "behaviour.manage", "behaviour", "Write a special day", "تدوين مناسبة"),
+    _x(PATCH, "occasions/{id}", "behaviour.manage", "behaviour", "Change a special day",
+       "تعديل مناسبة"),
+    _x(DELETE, "occasions/{id}", "behaviour.manage", "behaviour", "Remove a special day",
+       "حذف مناسبة"),
 )
 
 #: Every route of the API.
