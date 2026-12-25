@@ -166,3 +166,66 @@ def test_two_purges_at_once(ready) -> None:
             assert await _left(ready, ctx) == "deleted 0 0"
 
     run(scenario())
+
+
+def test_a_purge_waits_for_the_installation_lock_and_locks_no_table(ready) -> None:
+    """One open transaction holds the purge lock. A purge of another organisation waits.
+
+    While it waits it has locked no table. Releasing the lock lets it finish.
+    """
+
+    async def scenario() -> None:
+        import psycopg
+
+        _stores, (_one, _first, _owner), (_other, second, _person), _member = await _two(ready)
+        await _due(ready, second)
+        await _as_owner(
+            ready, second, "select kazsocial_begin_purge(%s, true, 't')", (second.tenant_id,))
+        dsn = await ready.migrator.config["secrets"].reveal(ready.migrator.config["dsn_ref"])
+        holder = await psycopg.AsyncConnection.connect(dsn)
+        purge = None
+        try:
+            await holder.execute(
+                "select pg_advisory_xact_lock(hashtextextended('kazsocial.purge', 0))")
+            purge = asyncio.create_task(_as_owner(
+                ready, second, "select kazsocial_purge_tenant(%s, 't')", (second.tenant_id,)))
+            pid = ""
+            for _ in range(100):
+                if purge.done():
+                    error = purge.exception()
+                    raise AssertionError(
+                        "the purge did not wait for the installation lock: "
+                        f"{error or 'it finished'}")
+                pid = await ready.migrator.fetch_text(
+                    "select coalesce((select l.pid::text from pg_locks l "
+                    "where l.locktype = 'advisory' and not l.granted and l.objsubid = 1 "
+                    "and l.classid = ((hashtextextended('kazsocial.purge', 0) >> 32) "
+                    "& 4294967295)::oid "
+                    "and l.objid = (hashtextextended('kazsocial.purge', 0) "
+                    "& 4294967295)::oid limit 1), '')")
+                if pid:
+                    break
+                await asyncio.sleep(0.05)
+            if not pid:
+                raise AssertionError("the purge did not wait for the installation lock")
+            tables = await ready.migrator.fetch_text(
+                "select count(*)::text from pg_locks l "
+                "join pg_class c on c.oid = l.relation "
+                "join pg_namespace n on n.oid = c.relnamespace "
+                f"where l.pid = {int(pid)} and l.locktype = 'relation' "
+                "and n.nspname = 'public'")
+            assert tables == "0", tables
+            await holder.rollback()
+            await asyncio.wait_for(purge, 25)
+            assert await _left(ready, second) == "deleted 0 0"
+        finally:
+            if purge is not None and not purge.done():
+                purge.cancel()
+                try:
+                    await purge
+                except (asyncio.CancelledError, Exception):
+                    pass
+            await holder.rollback()
+            await holder.close()
+
+    run(scenario())

@@ -8,7 +8,9 @@ builder's: these need its ``kazsocial_platform_noted``.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
+import contextvars
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -26,23 +28,31 @@ from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
 from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
 
 _STATEMENTS = ("execute", "fetch_value", "fetch_one", "fetch_all")
+#: Set around ``departure.ask()``. A task the ask starts copies it. Another task does not.
+_ASKING: contextvars.ContextVar[list | None] = contextvars.ContextVar(
+    "kazsocial_last_question", default=None)
 
 
-def _departs(world, change=None, asked=None, monkeypatch=None) -> list:
+def _departs(world, change=None, asked=None, monkeypatch=None, beside=None) -> list:
     """The adapter prepares, *change* commits, and then its write is about to leave."""
     left: list = []
 
     async def send(*_args):
         if change is not None:
             await change(world)
+        if beside is not None:
+            await beside(world)
         departure = callguard.current().departs(
             "POST", "https://example.invalid/send", {}, b"made up")
+        token = None
         if asked is not None:
             _note(monkeypatch, asked)
+            token = _ASKING.set(asked)
         try:
             await departure.ask()
         finally:
-            if asked is not None:
+            if token is not None:
+                _ASKING.reset(token)
                 monkeypatch.undo()
         departure.answered(200)
         left.append(departure)
@@ -53,7 +63,7 @@ def _departs(world, change=None, asked=None, monkeypatch=None) -> list:
 
 
 def _note(monkeypatch, asked: list) -> None:
-    """Every statement any database sends from here on."""
+    """Statements from the task that is asking, and from a task that ask starts."""
     real = PostgresDatabase.transaction
 
     class Noting:
@@ -66,7 +76,9 @@ def _note(monkeypatch, asked: list) -> None:
                 return found
 
             async def noted(sql, *args, **kwargs):
-                asked.append(sql)
+                bucket = _ASKING.get()
+                if bucket is asked:
+                    bucket.append(sql)
                 return await found(sql, *args, **kwargs)
 
             return noted
@@ -193,10 +205,82 @@ def test_what_ended_while_the_adapter_prepared_does_not_leave(ready, kind, chang
 
 
 def test_the_last_question_is_one_statement(ready, monkeypatch) -> None:  # noqa: F811
+    """``departure.ask`` sends one statement. A statement from another task is not it."""
+
     async def body() -> None:
         asked: list = []
         assert len(await _sent(
             ready, "approved-public", asked=asked, monkeypatch=monkeypatch)) == 1
+        assert len(asked) == 1 and "kazsocial_send_stopped" in asked[0], asked
+
+    run(body())
+
+
+def test_a_second_statement_on_the_asking_path_still_fails(ready, monkeypatch) -> None:  # noqa: F811
+    """A statement the asking task adds is counted, so the same assertion fails."""
+    from kazsocial.modules.flows.adapters import flow_sql
+    from kazsocial.modules.flows.services.loop import FlowService
+
+    real = FlowService._send_stopped
+
+    async def two(self, ctx, record, decision_id, no_window, settings):
+        found = await real(self, ctx, record, decision_id, no_window, settings)
+        if _ASKING.get() is not None:
+            database = flow_sql._db(self._store)
+
+            async def work(session):
+                await session.execute("select 1")
+
+            await database.transaction(ctx, work)
+        return found
+
+    monkeypatch.setattr(FlowService, "_send_stopped", two)
+
+    async def body() -> None:
+        asked: list = []
+        assert len(await _sent(
+            ready, "approved-public", asked=asked, monkeypatch=monkeypatch)) == 1
+        assert len(asked) == 1 and "kazsocial_send_stopped" in asked[0], asked
+
+    with pytest.raises(AssertionError, match="select 1"):
+        run(body())
+
+
+def test_a_statement_from_another_task_is_not_counted(ready, monkeypatch) -> None:  # noqa: F811
+    """A statement a task already running sends during the question is not counted."""
+    from kazsocial.modules.flows.services.loop import FlowService
+
+    real = FlowService._send_stopped
+    gate = asyncio.Event()
+    went = asyncio.Event()
+
+    async def beside(world) -> None:
+        database = world.ready.app
+
+        async def other() -> None:
+            await gate.wait()
+
+            async def work(session):
+                await session.execute("select 1")
+                went.set()
+
+            await database.transaction(world.ctx, work)
+
+        asyncio.create_task(other())
+
+    async def wrapped(self, ctx, record, decision_id, no_window, settings):
+        if _ASKING.get() is not None:
+            gate.set()
+            await asyncio.wait_for(went.wait(), 10)
+        return await real(self, ctx, record, decision_id, no_window, settings)
+
+    monkeypatch.setattr(FlowService, "_send_stopped", wrapped)
+
+    async def body() -> None:
+        asked: list = []
+        assert len(await _sent(
+            ready, "approved-public", asked=asked, monkeypatch=monkeypatch,
+            beside=beside)) == 1
         assert len(asked) == 1 and "kazsocial_send_stopped" in asked[0], asked
 
     run(body())

@@ -29,7 +29,34 @@ _PATHS = ("company_path", "demo", "personal_path", "postgres_pool", "start", "st
 #: How many parts a slow file, or the rest, is dealt out to.
 _TEMPLATES, _SWEEPS, _OUTSIDE, _RUNTIME, _REST = 5, 12, 2, 2, 7
 #: Rough minutes of a part, to share the work evenly. A wrong one only costs time.
-_WEIGHT = {"template": 10, "sweep": 10, "rest": 8, "outside": 4, "conformance": 4, "repair": 3}
+_WEIGHT = {
+    "template": 10, "install": 10, "sweep": 10, "rest": 8, "outside": 4,
+    "conformance": 4, "repair": 3,
+}
+#: Tests that install into, or uninstall from, the interpreter that runs them.
+#: ``template`` parts already hold every such test in ``test_module_template.py``.
+_INSTALLS = frozenset({
+    "tests/test_module_template.py::test_each_template_installs_and_checks_clean",
+    "tests/test_module_template.py::test_the_old_deletion_body_fails_the_check",
+    "tests/test_module_template.py::test_a_tombstone_that_accepts_text_fails_the_check",
+    "tests/test_module_template.py::test_a_trigger_that_clears_every_row_fails_the_check",
+    "tests/test_module_template.py::test_a_constrained_schema_is_placeable_with_a_declared_fixture",
+    "tests/test_module_template.py::test_a_pattern_constrained_content_column_is_proved_with_its_value",
+    "tests/test_module_template.py::test_the_whole_check_takes_a_module_that_keeps_copies",
+    "tests/test_module_template.py::test_rows_does_not_exempt_a_content_column_from_the_deletion_proof",
+    "tests/test_module_template.py::test_a_malformed_fixture_is_refused_in_both_languages",
+    "tests/test_module_template.py::test_a_write_policy_that_ignores_the_tenant_fails_the_check",
+    "tests/test_module_template.py::test_a_delete_the_owner_cannot_make_fails_the_check",
+    "tests/test_module_template.py::test_an_outside_import_and_a_made_permit_fail_the_check",
+    "tests/test_module_template.py::test_an_action_that_accepts_a_non_covering_permit_fails_the_check",
+    "tests/test_module_template.py::test_a_refusal_that_is_not_row_security_fails_the_check",
+    "tests/test_module_template.py::test_a_reassignment_refused_by_another_constraint_is_not_row_security",
+    "tests/test_module_template.py::test_a_permission_error_is_not_row_security",
+    "tests/test_module_template.py::test_a_table_the_check_did_not_see_fails_it",
+    "tests/test_module_template.py::test_a_table_in_another_schema_is_refused",
+    "tests/test_module_template.py::test_a_view_is_an_unsupported_relation",
+    "tests/test_round9_guard.py::test_the_check_takes_a_module_whose_only_trigger_is_the_one_call",
+})
 
 
 def clean_environment() -> dict[str, str]:
@@ -84,6 +111,16 @@ def collect() -> list[str]:
     return ids
 
 
+def uses_own_environment(name: str) -> bool:
+    """Whether *name* is a part that must not install into the shared environment."""
+    return name.startswith(("template", "install"))
+
+
+def _installs_here(item: str) -> bool:
+    """Whether *item* installs into, or uninstalls from, the interpreter running it."""
+    return item.split("[", 1)[0] in _INSTALLS
+
+
 def split(ids: list[str]) -> dict[str, list[str]]:
     """The parts, by name. Together they are exactly *ids*."""
     parts: dict[str, list[str]] = {}
@@ -99,6 +136,8 @@ def split(ids: list[str]) -> dict[str, list[str]]:
         file = re.match(r"tests/test_(\w+)\.py", item).group(1)
         if file == "module_template":
             deal("template", _TEMPLATES, item)
+        elif _installs_here(item):
+            deal("install", 1, item)
         elif file == "could_not_tell" and "test_a_failed_read" in item:
             deal("sweep", _SWEEPS, item)
         elif file == "outside_conformance":
@@ -188,7 +227,7 @@ def main() -> int:
                 name = waiting.pop(0)
                 box = _database(name)
                 python = sys.executable
-                if name.startswith("template"):
+                if uses_own_environment(name):
                     python = _own_environment(temp / f"env-{name}")
                 (temp / f"{name}.ids").write_text("\n".join(parts[name]) + "\n", encoding="utf-8")
                 env = {
