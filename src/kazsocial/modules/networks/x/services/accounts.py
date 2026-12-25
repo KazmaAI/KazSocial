@@ -14,7 +14,8 @@ from kazsocial.modules.observability.ports import AlertPort
 from kazsocial.modules.security.ports import SecretStorePort
 from kazsocial.modules.networks.x.ports import (
     XAccountHealth, XAccountId, XAccountRecord, XAccountRecordsPort, XAccountStatus, XApiPort, XAppId,
-    XAppKind, XAppRecord, XAuthCallback, XAuthKind, XAuthorizationStart, XAuthPort, XBotInfo, XBotRef, XCapabilityPort,
+    XAppKind, XAppRecord, XAuthCallback, XAuthKind, XAuthorizationStart, XAuthPort, XBotInfo,
+    XBotRef, XCapabilityPort,
     XCapabilityReport, XLabelState, XSecretRef, XTokenRecord, XWebhookPort,
 )
 
