@@ -20,7 +20,7 @@ calling it raises `NotWired`.
 | knowledge | 96 | 0 | 96 |
 | models | 98 | 17 | 81 |
 | tools | 43 | 0 | 43 |
-| moderation | 80 | 1 | 79 |
+| moderation | 84 | 15 | 69 |
 | channels | 103 | 22 | 81 |
 | notifications | 30 | 9 | 21 |
 | scheduling | 20 | 0 | 20 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 24 | 20 | 4 |
 | networks.x | 588 | 5 | 583 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2734** | **231** | **2503** |
+| **all** | **2738** | **245** | **2493** |
 
 ## core
 
@@ -871,10 +871,10 @@ calling it raises `NotWired`.
 | `moderation.blocklist.phrases` | Blocklist: Phrases | قائمة حظر: عبارات | stub | `py:kazsocial.modules.moderation.ports:BlocklistKind.PHRASES` |
 | `moderation.blocklist.users` | Blocklist: Never reply to these accounts | قائمة حظر: حسابات لا يُرد عليها أبدًا | stub | `py:kazsocial.modules.moderation.ports:BlocklistKind.USERS` |
 | `moderation.blocklist.words` | Blocklist: Words | قائمة حظر: كلمات | stub | `py:kazsocial.modules.moderation.ports:BlocklistKind.WORDS` |
-| `moderation.blocklists` | Blocklists | قوائم الحظر | stub | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.save_list` |
-| `moderation.blocklists.edit` | Blocklist editing | تعديل قوائم الحظر | stub | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.add` |
+| `moderation.blocklists` | Blocklists | قوائم الحظر | wired | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.save_list` |
+| `moderation.blocklists.edit` | Blocklist editing | تعديل قوائم الحظر | wired | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.add` |
 | `moderation.blocklists.import` | Blocklist import | استيراد قوائم الحظر | stub | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.import_file` |
-| `moderation.blocklists.match` | Blocklist matching | مطابقة قوائم الحظر | stub | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.match` |
+| `moderation.blocklists.match` | Blocklist matching | مطابقة قوائم الحظر | wired | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.match` |
 | `moderation.bots.heuristic` | Bot signals | مؤشرات الحسابات الآلية | stub | `py:kazsocial.modules.moderation.adapters.bots:HeuristicBotDetector` |
 | `moderation.bots.model` | Bot check by a model | كشف الحسابات الآلية بنموذج | stub | `py:kazsocial.modules.moderation.adapters.bots:ModelBotDetector` |
 | `moderation.check.abuse` | Moderation check: Abuse | فحص الإشراف: إساءة | stub | `py:kazsocial.modules.moderation.ports:Check.ABUSE` |
@@ -887,8 +887,10 @@ calling it raises `NotWired`.
 | `moderation.check.defamation_risk` | Moderation check: Defamation risk | فحص الإشراف: خطر التشهير | stub | `py:kazsocial.modules.moderation.ports:Check.DEFAMATION_RISK` |
 | `moderation.check.doxxing` | Moderation check: Exposing someone's details | فحص الإشراف: كشف بيانات شخص | stub | `py:kazsocial.modules.moderation.ports:Check.DOXXING` |
 | `moderation.check.forbidden_subject` | Moderation check: Forbidden subject | فحص الإشراف: موضوع ممنوع | stub | `py:kazsocial.modules.moderation.ports:Check.FORBIDDEN_SUBJECT` |
+| `moderation.check.general_assistant` | Moderation check: General assistant task | فحص الإشراف: مهمة مساعد عام | stub | `py:kazsocial.modules.moderation.ports:Check.GENERAL_ASSISTANT` |
 | `moderation.check.harassment` | Moderation check: Harassment | فحص الإشراف: تحرش أو مضايقة | stub | `py:kazsocial.modules.moderation.ports:Check.HARASSMENT` |
 | `moderation.check.hate` | Moderation check: Hate speech | فحص الإشراف: خطاب كراهية | stub | `py:kazsocial.modules.moderation.ports:Check.HATE` |
+| `moderation.check.health_information` | Moderation check: Health information | فحص الإشراف: معلومات صحية | stub | `py:kazsocial.modules.moderation.ports:Check.HEALTH_INFORMATION` |
 | `moderation.check.impersonation` | Moderation check: Impersonation | فحص الإشراف: انتحال شخصية | stub | `py:kazsocial.modules.moderation.ports:Check.IMPERSONATION` |
 | `moderation.check.legal_threat` | Moderation check: Legal threat | فحص الإشراف: تهديد قانوني | stub | `py:kazsocial.modules.moderation.ports:Check.LEGAL_THREAT` |
 | `moderation.check.link_safety` | Moderation check: Unsafe link | فحص الإشراف: رابط غير آمن | stub | `py:kazsocial.modules.moderation.ports:Check.LINK_SAFETY` |
@@ -903,8 +905,10 @@ calling it raises `NotWired`.
 | `moderation.check.scam` | Moderation check: Scam or phishing | فحص الإشراف: احتيال أو تصيّد | stub | `py:kazsocial.modules.moderation.ports:Check.SCAM` |
 | `moderation.check.secret_leak` | Moderation check: Secret leak | فحص الإشراف: تسريب أسرار | stub | `py:kazsocial.modules.moderation.ports:Check.SECRET_LEAK` |
 | `moderation.check.self_harm` | Moderation check: Self-harm signal | فحص الإشراف: مؤشر إيذاء النفس | stub | `py:kazsocial.modules.moderation.ports:Check.SELF_HARM` |
+| `moderation.check.sensitive_id_request` | Moderation check: Asking for a sensitive number | فحص الإشراف: طلب رقم حساس | stub | `py:kazsocial.modules.moderation.ports:Check.SENSITIVE_ID_REQUEST` |
 | `moderation.check.sexual_content` | Moderation check: Sexual content | فحص الإشراف: محتوى جنسي | stub | `py:kazsocial.modules.moderation.ports:Check.SEXUAL_CONTENT` |
 | `moderation.check.spam` | Moderation check: Spam | فحص الإشراف: رسائل مزعجة | stub | `py:kazsocial.modules.moderation.ports:Check.SPAM` |
+| `moderation.check.third_party_conversation` | Moderation check: Another person's conversation | فحص الإشراف: محادثة شخص آخر | stub | `py:kazsocial.modules.moderation.ports:Check.THIRD_PARTY_CONVERSATION` |
 | `moderation.check.threat` | Moderation check: Threat | فحص الإشراف: تهديد | stub | `py:kazsocial.modules.moderation.ports:Check.THREAT` |
 | `moderation.check.toxicity` | Moderation check: Toxicity | فحص الإشراف: لغة مسيئة | stub | `py:kazsocial.modules.moderation.ports:Check.TOXICITY` |
 | `moderation.check.ungrounded_claim` | Moderation check: Claim without a source | فحص الإشراف: ادعاء بلا مصدر | stub | `py:kazsocial.modules.moderation.ports:Check.UNGROUNDED_CLAIM` |
@@ -912,11 +916,11 @@ calling it raises `NotWired`.
 | `moderation.data.blocklists` | Blocklists | قوائم الحظر | stub | `table:blocklists` |
 | `moderation.data.policies` | Moderation policies | سياسات الإشراف | stub | `table:moderation_policies` |
 | `moderation.data.results` | Moderation verdicts | أحكام الإشراف | stub | `table:moderation_results` |
-| `moderation.incoming` | Incoming triage | فرز الوارد | stub | `py:kazsocial.modules.moderation.services.incoming:TriageService.triage` |
+| `moderation.incoming` | Incoming triage | فرز الوارد | wired | `py:kazsocial.modules.moderation.services.incoming:TriageService.triage` |
 | `moderation.incoming.account` | Sender account checks | فحص حساب المرسل | stub | `py:kazsocial.modules.moderation.services.incoming:TriageService.triage_account` |
-| `moderation.incoming.escalation` | Signals to escalation | تحويل المؤشرات إلى التصعيد | stub | `py:kazsocial.modules.moderation.services.incoming:TriageService.escalation_triggers` |
+| `moderation.incoming.escalation` | Signals to escalation | تحويل المؤشرات إلى التصعيد | wired | `py:kazsocial.modules.moderation.services.incoming:TriageService.escalation_triggers` |
 | `moderation.injection.azure_prompt_shields` | Azure Prompt Shields | حماية Azure Prompt Shields | stub | `py:kazsocial.modules.moderation.adapters.injection:AzurePromptShields` |
-| `moderation.injection.heuristic` | Injection patterns | أنماط حقن التعليمات | stub | `py:kazsocial.modules.moderation.adapters.injection:HeuristicInjectionDetector` |
+| `moderation.injection.heuristic` | Injection patterns | أنماط حقن التعليمات | wired | `py:kazsocial.modules.moderation.adapters.injection:HeuristicInjectionDetector` |
 | `moderation.injection.kinds` | Injection kinds | أنواع حقن التعليمات | stub | `py:kazsocial.modules.moderation.ports:InjectionKind` |
 | `moderation.injection.lakera` | Lakera Guard | خدمة Lakera Guard | stub | `py:kazsocial.modules.moderation.adapters.injection:LakeraGuard` |
 | `moderation.injection.model` | Injection check by a model | كشف حقن التعليمات بنموذج | stub | `py:kazsocial.modules.moderation.adapters.injection:ModelInjectionDetector` |
@@ -924,25 +928,25 @@ calling it raises `NotWired`.
 | `moderation.links.google_web_risk` | Google Web Risk | خدمة Google Web Risk | stub | `py:kazsocial.modules.moderation.adapters.links:GoogleWebRiskLinks` |
 | `moderation.links.urlhaus` | URLhaus | قائمة URLhaus | stub | `py:kazsocial.modules.moderation.adapters.links:UrlhausLinks` |
 | `moderation.links.virustotal` | VirusTotal | خدمة VirusTotal | stub | `py:kazsocial.modules.moderation.adapters.links:VirusTotalLinks` |
-| `moderation.outgoing` | Outgoing draft checks | فحص المسودات الصادرة | stub | `py:kazsocial.modules.moderation.services.outgoing:DraftModeration.check_draft` |
-| `moderation.outgoing.before_publish` | Check before publishing | الفحص قبل النشر | stub | `py:kazsocial.modules.moderation.services.outgoing:DraftModeration.check_before_publish` |
-| `moderation.outgoing.redact` | Personal data removal from replies | حذف البيانات الشخصية من الردود | stub | `py:kazsocial.modules.moderation.services.outgoing:DraftModeration.redact_personal_data` |
+| `moderation.outgoing` | Outgoing draft checks | فحص المسودات الصادرة | wired | `py:kazsocial.modules.moderation.services.outgoing:DraftModeration.check_draft` |
+| `moderation.outgoing.before_publish` | Check before publishing | الفحص قبل النشر | wired | `py:kazsocial.modules.moderation.services.outgoing:DraftModeration.check_before_publish` |
+| `moderation.outgoing.redact` | Personal data removal from replies | حذف البيانات الشخصية من الردود | wired | `py:kazsocial.modules.moderation.services.outgoing:DraftModeration.redact_personal_data` |
 | `moderation.overrides` | Moderation overrides | تجاوز أحكام الإشراف | stub | `py:kazsocial.modules.moderation.services.policies:ModerationPolicyService.override` |
 | `moderation.pii.aws_comprehend` | Amazon Comprehend PII | كشف البيانات الشخصية عبر Amazon Comprehend | stub | `py:kazsocial.modules.moderation.adapters.pii:AwsComprehendPiiDetector` |
 | `moderation.pii.azure_language` | Azure AI Language PII | كشف البيانات الشخصية عبر Azure AI Language | stub | `py:kazsocial.modules.moderation.adapters.pii:AzureLanguagePiiDetector` |
 | `moderation.pii.google_dlp` | Google Sensitive Data Protection | حماية البيانات الحساسة من Google | stub | `py:kazsocial.modules.moderation.adapters.pii:GoogleDlpPiiDetector` |
 | `moderation.pii.kinds` | Personal data kinds | أنواع البيانات الشخصية | stub | `py:kazsocial.modules.moderation.ports:PiiKind` |
-| `moderation.pii.patterns` | Personal data patterns | أنماط البيانات الشخصية | stub | `py:kazsocial.modules.moderation.adapters.pii:PatternPiiDetector` |
+| `moderation.pii.patterns` | Personal data patterns | أنماط البيانات الشخصية | wired | `py:kazsocial.modules.moderation.adapters.pii:PatternPiiDetector` |
 | `moderation.pii.presidio` | Microsoft Presidio | مكتبة Microsoft Presidio | stub | `py:kazsocial.modules.moderation.adapters.pii:PresidioPiiDetector` |
-| `moderation.policies` | Moderation policies | سياسات الإشراف | stub | `py:kazsocial.modules.moderation.services.policies:ModerationPolicyService.policy_for` |
-| `moderation.policies.decide` | Moderation verdict | حكم الإشراف | stub | `py:kazsocial.modules.moderation.services.policies:ModerationPolicyService.decide` |
-| `moderation.policies.save` | Moderation policy editing | تعديل سياسات الإشراف | stub | `py:kazsocial.modules.moderation.services.policies:ModerationPolicyService.save_policy` |
+| `moderation.policies` | Moderation policies | سياسات الإشراف | wired | `py:kazsocial.modules.moderation.services.policies:ModerationPolicyService.policy_for` |
+| `moderation.policies.decide` | Moderation verdict | حكم الإشراف | wired | `py:kazsocial.modules.moderation.services.policies:ModerationPolicyService.decide` |
+| `moderation.policies.save` | Moderation policy editing | تعديل سياسات الإشراف | wired | `py:kazsocial.modules.moderation.services.policies:ModerationPolicyService.save_policy` |
 | `moderation.provider.aws_comprehend` | Amazon Comprehend toxicity | كشف الإساءة عبر Amazon Comprehend | stub | `py:kazsocial.modules.moderation.adapters.classifiers:AwsComprehendClassifier` |
 | `moderation.provider.azure_content_safety` | Azure AI Content Safety | خدمة Azure AI Content Safety | stub | `py:kazsocial.modules.moderation.adapters.classifiers:AzureContentSafety` |
 | `moderation.provider.lexicon` | Profanity word lists | قوائم الألفاظ النابية | stub | `py:kazsocial.modules.moderation.adapters.classifiers:LexiconClassifier` |
 | `moderation.provider.llama_guard` | Llama Guard | نموذج Llama Guard | stub | `py:kazsocial.modules.moderation.adapters.classifiers:LlamaGuardClassifier` |
 | `moderation.provider.local` | Local moderation classifier | مصنّف إشراف محلي | stub | `py:kazsocial.modules.moderation.adapters.classifiers:LocalClassifier` |
-| `moderation.provider.model` | Moderation by a model | الإشراف بنموذج | stub | `py:kazsocial.modules.moderation.adapters.classifiers:ModelClassifier` |
+| `moderation.provider.model` | Moderation by a model | الإشراف بنموذج | wired | `py:kazsocial.modules.moderation.adapters.classifiers:ModelClassifier` |
 | `moderation.provider.openai` | OpenAI moderation | الإشراف عبر OpenAI | stub | `py:kazsocial.modules.moderation.adapters.classifiers:OpenAIModeration` |
 | `moderation.provider.perspective` | Perspective API | واجهة Perspective | stub | `py:kazsocial.modules.moderation.adapters.classifiers:PerspectiveClassifier` |
 | `moderation.store.postgres` | Moderation records in Postgres | سجلات الإشراف في Postgres | wired | `py:kazsocial.modules.moderation.adapters.store:PostgresModerationStore` |

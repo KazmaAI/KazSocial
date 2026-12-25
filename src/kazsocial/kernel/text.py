@@ -32,6 +32,10 @@ _LETTERS = str.maketrans({
     "\u0629": "\u0647",  # ة
 })
 _SPACE = re.compile(r"\s+")
+# Arabic-Indic and extended Arabic-Indic digits, read as 0-9.
+_DIGITS = str.maketrans("\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669"
+                        "\u06f0\u06f1\u06f2\u06f3\u06f4\u06f5\u06f6\u06f7\u06f8\u06f9",
+                        "0123456789" * 2)
 
 
 def fold(text: str) -> str:
@@ -42,7 +46,7 @@ def fold(text: str) -> str:
     """
     folded = unicodedata.normalize("NFKC", text).casefold()
     folded = "".join(ch for ch in folded if unicodedata.category(ch) != "Cf")
-    folded = _MARKS.sub("", folded).translate(_LETTERS)
+    folded = _MARKS.sub("", folded).translate(_LETTERS).translate(_DIGITS)
     return _SPACE.sub(" ", folded).strip()
 
 

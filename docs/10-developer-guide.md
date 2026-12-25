@@ -482,7 +482,7 @@ While a legal hold is in force, removing a person or interaction row is
 refused. After a release, the next expiry run updates
 `derived_swept_releases`: clear again on that column too.
 
-`FloorVerdict` fields: floor_id, allowed, reason, needs_person.
+`FloorVerdict` fields: floor_id, allowed, reason, needs_person, check.
 
 `ProposedAction` fields: action, account_id, interaction_id, person_id, text, draft_id, draft_version.
 
@@ -1612,6 +1612,13 @@ last check before the send and for a claimed approval. A policy that approves
 with no vote does not count. Any floor that refuses still refuses. `allowed`
 True with `needs_person` True is a wrong verdict, which refuses. A send with no
 message to answer has nobody who can be asked, so it does not leave.
+
+**A floor about the words.** A `needs_person` verdict may name a moderation
+check in `check`, such as `"impersonation"`. The governor then asks the
+tenant's moderation model about exactly the words of the draft version. Only a
+clear "no problem" for every waiting floor lets the send go without a person.
+No model, a failure, a timeout, an unknown check, a version with extras (a
+template, a poll) or a waiting floor with no `check`: a person decides.
 
 ### The effect journal, the permit, and the governor
 
@@ -3537,9 +3544,10 @@ periods, posting caps and crisis mode; moderation policies and blocklist
 matches. No stored rule is an empty answer, and a read that fails raises, so
 the governor denies. What is still missing for production: those stores do
 not write rules yet (saving a policy, quiet hours, a blackout, caps, crisis
-mode or a blocklist raises `NotWired`), moderation runs no checks and records
-no verdicts, and escalations are not served. Until they are wired, an
-organisation that must change its rules supplies its own store.
+mode raises `NotWired`), and escalations are not served. Until they are wired,
+an organisation that must change its governor rules supplies its own store.
+The moderation store saves policies, verdicts and blocklists. The governor's
+moderation step still refuses every send while a before-publish policy exists.
 
 The connection is a `ChannelConnection`. Its `secret_refs` name the bot token
 and the webhook secret in the vault; the composition passes the references,
