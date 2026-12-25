@@ -659,3 +659,9 @@ def test_a_signed_in_x_account_gets_rules_that_wait_for_a_person() -> None:
         ("flows.send_private", "conversations.private_message")]
     assert [sorted(p.action_types) for p in policies] == [
         ["conversations.reply"], ["conversations.send_private"]]
+
+
+def test_an_upgrade_starts_only_the_roles_that_run() -> None:
+    root = Path(composition.__file__).parents[3]
+    script = (root / "deploy" / "upgrade" / "upgrade.sh").read_text(encoding="utf-8")
+    assert "for role in worker api; do" in script
