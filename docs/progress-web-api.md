@@ -191,3 +191,18 @@ refusing a privacy request, x-apps writes, private network events (`POST`), dele
 moderation policy or a block list, and a second-step rule for the organisation (the setting
 does not exist, so nothing enforces it). No reading gives the field names a correction takes.
 
+
+## Fifth round (web-api-5): networks from their modules, and four missing actions
+
+- `GET /v1/networks` answers what each network module declares (`NetworkPort.CONNECT`), and the
+  networks screen is drawn from it and names no platform. X declares nothing: its own page connects it.
+- Send an invitation again (the old link stops), change a member's name or kind, refuse a privacy
+  request with its reason. Join requests stay 501: nothing can verify a domain yet.
+- The Web Risk key: not built. No service in round9 stores it.
+- An organisation can ask a second step of every member. A session without one can only set up the
+  app; that holds for open sessions from the next request. API keys are not affected.
+- A new organisation starts held (governor migration 0039): the stop is engaged by the audit line
+  that creating it writes, and Start on the first-use page releases it. Organisations made before
+  are not held. `scripts/first_reply.py` and the tests that send now start theirs first.
+- A word list and a check policy can be removed.
+- Not run on this PC: any test, and migration 0039 on a database.
