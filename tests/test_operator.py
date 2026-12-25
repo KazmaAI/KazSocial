@@ -11,7 +11,7 @@ from uuid import uuid4
 import pytest
 
 from kazsocial import composition
-from kazsocial.composition import policy_from
+from kazsocial.composition import commands, policy_from
 from kazsocial.config import deployment
 from kazsocial.kernel import loader
 from kazsocial.kernel.context import Actor, ActorKind, Context
@@ -310,3 +310,12 @@ def test_a_waiting_approval_is_written_as_an_event_by_the_database() -> None:
 def test_the_rules_of_an_organisation_can_be_written() -> None:
     built = composition._rule_services(object(), object(), object(), None)
     assert set(built) == {"approvals", "timing", "engagement", "escalation", "crisis"}
+
+
+def test_a_due_organisation_is_purged_by_a_command_of_the_operator(monkeypatch) -> None:
+    assert deployment._COMMANDS["purge-organisation"] == ("organisation",)
+    opened: list = []
+    monkeypatch.setattr(commands, "PostgresDatabase", lambda config: opened.append(config))
+    with pytest.raises(ConfigError, match="--organisation"):
+        run(commands._purge({}, {"organisation": "not-an-id"}, None, None, None))
+    assert opened == []
