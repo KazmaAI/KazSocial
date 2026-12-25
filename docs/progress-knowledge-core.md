@@ -124,7 +124,7 @@ Built. No test was run and no database was used.
 
 - `conversations/services`: `inbox.py`, `private.py` (threads), `drafts.py`, with
   `access.py` (rights and audit), `exchange.py` (what is shown) and `upkeep.py`.
-  Migration `0054_inbox.sql`: `conv_threads.read_at`,
+  Migration `0056_inbox.sql`: `conv_threads.read_at`,
   `conv_inbox_items.escalation_reason` (cleared when the words are erased).
 - Job `conversations.inbox.return`: adds new interactions to the inbox (last 30
   days), brings back snoozed items, and reopens items assigned and untouched for
