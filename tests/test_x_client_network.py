@@ -1228,3 +1228,40 @@ def test_media_is_marked_and_a_bare_media_link_cannot_be_read() -> None:
     assert not found["42"].has_attachment and not found["42"].unreadable
     assert found["80"].has_attachment and not found["80"].unreadable and found["80"].text == "see this"
     assert found["81"].has_attachment and found["81"].unreadable and found["81"].text == ""
+
+
+def test_only_org_only_marks_the_sender_automated() -> None:
+    """X's own org_only flag. A parody mark, or a missing flag, is not a bot."""
+    account = _connected("100")
+    when = datetime(2026, 6, 1, tzinfo=timezone.utc)
+    api = _Api()
+    api.mention_pages = [XPage(
+        items=(
+            _post("40", "7", "from a bot"),
+            _post("41", "8", "from a person"),
+            _post("42", "9", "a parody"),
+        ),
+        includes={"users": [
+            {"id": "7", "username": "bot", "name": "Bot", "org_only": True},
+            {"id": "8", "username": "sam", "name": "Sam", "org_only": False, "parody": True},
+            {"id": "9", "username": "pat", "name": "Pat", "parody": True},
+        ]},
+    )]
+    api.dm_pages = [XPage()]
+    found = {
+        item.external_id: item
+        for item in asyncio.run(_network(account, api).fetch_new(_ctx(), account.id, None)).interactions
+    }
+    assert found["40"].automated is True
+    assert found["41"].automated is False
+    assert found["42"].automated is False
+
+    _xdk()
+    http = _Http(_json(200, {"data": {
+        "id": "42", "username": "made_up", "name": "Made Up",
+        "public_metrics": {
+            "followers_count": 1, "following_count": 1, "listed_count": 0, "post_count": 1,
+        },
+    }}))
+    asyncio.run(_client(http).get_user(_ctx(), _account(), XUserRef("42")))
+    assert "org_only" in _query(http)["user.fields"][0]
