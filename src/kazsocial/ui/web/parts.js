@@ -48,7 +48,10 @@ export function loaded(read, draw) {
       box.replaceChildren(failed(failure, run));
     }
     // What was pressed is gone after drawing again: the keyboard stays with what was drawn.
-    if (drawn && document.activeElement === document.body) {
+    // A closed dialog can still hold it for a moment before it is taken away.
+    const at = document.activeElement;
+    const nowhere = !at || at === document.body || Boolean(at.closest("dialog:not([open])"));
+    if (drawn && nowhere) {
       box.tabIndex = -1;
       box.focus();
     }
