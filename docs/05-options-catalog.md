@@ -31,7 +31,7 @@ calling it raises `NotWired`.
 | audit | 22 | 10 | 12 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
-| ui | 191 | 32 | 159 |
+| ui | 191 | 39 | 152 |
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 87 | 4 | 83 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 23 | 582 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2840** | **682** | **2158** |
+| **all** | **2840** | **689** | **2151** |
 
 ## core
 
@@ -1540,8 +1540,8 @@ calling it raises `NotWired`.
 | `ui.page.accessibility_statement` | Accessibility statement | بيان إمكانية الوصول | stub | `py:kazsocial.ui.pages:Pages.accessibility_statement` |
 | `ui.page.agent_run` | Agent run | تشغيل الوكيل | stub | `py:kazsocial.ui.pages:Pages.agent_run` |
 | `ui.page.agent_runs` | Agent runs | تشغيلات الوكيل | stub | `py:kazsocial.ui.pages:Pages.agent_runs` |
-| `ui.page.alerts` | Alerts | التنبيهات | stub | `py:kazsocial.ui.pages:Pages.alerts` |
-| `ui.page.analytics` | Analytics | التحليلات | stub | `py:kazsocial.ui.pages:Pages.analytics` |
+| `ui.page.alerts` | Alerts | التنبيهات | wired | `py:kazsocial.ui.pages:Pages.alerts` |
+| `ui.page.analytics` | Analytics | التحليلات | wired | `py:kazsocial.ui.pages:Pages.analytics` |
 | `ui.page.api_keys` | API keys | مفاتيح الواجهة البرمجية | wired | `py:kazsocial.ui.pages:Pages.api_keys` |
 | `ui.page.approval` | Approval request | طلب الاعتماد | wired | `py:kazsocial.ui.pages:Pages.approval` |
 | `ui.page.approval_link` | Decide from email | البتّ من البريد | stub | `py:kazsocial.ui.pages:Pages.approval_link` |
@@ -1565,14 +1565,14 @@ calling it raises `NotWired`.
 | `ui.page.communities` | Communities and Spaces | المجتمعات والمساحات الصوتية | stub | `py:kazsocial.ui.pages:Pages.communities` |
 | `ui.page.compose` | Compose | كتابة منشور | stub | `py:kazsocial.ui.pages:Pages.compose` |
 | `ui.page.consents` | Consent records | سجلات الموافقة | stub | `py:kazsocial.ui.pages:Pages.consents` |
-| `ui.page.conversation` | Conversation | المحادثة | stub | `py:kazsocial.ui.pages:Pages.conversation` |
+| `ui.page.conversation` | Conversation | المحادثة | wired | `py:kazsocial.ui.pages:Pages.conversation` |
 | `ui.page.crisis_modes` | Crisis modes | أوضاع الأزمات | stub | `py:kazsocial.ui.pages:Pages.crisis_modes` |
 | `ui.page.dashboard` | Dashboard | لوحة المتابعة | wired | `py:kazsocial.ui.pages:Pages.dashboard` |
 | `ui.page.data_transfer` | Import and export | الاستيراد والتصدير | stub | `py:kazsocial.ui.pages:Pages.data_transfer` |
 | `ui.page.device_code` | Sign in a device | تسجيل دخول جهاز | stub | `py:kazsocial.ui.pages:Pages.device_code` |
 | `ui.page.domains` | Verified domains | النطاقات الموثّقة | stub | `py:kazsocial.ui.pages:Pages.domains` |
-| `ui.page.draft` | Draft | المسودة | stub | `py:kazsocial.ui.pages:Pages.draft` |
-| `ui.page.drafts` | Drafts | المسودات | stub | `py:kazsocial.ui.pages:Pages.drafts` |
+| `ui.page.draft` | Draft | المسودة | wired | `py:kazsocial.ui.pages:Pages.draft` |
+| `ui.page.drafts` | Drafts | المسودات | wired | `py:kazsocial.ui.pages:Pages.drafts` |
 | `ui.page.elevations` | Temporary elevated access | الصلاحيات المرفوعة مؤقتًا | stub | `py:kazsocial.ui.pages:Pages.elevations` |
 | `ui.page.emergency_access` | Emergency access | الوصول الطارئ | stub | `py:kazsocial.ui.pages:Pages.emergency_access` |
 | `ui.page.engagement_rules` | Engagement rules and posting caps | قواعد التفاعل وحدود النشر | stub | `py:kazsocial.ui.pages:Pages.engagement_rules` |
@@ -1582,8 +1582,8 @@ calling it raises `NotWired`.
 | `ui.page.feature_flags` | Features | الميزات | stub | `py:kazsocial.ui.pages:Pages.feature_flags` |
 | `ui.page.forbidden` | Not allowed | غير مسموح | stub | `py:kazsocial.ui.pages:Pages.forbidden` |
 | `ui.page.forgot_password` | Forgot password | نسيت كلمة المرور | wired | `py:kazsocial.ui.pages:Pages.forgot_password` |
-| `ui.page.health` | Health | سلامة النظام | stub | `py:kazsocial.ui.pages:Pages.health` |
-| `ui.page.inbox` | Inbox | صندوق الوارد | stub | `py:kazsocial.ui.pages:Pages.inbox` |
+| `ui.page.health` | Health | سلامة النظام | wired | `py:kazsocial.ui.pages:Pages.health` |
+| `ui.page.inbox` | Inbox | صندوق الوارد | wired | `py:kazsocial.ui.pages:Pages.inbox` |
 | `ui.page.invitation` | Invitation | الدعوة | wired | `py:kazsocial.ui.pages:Pages.invitation` |
 | `ui.page.invitations` | Invitations | الدعوات | wired | `py:kazsocial.ui.pages:Pages.invitations` |
 | `ui.page.jobs` | Background jobs | المهام الخلفية | stub | `py:kazsocial.ui.pages:Pages.jobs` |
