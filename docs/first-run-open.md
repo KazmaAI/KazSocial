@@ -55,9 +55,8 @@ Repaired: a new compose installation failed at conversations/0069 (the owner may
 
 - `test_the_chart_runs_the_migrate_job_before_anything_serves`,
   `test_the_charts_job_settings_migrate_a_database`
-  (test_round6_deploy.py) high, not verified: helm is not on this machine, so the chart was never
-  rendered. Reproduce: install helm, `pytest tests/test_round6_deploy.py -k chart` with Docker.
-  Repair: whatever it then shows. An outside database must be owned by the migrating role (pg_trgm).
+  (test_round6_deploy.py): settled. Both pass with Helm 4.3.3 (25 Dec 2026). An outside database
+  must be owned by the migrating role (pg_trgm).
 
 Settled:
 

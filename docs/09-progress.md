@@ -12,28 +12,26 @@ order". This file says how far along that plan the code is.
 
 *25 Dec 2026.* If you take over the work, read this section first.
 
-- **Branch.** Work from `round9`. It holds everything built and repaired so far.
-  `main` is older: the last version whose full run was clean. Nothing goes to
-  `main` before a clean full run. One on the owner's PC is enough (the owner,
-  25 Dec 2026). Do not open a pull request before 1 January 2027: it starts a run on
-  GitHub Actions, whose minutes return then.
+- **Branch.** `main` holds the first version, closed on 25 Dec 2026. Branch from it.
+  Nothing goes to `main` before a clean full run. One on the owner's PC is enough (the
+  owner, 25 Dec 2026). Do not open a pull request before 1 January 2027: it starts a run
+  on GitHub Actions, whose minutes return then.
 - **Tests.** The fourth full run on the owner's PC (commit `dd5244d1`, 25 Dec 2026)
-  passed 5,437 of 5,439. The two that failed are the Helm chart tests in
-  `tests/test_round6_deploy.py`: the `helm` program is not on that PC. Run all with
-  `python scripts/run_tests.py --together 8` (Docker, about two hours).
-- **The owner's rule now.** Building goes on. Repair only what blocks: it does not
-  install or start, the main path (message, approval, one reply) does not work, or
-  building cannot go on. Write everything else, high ones included, in
-  [first-run-open.md](first-run-open.md) with its rank, cause and repair.
+  passed 5,437 of 5,439. The two others are the Helm chart tests, which had no `helm`
+  there. With Helm 4.3.3 the whole of `tests/test_round6_deploy.py` passed (15 of 15) the
+  same day. Only documents changed between the two runs. Nothing has run on Linux yet.
+  Run all with `python scripts/run_tests.py --together 8` (Docker, and `helm` on PATH).
+- **The owner's rule now.** The first version is closed, and nothing new is built until
+  the owner chooses a second. What is open is in [first-run-open.md](first-run-open.md)
+  and under "Known debts".
 - **Nothing new is built after this.** `web-connect` (Instagram, Messenger and
   WhatsApp connected in the browser; the first organisation still needs the
   `first-org` command, see `docs/progress-web-connect.md`), `escalation` (the next
   person is asked, `docs/progress-escalation.md`) and `fix-sweep` are joined.
 - **Next, in order:**
-  1. Install Helm when the owner allows it and run the two chart tests. Repair what
-     they find.
-  2. With those two passing, put `round9` on `main`. This closes the first version.
-     The full run on GitHub Actions (Linux) follows in January as a second check.
+  1. The full run on GitHub Actions (Linux) in January, as a second check. Repair what
+     it finds.
+  2. The owner chooses what the second version holds.
 - **Postponed by the owner** (25 Dec 2026): the one audit of the whole and the two
   proof rounds. Do not start them, or any outside review, until the owner says so.
   They come before a real account is connected. The audit reads
@@ -44,11 +42,9 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 25 Dec 2026. `main` is the last version with a clean full run; the
-work since then is on `round9`, which has over 5,409 tests (5,203 passed in the
-first full run) and 2,852 options. The full run of `main` is on GitHub Actions:
-4,065 tests in 32 independent parts (4,069 on Windows, which has two event
-loops to try). The catalogue is 2,710 options. Finish line (the owner,
+*Last updated 25 Dec 2026. `main` is the first version: 5,439 tests, all passed on the
+owner's PC (the two Helm chart tests in a run of their own), and 2,852 options. The full
+run on GitHub Actions (Linux) has not seen it yet. Finish line (the owner,
 24 Dec 2026): two proof rounds in a row with no serious problem, each an outside
 builder with the guide alone and an outside review. Serious means a message sent
 twice or without approval, a lost message, one organisation seeing another's
@@ -148,10 +144,8 @@ problems, 21 of them serious. Two repairs, of shared webhook addresses and of
 erasing after withdrawn consent, failed a second review, so the owner chose
 simpler designs (decisions 13 and 14). The core now stops the serious mistakes
 of a module while it runs (decision 15). The repairs are in the
-`progress-round9` records and joined on the branch `round9`. **None of it has
-been tested yet**: no local runs until the owner says so, and the monthly
-GitHub minutes return on 1 January 2027. `main` stays as it was until a full run
-is clean.
+`progress-round9` records and joined on the branch `round9`. All of
+it is tested since 25 Dec 2026 and is on `main`.
 
 **The first usable version (since 25 Dec 2026).** The owner asked for the parts to
 be built side by side and for one audit at the end instead of an audit of each
@@ -1715,6 +1709,10 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **25 Dec 2026**, the first version is closed. With Helm 4.3.3 the chart tests pass
+  (15 of 15 in `tests/test_round6_deploy.py`), so every test has passed on the owner's
+  PC, and `round9` went to `main`. The audit and the proof rounds stay postponed, and no
+  real account is connected before them. Next: "Start here".
 - **25 Dec 2026**, the fourth full run on the owner's PC: 5,437 of 5,439 passed. Only
   the two Helm chart tests failed, because Helm is not there. Repaired before it: two
   purges at once could deadlock (one lock for the installation now), and three faults
