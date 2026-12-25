@@ -885,6 +885,7 @@ flow_sql.runs_for_interaction<loop._waiting_run|flow_runs
 flow_sql.runs_for_interaction<network._slot_held|flow_runs
 flow_sql.waiting_runs_without_cards<loop.look|flow_runs
 flow_sql.waiting_state<loop._waiting|flow_runs
+flow_sql.send_time<loop._wait_for_time|flow_runs
 journal_sql.begin<service.perform|effect_journal
 journal_sql.finish<service.perform|effect_journal
 loop._approval_lapsed<loop._end_if_lapsed|kazsocial_approval_lapsed

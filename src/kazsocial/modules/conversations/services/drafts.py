@@ -135,13 +135,15 @@ class DraftService:
 
     def __init__(
         self, store: ConversationStorePort, registries: object | None = None, database=None,
-        approvals=None,
+        approvals=None, flows=None,
     ) -> None:
         self._store = store
         self._registries = registries
         self._database = database
         #: The approval service: ``request(ctx, action, "draft", id, summary, risk, account)``.
         self._approvals = approvals
+        #: ``FlowService``: what sends an approved draft. None in a setup without it.
+        self._flows = flows
 
     async def _row(
         self, session, ctx: Context, draft_id, *need: str, lock: bool = False,
@@ -301,12 +303,17 @@ class DraftService:
         """Copy an earlier version in as the newest version."""
         not_wired("conversations.draft.restore")
 
-    async def submit(self, ctx: Context, draft_id: DraftId) -> UUID:
+    async def submit(
+        self, ctx: Context, draft_id: DraftId, send_at: datetime | None = None,
+    ) -> UUID:
         """Send the draft for approval. The result is the approval request id.
 
-        The approval service decides. What it raises leaves the draft as it was.
+        With ``flows`` a reply goes by the flows' own send path: the card, the
+        send after approval, not before *send_at*, and the telling. Without it
+        only a request is opened, and no time can be chosen. What either raises
+        leaves the draft as it was.
         """
-        if self._approvals is None:
+        if self._approvals is None or (send_at is not None and self._flows is None):
             raise NotWired("conversations.draft.submit")
         database = access.database_of(self._database, "conversations.draft.submit")
 
@@ -327,9 +334,12 @@ class DraftService:
 
         row, workspace = await database.transaction(ctx, check)
         summary = "A private reply is waiting." if row["private"] else "A draft is waiting."
-        request = await self._approvals.request(
-            ctx, row["action"], "draft", draft_id, summary, "high", row["account_id"],
-        )
+        if self._flows is not None:
+            request_id = await self._flows.submit_reply(ctx, draft_id, send_at)
+        else:
+            request_id = (await self._approvals.request(
+                ctx, row["action"], "draft", draft_id, summary, "high", row["account_id"],
+            )).id
 
         async def mark(session):
             # A version written meanwhile has ended the request already.
@@ -341,15 +351,40 @@ class DraftService:
             await access.audit(session, ctx, workspace, "draft.submit", "draft", draft_id)
 
         await database.transaction(ctx, mark)
-        return request.id
+        return request_id
 
     async def schedule(self, ctx: Context, draft_id: DraftId, at: datetime) -> None:
-        """Book the draft. Scheduling owns the time."""
-        not_wired("conversations.draft.schedule")
+        """Change the time of a submitted reply, until it begins."""
+        if self._flows is None:
+            raise NotWired("conversations.draft.schedule")
+        await self._edit_right(ctx, draft_id, "draft.schedule")
+        await self._flows.set_send_time(ctx, draft_id, at)
 
     async def unschedule(self, ctx: Context, draft_id: DraftId) -> None:
-        """Take the draft off the schedule."""
-        not_wired("conversations.draft.unschedule")
+        """Take a submitted reply back before its time: nothing is sent."""
+        if self._flows is None:
+            raise NotWired("conversations.draft.unschedule")
+        await self._edit_right(ctx, draft_id, "draft.unschedule")
+        await self._flows.take_back(ctx, draft_id)
+
+        async def work(session):
+            await session.execute(
+                "update conv_drafts set state = 'drafting' "
+                "where tenant_id = %s and id = %s and state = 'submitted'",
+                (ctx.tenant_id, draft_id),
+            )
+
+        await access.database_of(self._database, "conversations.draft.unschedule").transaction(
+            ctx, work)
+
+    async def _edit_right(self, ctx: Context, draft_id, what: str) -> None:
+        database = access.database_of(self._database, f"conversations.{what}")
+
+        async def work(session):
+            _, workspace = await self._row(session, ctx, draft_id, "draft.edit")
+            await access.audit(session, ctx, workspace, what, "draft", draft_id)
+
+        await database.transaction(ctx, work)
 
     async def _not_leaving(self, session, ctx: Context, draft_id) -> None:
         """Refuse while a send of this draft is under way or its outcome is unknown."""
