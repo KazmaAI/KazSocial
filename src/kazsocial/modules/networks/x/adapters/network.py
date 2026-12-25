@@ -1,8 +1,9 @@
-"""X as a network. The class implements conversations' NetworkPort.
+"""X as a network. The class implements conversations' NetworkPort and,
+for a reply or a quote, ``AnsweredWordsPort``.
 
-Reads and sends go through ``XApiPort``. The class option was already wired;
-a method that is not built still raises ``NotWired``. ``fetch_new`` has its
-own option, and that option is wired because the method works.
+Reads and sends go through ``XApiPort``. The class option is wired.
+``fetch_new`` has its own option, and that option is wired because the
+method works.
 
 ``ports.py`` of this module holds only what X alone has. The floors are
 ``kinds.FLOORS``. ``floors`` returns them.
@@ -22,8 +23,8 @@ from kazsocial.kernel.base import Adapter, tenantless
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.effects import EffectResult, Outcome
 from kazsocial.kernel.errors import (
-    ConfigError, DeliveryNotStarted, DeliveryUnknown, NotWired, PolicyRefused, QuotaExceeded,
-    RefusedBeforeEffect,
+    ConfigError, DeliveryNotStarted, DeliveryUnknown, KazSocialError, NotWired, PolicyRefused,
+    QuotaExceeded, RefusedBeforeEffect,
 )
 from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.ids import WorkspaceId, new_id
@@ -40,6 +41,8 @@ from kazsocial.modules.conversations.ports import (
     NetworkCapabilities,
     NetworkDeletion,
     NetworkFloor,
+    AnsweredText,
+    AnsweredWordsPort,
     NetworkId,
     NetworkPort,
     OutgoingContent,
@@ -229,8 +232,8 @@ def _names(includes: object) -> dict[str, Mapping[str, object]]:
     return out
 
 
-class XNetwork(Adapter, NetworkPort):
-    """X, behind NetworkPort. The Personal path's methods run; the rest raise NotWired."""
+class XNetwork(Adapter, NetworkPort, AnsweredWordsPort):
+    """X, behind NetworkPort. The methods here run; a port method with no body is not on this class."""
 
     #: A deletion in a delivery is not a message.
     EVENT_EFFECTS = EVENT_EFFECTS
@@ -305,9 +308,7 @@ class XNetwork(Adapter, NetworkPort):
         return {"api": _Recorded(), "signin": _SignIn(), "app_id": XAppId(new_id())}
 
     async def capabilities(self, ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities:
-        remaining = None
-        if self.config.get("database") is not None:
-            remaining = await _posts_remaining(self, ctx, account_id)
+        remaining = await _posts_remaining(self, ctx, account_id)
         extras: dict[str, object] = {
             "intake": "polling",
             "weighted_maximum": _WEIGHTED_MAX, "url_weight": _URL_WEIGHT,
@@ -505,6 +506,31 @@ class XNetwork(Adapter, NetworkPort):
             found.append(_received_post(account, post, {}, read_at))
         found.sort(key=lambda item: (item.occurred_at, item.external_id))
         return tuple(found[:_READ_BOUND])
+
+    async def answered(
+        self, ctx: Context, account_id: ConnectedAccountId, external_id: str,
+    ) -> tuple[AnsweredText, ...]:
+        """The post a reply or a quote answers. One read, and nothing is stored."""
+        try:
+            account = await self.config["store"].get_account(ctx, account_id)
+            if account.closed or account.status is not AccountStatus.CONNECTED:
+                return ()
+            response = await self.config["api"].call(
+                ctx, XAccountId(account_id), "getPostsById", {
+                    "id": str(external_id),
+                    "post.fields": ["text", "note_post"],
+                    "expansions": ["referenced_posts", "author_id"],
+                },
+            )
+        except KazSocialError:
+            return ()
+        data = response.data if isinstance(getattr(response, "data", None), Mapping) else {}
+        status = getattr(response, "status", 0)
+        included = _included_posts(getattr(response, "includes", None))
+        if not isinstance(status, int) or status < 200 or status >= 300:
+            return ()
+        await _count_read(self, ctx, account_id, _read_units(data, included))
+        return _answered_of(data, included, account.external_id)
 
     async def publish(
         self, ctx: Context, permit: Permit, account_id: ConnectedAccountId, content: OutgoingContent,
@@ -1044,7 +1070,7 @@ _FLOORS = (
 _ENGAGED = frozenset({
     "conversations.mention", "conversations.summon", "conversations.public_reply",
 })
-_AT = __import__("re").compile(r"@([^\s@]+)")
+_AT = re.compile(r"@([^\s@]+)")
 
 
 def _db(adapter):
@@ -1054,7 +1080,90 @@ def _db(adapter):
     return found
 
 
+def _included_posts(includes: object) -> dict[str, Mapping[str, object]]:
+    raw = includes if isinstance(includes, Mapping) else {}
+    rows = raw.get("posts") if isinstance(raw, Mapping) else ()
+    out: dict[str, Mapping[str, object]] = {}
+    if isinstance(rows, list):
+        for row in rows:
+            if isinstance(row, Mapping) and row.get("id"):
+                out[str(row["id"])] = row
+    return out
+
+
+def _post_words(raw: Mapping[str, object]) -> str:
+    note = raw.get("note_post")
+    if isinstance(note, Mapping):
+        full = note.get("text")
+        if isinstance(full, str) and full.strip():
+            return full.strip()
+    text = raw.get("text")
+    return text.strip() if isinstance(text, str) else ""
+
+
+def _read_units(data: object, included: Mapping[str, Mapping[str, object]]) -> int:
+    """Posts this one lookup returned. X bills each of them."""
+    ids = set(included)
+    if isinstance(data, Mapping) and data.get("id"):
+        ids.add(str(data["id"]))
+    return len(ids)
+
+
+def _answered_of(
+    data: object, included: Mapping[str, Mapping[str, object]], external_id: str,
+) -> tuple[AnsweredText, ...]:
+    refs = data.get("referenced_posts") if isinstance(data, Mapping) else ()
+    replied: list[str] = []
+    quoted: list[str] = []
+    if isinstance(refs, list):
+        for item in refs:
+            if not isinstance(item, Mapping) or not item.get("id"):
+                continue
+            kind = str(item.get("type") or "")
+            if kind == "replied_to":
+                replied.append(str(item["id"]))
+            elif kind == "quoted":
+                quoted.append(str(item["id"]))
+    found: list[AnsweredText] = []
+    for post_id in replied + quoted:
+        row = included.get(post_id)
+        if row is None:
+            continue
+        text = _post_words(row)
+        if not text:
+            continue
+        author = str(row.get("author_id") or "")
+        found.append(AnsweredText(text, ours=bool(author) and author == str(external_id)))
+    return tuple(found)
+
+
+async def _count_read(adapter, ctx, account_id, units: int) -> None:
+    """Count the posts this lookup returned. A fault here stops nothing."""
+    quota = adapter.config.get("quota")
+    if quota is None or units <= 0:
+        return
+    try:
+        await quota.record_read(ctx, XAccountId(account_id), "getPostsById", units)
+    except Exception:
+        return
+
+
 async def _posts_remaining(adapter, ctx, account_id):
+    """Posts still allowed. The quota port wins: it is the ledger composition gives."""
+    quota = adapter.config.get("quota")
+    ask = None if quota is None else getattr(quota, "quota_status", None)
+    if ask is not None:
+        status = await ask(ctx, XAccountId(account_id))
+        left: list[int] = []
+        if getattr(status, "limit", None) is not None:
+            left.append(int(status.limit) - int(status.used))
+        cap, month = getattr(status, "monthly_posts_cap", None), getattr(status, "monthly_posts_used", None)
+        if cap is not None and month is not None:
+            left.append(int(cap) - int(month))
+        return None if not left else max(0, min(left))
+    if adapter.config.get("database") is None:
+        return None
+
     async def work(session):
         return await session.fetch_value(
             "select remaining from x_quota_ledger where x_account_id = %s and kind = 'post_cap' "

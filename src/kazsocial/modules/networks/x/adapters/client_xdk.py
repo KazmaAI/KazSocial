@@ -736,10 +736,7 @@ class XdkApiClient(Adapter, XApiPort):
         )
 
     def _ready(self) -> None:
-        """NotWired until the pinned client and the vault are both here.
-
-        The class option is still a stub, so a call without them raises that.
-        """
+        """NotWired when the pinned client or the vault is missing."""
         if self.config.get("http") is None or self.config.get("secrets") is None:
             self._not_wired()
 

@@ -359,6 +359,8 @@ class _Quota:
         self.texts: list[str] = []
         self.external: list[tuple[object, str]] = []
         self.duplicate = False
+        self.reads: list[tuple[str, int]] = []
+        self.fail_read = False
 
     async def reserve(self, ctx: object, account_id: object, kind: object, text: str, *, at: object):
         del ctx, account_id, at
@@ -398,6 +400,14 @@ class _Quota:
     ) -> None:
         del ctx, account_id, at
         self.external.append((kind, text, str(post)))
+
+    async def record_read(
+        self, ctx: object, account_id: object, operation_id: str, units: int,
+    ) -> None:
+        del ctx, account_id
+        if self.fail_read:
+            raise OSError("ledger")
+        self.reads.append((operation_id, units))
 
 
 class _Rows:
@@ -1419,3 +1429,114 @@ def test_only_org_only_marks_the_sender_automated() -> None:
     }}))
     asyncio.run(_client(http).get_user(_ctx(), _account(), XUserRef("42")))
     assert "org_only" in _query(http)["user.fields"][0]
+
+
+def test_the_adapters_do_not_keep_a_second_re_or_a_line_that_lapsed() -> None:
+    """Comments and a second import that four rounds left behind."""
+    from pathlib import Path
+
+    import kazsocial.modules.networks.x.adapters.network as network
+    import kazsocial.modules.networks.x.adapters.webhooks as webhooks
+
+    text = Path(network.__file__).read_text(encoding="utf-8")
+    hooks = Path(webhooks.__file__).read_text(encoding="utf-8")
+    assert '__import__("re")' not in text
+    assert "Personal path" not in text
+    assert "still raises ``NotWired``" not in text
+    assert "Every call goes through" not in hooks
+
+
+def test_posts_left_come_from_the_quota_port_the_composition_gives() -> None:
+    """The ledger composition passes is the cap. The old window table is not that ledger."""
+    from types import SimpleNamespace
+
+    class _Ledger:
+        def __init__(self, status: SimpleNamespace) -> None:
+            self.status = status
+
+        async def quota_status(self, ctx: object, account_id: object) -> SimpleNamespace:
+            del ctx, account_id
+            return self.status
+
+    account = _connected()
+    tight = _Ledger(SimpleNamespace(
+        limit=2, used=2, monthly_posts_cap=9, monthly_posts_used=1,
+    ))
+    caps = asyncio.run(_network(account, _Api(), tight).capabilities(_ctx(), account.id))
+    assert caps.extras["posts_remaining"] == 0
+    open_month = _Ledger(SimpleNamespace(
+        limit=None, used=0, monthly_posts_cap=4, monthly_posts_used=4,
+    ))
+    caps = asyncio.run(_network(account, _Api(), open_month).capabilities(_ctx(), account.id))
+    assert caps.extras["posts_remaining"] == 0
+    none = _Ledger(SimpleNamespace(
+        limit=None, used=0, monthly_posts_cap=None, monthly_posts_used=0,
+    ))
+    caps = asyncio.run(_network(account, _Api(), none).capabilities(_ctx(), account.id))
+    assert "posts_remaining" not in caps.extras
+
+
+def test_a_reply_or_a_quote_is_one_read_and_its_posts_are_counted() -> None:
+    """The words a reply or a quote answers, from that one lookup. Nothing is stored."""
+    from dataclasses import replace
+
+    from kazsocial.modules.conversations.ports import AnsweredWordsPort
+    from kazsocial.modules.networks.x.adapters.network import XNetwork
+    from kazsocial.modules.networks.x.ports import XApiResponse
+
+    assert issubclass(XNetwork, AnsweredWordsPort)
+    assert not getattr(XNetwork, "asks_disclosure", False)
+    account = _connected("100")
+    api = _Api()
+    api.by_operation["getPostsById"] = XApiResponse(
+        status=200,
+        data={
+            "id": "20", "text": "the reply itself", "author_id": "7",
+            "referenced_posts": [
+                {"type": "replied_to", "id": "10"},
+                {"type": "quoted", "id": "11"},
+                {"type": "retweeted", "id": "12"},
+            ],
+        },
+        includes={"posts": [
+            {"id": "10", "text": "short", "author_id": "8",
+             "note_post": {"text": "the full parent"}},
+            {"id": "11", "text": "the quoted words", "author_id": "100"},
+            {"id": "12", "text": "a repost", "author_id": "9"},
+        ]},
+    )
+    quota = _Quota()
+    store = _Store(account)
+    said = asyncio.run(_network(
+        account, api, quota, store=store).answered(_ctx(), account.id, "20"))
+    assert [(item.text, item.ours) for item in said] == [
+        ("the full parent", False), ("the quoted words", True),
+    ]
+    assert api.calls == [("getPostsById", {
+        "id": "20", "post.fields": ["text", "note_post"],
+        "expansions": ["referenced_posts", "author_id"],
+    })]
+    assert quota.reads == [("getPostsById", 4)]
+    assert store.saved == []
+
+    plain = _Api()
+    plain.by_operation["getPostsById"] = XApiResponse(
+        status=200, data={"id": "21", "text": "a mention"}, includes={},
+    )
+    assert asyncio.run(_network(account, plain, _Quota()).answered(_ctx(), account.id, "21")) == ()
+
+    failed = _Api()
+    failed.fail_operations.add("getPostsById")
+    counted = _Quota()
+    assert asyncio.run(_network(account, failed, counted).answered(_ctx(), account.id, "20")) == ()
+    assert counted.reads == []
+
+    loud = _Quota()
+    loud.fail_read = True
+    assert asyncio.run(_network(account, api, loud).answered(_ctx(), account.id, "20"))[0].text == (
+        "the full parent"
+    )
+    closed = replace(account, closed=True)
+    quiet = _Api()
+    assert asyncio.run(_network(closed, quiet, _Quota()).answered(_ctx(), closed.id, "20")) == ()
+    assert quiet.calls == []
