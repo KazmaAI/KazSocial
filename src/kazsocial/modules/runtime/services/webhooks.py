@@ -30,7 +30,7 @@ from kazsocial.modules.conversations.ports import (
 )
 from kazsocial.modules.runtime.ports import NetworkWebhookReply
 from kazsocial.modules.security.ports import addressed_as
-from kazsocial.modules.storage.ports import CouldNotTell, RouteKind, could_not_tell
+from kazsocial.modules.storage.ports import CouldNotTell, RouteKind, could_not_tell, tenant_active
 
 logger = logging.getLogger(__name__)
 
@@ -405,6 +405,19 @@ def _decide(host, way, signed, unread, received):
     return given, withdrawn, dropped, again
 
 
+async def _changed(host, way, account) -> bool:
+    """The organisation or the account stopped taking in since this delivery was opened.
+
+    Then what was not stored was not dropped by anybody's choice: the platform
+    sends it again, and the next delivery is answered by the state it finds.
+    """
+    database = host._database()
+    if way.active and database is not None and not await tenant_active(database, way.ctx):
+        return True
+    return _live(account) and not _live(
+        await host._conversations.get_account(way.ctx, account.id))
+
+
 async def _take_in(host, way, account, given, withdrawn, tally: _Tally, dropped, kept) -> None:
     """One account's items: what takes away first, then what is stored, then what was refused."""
     ctx, adapter = way.ctx, way.adapter
@@ -440,6 +453,8 @@ async def _take_in(host, way, account, given, withdrawn, tally: _Tally, dropped,
             tally.taken += count
             tally.short += max(len(items) - count, 0)
             tally.took = tally.took or bool(count and way.active)
+            if count < len(items) and await _changed(host, way, account):
+                tally.again = True
     # After the storing: the other way round, the words just withdrawn would be stored again.
     if refused:
         await host._withdrawals(ctx, account, adapter, refused)

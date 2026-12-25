@@ -17,6 +17,11 @@ owner's PC runs no tests and the month's GitHub minutes are used up.
   time, one ahead of now included, now counts as now. An event sent again with a
   wrong time is left out, a deletion excepted: a block would otherwise be set again
   over what the person did since. A number too long to read costs only its event.
+- **A redelivered LINE message with a wrong time** is read for a request to stop
+  alone; it used to be left out whole.
+- **A delivery during which the organisation was suspended, or the account
+  disconnected or closed,** is asked for again when something of it was not
+  stored. It used to be answered 200 and lost (`webhooks.py`, `_changed`).
 - **Left, low:** an ordinary path name of 16 characters or more with a digit is
   masked in the metric too. A LINE block without an event id is dropped; LINE
   always sends one.
