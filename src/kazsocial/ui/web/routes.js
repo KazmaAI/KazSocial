@@ -20,9 +20,13 @@ import { voice } from "./pages/voice.js";
 import { rules } from "./pages/rules.js";
 import { members, invitations, workspaces, settings, apiKeys } from "./pages/organisation.js";
 import { privacy, audit } from "./pages/privacy.js";
+import { setup, setupDone } from "./pages/setup.js";
 
 export const ROUTES = [
   { path: "/", page: "dashboard", title: "page.home", access: "member", menu: true, render: home },
+  // The first use. Its entry goes away when all is set up and started.
+  { path: "/onboarding", page: "onboarding", title: "page.setup", access: "member", menu: true,
+    probe: "/v1/setup", gone: setupDone, render: setup },
 
   // --- home's neighbours: inbox, approvals, stop all, my account ---
   { path: "/inbox", page: "inbox", title: "page.inbox", access: "member", menu: true,

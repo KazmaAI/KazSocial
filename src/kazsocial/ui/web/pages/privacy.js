@@ -1,6 +1,7 @@
 // Privacy requests, legal holds, how long data is kept, and the audit record.
 
 import { request } from "../api.js";
+import { download } from "../download.js";
 import { h } from "../dom.js";
 import { t } from "../i18n.js";
 import { badge, card, date, form, heading, name, notice, said, table } from "../parts.js";
@@ -15,8 +16,9 @@ const DATA = ["system", "organisation", "members", "credentials", "sessions",
   "notifications", "scheduling", "jobs", "effects", "audit", "privacy_records", "security",
   "events", "observability", "metering", "analytics", "media", "plugins", "evals", "backups"];
 const ENDINGS = ["delete", "anonymise", "archive", "keep"];
-// Export is a file and a correction needs its fields: neither is made from this screen yet.
-const FROM_HERE = ["access", "delete", "restrict", "object"];
+// What an account keeps about a person that a correction can change.
+const CORRECTABLE = ["display_name", "handle", "language"];
+const PURPOSES = ["audience_memory", "store_private_text"];
 const OPEN = ["received", "verifying", "in_progress"];
 
 function listed(title, path, draw, emptyText, add) {
@@ -44,7 +46,7 @@ export function privacy() {
     listed("priv.requests", "/v1/privacy/requests", dsr, "priv.no_requests", newRequest),
     listed("priv.holds", "/v1/privacy/legal-holds", hold, "priv.no_holds", newHold),
     listed("priv.retention", "/v1/privacy/retention-policies", retention, "priv.no_rules",
-      newRule)];
+      newRule), consents()];
 }
 
 function dsr(r, reload) {
@@ -68,15 +70,7 @@ function dsr(r, reload) {
         },
         done: reload,
       }),
-      FROM_HERE.includes(r.kind) && act(t("priv.fulfil"), {
-        body: t(`priv.fulfil_body.${r.kind}`), danger: r.kind === "delete", quiet: true,
-        run: async () => {
-          const { data } = await request("POST", `/v1/privacy/requests/${r.id}/fulfil`,
-            { body: {} });
-          found.replaceChildren(said(JSON.stringify(data, null, 2), t("priv.answer")));
-          notice(t("more.done"), "good");
-        },
-      }),
+      carryOut(r, found, reload),
       offered("POST /v1/privacy/requests/{id}/refuse") && act(t("priv.refuse"), {
         body: t("priv.refuse_body"), danger: true,
         fields: [{ name: "reason", label: t("org.reason"), maxlength: 1000 }],
@@ -85,6 +79,67 @@ function dsr(r, reload) {
       })),
     found,
   ];
+}
+
+// An export is a file, a correction names what changes, and the rest is one confirmation.
+function carryOut(r, found, reload) {
+  const address = `/v1/privacy/requests/${r.id}/fulfil`;
+  if (r.kind === "export") {
+    return act(t("priv.fulfil"), {
+      body: t("priv.fulfil_body.export"), quiet: true,
+      run: () => download(`/v1/privacy/requests/${r.id}/fulfil`, {}, `export-${r.id}.ndjson`),
+      done: reload,
+    });
+  }
+  const correcting = r.kind === "rectify";
+  return act(t("priv.fulfil"), {
+    body: t(`priv.fulfil_body.${r.kind}`), danger: r.kind === "delete", quiet: true,
+    fields: correcting ? [
+      { name: "field", label: t("priv.what_wrong"), type: "select",
+        options: choices("priv.field", CORRECTABLE) },
+      { name: "value", label: t("priv.correct_value"), maxlength: 200 },
+    ] : [],
+    run: async (values) => {
+      const body = correcting ? { changes: { [values.field]: values.value } } : {};
+      const { data } = await request("POST", address, { body });
+      found.replaceChildren(said(JSON.stringify(data, null, 2), t("priv.answer")));
+      notice(t("more.done"), "good");
+    },
+  });
+}
+
+// One person's consents. Who is asked about goes in the body, never in an address.
+function consents() {
+  const out = h("div", { class: "stack" });
+  const look = async (subject) => {
+    const { data } = await request("POST", "/v1/privacy/consents/lookup", { body: { subject } });
+    const latest = (purpose) => data.items.filter((c) => c.purpose === purpose)
+      .sort((a, b) => String(b.recorded_at).localeCompare(String(a.recorded_at)))[0];
+    out.replaceChildren(...PURPOSES.map((purpose) => {
+      const held = latest(purpose);
+      const given = Boolean(held?.granted);
+      return card(h("h3", null, choice("priv.purpose", purpose)),
+        h("p", null, badge(t(given ? "priv.given" : held ? "priv.withdrawn" : "priv.never"),
+          given ? "good" : "warning"), " ", held ? date(held.recorded_at) : ""),
+        row(act(t(given ? "priv.withdraw" : "priv.record"), {
+          body: t(given ? "priv.withdraw_body" : "priv.record_body"), danger: given,
+          run: async () => {
+            await request("POST", "/v1/privacy/consents",
+              { body: { subject, purpose, granted: !given } });
+            await look(subject);
+          },
+        })));
+    }));
+  };
+  return card(h("h2", null, t("priv.consents")), h("p", null, t("priv.consents_body")), form({
+    label: t("priv.look"),
+    fields: [
+      { name: "who", label: t("priv.who"), type: "select",
+        options: choices("priv.subject", SUBJECTS) },
+      { name: "key", label: t("priv.key"), hint: t("priv.key_hint"), dir: "ltr", maxlength: 320 },
+    ],
+    submit: ({ who, key }) => look({ kind: who, key }),
+  }), out);
 }
 
 const newRequest = (done) => adding("priv.new_request", [
@@ -178,10 +233,29 @@ export function audit() {
   return [heading(t("page.audit")), h("p", null, t("priv.audit_intro")),
     card(h("div", { class: "row" },
       h("button", { type: "button", onclick: check }, t("priv.verify_chain"))), result),
+    exported(),
     card(form({
       label: t("priv.filter"),
       fields: [{ name: "action", label: t("priv.action_label"), dir: "ltr", required: false,
         maxlength: 100 }],
       submit: async (values) => draw(values.action),
     }), list)];
+}
+
+// The record as a file, for the dates given; empty dates take all of it.
+function exported() {
+  return card(h("h2", null, t("priv.export")), h("p", null, t("priv.export_body")), form({
+    label: t("priv.export_button"),
+    fields: [
+      { name: "since", label: t("priv.since"), type: "datetime-local", required: false },
+      { name: "until", label: t("priv.until"), type: "datetime-local", required: false },
+      { name: "format", label: t("priv.format"), type: "select",
+        options: [["csv", "CSV"], ["json", "JSON"]] },
+    ],
+    submit: async ({ since, until, format }) => {
+      const at = (value) => (value ? new Date(value).toISOString() : undefined);
+      await download("/v1/audit-log/export", { since: at(since), until: at(until), format },
+        format === "csv" ? "audit.csv" : "audit.ndjson");
+    },
+  }));
 }

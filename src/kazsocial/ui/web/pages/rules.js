@@ -6,8 +6,10 @@ import { h } from "../dom.js";
 import { t } from "../i18n.js";
 import { badge, card, dialog, form, heading, loaded, name, notice } from "../parts.js";
 import {
-  act, both, choice, choices, edit, facts, offered, records, row, section, shortId, words,
+  act, both, choice, choices, edit, facts, offered, records, removeRead, row, section, shortId,
+  words,
 } from "./more.js";
+import { trial } from "./setup.js";
 
 const MODES = ["open", "allowlist", "closed"];
 const TRUST = ["draft_only", "ask_first", "on_its_own"];
@@ -31,8 +33,36 @@ export function rules() {
     group("rules.quiet_title", "/v1/quiet-hours", quiet, quietForm),
     perAccount("rules.limits", CAPS_AT, cap),
     group("rules.blocked", "/v1/blocklists", blocklist, blocklistForm),
-    group("rules.checks", "/v1/moderation/policies", policy)];
+    group("rules.checks", "/v1/moderation/policies", policy),
+    group("rules.subjects", "/v1/subject-policies", subject, subjectForm),
+    trial()];
 }
+
+const LEVELS = ["allowed", "careful", "forbidden"];
+
+// A subject the account must be careful with, or never write about.
+function subject(s, reload) {
+  return [h("h3", null, name(s.subject)),
+    sentence(t("rules.subject_sentence", { level: choice("rules.level_of", s.level) })),
+    facts([[t("rules.terms"), name((s.terms || []).join(", "))]]),
+    row(edit(t("rules.change"), `/v1/subject-policies/${s.id}`, {
+      fields: (current) => [{ name: "level", label: t("rules.then"), type: "select",
+        options: choices("rules.level_of",
+          [current.level, ...LEVELS.filter((l) => l !== current.level)]) }],
+      body: (values) => values,
+      done: reload,
+    }), act(t("rules.remove"), {
+      body: t("rules.remove_body"), danger: true,
+      run: () => removeRead(`/v1/subject-policies/${s.id}`), done: reload,
+    }))];
+}
+
+const subjectForm = (done) => adding("rules.add_subject", [
+  { name: "subject", label: t("rules.subject"), maxlength: 200 },
+  { name: "terms", label: t("rules.terms"), hint: t("rules.terms_hint"), maxlength: 1000 },
+  { name: "level", label: t("rules.then"), type: "select",
+    options: choices("rules.level_of", ["careful", "forbidden", "allowed"]) },
+], "/v1/subject-policies", (v) => ({ ...v, terms: words(v.terms) }), done);
 
 function group(title, path, draw, add) {
   const box = h("div", { class: "stack" });
@@ -319,7 +349,21 @@ function engagement(account, held, reload) {
       reload))];
 }
 
+// The words of one list, each with its removal.
+function entries(list, box) {
+  const draw = () => entries(list, box);
+  box.replaceChildren(loaded(
+    async () => (await request("GET", `/v1/blocklists/${list.id}/entries`)).data.items,
+    (found) => (found.length ? h("ul", null, found.map((entry) => h("li", { class: "row" },
+      name(entry.value), act(t("rules.remove"), {
+        body: t("rules.remove_word"), danger: true,
+        run: () => request("DELETE", `/v1/blocklists/${list.id}/entries/${entry.id}`),
+        done: draw,
+      })))) : sentence(t("rules.no_words")))));
+}
+
 function blocklist(list, reload) {
+  const inside = h("div", { class: "stack" });
   return [h("h3", null, name(list.name)),
     sentence(t("rules.list_sentence", {
       kind: choice("rules.list", list.kind), what: choice("rules.action", list.action),
@@ -338,7 +382,9 @@ function blocklist(list, reload) {
         body: (values) => values,
         done: reload,
       }),
-      offered("DELETE /v1/blocklists/{id}") && removal(`/v1/blocklists/${list.id}`, reload))];
+      h("button", { type: "button", onclick: () => entries(list, inside) }, t("rules.show_words")),
+      offered("DELETE /v1/blocklists/{id}") && removal(`/v1/blocklists/${list.id}`, reload)),
+    inside];
 }
 
 const blocklistForm = (done) => adding("rules.add_list", [
