@@ -278,14 +278,15 @@ _APPROVE = '{"verdict": "approve", "findings": []}'
 def _checked(**kwargs):
     """A runtime with every part present and content."""
     model = kwargs.pop("model", None) or Model()
-    knowledge = kwargs.pop("knowledge", None) or Knowledge(_hit("The office opens at nine."))
+    knowledge = kwargs.pop("knowledge", Knowledge(_hit("The office opens at nine.")))
+    searched = knowledge or Knowledge(_hit("The office opens at nine."))
     reviewer_model = kwargs.pop("reviewer_model", None) or Model(_reply(_APPROVE))
     checker_model = kwargs.pop("checker_model", None) or Model(_reply(_CLAIMS), _reply(_YES))
     records = kwargs.pop("records", None) or Records()
     parts = dict(
         screen=InjectionScreen((Detector(),)),
         language=LanguageService(Languages(), None, None),
-        grounding=GroundingChecker(checker_model, knowledge),
+        grounding=GroundingChecker(checker_model, searched),
         reviewer=ReviewerAgent(reviewer_model),
         moderation=Moderation(),
         behaviour=Behaviour(),
@@ -523,7 +524,7 @@ def test_an_approval_counts_once_for_exactly_that_call() -> None:
         done = await runtime.resume(_ctx(), waiting.run.id, ResumeInput(True, _MEMBER))
         assert done.run.status is RunStatus.DONE and len(tool.calls) == 1
         call = ToolCall(ToolCallId(new_id()), "lookup", {"q": "a"})
-        tools.approve(_ctx(), done.run.id, call)
+        await tools.approve(_ctx(), done.run.id, call)
         other = ToolCall(call.id, "lookup", {"q": "b"})
         assert (await tools.invoke(_ctx(), done.run.id, other)).refused is True
         assert (await tools.invoke(_ctx(), done.run.id, call)).ok is True
