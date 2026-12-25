@@ -175,7 +175,9 @@ async def _path(ready: SimpleNamespace) -> None:
         await channel_server.wait_closed()
     assert urls and saw_token and all(saw_token)
     assert all(
-        url.endswith(("/bot***/sendMessage", "/bot***/answerCallbackQuery")) and _TOKEN not in url
+        url.endswith((
+            "/bot***/sendMessage", "/bot***/answerCallbackQuery", "/bot***/editMessageText",
+        )) and _TOKEN not in url
         for url in urls
     )
 
@@ -717,10 +719,12 @@ async def _two_channels(ready: SimpleNamespace) -> None:
     await store.set_direct_chat(ctx, other_link.id, "chat-beta")
 
     draft = SimpleNamespace(id=DraftId(new_id()))
-    version = SimpleNamespace(number=1, text="approve this")
+    version = SimpleNamespace(
+        number=1, text="approve this", needs_person=False, person_reason="")
     interaction = SimpleNamespace(account_id=new_id(), id=InteractionId(new_id()), person_id=None)
     await alpha_desk.open_card(ctx, interaction, draft, version, None)
-    version = SimpleNamespace(number=1, text="the other card")
+    version = SimpleNamespace(
+        number=1, text="the other card", needs_person=False, person_reason="")
     await beta_desk.open_card(ctx, interaction, draft, version, None)
     assert alpha.sent == ["channel.alpha:chat-alpha:approve this"]
     assert beta.sent == ["channel.beta:chat-beta:the other card"]

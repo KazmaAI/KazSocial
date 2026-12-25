@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import traceback
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Protocol
 from uuid import UUID
 
@@ -209,7 +211,12 @@ class EffectService:
             return EffectResult(Outcome.REFUSED, record.id, detail=detail)
         except NotRecorded:
             raise
-        except Exception:
+        except Exception as exc:
+            # The type and the place only: a message may hold words or a secret.
+            at = traceback.extract_tb(exc.__traceback__)[-1]
+            logger.warning(
+                "%s ended without an answer: %s at %s:%s",
+                intent.kind, type(exc).__name__, Path(at.filename).name, at.lineno)
             result = EffectResult(
                 Outcome.UNKNOWN, record.id, detail="The outcome is unknown. النتيجة غير معروفة.",
             )

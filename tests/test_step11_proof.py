@@ -893,7 +893,7 @@ async def _one_settle(ready) -> None:
     await api.sim_seed_account(ctx, "madeup")
     started = await network.start_connect(ctx, ctx.workspace_id, "http://127.0.0.1/back")
     account = await network.finish_connect(ctx, started.state, "sim")
-    post = await api.sim_inject_post(ctx, "sam", "a post to settle")
+    post = await api.sim_inject_post(ctx, "madeup", "a post to settle")
     effect = new_id()
     await ready.migrator.execute(
         "insert into effect_journal (id, tenant_id, kind, target, idempotency_key, "
