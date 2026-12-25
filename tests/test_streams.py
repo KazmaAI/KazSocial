@@ -127,3 +127,32 @@ def test_what_is_sent_is_masked_and_a_message_over_the_limit_is_refused() -> Non
 def test_a_connection_that_breaks_off_is_an_unknown_end_and_never_a_message() -> None:
     with pytest.raises(DeliveryUnknown):
         run(Socket(_Raw(b"\x81\x05he"), max_bytes=100).receive())
+
+
+# -- the module check -----------------------------------------------------------
+
+
+class _Sample:
+    """What a module's ``open_stream`` looks like, over the client it is given."""
+
+    def __init__(self, config) -> None:
+        self.config = config
+
+    async def open_stream(self, ctx, account_id, cursor):
+        socket = await self.config["http"].socket(ctx, None)
+        try:
+            while True:
+                said = await socket.receive()
+                if said is None:
+                    return
+                yield StreamEvent(items=(said,), cursor=said)
+        finally:
+            await socket.close()
+
+
+def test_the_check_replays_what_the_platform_sent_and_breaks_the_connection() -> None:
+    from kazsocial.testing.streams import replay
+
+    events, socket = run(replay(_Sample, ["m1", "m2"], object(), object(), None))
+    assert [event.cursor for event in events] == ["m1", "m2"]
+    assert socket.closed
