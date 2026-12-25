@@ -43,7 +43,7 @@ export async function setupDone() {
 export function setup() {
   const box = h("div", { class: "stack" });
   const draw = () => box.replaceChildren(loaded(read, (found) => [
-    h("ol", { class: "stack" }, found.steps.filter((s) => WHERE[s.id]).map(step)),
+    h("ul", { class: "stack" }, found.steps.filter((s) => WHERE[s.id]).map(step)),
     trial(),
     start(found, () => {
       state.menuChanged();
