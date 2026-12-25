@@ -32,12 +32,11 @@ order". This file says how far along that plan the code is.
   1. Run all tests of the joined work.
   2. Repair the critical and high lines of `first-run-open.md`, look at the ones
      whose rank is not decided, and bring the out-of-date tests up to date.
-  3. The one audit of the whole is **postponed by the owner** (25 Dec 2026). Do not
-     start it, or any outside review, until the owner says so. When it starts, read
-     `modules/security/adapters/websocket.py` first. No real account is connected
-     before its critical and high findings are repaired.
-  4. Two proof rounds in a row with no serious problem (see "Where we are").
-  5. A clean full run on GitHub Actions, then `main`.
+  3. A clean full run on GitHub Actions, then `main`. This closes the first version.
+- **Postponed by the owner** (25 Dec 2026): the one audit of the whole and the two
+  proof rounds. Do not start them, or any outside review, until the owner says so.
+  They come before a real account is connected. The audit reads
+  `modules/security/adapters/websocket.py` first.
 - **Not before all that:** connecting a real account. The owner decides when.
 - **Not in this version:** what "Known debts" and
   [13-routes-not-built.md](13-routes-not-built.md) list.
