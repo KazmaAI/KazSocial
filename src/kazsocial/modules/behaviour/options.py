@@ -280,9 +280,12 @@ OPTIONS: tuple[Option, ...] = (
         'py:kazsocial.modules.behaviour.services.occasions:OccasionService.confirm',
         status=Status.WIRED,
     ),
-    Option('behaviour.data.versions', _M, B('Versions of behaviour records', 'إصدارات سجلات السلوك'), 'table:behaviour_versions'),
     Option(
-        'behaviour.data.occasions', _M, B('Confirmed occasions', 'المناسبات المؤكدة'), 'table:behaviour_occasions'),
+        'behaviour.data.versions', _M, B('Versions of behaviour records', 'إصدارات سجلات السلوك'),
+        'table:behaviour_versions'),
+    Option(
+        'behaviour.data.occasions', _M, B('Confirmed occasions', 'المناسبات المؤكدة'),
+        'table:behaviour_occasions'),
     Option('behaviour.data.personas', _M, B('Personas', 'الشخصيات'), 'table:personas'),
     Option('behaviour.data.brand_voices', _M, B('Brand voices', 'أساليب الهوية'), 'table:brand_voices'),
     Option('behaviour.data.stances', _M, B('Stances', 'المواقف'), 'table:stances'),
