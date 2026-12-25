@@ -11,7 +11,7 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 25 Dec 2026. `main` is the last version with a clean full run; the
-work since then is on `round9`, which has 4,978 tests that were not run and
+work since then is on `round9`, which has 4,995 tests that were not run and
 2,801 options. The full run of `main` is on GitHub Actions:
 4,065 tests in 32 independent parts (4,069 on Windows, which has two event
 loops to try). The catalogue is 2,710 options. Finish line (the owner,
@@ -155,7 +155,7 @@ Being built, each on its own branch:
 | Branch | What |
 |---|---|
 | `agent-core` | **Serious:** flows did not read a draft's "a person must look" |
-| `x-signin` | **Serious:** a person's words stayed in a waiting staff card after erasure; the structure faults |
+| `x-signin` | The guide, templates and examples follow the core as it is now |
 | `knowledge-core` | **Serious:** words erased after a backup come back with a restore, unless on its list; uploaded files in backups |
 | `telegram-desk` | The composition that connects every part, and a test of the whole path |
 | `x-client` | The rest of X as a network, and a text length each network counts itself |
@@ -164,10 +164,10 @@ Being built, each on its own branch:
 | `link-checks` | Links and bots |
 | `sql-check` | Faults in SQL that never ran, found by parsing and reading |
 
-The structure rules of `tests/test_kernel_gates.py` and `tests/test_gates.py`
-that only read code were asked on the joined tree on 25 Dec 2026 and found 20
-faults, mostly a module reading another module's table. They are being repaired;
-until then those gates fail.
+The structure rules that only read code find four faults in the joined tree, all in
+`networks/x/adapters/network.py`, which `x-client` repairs; until then those gates
+fail. The other sixteen are repaired. A person's words no longer stay in a waiting
+staff card or notice after an erasure (`channels` 0019).
 
 Next, in order: join these; the full test run (GitHub's minutes return on
 1 January 2027); one audit of everything, with its fixes; then the two proof
