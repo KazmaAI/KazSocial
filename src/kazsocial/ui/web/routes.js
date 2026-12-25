@@ -12,6 +12,7 @@ import { stopPage } from "./pages/stop.js";
 import { accounts } from "./pages/accounts.js";
 import { chat } from "./pages/chat.js";
 import { models } from "./pages/models.js";
+import { knowledge } from "./pages/knowledge.js";
 
 export const ROUTES = [
   { path: "/", page: "dashboard", title: "page.home", access: "member", menu: true, render: home },
@@ -43,6 +44,8 @@ export const ROUTES = [
     probe: "/v1/channels", render: chat },
   { path: "/models", page: "models", title: "page.models", access: "member", menu: true,
     probe: "/v1/models/providers", render: models },
+  { path: "/knowledge", page: "knowledge", title: "page.knowledge", access: "member", menu: true,
+    probe: "/v1/knowledge/collections", render: knowledge },
   { path: "/sign-in", page: "sign_in", title: "page.sign_in", access: "public", render: signIn },
   { path: "/sign-in/two-step", page: "two_step", title: "page.two_step", access: "public",
     render: twoStep },
