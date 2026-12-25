@@ -8,24 +8,30 @@ outcomes.
 
 from __future__ import annotations
 
+import ast
 import asyncio
+import inspect
 from pathlib import Path
 
 import pytest
 
+from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import ConfigError, DeliveryNotStarted, DeliveryUnknown
+from kazsocial.kernel.ids import TenantId
 from kazsocial.kernel.registry import (
     Registries, Registered, RegistryKind, action_visibility_problems,
 )
-from kazsocial.modules.conversations.ports import action_visibility
+from kazsocial.modules.conversations.ports import NetworkPort, action_visibility
 from kazsocial.modules.security.adapters.http import PinnedHttpClient
 from kazsocial.modules.security.ports import OutboundRequest
+from kazsocial.options.gates import SDK_HOMES
 
 _ROOT = Path(__file__).resolve().parents[1] / "src" / "kazsocial"
 _SHARED_ACTIONS = ("conversations.reply", "conversations.send_private")
 #: The only files that may write a shared action id, and why.
 _LITERAL_ALLOWED = {
     "modules/conversations/kinds.py": "the shared actions are declared",
+    "modules/conversations/ports.py": "the shared action ids are named once",
     "modules/conversations/options.py": "their options name them",
     "modules/networks/instagram/kinds.py": "the network binds them",
     "modules/networks/messenger/kinds.py": "the network binds them",
@@ -35,10 +41,12 @@ _LITERAL_ALLOWED = {
     "options/gates.py": "the permit gate builds a sample proposal",
     "testing/binding.py": "the binding check dispatches a module action",
 }
-#: The dispatcher's own callers: the send path, and the check that drives it.
+#: The dispatcher's own callers, each by the function that makes the call: the
+#: send path's act and the deletion's act, both run by the effect journal with a
+#: permit, and the check that drives the dispatcher.
 _DISPATCH_ALLOWED = {
-    "modules/flows/services/loop.py": 1,
-    "testing/binding.py": 2,
+    "modules/flows/services/loop.py": ["FlowService._delete.act", "FlowService._deliver.act"],
+    "testing/binding.py": ["_drive", "_drive.deliver"],
 }
 _SEND_METHODS = ("publish", "reply", "send_private", "delete")
 
@@ -76,32 +84,72 @@ def _literal_offenders(root: Path) -> list[str]:
     return found
 
 
-def _dispatch_callers(root: Path) -> list[str]:
-    """Files that call perform_network, other than its own definition."""
-    found = []
+def _dispatch_callers(root: Path) -> dict[str, list[str]]:
+    """Each file that calls perform_network, with the functions that call it."""
+    found: dict[str, list[str]] = {}
+
+    def visit(node: ast.AST, scope: tuple[str, ...], relative: str) -> None:
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            scope = (*scope, node.name)
+        if isinstance(node, ast.Call):
+            called = node.func
+            name = getattr(called, "id", getattr(called, "attr", ""))
+            if name == "perform_network":
+                found.setdefault(relative, []).append(".".join(scope))
+        for child in ast.iter_child_nodes(node):
+            visit(child, scope, relative)
+
     for path in sorted(root.rglob("*.py")):
-        text = path.read_text(encoding="utf-8")
-        for number, line in enumerate(text.splitlines(), 1):
-            if "perform_network(" not in line:
-                continue
-            if line.lstrip().startswith(("async def ", "def ")):
-                continue
-            found.append(f"{path.relative_to(root).as_posix()}:{number}")
-    return found
+        relative = path.relative_to(root).as_posix()
+        visit(ast.parse(path.read_text(encoding="utf-8")), (), relative)
+    return {key: sorted(value) for key, value in found.items()}
+
+
+def _network_delete_arguments() -> int:
+    """What the port's ``delete`` cannot be called without, ``self`` aside."""
+    parameters = list(inspect.signature(NetworkPort.delete).parameters.values())[1:]
+    return sum(1 for each in parameters if each.default is each.empty)
+
+
+def _is_ctx(node: ast.expr) -> bool:
+    return (isinstance(node, ast.Name) and node.id == "ctx") or (
+        isinstance(node, ast.Attribute) and node.attr == "ctx")
+
+
+def _not_a_network_delete(call: ast.Call, relative: str) -> bool:
+    """Whether this ``delete`` cannot send anything to a network.
+
+    A store's ``delete`` takes a context and a name, fewer arguments than a
+    network's, so it cannot be a call of the port. A call with one argument is a
+    vendor SDK's own, allowed only where that SDK may be imported.
+    """
+    arguments = [*call.args, *(each.value for each in call.keywords)]
+    unpacked = any(isinstance(each, ast.Starred) for each in call.args) or any(
+        each.arg is None for each in call.keywords)
+    if unpacked or len(arguments) >= _network_delete_arguments():
+        return False
+    if len(call.args) >= 2 and _is_ctx(call.args[0]):
+        return True
+    module = "kazsocial." + relative.removesuffix(".py").replace("/", ".")
+    return len(arguments) == 1 and any(
+        module.startswith(home + ".") for home in SDK_HOMES.values())
 
 
 def _direct_send_calls(root: Path) -> list[str]:
-    """Lines that call a network send method directly, outside the one dispatcher."""
-    import re
-
-    pattern = re.compile(r"\.(?:" + "|".join(_SEND_METHODS) + r")\(")
+    """Calls of a network send method, outside the one dispatcher."""
     found = []
     for path in sorted(root.rglob("*.py")):
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if line.lstrip().startswith(("async def ", "def ")):
+        relative = path.relative_to(root).as_posix()
+        nodes = ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        for node in sorted(nodes, key=lambda each: getattr(each, "lineno", 0)):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
                 continue
-            if pattern.search(line):
-                found.append(f"{path.relative_to(root).as_posix()}:{number}")
+            method = node.func.attr
+            if method not in _SEND_METHODS:
+                continue
+            if method == "delete" and _not_a_network_delete(node, relative):
+                continue
+            found.append(f"{relative}:{node.lineno}")
     return found
 
 
@@ -135,19 +183,17 @@ def test_the_literal_gate_has_a_negative_control(tmp_path: Path) -> None:
 
 def test_perform_network_is_called_from_the_send_path_and_the_check() -> None:
     """No other module can reach the network around the one dispatcher."""
-    callers = _dispatch_callers(_ROOT)
-    counted = {caller.split(":", 1)[0]: 0 for caller in callers}
-    for caller in callers:
-        counted[caller.split(":", 1)[0]] += 1
-    assert counted == _DISPATCH_ALLOWED
+    assert _dispatch_callers(_ROOT) == _DISPATCH_ALLOWED
 
 
 def test_the_dispatch_gate_has_a_negative_control(tmp_path: Path) -> None:
     (tmp_path / "services").mkdir()
     (tmp_path / "services" / "loop.py").write_text(
-        ("await perform_network(a, b, c)" + chr(10)) * 2, encoding="utf-8",
+        "async def act():" + chr(10)
+        + ("    await perform_network(a, b, c)" + chr(10)) * 2,
+        encoding="utf-8",
     )
-    assert len(_dispatch_callers(tmp_path)) == 2
+    assert _dispatch_callers(tmp_path) == {"services/loop.py": ["act", "act"]}
 
 
 def test_no_module_calls_a_send_method_directly() -> None:
@@ -159,10 +205,23 @@ def test_the_send_method_gate_has_a_negative_control(tmp_path: Path) -> None:
     (tmp_path / "module").mkdir()
     (tmp_path / "module" / "service.py").write_text(
         "await adapter.reply(ctx, permit, account, post, content)" + chr(10)
-        + "async def reply(self):" + chr(10) + "    pass" + chr(10),
+        + "async def reply(self):" + chr(10) + "    pass" + chr(10)
+        + "await self.secrets.delete(ctx, ref)" + chr(10)
+        + "await adapter.delete(ctx, permit, account, external)" + chr(10)
+        + "await adapter.delete(*everything)" + chr(10)
+        + "await adapter.delete(ctx, **everything)" + chr(10)
+        + "client.posts.delete(ref)" + chr(10)
+        + "await adapter.delete(permit, external)" + chr(10),
         encoding="utf-8",
     )
-    assert _direct_send_calls(tmp_path) == ["module/service.py:1"]
+    assert _direct_send_calls(tmp_path) == [
+        f"module/service.py:{line}" for line in (1, 5, 6, 7, 8, 9)
+    ]
+    assert _network_delete_arguments() == 4
+    sdk = tmp_path / "modules" / "networks" / "x" / "adapters"
+    sdk.mkdir(parents=True)
+    (sdk / "client.py").write_text("client.posts.delete(ref)" + chr(10), encoding="utf-8")
+    assert "modules/networks/x/adapters/client.py:1" not in _direct_send_calls(tmp_path)
 
 
 def _registries(public=(), private=()) -> Registries:
@@ -511,5 +570,9 @@ def test_a_subject_scoped_flow_is_refused_when_it_is_created() -> None:
         trigger_id="flows.interaction", action_id="flows.answer",
         approval=FlowApproval.AUTOMATIC, subject="billing",
     )
+    manager = Context(
+        tenant_id=TenantId(uuid4()), actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="subject",
+        permissions=frozenset({"behaviour.manage"}),
+    )
     with pytest.raises(PolicyRefused):
-        asyncio.run(service.create(None, flow))  # type: ignore[arg-type]
+        asyncio.run(service.create(manager, flow))

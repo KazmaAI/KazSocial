@@ -3251,8 +3251,9 @@ them, and `tests/test_guide_contracts.py` fails when a guide is behind. Both
 guides print the same rows.
 
 **The methods.** Every method of `ChannelPort`, `ChannelLinkStore` and
-`NetworkPort`, with its parameters. The desk sends cards, and
-uses `send_message` to answer a typed command and for queued messages.
+`NetworkPort`, with its parameters. The desk and the outbox call
+`ChannelPort.send_message` through the journal: the desk answers a typed
+command, and the outbox sends a queued message. The stop switch holds both.
 
 <!-- contract:methods -->
 `ChannelPort`

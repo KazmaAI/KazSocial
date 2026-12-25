@@ -17,6 +17,7 @@ from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import NotPermitted, NotWired
 from kazsocial.kernel.ids import MemberId, WorkspaceId, new_id
 from kazsocial.kernel.paging import PageOf, PageRequest
+from kazsocial.modules.conversations.kinds import REPLY, SEND_PRIVATE
 from kazsocial.modules.conversations.ports import (
     ConversationId,
     ConversationStorePort,
@@ -535,7 +536,7 @@ class InboxService:
         now = datetime.now(timezone.utc)
         draft = Draft(
             id=DraftId(new_id()), account_id=found["account_id"],
-            action="conversations.send_private" if private else "conversations.reply",
+            action=SEND_PRIVATE if private else REPLY,
             state=DraftState.DRAFTING, created_at=now, in_reply_to=interaction_id,
             conversation_id=found["conversation_id"], created_by=member,
         )

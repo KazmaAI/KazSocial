@@ -3535,6 +3535,49 @@ class XQuotaLedgerRow:
 
 
 @dataclass(frozen=True, slots=True)
+class XQuotaEntryRow:
+    """``x_quota_entries``: one reserved or counted post."""
+
+    id: UUID
+    x_account_id: UUID
+    kind: str
+    text_hash: str
+    state: str
+    created_at: datetime
+    reserved_at: datetime | None = None
+    expires_at: datetime | None = None
+    confirmed_at: datetime | None = None
+    released_at: datetime | None = None
+    post: str | None = None
+    publication_id: UUID | None = None
+    deleted_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class XQuotaReadRow:
+    """``x_quota_reads``: posts read, for a plan that bills reads."""
+
+    id: UUID
+    x_account_id: UUID
+    operation_id: str
+    units: int
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class XQuotaPolicyRow:
+    """``x_quota_policies``: an account's local quota caps."""
+
+    id: UUID
+    x_account_id: UUID
+    near_limit_ratio: float
+    created_at: datetime
+    posts_per_24h: int | None = None
+    posts_per_month: int | None = None
+    reads_per_month: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class XUsageSnapshotRow:
     """``x_usage_snapshots``: the project's X API use at one time."""
 

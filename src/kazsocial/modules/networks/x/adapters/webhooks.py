@@ -321,7 +321,20 @@ class AccountActivityWebhooks(Adapter, XWebhookPort):
 
     @tenantless
     async def verify_signature(self, app_id: XAppId, headers: Mapping[str, str], body: bytes) -> bool:
-        """For the CRC's own GET, *body* is ``crc_token=<token>&nonce=<nonce>``."""
+        """For the CRC's own GET, *body* is ``crc_token=<token>&nonce=<nonce>``.
+
+        No signature header is false before any lookup, including when this
+        adapter has not been given its database, routes or vault. An empty
+        secret is not a delivery.
+        """
+        if not isinstance(headers, Mapping) or not isinstance(body, (bytes, bytearray)):
+            return False
+        names = {str(name).casefold() for name in headers}
+        if _OAUTH2_HEADER not in names and _LEGACY_HEADER not in names:
+            return False
+        # Not set up: there is no secret to check, so the delivery is refused.
+        if any(self.config.get(name) is None for name in ("database", "routes", "secrets")):
+            return False
         found = await self._app(app_id)
         if found is None:
             return False

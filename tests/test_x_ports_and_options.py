@@ -130,8 +130,9 @@ def test_only_table_anchors_wait_for_the_migrations() -> None:
 def test_table_options_are_exactly_the_x_tables_of_the_data_model() -> None:
     tables = {opt.anchor.partition(":")[2] for opt in OPTIONS if opt.anchor.startswith("table:")}
     assert tables == _architecture_x_tables()
-    # x_list_members and x_follow_snapshots are gone.
-    assert len(tables) == 27
+    # x_list_members and x_follow_snapshots are gone. The three quota tables
+    # (entries, policies, reads) are in the data model with the ledger.
+    assert len(tables) == 30
 
 
 def test_table_anchors_resolve_against_the_data_model() -> None:
@@ -170,8 +171,9 @@ def _count(kind: str) -> int:
 def test_catalogue_counts() -> None:
     counts: dict[str, Any] = {"xop": _count("xop:"), "table": _count("table:"), "py": _count("py:")}
     assert counts["xop"] == 276
-    # x_list_members and x_follow_snapshots are gone.
-    assert counts["table"] == 27
+    # x_list_members and x_follow_snapshots are gone. The three quota tables
+    # (entries, policies, reads) are in the data model with the ledger.
+    assert counts["table"] == 30
     # 7 Python options left X for conversations and flows. Two more left in 10f:
     # competitor_snapshot and lists.sync. The floor is the old floor minus those two.
     assert counts["py"] >= 271

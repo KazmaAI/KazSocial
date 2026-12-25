@@ -30,6 +30,8 @@ from kazsocial.kernel.i18n import Bilingual as B
 from kazsocial.kernel.ids import WorkspaceId, new_id
 from kazsocial.kernel.permit import Permit
 from kazsocial.modules.conversations.ports import (
+    REPLY,
+    SEND_PRIVATE,
     AnsweredText,
     AnsweredWordsPort,
     ConnectForm,
@@ -90,8 +92,8 @@ _STATE = "instagram-connect"
 _THREAD = 20
 #: The send page says both "1,000 bytes or less" and "less than 1,000 characters".
 _MAX_BYTES, _MAX_CHARS = 1000, 999
-_PRIVATE_SENDS = ("conversations.send_private", "instagram.private_reply")
-_COMMENT_REPLIES = ("conversations.reply", "instagram.comment.reply")
+_PRIVATE_SENDS = (SEND_PRIVATE, "instagram.private_reply")
+_COMMENT_REPLIES = (REPLY, "instagram.comment.reply")
 _PUBLIC_REPLIES = (*_COMMENT_REPLIES, "instagram.mention.reply")
 _DELETE = "instagram.comment.delete"
 _ACTIONS = (*_PRIVATE_SENDS, *_PUBLIC_REPLIES, *PUBLISH_ACTIONS, _DELETE)
@@ -207,7 +209,7 @@ def _floor_answers(proposed: ProposedAction) -> dict[str, FloorVerdict]:
     age = (
         datetime.now(timezone.utc) - answered
         if isinstance(answered, datetime) and answered.tzinfo is not None else None)
-    if action == "conversations.send_private":
+    if action == SEND_PRIVATE:
         engaged = held and kind in _WROTE and getattr(proposed, "person_id", None) is not None
         inside = (
             age is not None and age < STANDARD_WINDOW

@@ -13,14 +13,14 @@ from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import ConfigError, NotPermitted, PolicyRefused
 from kazsocial.kernel.ids import TenantId
 from kazsocial.modules.governor.ports import (
-    ApprovalMode, ApprovalPolicy, ApprovalStep, ApproverKind, ApproverRef, Circuit, CircuitMode,
-    CrisisLevel, CrisisMode, EngagementRules, PostingCaps, QuietHours, UseKind,
+    REMOVAL_ONLY_ACTIONS, ApprovalMode, ApprovalPolicy, ApprovalStep, ApproverKind, ApproverRef,
+    Circuit, CircuitMode, CrisisLevel, CrisisMode, EngagementRules, PostingCaps, QuietHours, UseKind,
 )
 from kazsocial.modules.governor.services.crisis import CrisisService
 from kazsocial.modules.governor.services.decide import Governor
 from kazsocial.modules.governor.services.engagement import EngagementService, engagement_refusal
 from kazsocial.modules.governor.services.policies import ApprovalPolicyService
-from kazsocial.modules.governor.services.timing import TimingService, cap_wait, send_kind
+from kazsocial.modules.governor.services.timing import TimingService, cap_wait, counted, send_kind
 
 NOW = datetime(2026, 3, 2, 12, 0, tzinfo=timezone.utc)
 
@@ -115,6 +115,15 @@ def test_what_counts_as_a_post_a_reply_and_a_private_message() -> None:
     registries.get = lambda kind, entry: (_ for _ in ()).throw(KeyError(entry))
     assert send_kind(registries, "conversations.delete", None) is None
     assert send_kind(registries, "conversations.react", uuid4()) is None
+    # A day of deletions does not fill the post cap, so a later post is not held.
+    when = NOW
+    deletes = tuple(
+        (when, "conversations.delete", None, uuid4(), uuid4()) for _ in range(5))
+    assert counted(registries, deletes) == ()
+    full = PostingCaps(account_id=uuid4(), posts_per_hour=1, posts_per_day=1)
+    assert cap_wait(full, counted(registries, deletes), "post", when) is None
+    # The stop switch still covers a delete. Only a card clean-up is exempt.
+    assert "conversations.delete" not in REMOVAL_ONLY_ACTIONS
 
 
 def test_quiet_hours_are_checked_and_the_time_zone_is_read() -> None:

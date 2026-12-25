@@ -10,11 +10,13 @@ from kazsocial.api.handlers import _draft_tag, _need, route
 from kazsocial.api.http import ApiError, reply
 from kazsocial.kernel.errors import ConfigError, NotPermitted
 from kazsocial.kernel.i18n import Locale
-from kazsocial.modules.conversations.ports import DraftBrief, DraftState, PublicationState
+from kazsocial.modules.conversations.ports import (
+    REPLY, DraftBrief, DraftState, PublicationState,
+)
 from kazsocial.modules.flows.ports import DeletionPending
 
 #: What a page of published and waiting words shows: never a private message.
-_PUBLIC = ("conversations.publish", "conversations.reply")
+_PUBLIC = ("conversations.publish", REPLY)
 
 
 async def _draft_version(deps, r) -> str:

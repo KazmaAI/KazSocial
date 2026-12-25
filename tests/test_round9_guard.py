@@ -984,7 +984,14 @@ def test_the_check_takes_a_module_whose_only_trigger_is_the_one_call(tmp_path) -
     _copy(dest, "network", "river")
     sql = next(dest.rglob("0001_notes.sql")).read_text(encoding="utf-8")
     assert "select kazsocial_keep_copy('river_notes', array['body']);" in sql
-    assert "create trigger" not in sql and "create function" not in sql
+    # The starter's touch trigger updates the row's time. It declares no function
+    # of its own, and no other trigger.
+    lowered = sql.lower()
+    triggers = [line.strip() for line in lowered.splitlines() if "create trigger" in line]
+    assert triggers == [
+        "create trigger river_notes_touch before update on river_notes",
+    ]
+    assert "create function" not in lowered
     checked = _checked(dest, "river.network", "kazsocial-river-network")
     assert checked.returncode == 0, checked.stdout
     assert "No problems." in checked.stdout

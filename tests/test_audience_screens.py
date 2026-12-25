@@ -186,7 +186,7 @@ def test_a_summary_is_written_without_private_messages() -> None:
         return tuple(episodes)
 
     async def complete(ctx, request):
-        asked.append(request.messages[1].content[0].text)
+        asked.append(request.messages[1].parts[0].text)
         return SimpleNamespace(text="an account", refusal=None)
 
     async def save(ctx, summary):

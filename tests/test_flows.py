@@ -81,7 +81,14 @@ def test_the_run_loop_is_not_wired() -> None:
         if name.startswith("_") or not inspect.iscoroutinefunction(func):
             continue
         # Three methods carry an option of another name.
-        other = {"flows": "flows.list", "try_message": "flows.try", "submit_reply": "flows.reply_now"}
+        # Methods that share an option of another name. send_times reads the
+        # times reply_now stored. advance_approvals is a step of the run loop.
+        other = {
+            "flows": "flows.list", "try_message": "flows.try",
+            "submit_reply": "flows.reply_now", "set_send_time": "flows.reply_now",
+            "take_back": "flows.reply_now", "send_times": "flows.reply_now",
+            "advance_approvals": "flows.run",
+        }
         if other.get(name, f"flows.{name}") in wired:
             continue
         method = getattr(service, name)

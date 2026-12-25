@@ -262,8 +262,14 @@ def test_every_call_names_a_route_of_the_api() -> None:
 def test_a_decision_carries_the_version_that_was_on_the_screen() -> None:
     source = text(WEB / "pages" / "approvals.js")
     decisions = re.findall(r"""request\(\s*"(?:POST|PATCH)",[^;]*?\);""", source, re.DOTALL)
-    assert len(decisions) == 3
-    for call in decisions:
+    # Three decisions carry the version on the screen. Saving an approved
+    # answer from a correction creates a new row, so it has no version to send.
+    assert len(decisions) == 4
+    kept = [call for call in decisions if "from-correction" in call]
+    versioned = [call for call in decisions if call not in kept]
+    assert len(kept) == 1 and "ifMatch" not in kept[0]
+    assert len(versioned) == 3
+    for call in versioned:
         assert "ifMatch" in call, call
 
 
@@ -281,7 +287,9 @@ def test_what_is_shown_once_goes_through_the_one_part_for_it() -> None:
 
 def test_an_unknown_outcome_is_said_and_not_repeated() -> None:
     source = text(WEB / "api.js")
-    assert source.count("fetch(") == 1 and "error.unknown_outcome" in source
+    # request() and download() each send once, with their own fetch. Neither retries.
+    assert source.count("fetch(") == 2 and "async function download" in source
+    assert "error.unknown_outcome" in source
     assert re.search(r"\bfor\s*\(|\bwhile\s*\(|setTimeout|retry", source) is None
 
 
@@ -368,7 +376,9 @@ def test_a_correction_and_a_special_day_have_routes_of_their_own() -> None:
 
 def test_a_change_made_elsewhere_reads_again() -> None:
     more = (WEB / "pages" / "more.js").read_text(encoding="utf-8")
-    assert 'failure.code === "version"' in more
+    # Changed elsewhere, by status or by code: nothing was saved, so it is read again.
+    assert "failure.status !== 412" in more and 'failure.code !== "version"' in more
+    assert "done();" in more
 
 
 def test_the_web_risk_key_is_typed_hidden_and_never_shown() -> None:

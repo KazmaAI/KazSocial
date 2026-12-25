@@ -477,7 +477,7 @@ def test_a_line_message_in_a_mode_that_is_not_text_is_read_for_withdrawals_only(
     odd["mode"] = ["standby"]
     found = _received(odd, simulator.unsend("made-up-message-1", _AT))
     assert [item.kind for item in found] == ["line.message", "line.unsend"], found
-    assert found[0].withdrawals_only and found[0].reply_token is None, found
+    assert found[0].withdrawals_only and found[0].reply_token == "", found
 
 
 @pytest.mark.parametrize("value", ["1700000000000", True])

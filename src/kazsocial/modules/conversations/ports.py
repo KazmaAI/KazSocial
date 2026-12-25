@@ -788,6 +788,11 @@ class NetworkFloor:
     source: str = ""  # where the network states it, such as a page of its terms
 
 
+#: The two shared actions other modules act on. Name them by these.
+REPLY = "conversations.reply"
+SEND_PRIVATE = "conversations.send_private"
+
+
 @dataclass(frozen=True, slots=True)
 class ProposedAction:
     """An outward action the governor is asked about, as a network's floors see it."""

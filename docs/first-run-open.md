@@ -82,53 +82,28 @@ Repaired: a new compose installation failed at conversations/0069 (the owner may
   rendered. Reproduce: install helm, `pytest tests/test_round6_deploy.py -k chart` with Docker.
   Repair: whatever it then shows. An outside database must be owned by the migrating role (pg_trgm).
 
-Medium and low:
+Settled:
 
-- (test_rules_core.py::test_what_counts_as_a_post_a_reply_and_a_private_message) medium:
-  `governor/services/timing.py` `send_kind` counts an allowed `conversations.delete` as a post, so
-  deletions use up `posts_per_hour`/`posts_per_day` and hold later posts (the delete itself skips
-  quota and quiet hours). Repair: add it to `_UNCOUNTED`, not to `REMOVAL_ONLY_ACTIONS`.
-- (test_webhook_secret.py) low: unconfigured X webhooks raise ConfigError, not False. The composed
-  adapter refuses an empty or blank secret (401, or 503). Repair: return False with no signature
-  header, before any lookup. All other checkers in that test pass.
-- `test_every_error_code_in_kazsocial_has_a_message` low: `not_recorded` has no text in `MESSAGES`;
-  add it in English and Arabic.
-- `test_nothing_in_the_product_sends_a_message_or_records_an_incoming_one` test out of date: the desk
-  and the outbox call `send_message` through the journal, so the stop switch holds it. Repair: expect
-  those two callers, keep `record_message` at none, and name `ChannelPort.send_message` in section 5
-  of both guides.
-- `test_a_card_goes_out_inside_the_journal_and_without_a_permit` test out of date: the version
-  stand-in lacks `needs_person=False`; with it the test passes.
-- `test_a_summary_is_written_without_private_messages` test out of date: read `messages[1].parts[0]`,
-  not `.content[0]`; with that it passes, so private words stay out.
-- `test_the_run_loop_is_not_wired` low: `FlowService.send_times` is wired, public and has no option.
-- `test_every_port_method_is_printed_with_its_parameters` test out of date: `NetworkPort.text_length`
-  is a contract default, not an abstract method.
-- `test_wiring_works_for_every_platform_adapter_option` test out of date: options anchored to a method
-  are not adapter classes. Every class anchor passes. Repair: check class anchors only.
-- `test_every_module_table_can_be_erased_from` low: `users` has a key in tenancy; the check reads
-  identity's `alter table` alone. Repair `effective_table_bodies` use: judge a table where created.
-- `test_a_floor_gets_a_proposed_action_and_answers_with_verdicts` low: guides omit
-  `ProposedAction.subject_id`.
-- `test_the_python_deletion_handler_raises_until_wired` test out of date: the starter clears text by
-  `kazsocial_keep_copy`, not by a trigger on `conv_network_deletions`.
-- `test_a_line_message_in_a_mode_that_is_not_text_is_read_for_withdrawals_only` test out of date:
-  no reply token is `""` now, not None.
-- `test_the_check_takes_a_module_whose_only_trigger_is_the_one_call` test out of date: the starter
-  has its touch trigger too.
-- `test_stream_intake_is_unwired` test out of date: streams are wired; a poll of one returns 0.
-- `test_staff_screens.py` (three) test out of date: a fourth request (approved answer from a
-  correction, no version to send), `download()` in api.js sends once with its own fetch, and more.js
-  reads again on 412 or `version`.
-- `test_whole_path.py` (six) test out of date: its member lacks `behaviour.manage`; with it all six
-  pass, so the main path works.
-- `test_x_ports_and_options.py` (three) low: three `x_quota_*` tables are not in the data model's
-  count and have no record in `networks/x/ports.py`.
-- `test_round6_poller.py` (rest1; five) test out of date: the stand-in contexts lack `trace_id` and
-  `workspace_id`, which `bind_log` reads, so no stand-in poll starts. Real contexts have them; with
-  them the two claim tests pass. The three others need the same.
-- (no test) low: on a compose installation made before this fix and not yet at conversations/0069,
-  the migrate step names the missing privilege, not `upgrade-roles.sql`.
+- `test_what_counts_as_a_post_a_reply_and_a_private_message`: the code was wrong (medium). A deletion was counted as a post. It is in `_UNCOUNTED`, not in `REMOVAL_ONLY_ACTIONS`, so it does not fill a cap or delay a later post. It still needs its own approval and the stop switch still holds it.
+- `test_an_empty_secret_refuses_every_webhook`: the code was wrong (low). An X signature with no header, or an adapter that has no database, routes or vault, returns false before any lookup.
+- `test_every_error_code_in_kazsocial_has_a_message`: the code was wrong (low). `not_recorded` now has its sentence in English and Arabic.
+- `test_nothing_in_the_product_sends_a_message_or_records_an_incoming_one`: the test was out of date. It now expects the desk and the outbox, still expects no `record_message`, and both guides name `ChannelPort.send_message` in section 5.
+- `test_a_card_goes_out_inside_the_journal_and_without_a_permit`: the test was out of date. The version stand-in now has `needs_person=False`. The journal and the missing permit stay asserted.
+- `test_a_summary_is_written_without_private_messages`: the test was out of date. It reads `messages[1].parts[0]`. Private words still have to stay out.
+- `test_the_run_loop_is_not_wired`: the test was out of date. `send_times`, `set_send_time` and `take_back` share `flows.reply_now`, and `advance_approvals` is a step of `flows.run`. A method with no such option still has to raise `NotWired`.
+- `test_every_port_method_is_printed_with_its_parameters`: the test was out of date. `NetworkPort.text_length` is a contract default. Dropping it from the printed block still fails.
+- `test_wiring_works_for_every_platform_adapter_option`: the test was out of date. It checks class anchors only. Every class anchor still has to build.
+- `test_every_module_table_can_be_erased_from`: the test was out of date. It judges a table where that module created it. A table with no primary key is still refused.
+- `test_a_floor_gets_a_proposed_action_and_answers_with_verdicts`: the guides already name `ProposedAction.subject_id` in both languages. The test passed.
+- `test_the_python_deletion_handler_raises_until_wired`: the test was out of date. It requires `kazsocial_keep_copy`. The handler still raises `NotWired`.
+- `test_a_line_message_in_a_mode_that_is_not_text_is_read_for_withdrawals_only`: the test was out of date. No reply token is `""`. The message is still withdrawals only.
+- `test_the_check_takes_a_module_whose_only_trigger_is_the_one_call`: the test was out of date. It allows the starter's touch trigger and still refuses any other trigger or function.
+- `test_stream_intake_is_unwired`: the test was out of date. A poll of one stream account returns 0 and does not ask for an adapter.
+- `test_a_decision_carries_the_version_that_was_on_the_screen`, `test_an_unknown_outcome_is_said_and_not_repeated`, `test_a_change_made_elsewhere_reads_again`: the tests were out of date. The correction save has no version, `download()` is the second single fetch, and a 412 or a `version` code reads again.
+- `test_the_whole_path`: the test was already up to date. The member has `behaviour.manage`. All six passed.
+- `test_table_options_are_exactly_the_x_tables_of_the_data_model`, `test_catalogue_counts`, `test_every_x_table_has_a_matching_record`: the code was wrong (low). The count is 30, and `x_quota_entries`, `x_quota_reads` and `x_quota_policies` have records.
+- `test_round6_poller.py`: the test was already up to date. The stand-ins have `trace_id` and `workspace_id`. The file passed.
+- (no test) low: on a compose installation made before this fix and not yet at conversations/0069, the migrate step names the missing privilege, not `upgrade-roles.sql`.
 
 ## fix-rest4 (rest4, repair1, and the web approval of rest6)
 
@@ -137,33 +112,18 @@ guide now says a database made by hand needs `pg_trgm`. Critical and high: none 
 No send outside the governed path: every place test_send_path names is a store's or vault's `delete`, an
 X SDK call inside its adapter, or the governed deletion.
 
-- low: test_round6b_desk::test_a_sent_card_whose_record_failed... Cause: clear_cards edits the same
-  card twice (draft edited, then message gone). One card is sent and recorded once; no new message.
-  Repair: close a card once per clean-up.
-- low: test_line_example::test_the_whole_path (examples/line test_the_guides_webhook_example_runs_as_printed).
-  Cause: the two guides' `python webhook-example` blocks differ in one comment, translated in the Arabic
-  one. Repair: print the same comment in both.
-- test out of date (web approval works): test_web_api_2 ...needs_the_drafts_version_in_if_match (500).
-  Stand-in Approvals.decide lacks `own_words`. Repair: add it; the test then passes.
-- test out of date: test_send_path, the two gates of send calls and action ids. New stores' `delete` calls
-  and literals. Repair: exempt a `delete` by the NetworkPort signature (a network's needs four arguments;
-  an SDK's one only under SDK_HOMES); name shared actions by constants in conversations/kinds.py.
-- test out of date: test_send_path perform_network count. Deleting our own post is a second governed
-  caller (FlowService._delete.act: governor, permit, effect journal). Repair: allow it by function name.
-- test out of date: test_send_path subject_scoped_flow. `create` now asks behaviour.manage; pass a Context.
-- test out of date: test_round4_approval switched_off_platform. With every chat app off the request waits
-  in the web queue, on purpose (commit 1a3cbdf8); no card is sent. Repair: expect the same request from
-  open_request, and the refusal from send_card only.
-- test out of date: test_runtime_repair approval_card_not_sent_twice and desk_does_not_disclose. The
-  stand-in version lacks `needs_person`. Repair: add it; both then pass.
-- test out of date: test_runtime_repair stale_delivery. It sends version 2 without storing it, and the
-  governor now reads the agent's mark from the stored version. Repair: store the version first.
-- test out of date: test_runtime_repair composition_example_in_both_guides. Its _GuideRegistry lacks
-  `streaming_channels`. Repair: add it.
-- test out of date: test_agent_core secret_is_masked. The stored parameters now hold a UUID. Repair:
-  json.dumps(..., default=str); the secret is masked and the test then passes.
-- test out of date: test_audience_screens summary_without_private_messages. The stand-in model reads
-  `ChatMessage.content`; the port's field is `parts`. Repair: read parts.
+Settled:
+
+- `test_a_sent_card_whose_record_failed_is_recorded_later_and_cleared`: the code was already right. A card that has a clean-up is closed once. The test passed.
+- `test_the_whole_path` (the LINE guide block): the guide was wrong (low). Both guides now print the same comment in the webhook example.
+- `test_a_web_approval_needs_the_drafts_version_in_if_match`: the test was out of date. The stand-in `decide` takes `own_words`. The version check stays.
+- `test_send_path`: the test was out of date, and the shared action ids are named once. A store `delete` is exempt by the port's four arguments, and an SDK `delete` of one argument only under `SDK_HOMES`. `perform_network` is allowed from `FlowService._delete.act` and `_deliver.act`. A subject flow is still refused, now with a member who may manage behaviour. The ids live on the conversations ports, because another module may import only those ports, and `kinds.py` uses the same names.
+- `test_a_switched_off_platform_does_not_hold_the_others`: the test was out of date. With every chat app off, the same request waits and only `send_card` refuses.
+- `test_an_approval_card_is_not_sent_twice_and_a_stop_sends_none` and `test_the_desk_does_not_disclose_a_draft_to_unrelated_staff`: the test was out of date. The version stand-ins have `needs_person=False`.
+- `test_a_stale_delivery_is_reconciled_and_not_sent`: the test was out of date. Version 2 is stored before it is sent.
+- `test_the_composition_example_in_both_guides_runs`: the test was out of date. The stand-in registry has `streaming_channels`.
+- `test_a_tool_argument_that_is_a_secret_is_masked_before_it_is_stored`: the test was out of date. `json.dumps` uses `default=str`. The secret still must not appear.
+- `test_a_summary_is_written_without_private_messages`: the test was out of date. It reads `parts`. Private words still have to stay out.
 
 ## fix-sweep (tests/test_could_not_tell.py)
 

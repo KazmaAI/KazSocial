@@ -10,6 +10,7 @@ from kazsocial.kernel.errors import not_wired
 from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.modules.conversations.adapters.store_sql import _conversation
+from kazsocial.modules.conversations.kinds import SEND_PRIVATE
 from kazsocial.modules.conversations.ports import (
     ConnectedAccountId,
     Conversation,
@@ -283,7 +284,7 @@ class ThreadService:
             now = datetime.now(timezone.utc)
             draft = Draft(
                 id=DraftId(new_id()), account_id=row["account_id"],
-                action="conversations.send_private", state=DraftState.DRAFTING,
+                action=SEND_PRIVATE, state=DraftState.DRAFTING,
                 created_at=now, in_reply_to=newest, conversation_id=conversation_id,
                 created_by=member,
             )

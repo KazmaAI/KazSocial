@@ -10,7 +10,7 @@ from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import ConfigError
 from kazsocial.kernel.ids import WorkspaceId, new_id
 from kazsocial.kernel.registry import RegistryKind
-from kazsocial.modules.conversations.ports import ConnectedAccountId
+from kazsocial.modules.conversations.ports import REPLY, SEND_PRIVATE, ConnectedAccountId
 from kazsocial.modules.governor.kinds import require_action, require_tool
 from kazsocial.modules.governor.ports import (
     ApprovalMode,
@@ -32,7 +32,7 @@ _PLAIN = ApprovalPolicy(id=ApprovalPolicyId(UUID(int=0)), name="", action_types=
 _UNHELD = ("min_risk", "auto_approve", "on_expiry", "escalate_to", "allow_edit_before_approve",
            "require_comment_on_reject", "surfaces")
 #: The actions a template covers.
-_TEMPLATE_ACTIONS = ("conversations.publish", "conversations.reply", "conversations.send_private")
+_TEMPLATE_ACTIONS = ("conversations.publish", REPLY, SEND_PRIVATE)
 _TEMPLATES = (
     ("individual", "One person approves. يعتمد شخص واحد", ApprovalMode.SINGLE, 1, ""),
     ("company", "Another approves what one wrote. يعتمد غير الكاتب", ApprovalMode.FOUR_EYES, 1, "publisher"),

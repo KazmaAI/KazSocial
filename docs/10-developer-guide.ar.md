@@ -935,7 +935,7 @@ async def connect_and_receive(
         reply_window=ReplyWindow.TIMED,   # NONE when the platform has no window
         webhook_secret_ref=secret.id,     # the vault id, never the secret
     )
-    # وصل حساب موجود يبقي معرّفه: استعمل المعرّف المعاد.
+    # Connecting an account that exists keeps its id: use the one returned.
     account_id = await runtime.store.save_account(ctx, account)
     key = await runtime.host.open_webhook(ctx, account_id)  # give the platform the URL with it
     reply = await runtime.host.receive_webhook(key, "POST", {}, headers, body)
@@ -2929,7 +2929,8 @@ if __name__ == "guide_example":
 و`tests/test_guide_contracts.py` يفشل عندما يتخلف دليل. الدليلان يطبعان الصفوف نفسها.
 
 **الطرق.** كل طرق `ChannelPort` و`ChannelLinkStore` و`NetworkPort` بمعاملاتها.
-المكتب يرسل البطاقات، ويستعمل `send_message` لجواب أمر مكتوب وللرسائل المصفوفة.
+المكتب وصندوق الإرسال يستدعيان `ChannelPort.send_message` عبر السجل: المكتب
+يجيب أمرا مكتوبا، والصندوق يرسل رسالة مصفوفة. مفتاح الإيقاف يمسك الاثنين.
 
 <!-- contract:methods -->
 `ChannelPort`
