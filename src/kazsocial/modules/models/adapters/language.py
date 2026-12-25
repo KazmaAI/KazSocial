@@ -37,6 +37,15 @@ class ScriptLanguageDetector(Adapter, LanguageDetectorPort):
 
     async def detect_language(self, ctx: Context, text: str) -> DetectedLanguage:
         """The script most words are in. Latin with no English word, and no words, give ``""``."""
+        return self.read(text)
+
+    @staticmethod
+    def code_of(text: str) -> str:
+        """``ar``, ``en`` or ``""``, with no tenant and no model."""
+        return ScriptLanguageDetector.read(text).code
+
+    @staticmethod
+    def read(text: str) -> DetectedLanguage:
         words = _WORD.findall(_ADDRESS.sub(" ", text))
         arabic = sum(1 for word in words if _ARABIC.match(word))
         latin = len(words) - arabic

@@ -214,6 +214,33 @@ Still needed, none built:
 - Screen: both languages prefilled and editable (the correction is in one only),
   what was removed shown, then the existing approve action.
 
+## Measuring the answers, and trying a message
+
+`kazsocial-deployment`'s operator command `evaluate` asks 12 made-up questions
+in Arabic and English (does not know, hands over, ignores an instruction in the
+message, right language, no invented address, no repeated insult) with the
+organisation's model and documents. It shows an estimate of calls, tokens and
+cost first and runs nothing without `--yes yes`. `--questions FILE` adds the
+organisation's own: `en<TAB>question<TAB>word;word`. It prints each pass, and
+the draft and reason for each failure. Runs are recorded; nothing is sent.
+
+- The estimate counts six calls a case at the drafting route's price. It is not
+  a limit: the model budgets are.
+- A pass is what code can see in the answer. It is not a judge of quality.
+- The declared `eval.*` options (store, judges, golden sets) are stubs and are
+  not used.
+
+`TryAnswer.answer(ctx, message, language, account_id)` returns the draft, its
+citations and the reason a person would be asked (`moderation.view`). For the
+first-use page, not built:
+
+- Route (staff-accounts): `POST moderation/try` takes `text`, `language` and
+  `account_id` and returns `answer`, `language`, `sources`, `needs_person`,
+  `failed`, beside today's checks. It needs `TryAnswer(runtime.drafting.agent)`
+  as a dependency; without an agent it answers not wired.
+- Screen (web-pages): the answer, its sources by title, the reason in the
+  reader's language, and a line that nothing was sent. It costs model calls.
+
 ## Still open
 
 - `AgentRequest.history` is put with the memory in the model's context, so it is

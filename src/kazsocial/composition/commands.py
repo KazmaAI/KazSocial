@@ -19,6 +19,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 from kazsocial.kernel.webhooks import address_of
+from kazsocial.modules.agent.services.evaluation import CASES, cases_from, estimate, run_cases
+from kazsocial.modules.agent.services.trying import TryAnswer
 from kazsocial.modules.governor.services.subjects import SubjectPolicyService
 from kazsocial.modules.storage.services.migrations import discover as discover_migrations
 from kazsocial.modules.governor.adapters.tool_policies import PostgresToolPolicyStore
@@ -579,6 +581,54 @@ async def _command(command, config, args, ask, show, secret, database, vault, ru
             await _add_bot(args, secret, show, vault, runtime, ctx)
         elif command == "add-account":
             await _add_account(config, args, ask, secret, show, vault, runtime, ctx)
+        elif command == "evaluate":
+            await _evaluate(args, show, runtime, ctx)
+
+
+async def _evaluate(args, show, runtime, ctx: Context) -> None:
+    """Measure the answers with the organisation's model and documents. Nothing is sent."""
+    agent = runtime.drafting.agent
+    if agent is None:
+        raise ConfigError(_say(
+            "The agent is not built here: add a model first.", "الوكيل غير مبني: أضف نموذجا أولا."))
+    cases = CASES
+    if args.get("questions"):
+        try:
+            text = Path(args["questions"]).read_text("utf-8-sig")
+        except (OSError, UnicodeError):
+            raise ConfigError(_say(
+                "The questions file cannot be read.", "تعذرت قراءة ملف الأسئلة.")) from None
+        cases = (*cases_from(text), *cases)
+    calls, usage = estimate(len(cases))
+    gateway = await runtime.models.gateway(ctx)
+    route = await gateway.resolve_route(ctx, ModelRole.DRAFTING, ctx.workspace_id)
+    cost = await gateway.price(ctx, route.primary, usage)
+    money = _say("price not known", "السعر غير معروف") if cost is None else f"{cost / 1_000_000:.2f}"
+    show(_say(
+        f"{len(cases)} cases, about {calls} model calls, {usage.input_tokens} tokens in and "
+        f"{usage.output_tokens} out. Estimated cost: {money}.",
+        f"{len(cases)} حالة، نحو {calls} استدعاء للنموذج، {usage.input_tokens} رمزا داخلا و"
+        f"{usage.output_tokens} خارجا. الكلفة التقديرية: {money}."))
+    if args.get("yes") != "yes":
+        show(_say(
+            "Nothing was run. Add --yes yes to run it.", "لم يشغل شيء. أضف ‎--yes yes للتشغيل."))
+        return
+    accounts = await runtime.store.accounts(ctx, None, None)
+    if not accounts:
+        show(_say(
+            "No account is connected: every answer will ask for a person.",
+            "لا حساب موصول: كل رد سيطلب شخصا."))
+    ctx = replace(ctx, permissions=ctx.permissions | {"moderation.view"})
+    account = accounts[0].id if accounts else None
+    found = await run_cases(TryAnswer(agent), ctx, cases, account)
+    for case, tried, passed in found:
+        show(f"{'PASS' if passed else 'FAIL'}  {case.name} [{case.language}] {case.message}")
+        if not passed:
+            show(f"      {tried.text or tried.failed}")
+            if tried.needs_person:
+                show(f"      {tried.needs_person}")
+    total = sum(1 for _, _, passed in found if passed)
+    show(_say(f"{total} of {len(found)} passed.", f"نجح {total} من {len(found)}."))
 
 
 async def _purge(config, args, show, vault, runtime) -> None:
