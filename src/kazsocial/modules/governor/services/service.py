@@ -18,6 +18,7 @@ from kazsocial.kernel.context import ActorKind, Context
 from kazsocial.kernel.errors import (
     ConfigError, NotPermitted, NotWired, PolicyRefused, not_wired,
 )
+from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.ids import MemberId, WorkspaceId, new_id
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.modules.conversations.ports import (
@@ -82,6 +83,20 @@ class ApprovalView:
     versions: tuple[DraftVersion, ...]
     can_decide: bool
     can_edit: bool
+    #: Why a person is asked, as the governor recorded it. None: it recorded nothing.
+    why: Bilingual | None = None
+
+
+async def _why(session, ctx: Context, draft_id, version: int) -> Bilingual | None:
+    """The check's own reason for these words; the approval step's general one last."""
+    row = await session.fetch_one(
+        "select reason_en, reason_ar from governor_decisions where tenant_id = %s "
+        "and draft_id = %s and draft_version = %s and outcome = 'ask' "
+        "and reason_en <> '' and reason_ar <> '' "
+        "order by (step = 'approval'), decided_at desc limit 1",
+        (ctx.tenant_id, draft_id, version),
+    )
+    return None if row is None else Bilingual(row["reason_en"], row["reason_ar"])
 
 
 def _request(row) -> ApprovalRequest:
@@ -350,9 +365,9 @@ class ApprovalService:
                  ctx.tenant_id, member, row["workspace_id"], row["account"],
                  ctx.tenant_id, row["workspace_id"]),
             )
-            return row, seen
+            return row, seen, await _why(session, ctx, row["draft_id"], row["draft_version"])
 
-        row, seen = await database.transaction(ctx, work)
+        row, seen, why = await database.transaction(ctx, work)
         can_decide = seen["refusal"] is None
         if not (can_decide or seen["view"]):
             raise PolicyRefused(_NOT_FOUND, policy_id="approval.not_found")
@@ -362,7 +377,7 @@ class ApprovalService:
             request=_request(row), draft_id=draft_id, asked_version=row["draft_version"],
             current_version=draft.current_version,
             versions=tuple(await self.drafts.versions(ctx, draft_id)),
-            can_decide=can_decide, can_edit=bool(seen["edit"]),
+            can_decide=can_decide, can_edit=bool(seen["edit"]), why=why,
         )
 
     async def revise(

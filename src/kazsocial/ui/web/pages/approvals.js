@@ -144,7 +144,9 @@ function draw(found, again) {
 
   const why = card(h("h2", null, t("approval.why")),
     h("p", null, summary(asked)),
-    h("p", null, t("approval.why_rule")),
+    view.why
+      ? h("p", { dir: "auto" }, view.why[language()] || view.why.en)
+      : h("p", null, t("approval.why_rule")),
     h("p", { class: "muted" }, t("approval.asked_at"), " ", date(asked.created_at)),
     asked.expires_at
       ? h("p", { class: "muted" }, t("approval.until"), " ", date(asked.expires_at)) : null);
