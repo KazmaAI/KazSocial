@@ -1,81 +1,60 @@
-# X post ledger — progress (branch x-ledger)
+# X post ledger and rate limiter — progress (branch x-ledger)
 
-Date: 2026-12-25. Branch: x-ledger. One adapter class:
-`PostgresXQuotaLedger` in
-`src/kazsocial/modules/networks/x/adapters/quota_ledger.py` (option
-`x.api.quota.ledger_postgres`). No tests run on this PC (owner's rule); they
-run in January.
+Date: 2026-12-25. Branch: x-ledger, with round9 merged. No test ran on this PC
+(owner's rule): the tests are traced by hand and only collected. The schema was
+not loaded into any database.
 
-## Decision: fields of XQuotaEntry / XQuotaReservation / XDuplicateMatch
+## Built
 
-No. `x_quota_ledger` (migration 0001) holds one row per window with a count
-(kind in rate_limit, post_cap, read_cap, app_cap; endpoint; window_start;
-window_end; used; reserved; ...). It has no column for text_hash, post,
-publication_id, released, deleted_at, reserved_at or expires_at, and its kind
-check cannot hold a publication kind. So the port's per-post needs
-(reserve, confirm, release, duplicates, deleted posts still counting) cannot go
-in `x_quota_ledger` and must not change it.
+| Option | Class | Tests |
+| --- | --- | --- |
+| `x.api.quota.ledger_postgres` (wired) | `PostgresXQuotaLedger`, x migration `0004_x_quota_entries.sql` | `tests/test_x_ledger.py` |
+| `x.api.rate_limit.local` (wired) | `HeaderRateLimiter` | `tests/test_x_rate_limit.py` |
 
-They go in one new migration, `0004_x_quota_entries.sql` (0001-0003 exist),
-with three tables, each exactly as the other x tables:
-`tenant_id uuid not null references tenants (id)`, `created_at`,
-`updated_at` (defaults `now()`), the touch trigger
-`kazsocial_touch_updated_at()`, forced row level security and the one-line
-tenant policy:
+`x.api.rate_limit.shared` stays a stub. `tests/test_platform_catalogues.py`
+lists the two new wired adapters.
 
-- `x_quota_entries` — one row per post: reserved / confirmed / released, with
-  kind, text_hash (sha256 of folded text, never the text itself), post,
-  publication_id, reserved_at, confirmed_at, released_at, deleted_at. Rows
-  with state `released` do not count; deleted_at does not stop counting.
-- `x_quota_reads` — operation_id and units per account, for record_read /
-  reads_since.
-- `x_quota_policies` — one row per account: posts_per_24h, posts_per_month,
-  reads_per_month, near_limit_ratio, reservation_ttl (set_quota_policy;
-  defaults when absent).
+## Why the ledger has its own tables
 
-Migration also registers nothing else; the tables are added to
-`db/registry.py`, `api/resources.py`, `tests/text_columns.toml`, the table
-options in `x/options.py` and the data model in `docs/06-architecture.md`.
+`x_quota_ledger` (migration 0001) holds one row per window with a count. It has
+no place for a text digest, a post id, a release or a deletion, so the ledger
+keeps one row per post in `x_quota_entries`, read counts in `x_quota_reads` and
+local caps in `x_quota_policies`. Each is tied to the account with
+`on delete cascade`.
 
-## Ledger rules (in the adapter)
+## Ledger rules
 
-- reserve: one transaction; `pg_advisory_xact_lock(hashtext(tenant:account))`
-  per account first; sweep expired reservations (reserved_at + ttl <= at);
-  count state <> 'released' in each policy window (24h and 30 days from `at`);
-  QuotaExceeded when a window is at its cap; then the duplicate check on the
-  folded-text digest in the 30-day duplicate window; only then insert a
-  `reserved` row (created_at = `at`, expires_at = at + ttl).
-- confirm: repeatable with the same post (and publication_id); another post id
-  is an error; a released reservation cannot be confirmed.
-- release: repeatable; a confirmed reservation is never released.
-- record_external: inserts a confirmed row (no-op when a non-released row with
-  the same post already exists).
-- mark_post_deleted: sets deleted_at, returns whether a row was marked; the
-  post still counts.
-- count_since: counts state <> 'released' with created_at >= since (deleted
-  included), optional kinds filter.
-- find_duplicate: same folded-text digest in the last `window`, state <>
-  'released', newest first.
-- quota_status: 24h used/limit/resets_at/near_limit, monthly posts and reads.
-- quota_history: newest-first cursor page over `x_quota_entries`.
-- record_read / reads_since: `x_quota_reads`.
-- A failed read raises; nothing is ever treated as "quota is free".
-- Times: `at` from the caller where the port has one, else the database's
-  `now()`.
+- A row counts against the caps while confirmed, or reserved and not past
+  `expires_at`. An overdue row is not rewritten: it still counts as a duplicate
+  and may be confirmed late.
+- `reserve` refuses repeated words for every kind but a reply, and not for empty
+  text. The match may be with any earlier row, a reply too.
+- One post is one row: a unique index, and the account's lock. `confirm` of a
+  post already found on X replaces that row and keeps its deletion mark.
+- `confirm` may repeat without a publication id (the stored one stays) and may
+  bring it later. Other ids raise `NotRecorded`, never a refusal: the post may
+  be out.
 
-## Wiring
+## Rate limiter rules
 
-The option is a stub today. When every method above works, set
-`status=Status.WIRED` on `x.api.quota.ledger_postgres` in `x/options.py` and run
-`scripts/gen_catalog.py --write` (then --check). `tests/test_x_adapters.py`
-already lists the adapter id in EXPECTED, so no change there is needed (its
-wired set is computed from the option statuses).
+- A limit is kept per organisation, app, operation and, for a user's call, per
+  account. The app's 24-hour limit is per app and operation.
+- A go from `before_call` takes one call until `observe` answers, or for five
+  minutes.
+- After a reset the last named size is assumed, less what is on its way. After a
+  restart nothing is known and calls go.
+- A 429 empties the window until X's reset, or 15 minutes without one.
+- The policy set with `set_rate_limit_policy` lives in the process.
 
 ## Open
 
-- Concurrency test for reserve (two reservations at once for the last place)
-  is written by hand in tests/test_x_ledger.py but cannot run here.
-- Schema can only be verified against a real Postgres in January; the migration
-  follows the 0001/0002/0003 pattern so the gates (tenant_id, RLS forced,
-  tenant policy, tenant-leading index, documented tables, register matches
-  migrations) should hold by reading.
+- Nothing calls either adapter yet. The publishing service is a stub, and
+  `network.py` still reads `x_quota_ledger` for the post cap.
+- A post found on X while its reservation is still open counts twice until the
+  reservation is confirmed or overdue.
+- After a restart, or before the first answer, several calls at once may all go
+  and X may answer some with 429.
+- An app shared by several organisations: each sees its own app-wide limit only.
+- The duplicate window of `reserve` is fixed at 30 days; it does not read the
+  posting policy.
+- In January: run both test files and `tests/test_schema_postgres.py`.
