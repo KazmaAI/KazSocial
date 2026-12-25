@@ -242,9 +242,10 @@ async def claim_delivery(
         # Read after the slot is held: a waiting run stored meanwhile is seen.
         # Raising rolls the claim and the journal row back together.
         holder = await session.fetch_value(
-            "select id from flow_runs where interaction_id = %s "
+            "select id from flow_runs where (interaction_id = %s "
+            "or (interaction_id is null and draft_id = %s)) "
             "and status = 'waiting_for_approval' limit 1",
-            (intent.interaction_id,),
+            (intent.interaction_id, intent.draft_id),
         )
         if holder is not None and str(holder) != str(waiting_run_id):
             raise PolicyRefused(WAITING_HOLDS, policy_id="flows.waiting")
@@ -282,7 +283,7 @@ async def start_reply(
         # A hold ends where a person's approval begins: a later one starts anew.
         await session.execute(
             "delete from flow_holds where tenant_id = %s and interaction_id = %s",
-            (ctx.tenant_id, run.interaction_id),
+            (ctx.tenant_id, run.interaction_id or run.draft_id),
         )
         return run.id
 
@@ -330,7 +331,7 @@ async def set_waiting_request(adapter, ctx, run_id, request_id, policy_id) -> No
         # later hold starts a new bound.
         await session.execute(
             "delete from flow_holds where tenant_id = %s and interaction_id in ("
-            "select interaction_id from flow_runs where id = %s "
+            "select coalesce(interaction_id, draft_id) from flow_runs where id = %s "
             "and status = 'waiting_for_approval' "
             "and approval_request_id is distinct from %s)",
             (ctx.tenant_id, run_id, request_id),
@@ -421,7 +422,8 @@ async def waiting_runs_without_cards(
 #: what is sent after that is another reply.
 _HOLD_OVER = (
     "exists (select 1 from flow_runs run where run.tenant_id = held.tenant_id "
-    "and run.interaction_id = held.interaction_id and run.action_id <> 'flows.draft' "
+    "and coalesce(run.interaction_id, run.draft_id) = held.interaction_id "
+    "and run.action_id <> 'flows.draft' "
     "and run.status in ('done', 'refused', 'failed', 'unknown') "
     "and run.updated_at >= held.held_since)"
 )
@@ -573,8 +575,9 @@ async def get_run(adapter, ctx, run_id):
 async def runs_for_interaction(adapter, ctx, interaction_id) -> list[FlowRun]:
     async def work(session):
         rows = await session.fetch_all(
-            "select * from flow_runs where interaction_id = %s order by created_at",
-            (interaction_id,),
+            "select * from flow_runs where interaction_id = %s "
+            "or (interaction_id is null and draft_id = %s) order by created_at",
+            (interaction_id, interaction_id),
         )
         return [_run(row) for row in rows]
 
@@ -636,7 +639,10 @@ PERSON_MUST_LOOK = (
 
 
 async def tell_staff(session, ctx, event_type: str, reason, *, run_id=None, effect_id=None) -> None:
-    """One outbox event for staff, in the caller's transaction. No message text."""
+    """One outbox event for staff, in the caller's transaction. No message text.
+
+    A run a member asked for names them, so that they are told too.
+    """
     subject = run_id if run_id is not None else effect_id
     payload = {
         "reason_en": reason[0], "reason_ar": reason[1],
@@ -644,11 +650,13 @@ async def tell_staff(session, ctx, event_type: str, reason, *, run_id=None, effe
         "effect_id": None if effect_id is None else str(effect_id),
     }
     await session.execute(
-        "select kazsocial_append_event(%s, %s, %s, %s, %s, %s::jsonb)",
+        "select kazsocial_append_event(%s, %s, %s, %s, %s, %s::jsonb || coalesce(("
+        "select jsonb_build_object('writer_id', asked_by) from flow_runs "
+        "where id = %s and asked_by is not null), '{}'::jsonb))",
         (
             ctx.tenant_id, new_id(), event_type,
             "flow_run" if run_id is not None else "effect", str(subject),
-            json.dumps(payload, ensure_ascii=False),
+            json.dumps(payload, ensure_ascii=False), run_id,
         ),
     )
 

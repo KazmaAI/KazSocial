@@ -859,7 +859,11 @@ async def _check(adapter, ctx, proposed: ProposedAction) -> tuple[FloorVerdict, 
     interaction = None
     if proposed.interaction_id is not None:
         interaction = await store.get_interaction(ctx, proposed.interaction_id)
-    engaged = interaction is not None and interaction.kind in _ENGAGED
+    # "Engaged first" is about replies. A new post answers nobody, and may
+    # still mention nobody but the account itself.
+    engaged = (
+        proposed.action == "conversations.publish" and proposed.interaction_id is None
+    ) or (interaction is not None and interaction.kind in _ENGAGED)
     held = await _slot_held(adapter, ctx, proposed.interaction_id)
     handles = set()
     account = await store.get_account(ctx, proposed.account_id)
