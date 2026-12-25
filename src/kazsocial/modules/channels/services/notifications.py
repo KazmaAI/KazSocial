@@ -32,12 +32,15 @@ from kazsocial.modules.channels.notifications import (
     NotificationId,
     NotificationMessage,
     NotificationPreferences,
+    NotificationRule,
     NotificationState,
     NotificationStore,
     NotifierPort,
     NotifyMedium,
     PushSubscription,
     Recipient,
+    RecipientKind,
+    RecipientRef,
     Urgency,
 )
 from kazsocial.modules.channels.ports import OutgoingMessage
@@ -52,6 +55,32 @@ _RANK = {Urgency.LOW: 0, Urgency.NORMAL: 1, Urgency.HIGH: 2, Urgency.CRITICAL: 3
 #: How long a stopped send waits before it is looked at again.
 _STOPPED = timedelta(minutes=5)
 _DIGEST_LINES = 30
+
+
+def _default(event_type: str, kind: RecipientKind, ref: str = "") -> NotificationRule:
+    return NotificationRule(
+        id=None, name=event_type, event_types=frozenset({event_type}),  # type: ignore[arg-type]
+        recipients=(RecipientRef(kind, ref),),
+        media=frozenset({NotifyMedium.IN_APP, NotifyMedium.CHAT}), urgency=Urgency.HIGH,
+    )
+
+
+#: Who is told when the organisation has saved no rule of its own for the event.
+_WITHOUT_A_RULE = {
+    rule.name: rule for rule in (
+        _default("approvals.requested", RecipientKind.APPROVERS),
+        _default("governor.escalation_raised", RecipientKind.PERMISSION, "escalation.view"),
+        _default("governor.crisis_changed", RecipientKind.PERMISSION, "escalation.view"),
+    )
+}
+_WORDS = {
+    "approvals.requested": {
+        "title_en": "A reply is waiting for approval", "title_ar": "رد ينتظر الموافقة"},
+    "governor.escalation_raised": {
+        "title_en": "A case needs a person", "title_ar": "حالة تحتاج إلى شخص"},
+    "governor.crisis_changed": {
+        "title_en": "The crisis level changed", "title_ar": "تغيّر مستوى الأزمة"},
+}
 
 
 class NotificationService:
@@ -81,9 +110,13 @@ class NotificationService:
             _uuid(payload.get(name)) for name in ("workspace_id", "account_id", "request_id")
         )
         told: dict[MemberId, list] = {}
-        for rule in await self.store.rules_for(
+        rules = await self.store.rules_for(
             ctx, event_type, workspace_id=workspace_id, account_id=account_id,
-        ):
+        )
+        # With no rule of the organisation's own, what waits for a person is still told.
+        if not rules and event_type in _WITHOUT_A_RULE:
+            rules = (_WITHOUT_A_RULE[event_type],)
+        for rule in rules:
             if not rule.enabled:
                 continue
             for ref in rule.recipients:
@@ -97,6 +130,8 @@ class NotificationService:
                         held[2] = rule.urgency
                     if rule.digest is DigestCadence.NONE:  # the sooner one wins
                         held[3] = rule.digest
+        fixed = _WORDS.get(event_type, {})
+        payload = {**fixed, **{key: value for key, value in payload.items() if value}}
         title = str(payload.get("title_en") or event_type)
         data = {
             "event_id": event_id,

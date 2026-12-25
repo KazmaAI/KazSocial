@@ -125,7 +125,12 @@ from kazsocial.modules.governor.adapters.postgres import (
     PostgresDecisionLog,
     PostgresPolicyStore,
 )
+from kazsocial.modules.governor.services.crisis import CrisisService
 from kazsocial.modules.governor.services.decide import Governor
+from kazsocial.modules.governor.services.engagement import EngagementService
+from kazsocial.modules.governor.services.escalation import EscalationService
+from kazsocial.modules.governor.services.policies import ApprovalPolicyService
+from kazsocial.modules.governor.services.timing import TimingService
 from kazsocial.modules.moderation.adapters.classifiers import ModelClassifier
 from kazsocial.modules.moderation.adapters.store import PostgresModerationStore
 from kazsocial.modules.runtime.services import host as intake
@@ -1089,6 +1094,8 @@ class Runtime:
     audit: object = None
     #: Consent, requests, retention and forgetting by name; empty without the master key.
     privacy: Mapping[str, object] = field(default_factory=dict)
+    #: The services that write approval, timing, engagement, escalation and crisis rules.
+    rules: Mapping[str, object] = field(default_factory=dict)
     #: X's parts by name; empty when X is off.
     x: Mapping[str, object] = field(default_factory=dict)
     #: What is not configured, and why.
@@ -1326,7 +1333,9 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         maintenance=maintenance, channels=channel_service, connections=channel_store,
         notifications=notifications, jobs=jobs, models=models, moderation=checks,
         knowledge=knowledge, behaviour=behaviour, audit=audit,
-        privacy=privacy, x=x, off=off,
+        privacy=privacy, x=x, off=off, rules=_build_part(off, "rules", lambda: _rule_services(
+            policies, moderation, store, needs.registries, PostgresApprovalStore(config),
+        )) or {},
     )
 
 
@@ -1338,6 +1347,17 @@ def _behaviour(needs: RuntimeNeeds, models) -> dict[str, object]:
         "occasions": occasions,
         "stances": StanceService(store),
         "styles": StyleService(store, models),
+    }
+
+
+def _rule_services(policies, moderation, people, registries, approvals=None) -> dict[str, object]:
+    """What an organisation's rules for sending and for trouble are written through."""
+    return {
+        "approvals": ApprovalPolicyService(approvals, registries),
+        "timing": TimingService(policies, people, registries),
+        "engagement": EngagementService(policies, HeuristicBotDetector({}), moderation, people),
+        "escalation": EscalationService(policies),
+        "crisis": CrisisService(policies),
     }
 
 
