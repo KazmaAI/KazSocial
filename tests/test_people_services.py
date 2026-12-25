@@ -70,14 +70,6 @@ TENANTLESS_SERVICE_METHODS = frozenset({
     "AdminAccessService.open_break_glass",
     "SsoService.provider_metadata",
     "ChannelService.receive_webhook",
-    "ChannelService.connect",
-    "ChannelService.disconnect",
-    "ChannelService.check_health",
-    "ChannelService.register_commands",
-    "ChannelService.issue_link_code",
-    "ChannelService.redeem_link_code",
-    "ChannelService.unlink",
-    "ChannelService.mention_gate",
 })
 
 
