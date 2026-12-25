@@ -10,7 +10,9 @@ one a request names.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from urllib.parse import urlsplit
@@ -152,6 +154,29 @@ def check_address_template(template: str) -> None:
             "عنوان الخطاف العام عنوان https فيه {key} مرة واحدة في المسار، "
             "بلا اسم مستخدم ولا استعلام ولا جزء.",
         )
+
+
+_CHALLENGE_HEADERS: ContextVar[Mapping[str, str]] = ContextVar(
+    "kazsocial_challenge_headers", default=MappingProxyType({}))
+
+
+def challenge_headers() -> Mapping[str, str]:
+    """The headers of the challenge being answered, names in lower case.
+
+    For ``accept_challenge`` of a platform that signs its question. The port
+    passes the query only, so an adapter that needs no header takes none.
+    """
+    return _CHALLENGE_HEADERS.get()
+
+
+@contextmanager
+def challenged_with(headers: Mapping[str, str]) -> Iterator[None]:
+    """For the caller of ``accept_challenge``."""
+    token = _CHALLENGE_HEADERS.set(MappingProxyType(dict(headers)))
+    try:
+        yield
+    finally:
+        _CHALLENGE_HEADERS.reset(token)
 
 
 def address_of(template: str | None, key: str) -> str:

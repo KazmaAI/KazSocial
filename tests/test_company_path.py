@@ -38,7 +38,7 @@ from kazsocial.modules.profiles.services.profiles import apply_profile, load_reg
 from kazsocial.modules.security.adapters.http import PinnedHttpClient
 from kazsocial.modules.security.ports import redact_secrets
 from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
-from test_personal_path import _Rules
+from test_personal_path import _Rules, answer_model
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
 
 _CONTAINER = f"kazsocial-pg18-company-{uuid4().hex[:10]}"
@@ -402,12 +402,7 @@ def _press(user: str, card) -> bytes:
 
 
 async def _model(reader, writer) -> None:
-    await reader.read(65536)
-    body = b'{"message":{"role":"assistant","content":"A fixed local answer."},"done":true}'
-    head = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body)
-    writer.write(head + body)
-    await writer.drain()
-    writer.close()
+    await answer_model(reader, writer)
 
 
 #: What the simulated Telegram was given as the answer to each press.

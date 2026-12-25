@@ -235,7 +235,9 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "objects.local", _M, B("Local file system", "نظام الملفات المحلي"),
         "py:kazsocial.modules.storage.adapters.objects.local:LocalObjectStore",
-        notes="For single-server installs; back the folder up with the database.",
+        status=Status.WIRED,
+        notes="For single-server installs; back the folder up with the database. "
+              "It gives no presigned addresses.",
     ),
     Option(
         "objects.media_records", _M, B("Media object records", "سجلات ملفات الوسائط"),

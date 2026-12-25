@@ -1,8 +1,9 @@
-# KazSocial on Docker Compose: app, worker, scheduler, dispatcher and Postgres with pgvector.
+# KazSocial on Docker Compose: the web service, the worker and Postgres with pgvector.
 #
 #   cp .env.example .env            # no secret goes in .env
 #   mkdir -p secrets && chmod 700 secrets    # one file per secret; the folder keeps others out
 #   chmod 644 secrets/*             # the containers' users (999, 10001) must read the files
+#   cp config/kazsocial.example.toml config/kazsocial.toml    # then edit it
 #   docker build -t kazsocial:latest ../..
 #   docker compose up -d                              # the core
 #   docker compose --profile minio up -d              # with MinIO for objects
@@ -14,8 +15,12 @@
 # environment variables. Pin every image by digest for production.
 #
 # The migrate service runs first, as the database's owner, on every "up": nothing that serves starts
-# before it has succeeded. Of the image's roles only migrate is wired so far: api, worker, scheduler
-# and dispatcher each say so and stop.
+# before it has succeeded. The image's migrate, api, worker and all roles are wired; scheduler and
+# dispatcher are not, so they are left in their own profile: the worker runs the periodic jobs.
+#
+# The operator's commands (see ../../docs/11-first-start.md):
+#   docker compose run --rm operator check
+#   docker compose run --rm operator first-org --name "..." --email you@example.org
 #
 # A database made by an earlier version of ../postgres/init/01-roles.sh needs this once, before the
 # migrate service can succeed (its message says so):
@@ -32,6 +37,7 @@ x-kazsocial: &kazsocial
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
   environment:
+    KAZSOCIAL_CONFIG: /etc/kazsocial/kazsocial.toml
     KAZSOCIAL_DEPLOYMENT__MODE: compose
     KAZSOCIAL_DEPLOYMENT__PUBLIC_URL: ${KAZSOCIAL_PUBLIC_URL:-http://localhost:8080}
     KAZSOCIAL_DATABASE__HOST: postgres
@@ -46,6 +52,7 @@ x-kazsocial: &kazsocial
   secrets: [kazsocial_master_key, kazsocial_app_db_password, kazsocial_dispatcher_db_password]
   volumes:
     - kazsocial-data:/var/lib/kazsocial
+    - ./config:/etc/kazsocial:ro
   depends_on:
     migrate:
       condition: service_completed_successfully
@@ -94,7 +101,7 @@ services:
     command: ["api"]
     ports: ["${KAZSOCIAL_PORT:-8080}:8080"]
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/livez', timeout=4)"]
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8080), 4)"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -104,13 +111,27 @@ services:
     <<: *kazsocial
     command: ["worker"]
 
-  # The scheduler and the dispatcher elect a leader through a lease: extra replicas wait as standbys.
+  # One command of the operator, with the owner's password: "docker compose run --rm operator ...".
+  operator:
+    <<: *kazsocial
+    profiles: [operator]
+    restart: "no"
+    command: ["check"]
+    secrets:
+      - kazsocial_master_key
+      - kazsocial_app_db_password
+      - kazsocial_owner_db_password
+
+  # Not wired yet. The scheduler and the dispatcher elect a leader through a lease:
+  # extra replicas wait as standbys.
   scheduler:
     <<: *kazsocial
+    profiles: [not-wired]
     command: ["scheduler"]
 
   dispatcher:
     <<: *kazsocial
+    profiles: [not-wired]
     command: ["dispatcher"]
 
   minio:

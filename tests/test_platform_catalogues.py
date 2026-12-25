@@ -154,6 +154,7 @@ def test_wired_options_are_few_and_real() -> None:
         "moderation.pii.patterns",
         "moderation.provider.model",
         "moderation.store.postgres",
+        "objects.local",
         "objects.scan.clamav",
         "privacy.store.postgres",
         "profiles.settings.change",

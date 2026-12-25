@@ -23,7 +23,7 @@ from dataclasses import dataclass, replace
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import ConfigError, PolicyRefused, RefusedBeforeEffect
 from kazsocial.kernel.ids import new_id
-from kazsocial.kernel.webhooks import BodyChallenge, DeliveryAnswer, address_of
+from kazsocial.kernel.webhooks import BodyChallenge, DeliveryAnswer, address_of, challenged_with
 from kazsocial.modules.conversations.ports import (
     EVERY_ACCOUNT,
     AccountStatus, EventEffect, answering_with, is_opt_out_request, verifying_with,
@@ -191,7 +191,9 @@ async def _receive(host, key, method, query, headers, body) -> NetworkWebhookRep
     gate = asyncio.Semaphore(_AT_ONCE)
     with addressed_as(address_of(host._webhook_url, key)):
         if str(method).upper() in ("GET", "HEAD") or not body:
-            return await _challenge(host, way, query, gate) if way.active else _REFUSED
+            if not way.active:
+                return _REFUSED
+            return await _challenge(host, way, query, _lowered(headers) or {}, gate)
         headers = _lowered(headers)
         if headers is None:
             return _REFUSED
@@ -278,7 +280,7 @@ async def _token_proves(host, ctx, adapter, account, sent) -> bool:
     return found
 
 
-async def _challenge(host, way, query, gate) -> NetworkWebhookReply:
+async def _challenge(host, way, query, headers, gate) -> NetworkWebhookReply:
     ctx, adapter = way.ctx, way.adapter
 
     async def ask(account):
@@ -290,7 +292,7 @@ async def _challenge(host, way, query, gate) -> NetworkWebhookReply:
             await host._webhook_secrets(ctx, account.webhook_challenge_ref, adapter))
         for secret, token in itertools.product(signing, asked):
             signed = contextlib.nullcontext() if secret is None else verifying_with(secret)
-            with signed, answering_with(token):
+            with signed, answering_with(token), challenged_with(headers):
                 echo = await adapter.accept_challenge(dict(query))
             if echo is not None:
                 return NetworkWebhookReply(

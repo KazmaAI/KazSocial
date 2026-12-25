@@ -54,10 +54,9 @@ def _ok(done: subprocess.CompletedProcess) -> str:
 # -- the entry point, without a container ----------------------------------------
 
 @pytest.mark.parametrize("role, option", [
-    ("api", "deploy.roles.api"), ("worker", "deploy.roles.worker"),
     ("scheduler", "deploy.roles.scheduler"), ("dispatcher", "deploy.roles.dispatcher"),
     ("backup", "deploy.backup.postgres"), ("restore", "deploy.restore"),
-    ("restore-drill", "deploy.restore_drill"), ("all", "all"),
+    ("restore-drill", "deploy.restore_drill"),
 ])
 def test_every_other_role_refuses_as_not_wired(role, option, caplog) -> None:
     assert deployment.main([role]) != 0
@@ -250,11 +249,11 @@ def test_a_new_installation_then_a_second_run_that_changes_nothing(install) -> N
     assert install.snapshot() == before
     _supported_rights(install)
 
-    # Compose starts what serves only after the step, and each says it is not wired.
+    # Compose starts what serves only after the step; without a configuration file it says so.
     _ok(install.compose("up", "-d", "api"))
     for attempt in range(60):
         logs = install.compose("logs", "api").stdout
-        if "deploy.roles.api" in logs:
+        if "kazsocial.toml" in logs:
             break
         assert attempt < 59, logs
         time.sleep(1)
