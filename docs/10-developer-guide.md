@@ -1536,6 +1536,10 @@ clears one object:
           and external_id = NEW.external_id;
 ```
 
+Give each table `created_at` and `updated_at`, and the second its trigger
+(`before update ... execute function kazsocial_touch_updated_at()`), as the
+starter does.
+
 A private interaction kind is a row in `conv_private_kinds`. The copy
 command replaces `00000000-0000-7000-8000-00000000f101` with a new uuid.
 The check refuses a uuid another installed module already inserts. The
@@ -1558,6 +1562,10 @@ core does the erasing and the holding.
 | The owner withdrew consent | Raise `kazsocial.kernel.errors.ConsentWithdrawn(message)` from `fetch_new`, a send or `reconcile`. An operator calls `runtime.host.erase_account(ctx, account_id)`. | For `ConsentWithdrawn`: the connection is closed for good, staff are told, and what was stored is erased as above. Connecting again makes a new account. |
 | Content may be kept only so long | Set `CONTENT_MAX_AGE = timedelta(days=30)` on your adapter class. | Clears the words of older messages and what was made from them by itself. |
 | A person must approve what goes out | From `check`, return `FloorVerdict(floor_id, False, reason, needs_person=True)`. | The reply waits until a person approves it. |
+
+**A restored backup.** The erasure list is built from the database's catalogue,
+so your tables are in it and a module adds nothing. It needs each table to have
+a primary key, which the list refuses to go without.
 
 **Withdrawn consent.** Raise `ConsentWithdrawn` only when the platform itself
 says the owner took the consent back. A token that expired, or any answer that
