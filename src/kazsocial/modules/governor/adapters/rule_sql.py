@@ -609,7 +609,7 @@ async def raise_escalation(adapter, ctx, escalation: Escalation):
             "insert into escalations (id, tenant_id, workspace_id, account_id, rule_id, trigger, "
             "state, reason, person_id, interaction_id) values (%s, %s, "
             "kazsocial_account_workspace(%s, %s), %s, %s, %s, 'open', %s, %s, %s)",
-            (escalation.id, ctx.tenant_id, escalation.account_id, ctx.tenant_id, escalation.account_id,
+            (escalation.id, ctx.tenant_id, ctx.tenant_id, escalation.account_id, escalation.account_id,
              escalation.rule_id, escalation.trigger.value, escalation.reason, escalation.person_id,
              escalation.interaction_id),
         )
