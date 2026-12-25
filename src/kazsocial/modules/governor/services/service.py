@@ -18,7 +18,9 @@ from kazsocial.kernel.context import ActorKind, Context
 from kazsocial.kernel.errors import ConfigError, NotWired, PolicyRefused, not_wired
 from kazsocial.kernel.ids import MemberId, WorkspaceId, new_id
 from kazsocial.kernel.paging import PageOf, PageRequest
-from kazsocial.modules.conversations.ports import ConnectedAccountId, ConversationStorePort, DraftId, DraftVersion
+from kazsocial.modules.conversations.ports import (
+    ConnectedAccountId, ConversationStorePort, DraftId, DraftVersion,
+)
 from kazsocial.modules.governor.ports import (
     ApprovalBridgePort,
     ApprovalPolicy,
