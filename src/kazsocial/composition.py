@@ -65,6 +65,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import importlib
 import json
 import logging
 import re
@@ -145,6 +146,7 @@ from kazsocial.modules.runtime.services.jobs import JobRunner, JobSchedule, disc
 from kazsocial.kernel import loader
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.i18n import Locale
+from kazsocial.kernel.options import Status
 from kazsocial.kernel.registry import registries_at_start
 from kazsocial.modules.audit.adapters.audit import PostgresAuditLog
 from kazsocial.modules.audit.services.service import AuditService
@@ -186,7 +188,7 @@ from kazsocial.modules.models.ports import (
     ModelRouteId,
     ModelTarget,
 )
-from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
+from kazsocial.modules.profiles.services.profiles import add_module, apply_profile, load_registered
 from kazsocial.modules.runtime.ports import NetworkWebhookReply
 from kazsocial.modules.security.adapters.rate_limit import InProcessRateLimiter
 from kazsocial.modules.security.adapters.vault import BuiltinVault
@@ -1681,6 +1683,36 @@ async def _add_bot(args, secret, show, vault, runtime, ctx) -> None:
     show(code.code)
 
 
+async def _turn_on(config: Mapping, module_id: str, ctx: Context) -> None:
+    """Turn a platform's module on for the organisation, with its wired options.
+
+    No profile turns a messaging platform on. The database runs the change as its
+    owner and has the last word; the same call again writes nothing.
+    """
+    modules = tuple(loader.find_modules())
+    package = next(module.package for module in modules if module.id == module_id)
+    wired = tuple(
+        option.id for option in importlib.import_module(f"{package}.options").OPTIONS
+        # The floors are on by themselves.
+        if option.status is Status.WIRED and ".floor." not in option.id
+    )
+    owner = PostgresMigrator(_dsn_config(config, owner=True))
+    tenant = str(ctx.tenant_id)
+    read = {
+        name: await owner.fetch_text(f"select {name}('{UUID(tenant)}'::uuid)::text")
+        for name in (
+            "kazsocial_tenant_settings_json", "kazsocial_tenant_option_choices_json")
+    }
+    statements: list[str] = []
+    add_module(
+        module_id, load_registered(modules), modules, registries_at_start(modules), tenant,
+        statements.append, options_on=wired,
+        query=lambda sql: next(text for name, text in read.items() if name in sql),
+    )
+    for statement in statements:
+        await owner.execute(statement)
+
+
 async def _add_account(config, args, ask, secret, show, vault, runtime, ctx) -> None:
     network = _given(args, "network")
     public = str(config.get("public_url", "")).rstrip("/")
@@ -1688,6 +1720,10 @@ async def _add_account(config, args, ask, secret, show, vault, runtime, ctx) -> 
         raise ConfigError(_say(
             "X cannot be connected yet: no X client factory is built, so X is off.",
             "لا يمكن ربط X بعد: لم يُبن مصنع عميل X، فوحدة X متوقفة."))
+    if network not in ("instagram", "messenger", "whatsapp"):
+        raise ConfigError(_say("--network is instagram, messenger, whatsapp or x.",
+                               "‏--network هو instagram أو messenger أو whatsapp أو x."))
+    await _turn_on(config, f"networks.{network}", ctx)
     if network in ("instagram", "messenger"):
         adapter = runtime.registry.network(f"{network}.network")
         start = await adapter.start_connect(ctx, ctx.workspace_id, f"{public}/connected")
@@ -1701,24 +1737,37 @@ async def _add_account(config, args, ask, secret, show, vault, runtime, ctx) -> 
             raise ConfigError(_say("That address does not answer this sign-in.",
                                    "هذا العنوان لا يخص تسجيل الدخول هذا."))
         account = await adapter.finish_connect(ctx, state, code)
-    elif network == "whatsapp":
+    else:
         phone, business = _given(args, "phone-id"), _given(args, "messaging-id")
         handle = _given(args, "handle")
-        ref = await vault.put(
-            ctx, f"whatsapp/{phone}/{new_id()}",
-            SecretValue(secret("Access token / رمز الوصول: ")), purpose="network.token")
+
+        async def keep(name: str, prompt: str):
+            path = args.get(f"{name}-file")
+            value = _secret_file(path) if path else ask(prompt)
+            if not value:
+                raise ConfigError(_say("Nothing was given.", "لم يُعط شيء."))
+            return await vault.put(
+                ctx, f"whatsapp/{phone}/{name}/{new_id()}", SecretValue(value),
+                purpose="network.webhook" if name != "secret" else "network.token")
+
+        ref = await keep("secret", "Access token / رمز الوصول: ")
+        signing = await keep("app-secret", "App secret / سر التطبيق: ")
+        challenge = await keep("verify-token", "Verify token / رمز التحقق: ")
         saved = await runtime.store.save_account(ctx, ConnectedAccount(
             id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
             network=NetworkId("whatsapp.network"), external_id=phone, handle=handle,
             status=AccountStatus.CONNECTED, connected_at=datetime.now(timezone.utc),
-            reply_window=ReplyWindow.TIMED))
+            reply_window=ReplyWindow.TIMED, webhook_secret_ref=signing.id,
+            webhook_challenge_ref=challenge.id))
         await runtime.registry.network("whatsapp.network").save_account_details(
             ctx, saved, business, ref)
         account = await runtime.store.get_account(ctx, saved)
-    else:
-        raise ConfigError(_say("--network is instagram, messenger, whatsapp or x.",
-                               "‏--network هو instagram أو messenger أو whatsapp أو x."))
     show(_say(f"Account connected: {account.handle}", f"رُبط الحساب: {account.handle}"))
+    key = await runtime.host.open_webhook(ctx, account.id)
+    show(_say(
+        "Register this callback address at Meta and subscribe to messages. It is shown once:",
+        "سجّل عنوان الاستدعاء هذا لدى ميتا واشترك في الرسائل. يظهر مرة واحدة:"))
+    show(f"{public}/v1/hooks/x/{key}")
 
 
 async def _work(runtime: Runtime, stop) -> None:
