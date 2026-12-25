@@ -580,6 +580,11 @@ def test_the_starter_deletion_passes_on_postgres() -> None:
         "insert into conv_accounts (id, tenant_id, workspace_id, network, "
         "external_id, handle, connected_at) values "
         f"('{account}', '{tenant}', '{workspace}', 'place.network', 'ext', 'place', now());\n"
+        # A copy is of a stored message.
+        "insert into conv_interactions (id, tenant_id, account_id, network, kind, external_id, "
+        "visibility, occurred_at, received_at) values (gen_random_uuid(), "
+        f"'{tenant}', '{account}', 'place.network', 'conversations.mention', 'seed', 'public', "
+        "now(), now());\n"
         "insert into place_notes (id, tenant_id, account_id, external_id, body) values ("
         "'00000000-0000-7000-8000-0000000000d1', "
         f"'{tenant}', '{account}', 'seed', 'note');\n"
