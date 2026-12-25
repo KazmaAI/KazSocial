@@ -153,5 +153,8 @@ The six cases of `tests/test_whole_path.py` were read through approval, sending,
 erasure and the unknown outcome; no fault was found there. Intake and the publication's own
 statements rest on the older tests. No test was run.
 
-Open: nothing binds a log's tenant and trace where work starts; `api/reads.py` still reads drafts
-itself (staff-accounts). Operator-7 points 4 (in part) and 5 (the file split) were dropped.
+Then composed: the draft service's flows, the web's remaining parts, the lent parts and host for
+outside modules' jobs, the full webhook address, and the link check's database. No test was added.
+
+Open: nothing binds a log's tenant and trace where work starts; the two guides' "`build_runtime`
+does not yet" sentences are not removed. Operator-7 point 5 (the file split) was dropped.
