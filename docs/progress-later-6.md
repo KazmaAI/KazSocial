@@ -1,19 +1,15 @@
 # later-6
 
-Instagram's public reply names `conversations.reply` again. A gate rejects an import that hides a name brought from another place.
+The real pinned-client transport test no longer shares one short deadline. A busy machine can connect before a case that must finish is judged, and the timeout still expires only after the request has left.
 
 ## What was built
 
-- `REPLY` from the conversations ports is imported as `CONVERSATIONS_REPLY`. Instagram's own `REPLY` (`instagram_reply`) stays the key of a mention extra.
-- A scan of every module-level name in `src` found two more that were bound twice, with two meanings. The circuit's allowed modes stay the set `_MODES`; the labels are `_MODE_WORDS`. The channel connect handler is no longer covered by the side-effect import of `kazsocial.api.connect` (`_connect_routes`).
-- `tests/test_gates.py` rejects a module-level import in `src/kazsocial` that hides a name an earlier import brought from another place. A made-up file is the sample. The same place, an import inside a function, and the two sides of an if are not that mistake.
-- Earlier on this branch: a private reply and a direct message share one helper, and the permit is read first.
+- `tests/test_runtime_repair.py`: refused, reset, truncated, oversized and redirect use a 10 second deadline. The timeout case uses the same 10 seconds, which is long enough to connect and begin the headers on a busy PC. The server then waits one second past that deadline, so the wait grows with it and the answer comes later. Every case but refused asserts that the server received the body. No other real-client test in this file had a deadline under 5 seconds.
+- Earlier on this branch: Instagram's public reply names `conversations.reply` again, and a gate rejects an import that hides a name brought from another place.
 
 ## What holds
 
-- `tests/test_gates.py`: 39 passed.
-- `tests/test_send_path.py`: 17 passed.
-- `tests/test_instagram_network.py`: 11 passed. `tests/test_messenger_network.py`: 11 passed. `tests/test_whatsapp_network.py`: 33 passed. `tests/test_meta_networks.py`: 7 passed. `tests/test_x_client_network.py`: 35 passed.
+- `test_a_real_transport_failure_records_an_honest_outcome`: 6 passed, five times, each time with a second copy running beside it (about 40 to 52 seconds a run).
 - The structure rules checked 26 and named none of this change.
 
 ## Still open

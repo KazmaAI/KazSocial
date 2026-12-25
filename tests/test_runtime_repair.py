@@ -7469,15 +7469,22 @@ async def _serve(handler):
 
 
 _HTTP_FAILURES = ("refused", "reset", "timeout", "truncated", "oversized", "redirect")
+# A case that must finish keeps this. A busy PC meets it. Only "timeout" is
+# meant to run out, and only after the headers have begun to leave.
+_HTTP_KEEP_S = 10.0
+# Long enough to connect and begin the headers on a busy PC. The server
+# answers later than this whole deadline, and its wait grows with it.
+_HTTP_TIMEOUT_S = 10.0
 
 
 class _HttpSender:
     """A network adapter whose send goes through PinnedHttpClient to a local server."""
 
-    def __init__(self, floors, url: str, *, follow: bool = False) -> None:
+    def __init__(self, floors, url: str, *, follow: bool = False, timeout_s: float) -> None:
         self._floors = floors
         self._url = url
         self._follow = follow
+        self._timeout_s = timeout_s
         self.calls = 0
 
     async def check(self, ctx, proposed):
@@ -7492,15 +7499,38 @@ class _HttpSender:
         self.calls += 1
         await PinnedHttpClient().request(ctx, OutboundRequest(
             "POST", self._url, allow_http=True, allow_private=True,
-            timeout_s=0.2, max_bytes=1024, body=b"hello",
+            timeout_s=self._timeout_s, max_bytes=1024, body=b"hello",
             follow_checked_redirects=self._follow,
         ))
         return EffectResult(Outcome.DONE, content.extras["effect_id"])
 
 
-async def _http_handler(name: str):
+async def _read_http_request(reader) -> bytes:
+    """The request that arrived, headers and body, or what was left if it broke."""
+    data = bytearray()
+    while b"\r\n\r\n" not in data:
+        chunk = await reader.read(65536)
+        if not chunk:
+            return bytes(data)
+        data.extend(chunk)
+    head, _, body = bytes(data).partition(b"\r\n\r\n")
+    expected = 0
+    for line in head.split(b"\r\n")[1:]:
+        if line.lower().startswith(b"content-length:"):
+            expected = int(line.split(b":", 1)[1].strip() or b"0")
+    while len(body) < expected:
+        chunk = await reader.read(65536)
+        if not chunk:
+            break
+        body += chunk
+    return head + b"\r\n\r\n" + body
+
+
+async def _http_handler(name: str, received: list[bytes], *, wait_s: float = 0.0):
     async def handler(reader, writer):
-        await reader.read(65536)
+        request = await _read_http_request(reader)
+        if request.startswith(b"POST ") and b"\r\n\r\n" in request:
+            received.append(request)
         if name == "reset":
             import socket
             import struct
@@ -7510,7 +7540,7 @@ async def _http_handler(name: str):
             writer.close()
             return
         if name == "timeout":
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(wait_s)
             writer.close()
             return
         if name == "truncated":
@@ -7543,19 +7573,25 @@ def test_a_real_transport_failure_records_an_honest_outcome(
 
     A refused connection is proven not sent. Everything after the request left,
     including a reset, a timeout, a truncated or oversized response, and a
-    redirect to a refused address, is unknown and keeps the slot.
+    redirect to a refused address, is unknown and keeps the slot. Only the
+    timeout is given a deadline that runs out, and the server already has the
+    request by then. Every other case keeps a deadline a busy machine can meet.
     """
     run(_http_transport_cell(ready, name))
 
 
 async def _http_transport_cell(ready: SimpleNamespace, name: str) -> None:
+    received: list[bytes] = []
+    deadline = _HTTP_TIMEOUT_S if name == "timeout" else _HTTP_KEEP_S
+    # One second past the whole deadline, so a longer deadline still loses.
+    wait_s = deadline + 1.0 if name == "timeout" else 0.0
     server = None
     if name == "refused":
-        probe, port = await _serve(await _http_handler("reset"))
+        probe, port = await _serve(await _http_handler("reset", received))
         probe.close()
         await probe.wait_closed()
     else:
-        server, port = await _serve(await _http_handler(name))
+        server, port = await _serve(await _http_handler(name, received, wait_s=wait_s))
     try:
         world = await _delivery_world(ready, f"http-{name}", hold=False)
         floors = tuple(
@@ -7564,6 +7600,7 @@ async def _http_transport_cell(ready: SimpleNamespace, name: str) -> None:
         )
         sender = _HttpSender(
             floors, f"http://127.0.0.1:{port}/send", follow=name == "redirect",
+            timeout_s=deadline,
         )
         world.flows._network = sender
         _run_id, result = await world.flows._send(
@@ -7572,6 +7609,8 @@ async def _http_transport_cell(ready: SimpleNamespace, name: str) -> None:
         )
         expected = Outcome.REFUSED if name == "refused" else Outcome.UNKNOWN
         assert result.outcome is expected, name
+        if name != "refused":
+            assert any(b"hello" in item for item in received), name
         assert await ready.migrator.fetch_text(
             "select status from effect_journal "
             f"where target = '{world.account_id}' order by created_at desc limit 1"
