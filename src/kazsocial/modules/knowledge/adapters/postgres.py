@@ -414,6 +414,27 @@ class PostgresKnowledgeStore(Adapter, KnowledgeStorePort, KnowledgeIndexPort, Er
 
         await self._run(ctx, work)
 
+    async def files_to_remove(self, ctx: Context, limit: int) -> tuple[str, ...]:
+        async def work(session):
+            # Touching the rows sends one that keeps failing to the back of the line.
+            rows = await session.fetch_all(
+                "update kb_file_deletions set updated_at = now() where tenant_id = %s and id in ("
+                "select q.id from kb_file_deletions q where q.tenant_id = %s and not exists ("
+                "select 1 from kb_document_versions v where v.tenant_id = q.tenant_id "
+                "and v.media_key = q.media_key) order by q.updated_at, q.id limit %s) "
+                "returning media_key", (ctx.tenant_id, ctx.tenant_id, max(0, limit)))
+            return tuple(row["media_key"] for row in rows)
+
+        return await self._run(ctx, work)
+
+    async def file_gone(self, ctx: Context, media_key: str) -> None:
+        async def work(session):
+            await session.execute(
+                "delete from kb_file_deletions where tenant_id = %s and media_key = %s",
+                (ctx.tenant_id, media_key))
+
+        await self._run(ctx, work)
+
     async def expiring(self, ctx: Context, before: datetime) -> tuple[DocumentRef, ...]:
         async def work(session):
             ws = ctx.workspace_id
