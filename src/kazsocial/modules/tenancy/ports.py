@@ -476,8 +476,9 @@ class OrgStore(Port):
         *,
         org_unit_id: OrgUnitId | None = None,
         archived: bool = False,
+        viewer: MemberId | None = None,
     ) -> PageOf[Workspace]:
-        """The organisation's workspaces."""
+        """The organisation's workspaces. With a *viewer*, those that member may see."""
 
     @abstractmethod
     async def update_workspace(

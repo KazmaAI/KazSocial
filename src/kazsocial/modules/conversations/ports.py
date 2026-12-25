@@ -1117,8 +1117,10 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def accounts(
         self, ctx: Context, workspace_id: WorkspaceId | None, network: NetworkId | None,
+        viewer: MemberId | None = None,
     ) -> tuple[ConnectedAccount, ...]:
-        """The connected accounts, of one workspace or network, or all of them."""
+        """The connected accounts, of one workspace or network, or all of them. With a
+        *viewer*, those that member may see."""
 
     @abstractmethod
     async def set_account_status(
