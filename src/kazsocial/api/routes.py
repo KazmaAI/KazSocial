@@ -601,6 +601,13 @@ EXTRA_ROUTES: tuple[Route, ...] = (
     _x(PATCH, "api-keys/{id}", "api_key.manage", "identity", "Change an API key", "تعديل مفتاح واجهة برمجية"),
     _x(PATCH, "me/api-keys/{id}", "api_key.own", "me",
        "Change a personal API key", "تعديل مفتاح واجهة برمجية شخصي"),
+    _x(GET, "setup", "settings.view", "tenancy", "What is still to set up", "ما بقي من الإعداد"),
+    _x(GET, "settings/definitions", "settings.view", "tenancy",
+       "What each setting means", "معنى كل إعداد"),
+    _x(POST, "moderation/try", "moderation.view", "moderation",
+       "Try a text against the checks", "تجربة نص على الفحوص"),
+    _x(POST, "privacy/consents/lookup", "privacy.view", "privacy",
+       "One person's consents", "موافقات شخص واحد"),
 )
 
 #: Every route of the API.

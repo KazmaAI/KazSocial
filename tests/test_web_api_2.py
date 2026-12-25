@@ -11,7 +11,7 @@ import pytest
 
 from kazsocial.api.reads import Reads
 from kazsocial.kernel.context import Actor, ActorKind, Context
-from kazsocial.kernel.errors import DeliveryUnknown, NotPermitted, PolicyRefused
+from kazsocial.kernel.errors import ConfigError, DeliveryUnknown, PolicyRefused
 from kazsocial.kernel.options import Status
 from kazsocial.modules.channels.services.service import ChannelService
 from kazsocial.modules.governor.ports import (
@@ -163,19 +163,32 @@ def test_a_web_approval_needs_the_drafts_version_in_if_match() -> None:
 
 
 def test_the_web_never_reads_or_edits_a_draft_without_the_right() -> None:
-    async def may(ctx, member_id, permission, workspace_id):
-        return False
+    """The draft service asks the right; without it the draft is not stored."""
+    touched: list = []
 
-    class Conversations:
-        async def get_draft(self, ctx, draft_id):
-            return SimpleNamespace(id=draft_id, account_id=uuid4())
+    class Drafts:
+        async def get(self, ctx, draft_id):
+            raise ConfigError("The draft is not stored. غير مخزن: draft.")
 
-        async def get_account(self, ctx, account_id):
-            return SimpleNamespace(workspace_id=uuid4())
+        async def versions(self, ctx, draft_id):
+            touched.append("read")
+
+        async def edit(self, ctx, version):
+            touched.append("edit")
+
+    class Approvals:
+        async def revise(self, ctx, draft_id, text, *, expected_version):
+            touched.append("revise")
 
     async def scenario() -> None:
-        with pytest.raises(NotPermitted):
-            await Reads(may, conversations=Conversations()).draft(CTX, uuid4())
+        app = _app(drafts=Drafts(), approvals=Approvals())
+        path = f"/v1/drafts/{uuid4()}"
+        status, _, body = await _call(app, "GET", path)
+        assert status == 404 and "versions" not in body
+        status, _, _ = await _call(
+            app, "PATCH", path, {"text": "made up", "language": "en"},
+            headers=[("if-match", '"1-drafting"')])
+        assert status == 404 and touched == []
 
     run(scenario())
 

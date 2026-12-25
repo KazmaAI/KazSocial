@@ -973,6 +973,46 @@ class FlowService:
         _run_id, result = await self._execute(ctx, record)
         return result
 
+    async def submit_reply(self, ctx: Context, draft_id: DraftId) -> UUID:
+        """Ask for approval of a member's reply; it is sent when approved.
+
+        The same path as every reply, always asking a person's policy. The
+        caller has checked the member's right over the draft. The result is the
+        approval request's id, or the run's while no desk could open one.
+        """
+        member = _member(ctx)
+        if member is None:
+            raise PolicyRefused(
+                "Only a member submits a draft. لا يرسل المسودة للاعتماد إلا عضو.",
+                policy_id="flows.member",
+            )
+        await self._require_active(ctx)
+        draft = await self._conversations.get_draft(ctx, draft_id)
+        if draft.in_reply_to is None:
+            raise PolicyRefused(
+                "A new post cannot be sent yet: only a reply can. "
+                "لا يمكن إرسال منشور جديد بعد، الردود فقط.",
+                policy_id="flows.post",
+            )
+        interaction = await self._conversations.get_interaction(ctx, draft.in_reply_to)
+        self._refuse_closed(await self._closed_person(ctx, interaction))
+        await self._refuse_while_waiting(ctx, interaction.id)
+        version = (await self._conversations.versions(ctx, draft_id))[-1]
+        matched = await self.match(ctx, interaction.id)
+        flow = await self._store.get_flow(ctx, matched[0]) if matched else None
+        record = await self._record(
+            ctx, interaction, draft, version, flow, draft.action,
+            flow_action=(
+                "flows.send_private" if self._private_action(draft.action) else "flows.answer"
+            ),
+        )
+        record = replace(record, asked_by=member, approval_required=True)
+        run_id, result = await self._execute(ctx, record)
+        if not isinstance(result, ApprovalPending):
+            return run_id
+        state = await self._waiting(ctx, await self._store.get_run(ctx, run_id))
+        return state.request_id or run_id
+
     async def draft_from_brief(
         self, ctx: Context, account_id: ConnectedAccountId, brief: DraftBrief,
     ) -> DraftId:

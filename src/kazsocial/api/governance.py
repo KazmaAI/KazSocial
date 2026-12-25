@@ -12,7 +12,7 @@ from kazsocial.api.http import ApiError, Response, reply
 from kazsocial.api.library import _ask, gathered
 from kazsocial.kernel.ids import new_id
 from kazsocial.modules.audit.ports import AuditQuery
-from kazsocial.modules.behaviour.ports import Persona, Stance
+from kazsocial.modules.behaviour.ports import BrandVoice, Persona, Stance
 from kazsocial.modules.models.ports import (
     ChatMessage, ChatRequest, ContentPart, MessageRole, ModelRole, ModelRoute, ModelTarget, PartKind,
     UsageGrouping,
@@ -71,6 +71,12 @@ def _records(path: str, name: str, cls: type, allowed: tuple, service: str, save
     route("DELETE", path + "/{id}")(archive)
 
 
+_VOICE = (
+    "name", "guidelines", "preferred_words", "avoided_words", "examples", "emoji", "hashtags",
+    "approved_hashtags", "links", "link_allowlist", "signature", "occasion",
+)
+
+_records("brand-voices", "brand_voices", BrandVoice, _VOICE, "behaviour", "save_brand_voice")
 _records("personas", "personas", Persona, _PERSONA, "behaviour", "save_persona")
 _records("stances", "stances", Stance, _STANCE, "stances", "declare",
          mine=lambda r: {"declared_by": r.ctx.actor.id})
@@ -154,6 +160,14 @@ def _provider(found) -> dict:
     }
 
 
+async def _dated_model(deps, r, found, shown=None):
+    """With the version a change names."""
+    shown = found if shown is None else shown
+    if deps.model_admin is None:
+        return common.shown(shown)
+    return common.dated(shown, (await deps.model_admin.versions(r.ctx))[found.id])
+
+
 async def _providers(deps, r):
     return await _ask(deps, r, "model.view", "model_store", "providers")
 
@@ -163,9 +177,10 @@ async def providers(deps, r):
     return common.paged(r, [_provider(p) for p in await _providers(deps, r)])
 
 
-@route("GET", "models/providers/{id}")
+@route("GET", "models/providers/{id}", asks=("model.view",))
 async def provider(deps, r):
-    return reply(_provider(common.one(await _providers(deps, r), r.id())))
+    found = common.one(await _providers(deps, r), r.id())
+    return await _dated_model(deps, r, found, _provider(found))
 
 
 @route("POST", "models/providers/{id}/test")
@@ -192,9 +207,9 @@ async def model_routes(deps, r):
     return common.paged(r, await _model_routes(deps, r))
 
 
-@route("GET", "models/routes/{id}")
+@route("GET", "models/routes/{id}", asks=("model.view",))
 async def model_route(deps, r):
-    return common.shown(common.one(await _model_routes(deps, r), r.id()))
+    return await _dated_model(deps, r, common.one(await _model_routes(deps, r), r.id()))
 
 
 @route("GET", "models/budgets")

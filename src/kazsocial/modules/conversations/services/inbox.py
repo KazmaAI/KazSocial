@@ -46,14 +46,13 @@ _WORDS = 160
 #: What a row joins so that one read says who wrote, what and who has it.
 _ABOUT = (
     "left join conv_people p on p.tenant_id = n.tenant_id and p.id = i.person_id "
-    "left join members m on m.tenant_id = n.tenant_id and m.id = n.assignee_id "
 )
 #: Words only for a public message that was neither deleted nor erased.
 _SHOWN = (
     "n.*, i.visibility, i.deleted_on_network_at, i.source_erased_at, a.network, "
     "a.handle as account_handle, coalesce(nullif(p.display_name, ''), p.handle) as person_name, "
     "p.handle as person_handle, p.deleted_on_network_at as person_deleted, "
-    "m.display_name as assignee_name, "
+    "kazsocial_member_name(n.tenant_id, n.assignee_id) as assignee_name, "
     "case when i.visibility = 'public' and i.deleted_on_network_at is null "
     f"and i.source_erased_at is null then left(i.text, {_WORDS}) else '' end as words"
 )
@@ -259,6 +258,22 @@ class InboxService:
                 _about(row), private, tuple(sorted(messages, key=lambda m: (m.at, str(m.id)))),
                 drafts, publications,
             )
+
+        return await database.transaction(ctx, work)
+
+    async def message(self, ctx: Context, interaction_id: InteractionId) -> ThreadMessage:
+        """One message, such as the one a draft answers. A private one's reading is audited."""
+        database = access.database_of(self._database, "conversations.inbox.message")
+
+        async def work(session):
+            found = await self._interaction(session, ctx, interaction_id)
+            messages = await exchange.inbound(session, ctx, [interaction_id])
+            if found["visibility"] == "private":
+                await access.audit(
+                    session, ctx, found["workspace_id"], "private.read", "interaction",
+                    interaction_id,
+                )
+            return messages[0]
 
         return await database.transaction(ctx, work)
 
