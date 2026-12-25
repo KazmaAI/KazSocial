@@ -394,6 +394,12 @@ OPTIONS: tuple[Option, ...] = (
         'py:kazsocial.modules.moderation.ports:Check.THIRD_PARTY_CONVERSATION',
     ),
     Option(
+        'moderation.check.automation_undisclosed',
+        _M,
+        B('Moderation check: Does not say it is automated', 'فحص الإشراف: لا يذكر أنه آلي'),
+        'py:kazsocial.modules.moderation.ports:Check.AUTOMATION_UNDISCLOSED',
+    ),
+    Option(
         'moderation.check.abuse',
         _M,
         B('Moderation check: Abuse', 'فحص الإشراف: إساءة'),

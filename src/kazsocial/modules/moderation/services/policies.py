@@ -36,7 +36,14 @@ STRICTNESS: Final[tuple[ModerationAction, ...]] = (
 )
 
 
-def stricter(first: ModerationAction, second: ModerationAction) -> ModerationAction:
+def stricter(
+    first: ModerationAction, second: ModerationAction,
+    stage: ModerationStage = ModerationStage.INCOMING,
+) -> ModerationAction:
+    """The stricter of two. Incoming, a call for a person beats all. What goes
+    out stays refused when anything refuses it."""
+    if stage is not ModerationStage.INCOMING and ModerationAction.BLOCK in (first, second):
+        return ModerationAction.BLOCK
     return max(first, second, key=STRICTNESS.index)
 
 
@@ -69,6 +76,7 @@ class ModerationPolicyService:
 
     async def save_policy(self, ctx: Context, policy: ModerationPolicy) -> ModerationPolicyId:
         """Add or change a policy."""
+        ctx.require("moderation.manage")
         return await self._store.save_policy(ctx, policy)
 
     async def decide(
@@ -92,10 +100,10 @@ class ModerationPolicyService:
                     ModerationAction.ESCALATE if rule.action is ModerationAction.ESCALATE
                     else ModerationAction.REQUIRE_APPROVAL
                 )
-                action = stricter(action, held)
+                action = stricter(action, held, policy.stage)
                 reasons.append(Bilingual(f"Could not tell: {title.en}", f"تعذّر الحكم: {title.ar}"))
             elif max(scores) >= rule.threshold:
-                action = stricter(action, rule.action)
+                action = stricter(action, rule.action, policy.stage)
                 reasons.append(title)
         return ModerationVerdict(
             action, results, None if policy.id == NO_POLICY else policy.id,
