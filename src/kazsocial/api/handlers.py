@@ -75,6 +75,7 @@ class Deps:
     holds: object = None
     retention: object = None
     behaviour_store: object = None
+    occasions: object = None
     behaviour: object = None
     stances: object = None
     audit: object = None

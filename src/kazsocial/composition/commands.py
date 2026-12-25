@@ -44,6 +44,7 @@ from kazsocial.modules.tenancy.adapters.tenancy_flags import BuiltinFeatureFlags
 from kazsocial.modules.identity.services.sessions import SessionService
 from kazsocial.modules.privacy.services.holds import LegalHoldService
 from kazsocial.modules.behaviour.adapters.behaviour_store import PostgresBehaviourStore
+from kazsocial.modules.behaviour.services.occasions import OccasionService
 from kazsocial.modules.moderation.adapters.store import PostgresModerationStore
 from kazsocial.modules.tenancy.services.org import OrgService
 from kazsocial.modules.tenancy.services.settings import SettingsService
@@ -344,6 +345,8 @@ def _screen_parts(
         "privacy_store": store, "subjects": privacy.get("requests"),
         "consent": privacy.get("consent"), "retention": privacy.get("retention"),
         "holds": None if store is None else LegalHoldService(store),
+        # Writing needs the store alone, not the calendar's expectations.
+        "occasions": OccasionService((), PostgresBehaviourStore(base)),
         "behaviour_store": PostgresBehaviourStore(base), "behaviour": behaviour.get("profile"),
         "stances": behaviour.get("stances"), "audit": runtime.audit,
         "model_store": PostgresModelStore(base), "gateway": runtime.models,

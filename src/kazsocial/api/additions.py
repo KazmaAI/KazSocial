@@ -12,7 +12,6 @@ from kazsocial.api.http import reply
 from kazsocial.api.library import _ask
 from kazsocial.kernel.i18n import Bilingual
 from kazsocial.modules.behaviour.ports import Occasion
-from kazsocial.modules.behaviour.services.occasions import OccasionService
 
 
 @route("POST", "knowledge/approved-answers/from-correction")
@@ -44,11 +43,6 @@ async def _day(deps, r):
     return common.one(await _days(deps, r), r.id())
 
 
-def _written(deps, r) -> OccasionService:
-    """Writing needs the store alone; the calendar's expectations are not asked for here."""
-    return OccasionService((), _need(deps, r, "behaviour_store"))
-
-
 async def _day_version(deps, r) -> str:
     return common.tag(await _day(deps, r))
 
@@ -65,13 +59,13 @@ async def day(deps, r):
 
 @route("POST", "occasions", asks=_CHANGE)
 async def add_day(deps, r):
-    service = _written(deps, r)
+    service = _need(deps, r, "occasions")
     return reply({"id": await service.confirm(r.ctx, build(Occasion, r.json(), _DAY))}, 201)
 
 
 @route("PATCH", "occasions/{id}", version=_day_version, asks=_CHANGE)
 async def change_day(deps, r):
-    service = _written(deps, r)
+    service = _need(deps, r, "occasions")
     changes = fields(Occasion, r.json(), _DAY)
     await service.change(r.ctx, replace(await _day(deps, r), **changes))
     return reply()
@@ -79,7 +73,7 @@ async def change_day(deps, r):
 
 @route("DELETE", "occasions/{id}", version=_day_version, asks=_CHANGE)
 async def remove_day(deps, r):
-    service = _written(deps, r)
+    service = _need(deps, r, "occasions")
     found = await _day(deps, r)
     await service.remove(r.ctx, found.id, found.version)
     return reply()
