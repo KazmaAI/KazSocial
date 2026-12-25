@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import signal
+import sys
 import threading
 from collections.abc import Mapping
 from dataclasses import replace
@@ -52,7 +53,9 @@ from kazsocial.modules.tenancy.services.settings import SettingsService
 from kazsocial.modules.identity.services.access import AuthzService
 from kazsocial.modules.tenancy.adapters.authz_engines import BuiltinRbacEngine
 from kazsocial.modules.tenancy.adapters.authz_postgres import PostgresAccessGovernance
+from kazsocial.modules.conversations.adapters.connect_attempts import PostgresConnectAttempts
 from kazsocial.modules.conversations.services.accounts import AccountConnectService
+from kazsocial.modules.tenancy.adapters.first_use import FirstOrganisation
 from kazsocial.kernel.errors import ConfigError, PolicyRefused
 from kazsocial.kernel.ids import TenantId, new_id
 from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
@@ -369,7 +372,8 @@ def _screen_parts(
         "subject_policies": SubjectPolicyService(runtime.policy_store, runtime.models),
         "x_records": runtime.x.get("records"),
         "account_connect": AccountConnectService(
-            runtime.registry, runtime.store, webhook_address, connected=on_connect(runtime)),
+            runtime.registry, runtime.store, webhook_address, connected=on_connect(runtime),
+            attempts=PostgresConnectAttempts(database)),
     }
 
 
@@ -445,10 +449,27 @@ def web_parts(config: Mapping) -> dict[str, object]:
             **config["mail"], "link_base": str(config["public_url"]), "secrets": vault,
             "users": users,
         })
+    modules = tuple(loader.find_modules())
+    owner_database = PostgresDatabase(_dsn_config(config, owner=True))
+    first = FirstOrganisation(
+        owner_database, profiles=frozenset(load_registered(modules)),
+        region=str(config.get("organisation", {}).get("residency_region") or ""))
+
+    async def prepared(tenant_id, profile_id) -> None:
+        await _install_profile(config, str(tenant_id), profile_id)
+
+    owner_passwords = Pbkdf2Passwords({"database": owner_database})
+
+    async def set_password(user_id, password) -> None:
+        await owner_passwords.set_password(user_id, password)
+
+    first.prepared = prepared
+    first.set_password = set_password
     return {
         **_screen_parts(
             runtime, database, vault, members, sessions, totp, tokens,
             network_hook(str(config["public_url"]))),
+        "first_use": first,
         "public_origin": f"{public.scheme}://{public.netloc}",
         "limiter": limiter, "sessions": sessions, "members": members,
         "may": _member_may(database),
@@ -714,6 +735,47 @@ async def _check(config, database, show) -> None:
     show(_say("The database answers.", "قاعدة البيانات تستجيب."))
 
 
+async def _install_profile(config, tenant: str, profile_id: str) -> None:
+    """The organisation's rules, after the row exists. The same step as first-org."""
+    modules = tuple(loader.find_modules())
+    registries = registries_at_start(modules)
+    profiles = load_registered(modules)
+    if profile_id not in profiles:
+        raise ConfigError(_say(
+            f"Profiles: {', '.join(sorted(profiles))}.",
+            f"الملفات: {', '.join(sorted(profiles))}."))
+    region = config.get("organisation", {}).get("residency_region")
+    supplied = {"privacy.residency.region": region} if region else None
+    statements: list[str] = []
+    apply_profile(
+        profiles[profile_id], profiles, modules, registries, tenant, statements.append,
+        supplied=supplied)
+    if statements:
+        await PostgresMigrator(_dsn_config(config, owner=True)).execute(statements[0])
+
+
+async def print_setup_code(config) -> None:
+    """Print the first-use code once, when no organisation exists. Not to the log."""
+    owner = PostgresDatabase(_dsn_config(config, owner=True))
+    try:
+        try:
+            code = await FirstOrganisation(owner).issue()
+        except Exception as exc:
+            raise ConfigError(_say(
+                f"The first-use code could not be prepared ({type(exc).__name__}).",
+                f"تعذر تجهيز رمز الاستخدام الأول ({type(exc).__name__}).")) from None
+    finally:
+        await owner.close()
+    if not code:
+        return
+    # The terminal only. A log line would keep the code.
+    sys.stdout.write(_say(
+        "First-use code, shown once. Open /sign-up and type it:",
+        "رمز الاستخدام الأول، يظهر مرة واحدة. افتح /sign-up واكتبه:") + "\n")
+    sys.stdout.write(code + "\n")
+    sys.stdout.flush()
+
+
 async def _first_organisation(config, args, show, database) -> None:
     name, email = _given(args, "name"), _given(args, "email")
     profile_id = args.get("profile") or "profiles.personal"
@@ -749,11 +811,13 @@ async def _first_organisation(config, args, show, database) -> None:
     owner = _dsn_config(config, owner=True)
     owner_database = PostgresDatabase(owner)
     try:
-        service = TenantService(
-            PostgresTenantStore({"database": owner_database}), None, None, None, None, None)
-        tenant = await service.provision(TenantRequest(
-            name=name, kind=kind, owner_email=email, name_ar=args.get("name-ar", ""),
-            default_locale=locale))
+        try:
+            tenant = await FirstOrganisation(owner_database).create_operator(TenantRequest(
+                name=name, kind=kind, owner_email=email, name_ar=args.get("name-ar", ""),
+                default_locale=locale))
+        except PolicyRefused:
+            raise ConfigError(_say(
+                "An organisation is already there.", "توجد جهة من قبل.")) from None
     finally:
         await owner_database.close()
     apply(str(tenant.id))

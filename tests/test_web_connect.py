@@ -21,7 +21,7 @@ from kazsocial.modules.conversations.ports import (
 )
 from kazsocial.modules.conversations.services.accounts import AccountConnectService
 from kazsocial.modules.effects.services.idempotency import IdempotencyService
-from kazsocial.modules.identity.ports import MemberStatus
+from kazsocial.modules.tenancy.ports import MemberStatus
 from kazsocial.modules.networks.instagram.adapters.network import InstagramNetwork
 from kazsocial.modules.networks.instagram.simulator import InstagramSimulator
 from kazsocial.modules.networks.messenger.adapters.network import MessengerNetwork
@@ -56,14 +56,16 @@ class _SignIn:
         self.expires_at = expires_at or (_AT + timedelta(minutes=10))
         self.finished: list = []
         self.state = "made-up-state"
+        self.workspace = None
 
     async def start_connect(self, ctx, workspace_id, redirect_uri):
+        self.workspace = workspace_id
         return ConnectStart(
             "http://127.0.0.1/signin", self.state, self.expires_at)
 
     async def finish_connect(self, ctx, state, code):
         self.finished.append((state, code))
-        return _account(workspace_id=ctx.workspace_id or uuid4())
+        return _account(workspace_id=self.workspace)
 
     async def disconnect(self, ctx, account_id):
         return None

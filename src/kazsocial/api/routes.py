@@ -131,6 +131,10 @@ EXTRA_ROUTES: tuple[Route, ...] = (
         rate=AUTH,
     ),
     _x(POST, "auth/sign-up", None, "auth", "Create an account", "إنشاء حساب", auth=PUBLIC, rate=AUTH),
+    _x(GET, "first-organisation", None, "auth", "Whether the first organisation can still be made",
+       "هل يمكن إنشاء الجهة الأولى بعد", auth=PUBLIC),
+    _x(POST, "first-organisation", None, "auth", "Make the first organisation and its owner",
+       "إنشاء الجهة الأولى ومالكها", auth=PUBLIC, rate=AUTH),
     _x(
         POST,
         "auth/verify-email",

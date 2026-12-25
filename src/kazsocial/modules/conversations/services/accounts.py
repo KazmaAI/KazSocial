@@ -14,6 +14,7 @@ import logging
 import secrets
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 from kazsocial.kernel.context import ActorKind, Context
 from kazsocial.kernel.errors import ConfigError, NotPermitted, PolicyRefused
@@ -33,6 +34,20 @@ logger = logging.getLogger(__name__)
 
 _CONNECT = "network_account.connect"
 _MANAGE = "network_account.manage"
+_CLAIM = {
+    "unknown": (
+        "The connect request is unknown or over. طلب الربط غير معروف أو منتهٍ.", "unknown"),
+    "other_member": (
+        "Another member started this sign-in. بدأ عضو آخر تسجيل الدخول هذا.", "other_member"),
+    "other_session": (
+        "Finish this sign-in in the browser session that started it. "
+        "أتمم تسجيل الدخول في جلسة المتصفح التي بدأته.",
+        "other_session"),
+    "used": (
+        "This sign-in was already used. استُخدم تسجيل الدخول هذا من قبل.", "used"),
+    "expired": (
+        "This sign-in has expired. انتهت صلاحية تسجيل الدخول هذا.", "expired"),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,12 +70,15 @@ class AccountConnectService:
         store: ConversationStorePort,
         open_webhook: Callable[[Context, ConnectedAccountId], Awaitable[str]],
         connected: Callable[[Context, ConnectedAccountId], Awaitable[None]] | None = None,
+        attempts=None,
     ) -> None:
         self.networks = networks
         self.store = store
         self.open_webhook = open_webhook
         #: Told of each account that connects; composition makes its first flows there.
         self.connected = connected
+        #: Binds a sign-in state to the member and the browser session. None: no browser.
+        self.attempts = attempts
 
     async def offered(self, ctx: Context) -> tuple[NetworkOffer, ...]:
         """The networks the organisation can use, from what each module declares."""
@@ -71,17 +89,27 @@ class AccountConnectService:
         ])
 
     async def start(
-        self, ctx: Context, network_id: NetworkId, workspace_id: WorkspaceId, redirect_uri: str
+        self, ctx: Context, network_id: NetworkId, workspace_id: WorkspaceId, redirect_uri: str,
+        *, session_id=None,
     ) -> ConnectStart:
         """The platform's sign-in page, for a network that has one."""
         adapter = self.networks.network(network_id)
         await self._note(ctx, _CONNECT, workspace_id, None, "account.connect_started")
-        return await adapter.start_connect(ctx, workspace_id, redirect_uri)
+        begun = await adapter.start_connect(ctx, workspace_id, redirect_uri)
+        await self._remember(ctx, begun, session_id)
+        return begun
 
     async def finish(
-        self, ctx: Context, network_id: NetworkId, workspace_id: WorkspaceId, state: str, code: str
+        self, ctx: Context, network_id: NetworkId, workspace_id: WorkspaceId, state: str, code: str,
+        *, session_id=None,
     ) -> Connected:
-        """After the sign-in page. A new account gets its webhook address."""
+        """After the sign-in page. A new account gets its webhook address.
+
+        From a browser, only the member and the session that began it, once,
+        before it expires. Anything else stores nothing.
+        """
+        if session_id is not None:
+            await self._claimed(ctx, state, session_id)
         adapter = self.networks.network(network_id)
         await self._note(ctx, _CONNECT, workspace_id, None, "account.connect_finishing")
         before = {a.id for a in await self.store.accounts(ctx, None, network_id)}
@@ -124,9 +152,31 @@ class AccountConnectService:
         if self.connected is not None:
             await self.connected(ctx, account_id)
 
+    async def _remember(self, ctx: Context, begun: ConnectStart, session_id) -> None:
+        """Keep who began this sign-in. No browser: nothing extra is kept."""
+        if session_id is None:
+            return
+        if self.attempts is None or ctx.actor.kind is not ActorKind.MEMBER or not begun.state:
+            raise ConfigError(
+                "This sign-in cannot be finished from the browser. "
+                "لا يمكن إتمام تسجيل الدخول هذا من المتصفح.")
+        await self.attempts.begin(
+            ctx, begun.state, ctx.actor.id, session_id, begun.expires_at)
+
+    async def _claimed(self, ctx: Context, state: str, session_id) -> None:
+        if self.attempts is None or ctx.actor.kind is not ActorKind.MEMBER:
+            raise ConfigError(
+                "This sign-in cannot be finished from the browser. "
+                "لا يمكن إتمام تسجيل الدخول هذا من المتصفح.")
+        word = await self.attempts.claim(
+            ctx, state, ctx.actor.id, session_id, datetime.now(timezone.utc))
+        if word != "ok":
+            message, name = _CLAIM.get(word, _CLAIM["unknown"])
+            raise PolicyRefused(message, policy_id=f"conversations.connect.{name}")
+
     async def renew(
         self, ctx: Context, account_id: ConnectedAccountId, *, token: str = "",
-        redirect_uri: str = "",
+        redirect_uri: str = "", session_id=None,
     ) -> ConnectStart | None:
         """A new token: given, or through the sign-in page again. Not for a
         connection closed by withdrawn consent, which is connected afresh."""
@@ -135,7 +185,9 @@ class AccountConnectService:
         adapter = self.networks.network(account.network)
         await self._note(ctx, _MANAGE, account.workspace_id, account_id, "account.renewal_started")
         if not token:
-            return await adapter.start_connect(ctx, account.workspace_id, redirect_uri)
+            begun = await adapter.start_connect(ctx, account.workspace_id, redirect_uri)
+            await self._remember(ctx, begun, session_id)
+            return begun
         await adapter.renew_token(ctx, account_id, token)
         await self._note(ctx, _MANAGE, account.workspace_id, account_id, "account.renewed")
         return None

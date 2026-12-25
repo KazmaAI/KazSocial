@@ -31,7 +31,7 @@ calling it raises `NotWired`.
 | audit | 22 | 10 | 12 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
-| ui | 191 | 50 | 141 |
+| ui | 191 | 51 | 140 |
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 87 | 4 | 83 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 24 | 581 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2852** | **718** | **2134** |
+| **all** | **2852** | **719** | **2133** |
 
 ## core
 
@@ -1651,7 +1651,7 @@ calling it raises `NotWired`.
 | `ui.page.siem` | Forwarding to the SIEM | إرسال الأحداث إلى نظام SIEM | stub | `py:kazsocial.ui.pages:Pages.siem` |
 | `ui.page.sign_in` | Sign in | تسجيل الدخول | wired | `py:kazsocial.ui.pages:Pages.sign_in` |
 | `ui.page.sign_in_security` | Sign-in and security | الدخول والأمان | stub | `py:kazsocial.ui.pages:Pages.sign_in_security` |
-| `ui.page.sign_up` | Sign up | إنشاء حساب | stub | `py:kazsocial.ui.pages:Pages.sign_up` |
+| `ui.page.sign_up` | Sign up | إنشاء حساب | wired | `py:kazsocial.ui.pages:Pages.sign_up` |
 | `ui.page.sso` | Single sign-on and directories | الدخول الموحّد والأدلة | stub | `py:kazsocial.ui.pages:Pages.sso` |
 | `ui.page.stances` | Stances and subjects | المواقف والمواضيع | stub | `py:kazsocial.ui.pages:Pages.stances` |
 | `ui.page.stop_all` | Stop-all panel | لوحة الإيقاف الشامل | wired | `py:kazsocial.ui.pages:Pages.stop_all` |

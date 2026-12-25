@@ -182,6 +182,7 @@ TABLES: dict[str, TableInfo] = {
     "conv_edit_ids": _t("conversations", D.NETWORK_CONTENT),
     "conv_platform_notes": _t("conversations", D.CONNECTED_ACCOUNTS),
     "conv_message_templates": _t("conversations", D.NETWORK_CONTENT),
+    "conv_connect_attempts": _t("conversations", D.CONNECTED_ACCOUNTS),
     "instagram_account_details": _t("instagram", D.CONNECTED_ACCOUNTS),
     "whatsapp_account_details": _t("whatsapp", D.CONNECTED_ACCOUNTS),
     "messenger_account_details": _t("messenger", D.CONNECTED_ACCOUNTS),
@@ -263,10 +264,14 @@ TABLES: dict[str, TableInfo] = {
     "flow_holds": _t("flows", D.FLOWS),
     "plugin_installations": _t("plugins", D.PLUGINS),
     "backup_runs": _t("operations", D.BACKUPS),
+    "setup_codes": _g("tenancy", D.SYSTEM),
 }
 
 #: Tables added beyond the data model in docs/06-architecture.md, and why.
-ADDED_TABLES: dict[str, str] = {}
+ADDED_TABLES: dict[str, str] = {
+    "conv_connect_attempts": "A platform sign-in bound to the member and the browser session.",
+    "setup_codes": "The one-time code that opens the first organisation, kept as a hash.",
+}
 
 #: Append-heavy tables to partition by month in a later migration; retention then detaches whole
 #: partitions instead of deleting rows.

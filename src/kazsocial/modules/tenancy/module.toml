@@ -8,5 +8,5 @@ requires = ["storage", "events", "audit"]
 # Option ids keep their prefixes: tenancy. and authz. (today's roles and permissions).
 prefixes = ["tenancy.", "authz."]
 table_prefixes = ["org_", "role_", "member_", "tenant_", "workspace_"]
-table_names = ["users", "workspaces", "roles", "members", "invitations", "feature_flags"]
-global_tables = ["users"]
+table_names = ["users", "workspaces", "roles", "members", "invitations", "feature_flags", "setup_codes"]
+global_tables = ["users", "setup_codes"]

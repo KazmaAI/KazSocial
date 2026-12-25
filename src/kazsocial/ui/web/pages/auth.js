@@ -38,7 +38,8 @@ export function signIn() {
       }
       await entered(data);
     },
-  }), h("p", null, link("/sign-in/forgot", t("sign_in.forgot"))));
+  }), h("p", null, link("/sign-in/forgot", t("sign_in.forgot"))),
+    h("p", null, link("/sign-up", t("sign_in.first"))));
 }
 
 export function twoStep() {

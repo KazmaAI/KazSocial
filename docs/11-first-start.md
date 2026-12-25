@@ -53,6 +53,16 @@ still missing.
 
 ## 3. The organisation and its owner
 
+When the web service starts and no organisation exists yet, it prints a code once. The code is
+not written to the log. It works for one hour, and a restart prints a new one.
+
+Open `https://your.domain/sign-up`. The page is in English or Arabic, and it follows the
+light or dark choice of the browser. Type the code, the organisation's name, the owner's email
+and a password. This can be done once. When an organisation exists the page is closed, and two
+people doing it at the same moment make one organisation.
+
+The same step from the server, without the page:
+
 ```sh
 docker compose run --rm operator first-org --name "My company" --email you@example.org \
   --kind company --profile profiles.company
@@ -61,7 +71,8 @@ docker compose run --rm operator set-password
 
 `first-org` prints a link once. It works for one hour. With the TLS proxy in place, open it in a
 browser and choose the password there; then sign in at your address. Without a browser, run
-`set-password` and paste the link: it asks for the password without showing it.
+`set-password` and paste the link: it asks for the password without showing it. The command uses
+the same lock as the page, so it cannot make a second organisation.
 
 ## 4. A model
 
@@ -91,7 +102,8 @@ chat from your own Telegram. You are then linked as a person who approves.
 
 ### Instagram, Messenger and WhatsApp
 
-Store the app secret and a verify token of your choosing:
+Instagram and Messenger sign in through their own page. Store the app secret and a verify token
+of your choosing first, because the sign-in reads them from the file:
 
 ```sh
 docker compose run --rm operator add-secret --name instagram-app-secret
@@ -107,21 +119,35 @@ app_secret_ref = "secret://..."
 verify_token_ref = "secret://..."
 ```
 
-In the Meta app, allow the return address `https://your.domain/`, with the last slash. Then:
+Messenger is a `[messenger]` section with its own values. Restart the web service and the worker
+after the file changes. In the Meta app, allow both return addresses:
+`https://your.domain/network-accounts` for the accounts page, and `https://your.domain/` for the
+command.
+
+Sign in to KazSocial and open **Accounts**. The page lists each platform from what that platform
+declares. Choose Instagram or Messenger, choose the workspace, and copy the address it shows.
+Open it, approve, and you are sent back to Accounts. Finish the connection there, in the same
+browser and the same sign-in: another member, another session, a second use or an expired
+address is refused and nothing is stored. The page then shows a callback address and a verify
+word once. Register them in the Meta app and subscribe to messages. A reply to a private message
+waits for a person.
+
+WhatsApp has no sign-in page. On the same Accounts page, choose it and type the phone number id,
+the business account id, the access token and the app secret. The token goes to the vault and is
+not shown again, not written to the log, and not sent back. The page shows the callback address
+and a verify word once.
+
+The same connections from the server, without the page:
 
 ```sh
-docker compose restart api worker
 docker compose run --rm operator add-account --network instagram
 ```
 
 Open the printed address and sign in. Your browser lands on your KazSocial start page: copy the
 whole address from the address bar, before you click anything, and paste it at the prompt. The
-command then prints a callback address once. Register it in the Meta app with your verify token
-and subscribe to messages. It also makes the account's first rule: a reply to a private message
-waits for a person.
+command then prints a callback address once.
 
-Messenger is the same with `--network messenger`, a `[messenger]` section and `add-secret` for
-its own values. WhatsApp has no sign-in page:
+Messenger is `--network messenger`. WhatsApp:
 
 ```sh
 docker compose run --rm operator add-account --network whatsapp \

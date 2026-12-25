@@ -75,7 +75,7 @@ def test_two_first_organisations_at_once_make_one_and_the_code_is_not_shown(read
         with pytest.raises(Exception) as bad:
             await maker.create(_request("one@example.test"), "not-the-code", PASSWORD, "profiles.personal")
         assert "not-the-code" not in str(bad.value)
-        assert await _value(ready.owner, "select count(*) from kazsocial_tenant_ids()") == 0
+        assert await _owners(ready.owner) == 0
 
         async def once(email: str):
             return await maker.create(_request(email), code, PASSWORD, "profiles.personal")
@@ -85,14 +85,14 @@ def test_two_first_organisations_at_once_make_one_and_the_code_is_not_shown(read
         made = [item for item in results if not isinstance(item, Exception)]
         refused = [item for item in results if isinstance(item, Exception)]
         assert len(made) == 1 and len(refused) == 1, results
-        assert await _value(ready.owner, "select count(*) from kazsocial_tenant_ids()") == 1
+        assert await _owners(ready.owner) == 1
         assert await maker.open() is False
         shown = str(made[0])
         assert code not in shown and PASSWORD not in shown
         assert code not in "\n".join(caught) and PASSWORD not in "\n".join(caught)
         with pytest.raises(Exception):
             await maker.create(_request("later@example.test"), code, PASSWORD, "profiles.personal")
-        assert await _value(ready.owner, "select count(*) from kazsocial_tenant_ids()") == 1
+        assert await _owners(ready.owner) == 1
 
     try:
         run(scenario())
@@ -104,6 +104,18 @@ async def _gather(first, second):
     import asyncio
 
     return await asyncio.gather(first, second, return_exceptions=True)
+
+
+_OWNERS = (
+    "select count(distinct m.tenant_id) from members m "
+    "join member_roles g on g.tenant_id = m.tenant_id and g.member_id = m.id "
+    "join roles r on r.tenant_id = g.tenant_id and r.id = g.role_id "
+    "where r.key = 'owner' and m.status = 'active'"
+)
+
+
+async def _owners(database):
+    return await _value(database, _OWNERS)
 
 
 async def _value(database, sql: str):
@@ -141,7 +153,7 @@ def test_the_page_is_closed_in_the_answer_when_an_organisation_exists(ready) -> 
         }, cookie=False)
         shown = str(body)
         assert status == 409 and "made-up" not in shown and PASSWORD not in shown
-        assert await _value(ready.owner, "select count(*) from kazsocial_tenant_ids()") == 1
+        assert await _owners(ready.owner) == 1
 
     run(scenario())
 

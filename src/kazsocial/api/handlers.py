@@ -103,6 +103,8 @@ class Deps:
     role_store: object = None
     machine_access: object = None
     account_connect: object = None
+    #: The first organisation, before any member exists. None until the owner database is open.
+    first_use: object = None
     model_admin: object = None
     knowledge_admin: object = None
     x_records: object = None
@@ -830,6 +832,6 @@ def _hook(found) -> Response:
 
 # Each registers its handlers with ``route`` above.
 from kazsocial.api import (  # noqa: E402,F401
-    admin, audience, connect, desk, governance, library, organisation, oversight, publishing,
-    rules, setup, watch,
+    admin, audience, connect, desk, first_use, governance, library, organisation, oversight,
+    publishing, rules, setup, watch,
 )
