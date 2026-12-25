@@ -1611,3 +1611,88 @@ def test_a_reply_or_a_quote_is_one_read_and_its_posts_are_counted() -> None:
     quiet = _Api()
     assert asyncio.run(_network(closed, quiet, _Quota()).answered(_ctx(), closed.id, "20")) == ()
     assert quiet.calls == []
+
+
+def test_each_billed_read_is_counted_once_and_a_failure_is_not() -> None:
+    """Mentions, messages, a conversation, reconcile and a person. Not a failed read."""
+    from kazsocial.modules.networks.x.ports import XApiResponse, XUser
+
+    account = _connected("100")
+    ctx = _ctx()
+    quota = _Quota()
+    api = _Api()
+    api.mention_pages = [XPage(items=(_post("30", "7", "hello"), _post("31", "8", "there")))]
+    api.dm_pages = [XPage(items=(
+        _dm("77", "7", "a"), _dm("78", "8", "b"), _dm("79", "9", "c"),
+    ))]
+    found = asyncio.run(_network(account, api, quota).fetch_new(ctx, account.id, None))
+    assert ("getUsersMentions", 2) in quota.reads
+    assert ("getDirectMessagesEvents", 3) in quota.reads
+    assert found.interactions
+
+    missed = _Api()
+    missed.fail_mention_page = 0
+    silent = _Quota()
+    with pytest.raises(DeliveryUnknown):
+        asyncio.run(_network(account, missed, silent).fetch_new(ctx, account.id, None))
+    assert silent.reads == []
+
+    talk = _Api()
+    talk.found = _post("8000", "7", "the root")
+    talk.by_operation["searchPostsRecent"] = XApiResponse(status=200, data=[
+        {"id": "8001", "text": "one", "author_id": "7"},
+        {"id": "8002", "text": "two", "author_id": "8"},
+    ])
+    thread = _Quota()
+    asyncio.run(_network(account, talk, thread).conversation(ctx, account.id, "8000"))
+    assert thread.reads == [("getPostsById", 1), ("searchPostsRecent", 2)]
+
+    talk.fail_operations.add("searchPostsRecent")
+    partial = _Quota()
+    with pytest.raises(DeliveryUnknown):
+        asyncio.run(_network(account, talk, partial).conversation(ctx, account.id, "8000"))
+    assert partial.reads == [("getPostsById", 1)]
+
+    effect = _effect()
+    when = datetime(2026, 6, 2, tzinfo=timezone.utc)
+    record = EffectRecord(
+        id=effect, kind="conversations.reply", target=str(account.id),
+        status=EffectStatus.UNKNOWN, idempotency_key="made-up-key", attempt=1,
+        created_at=when, external_id="9001",
+    )
+    proof = _Api()
+    proof.found = _post("9001", "100", "A made-up harbour note", at=when)
+    proved = _Quota()
+    done = asyncio.run(_network(
+        account, proof, proved, journal=_Journal(record),
+    ).reconcile(ctx, account.id, effect))
+    assert done.outcome is Outcome.DONE and proved.reads == [("getPostsById", 1)]
+
+    wide = EffectRecord(
+        id=effect, kind="conversations.publish", target=str(account.id),
+        status=EffectStatus.UNKNOWN, idempotency_key="conversations.publish:made-up:1",
+        attempt=1, created_at=when,
+    )
+    proof.found = None
+    proof.timeline = [
+        {"id": "9002", "text": "other", "author_id": "100", "created_at": "2026-06-02T00:00:01Z"},
+        {"id": "9003", "text": "else", "author_id": "100", "created_at": "2026-06-02T00:00:02Z"},
+    ]
+    scanned = _Quota()
+    asyncio.run(_network(
+        account, proof, scanned, journal=_Journal(wide), rows=_Rows("A made-up harbour note"),
+    ).reconcile(ctx, account.id, effect))
+    assert scanned.reads == [("getUsersPosts", 2)]
+
+    proof.user = XUser(id=XUserRef("7"), username="sam", name="Sam")
+    people = _Quota()
+    assert asyncio.run(_network(account, proof, people).lookup_person(ctx, account.id, "7")) is not None
+    assert people.reads == [("getUsersById", 1)]
+    proof.user = None
+    missing = _Quota()
+    assert asyncio.run(_network(account, proof, missing).lookup_person(ctx, account.id, "7")) is None
+    assert missing.reads == []
+
+    loud = _Quota()
+    loud.fail_read = True
+    assert asyncio.run(_network(account, api, loud).fetch_new(ctx, account.id, None)).interactions
