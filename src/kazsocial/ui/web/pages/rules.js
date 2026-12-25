@@ -6,7 +6,7 @@ import { h } from "../dom.js";
 import { t } from "../i18n.js";
 import { badge, card, dialog, form, heading, loaded, name, notice } from "../parts.js";
 import {
-  act, choice, choices, edit, facts, offered, records, row, section, shortId, words,
+  act, both, choice, choices, edit, facts, offered, records, row, section, shortId, words,
 } from "./more.js";
 
 const MODES = ["open", "allowlist", "closed"];
@@ -17,6 +17,8 @@ const APPROVAL = ["automatic", "single", "n_of_m", "sequential", "four_eyes"];
 const LISTS = ["words", "phrases", "users", "domains", "hashtags"];
 const ACTIONS = ["allow", "flag", "require_approval", "rewrite", "block", "escalate", "ignore"];
 const DAYS = [0, 1, 2, 3, 4, 5, 6];
+const CAPS_AT = { all: "/v1/posting-caps", one: (id) => `/v1/posting-caps/${id}` };
+const ENGAGEMENT = { all: "/v1/engagement-rules", one: (id) => `/v1/engagement-rules/${id}` };
 const CAPS = ["posts_per_hour", "posts_per_day", "replies_per_hour", "replies_per_day",
   "dms_per_day", "min_gap_minutes"];
 
@@ -25,9 +27,9 @@ export function rules() {
     crisisSection(),
     group("rules.approvals", "/v1/approval-policies", approval, approvalForm),
     group("rules.who", "/v1/circuits", circuit, circuitForm),
-    perAccount("rules.answered", "engagement-rules", engagement),
+    perAccount("rules.answered", ENGAGEMENT, engagement),
     group("rules.quiet_title", "/v1/quiet-hours", quiet, quietForm),
-    perAccount("rules.limits", "posting-caps", cap),
+    perAccount("rules.limits", CAPS_AT, cap),
     group("rules.blocked", "/v1/blocklists", blocklist, blocklistForm),
     group("rules.checks", "/v1/moderation/policies", policy)];
 }
@@ -69,7 +71,7 @@ function crisisSection() {
         async () => (await request("GET", `/v1/crisis-modes/${space.id}`)).data,
         (mode) => crisis(space, mode, draw)));
       draw();
-      return [h("h3", null, name(space.name)), box];
+      return [h("h3", null, both({ en: space.name, ar: space.name_ar })), box];
     }, t("rules.none")));
 }
 
@@ -187,7 +189,7 @@ function circuitForm(done) {
     label: t("rules.add_who"),
     fields: [
       { name: "account_id", label: t("rules.which_account"), type: "select",
-        options: data.items.map((a) => [a.id, t("rules.account", { id: shortId(a.id) })]) },
+        options: connected(data).map((a) => [a.id, t("rules.account", { id: shortId(a.id) })]) },
       { name: "use", label: t("rules.when"), type: "select",
         options: choices("rules.use", USES) },
       { name: "mode", label: t("rules.who_label"), type: "select",
@@ -229,13 +231,15 @@ const quietForm = (done) => adding("rules.add_quiet", [
   { name: "action", label: t("rules.then"), type: "select", options: choices("rules.quiet", QUIET) },
 ], "/v1/quiet-hours", (v) => ({ ...v, weekdays: DAYS }), done);
 
+const connected = (data) => data.items.filter((a) => !a.disconnected_at);
+
 // One record for each X account: read it, and change it or make it.
 function perAccount(title, address, draw) {
-  return section(t(title), "/v1/x-accounts", (data) => records(data.items, (account) => {
+  return section(t(title), "/v1/x-accounts", (data) => records(connected(data), (account) => {
     const box = h("div", { class: "stack" });
     const show = () => box.replaceChildren(loaded(async () => {
       try {
-        return (await request("GET", `/v1/${address}/${account.id}`)).data;
+        return (await request("GET", address.one(account.id))).data;
       } catch (failure) {
         if (failure.status === 404) return null;
         throw failure;
@@ -249,12 +253,12 @@ function perAccount(title, address, draw) {
 // A new record is sent whole; an old one is changed with the version that was read.
 function changeOrMake(account, address, held, fields, body, reload) {
   if (held) {
-    return edit(t("rules.change"), `/v1/${address}/${account.id}`,
+    return edit(t("rules.change"), address.one(account.id),
       { fields, body, done: reload });
   }
   return act(t("rules.set"), {
     fields: fields({}),
-    run: (values) => request("POST", `/v1/${address}`,
+    run: (values) => request("POST", address.all,
       { body: { account_id: account.id, ...body(values) } }),
     done: reload,
   });
@@ -274,7 +278,7 @@ function cap(account, held, reload) {
     set.length
       ? facts(set.map((key) => [t(`rules.cap.${key}`), String(held[key])]))
       : sentence(t("rules.no_cap")),
-    row(changeOrMake(account, "posting-caps", held, capFields, capBody, reload))];
+    row(changeOrMake(account, CAPS_AT, held, capFields, capBody, reload))];
 }
 
 // Yes or no, opening on what is set now.
@@ -301,14 +305,17 @@ const engagementBody = (values) => ({
     ? null : Number(values.max_replies_per_person_per_day),
 });
 
+function answersKey(held) {
+  if (held.verified_only) return "rules.answers_verified";
+  return held.min_followers ? "rules.answers_anyone" : "rules.answers_all";
+}
+
 function engagement(account, held, reload) {
   return [
-    held ? sentence(t(held.verified_only ? "rules.answers_verified" : "rules.answers_anyone", {
-      followers: held.min_followers,
-    })) : sentence(t("rules.no_answer_rule")),
+    held ? sentence(t(answersKey(held), { followers: held.min_followers })) : sentence(t("rules.no_answer_rule")),
     held && held.max_replies_per_person_per_day
       ? sentence(t("rules.at_most", { count: held.max_replies_per_person_per_day })) : null,
-    row(changeOrMake(account, "engagement-rules", held, engagementFields, engagementBody,
+    row(changeOrMake(account, ENGAGEMENT, held, engagementFields, engagementBody,
       reload))];
 }
 

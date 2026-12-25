@@ -41,7 +41,7 @@ export const ROUTES = [
   { path: "/me/notifications", page: "my_notifications", title: "account.notices",
     access: "member", render: notifications },
 
-  // --- signing in ---
+  // --- the organisation and its rules ---
   { path: "/network-accounts", page: "network_accounts", title: "page.accounts", access: "member", menu: true,
     probe: "/v1/x-accounts", render: accounts },
   { path: "/channels", page: "channels", title: "page.chat_apps", access: "member", menu: true,
@@ -68,6 +68,8 @@ export const ROUTES = [
     probe: "/v1/privacy/requests", render: privacy },
   { path: "/governance/audit-log", page: "audit_log", title: "page.audit", access: "member", menu: true,
     probe: "/v1/audit-log", render: audit },
+
+  // --- signing in ---
   { path: "/sign-in", page: "sign_in", title: "page.sign_in", access: "public", render: signIn },
   { path: "/sign-in/two-step", page: "two_step", title: "page.two_step", access: "public",
     render: twoStep },

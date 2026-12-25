@@ -569,7 +569,7 @@
   "rules.action.escalate": "يحال إلى شخص",
   "rules.action.ignore": "لا تفاعل",
   "rules.checks": "فحوص المحتوى",
-  "rules.check_sentence": "{check}: {what}.",
+  "rules.check_sentence": "فحص {check}: {what}.",
   "rules.stage.outgoing_draft": "المسودات",
   "rules.stage.before_publish": "قبل النشر",
   "rules.stage.incoming": "الرسائل الواردة",
@@ -806,5 +806,6 @@
   "priv.data.media": "الوسائط",
   "priv.data.plugins": "الإضافات",
   "priv.data.evals": "التقييمات",
-  "priv.data.backups": "النسخ الاحتياطية"
+  "priv.data.backups": "النسخ الاحتياطية",
+  "rules.answers_all": "يُرد على الجميع."
 }

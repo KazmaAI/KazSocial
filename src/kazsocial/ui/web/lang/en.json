@@ -806,5 +806,6 @@
   "priv.data.media": "Media",
   "priv.data.plugins": "Plugins",
   "priv.data.evals": "Evaluations",
-  "priv.data.backups": "Backups"
+  "priv.data.backups": "Backups",
+  "rules.answers_all": "Every person is answered."
 }
