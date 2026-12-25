@@ -95,6 +95,9 @@ class TelegramChannel(Adapter, ChannelPort):
     ``objects`` in the configuration.
     """
 
+    #: The object store ``send_file`` reads the bytes from.
+    runtime_needs = {"objects": ("get",)}
+
     option_id = "channel.telegram"
 
     async def verify_webhook(self, headers: Mapping[str, str], body: bytes, secret: str) -> bool:
