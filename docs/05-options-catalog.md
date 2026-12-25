@@ -31,7 +31,7 @@ calling it raises `NotWired`.
 | audit | 22 | 10 | 12 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
-| ui | 191 | 32 | 159 |
+| ui | 191 | 36 | 155 |
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 87 | 4 | 83 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 23 | 582 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2846** | **691** | **2155** |
+| **all** | **2846** | **695** | **2151** |
 
 ## core
 
@@ -1542,14 +1542,14 @@ calling it raises `NotWired`.
 | `ui.numerals` | Western or Arabic-Indic digits | الأرقام اللاتينية أو العربية المشرقية | stub | `py:kazsocial.ui.features:UiFeatures.numerals` |
 | `ui.page.access_reviews` | Access reviews | مراجعات الصلاحيات | stub | `py:kazsocial.ui.pages:Pages.access_reviews` |
 | `ui.page.accessibility_statement` | Accessibility statement | بيان إمكانية الوصول | stub | `py:kazsocial.ui.pages:Pages.accessibility_statement` |
-| `ui.page.agent_run` | Agent run | تشغيل الوكيل | stub | `py:kazsocial.ui.pages:Pages.agent_run` |
-| `ui.page.agent_runs` | Agent runs | تشغيلات الوكيل | stub | `py:kazsocial.ui.pages:Pages.agent_runs` |
+| `ui.page.agent_run` | Agent run | تشغيل الوكيل | wired | `py:kazsocial.ui.pages:Pages.agent_run` |
+| `ui.page.agent_runs` | Agent runs | تشغيلات الوكيل | wired | `py:kazsocial.ui.pages:Pages.agent_runs` |
 | `ui.page.alerts` | Alerts | التنبيهات | stub | `py:kazsocial.ui.pages:Pages.alerts` |
 | `ui.page.analytics` | Analytics | التحليلات | stub | `py:kazsocial.ui.pages:Pages.analytics` |
 | `ui.page.api_keys` | API keys | مفاتيح الواجهة البرمجية | wired | `py:kazsocial.ui.pages:Pages.api_keys` |
 | `ui.page.approval` | Approval request | طلب الاعتماد | wired | `py:kazsocial.ui.pages:Pages.approval` |
 | `ui.page.approval_link` | Decide from email | البتّ من البريد | stub | `py:kazsocial.ui.pages:Pages.approval_link` |
-| `ui.page.approval_policies` | Approval policies | سياسات الاعتماد | stub | `py:kazsocial.ui.pages:Pages.approval_policies` |
+| `ui.page.approval_policies` | Approval policies | سياسات الاعتماد | wired | `py:kazsocial.ui.pages:Pages.approval_policies` |
 | `ui.page.approvals` | Approvals queue | قائمة الاعتمادات | wired | `py:kazsocial.ui.pages:Pages.approvals` |
 | `ui.page.approved_answers` | Approved answers | الإجابات المعتمدة | stub | `py:kazsocial.ui.pages:Pages.approved_answers` |
 | `ui.page.audience` | Audience | الجمهور | stub | `py:kazsocial.ui.pages:Pages.audience` |
@@ -1628,7 +1628,7 @@ calling it raises `NotWired`.
 | `ui.page.options` | Options catalogue | فهرس الخيارات | stub | `py:kazsocial.ui.pages:Pages.options` |
 | `ui.page.org_structure` | Organisation structure | الهيكل التنظيمي | stub | `py:kazsocial.ui.pages:Pages.org_structure` |
 | `ui.page.outbox` | Chat outbox | صندوق صادر المحادثات | stub | `py:kazsocial.ui.pages:Pages.outbox` |
-| `ui.page.outcomes` | Unknown outcomes | النتائج غير المعروفة | stub | `py:kazsocial.ui.pages:Pages.outcomes` |
+| `ui.page.outcomes` | Unknown outcomes | النتائج غير المعروفة | wired | `py:kazsocial.ui.pages:Pages.outcomes` |
 | `ui.page.person` | Person profile | ملف الشخص | stub | `py:kazsocial.ui.pages:Pages.person` |
 | `ui.page.personas` | Personas and voice | الشخصيات والنبرة | wired | `py:kazsocial.ui.pages:Pages.personas` |
 | `ui.page.plugins` | Plugins | الإضافات | stub | `py:kazsocial.ui.pages:Pages.plugins` |

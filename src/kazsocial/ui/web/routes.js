@@ -16,6 +16,9 @@ import { accounts } from "./pages/accounts.js";
 import { chat } from "./pages/chat.js";
 import { models } from "./pages/models.js";
 import { knowledge } from "./pages/knowledge.js";
+import { outcomes } from "./pages/outcomes.js";
+import { policies } from "./pages/policies.js";
+import { agentRun, agentRuns } from "./pages/agentRuns.js";
 import { voice } from "./pages/voice.js";
 import { rules } from "./pages/rules.js";
 import { members, invitations, workspaces, settings, apiKeys } from "./pages/organisation.js";
@@ -56,6 +59,17 @@ export const ROUTES = [
     render: chatApps },
   { path: "/me/notifications", page: "my_notifications", title: "account.notices",
     access: "member", render: notifications },
+
+  // --- what a person watches: unknown outcomes, approval policies, the agent's runs ---
+  { path: "/operations/outcomes", page: "outcomes", title: "page.outcomes", access: "member",
+    menu: true, probe: "/v1/effects?state=unknown", render: outcomes },
+  { path: "/governance/approval-policies", page: "approval_policies",
+    title: "page.approval_policies", access: "member", menu: true,
+    probe: "/v1/approval-policies?limit=1", render: policies },
+  { path: "/agent/runs", page: "agent_runs", title: "page.agent_runs", access: "member",
+    menu: true, probe: "/v1/agent/runs?limit=1", render: agentRuns },
+  { path: "/agent/runs/{id}", page: "agent_run", title: "page.agent_run", access: "member",
+    render: agentRun },
 
   // --- the organisation and its rules ---
   { path: "/network-accounts", page: "network_accounts", title: "page.accounts", access: "member", menu: true,
