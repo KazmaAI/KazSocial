@@ -215,4 +215,4 @@ removed (`OccasionService.change`, `remove`); behaviour records and lists carry
 notices are read past the first page; the two ports and the fakes are repaired;
 changing a model route no longer raises.
 
-Open: the approval screen calls `/v1/mentions/{id}`. No route yet changes or removes a special day.
+Open: no route yet changes or removes a special day.
