@@ -160,11 +160,11 @@ pages, private words kept from staff without `dm.view` (`memory-core`); setting 
 X from the web, approvals with no chat app, and an organisation of one
 (`telegram-desk`); trying an answer without sending it (`web-pages`).
 
-Being built: only the last pieces of X, on `x-client`. Read first at the final
+Nothing is being built now. Read first at the final
 audit, because no installed package does it for us and nothing has run it:
 `security/adapters/websocket.py`.
 
-Next, in order: join `x-client`; the full test run (GitHub's minutes return on
+Next, in order: the full test run (GitHub's minutes return on
 1 January 2027); one audit of everything, with its fixes; then the two proof
 rounds.
 
@@ -1683,9 +1683,8 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
-- **25 Dec 2026**, the first usable version is joined on `round9`, apart from the
-  last pieces of X. No test, schema load or container ran. Next: join `x-client`,
-  then the full run when the owner allows it, the one audit, and the proof rounds.
+- **25 Dec 2026**, the first usable version is joined on `round9`.
+  No test, schema load or container ran. Next: the full run when the owner allows it, the one audit, and the proof rounds.
 - **25 Dec 2026**, first usable version. Ten parts joined on `round9` (the table in
   "Where we are"). Nothing was run as a test.
 - **25 Dec 2026**, the eighth proof round's repairs: 8 serious findings of an
