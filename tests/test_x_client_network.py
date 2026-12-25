@@ -887,7 +887,7 @@ def test_reconcile_uses_the_version_that_was_sent() -> None:
     from pathlib import Path
 
     sql = Path(
-        "src/kazsocial/modules/conversations/migrations/0065_sent_version.sql",
+        "src/kazsocial/modules/conversations/migrations/0070_sent_version.sql",
     ).read_text(encoding="utf-8")
     assert "v.number = p_version" in sql
     assert "current_version" not in sql

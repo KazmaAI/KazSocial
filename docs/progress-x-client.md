@@ -117,7 +117,7 @@ and no user field returns the account's limit.
 - Direct messages have no `since_id`. The cursor keeps the newest event id.
 - Reconciliation of a send with no id reads `getUsersPosts` through `call`.
   The sent text comes from `kazsocial_draft_of_effect` in
-  `0065_sent_version.sql`, joined on the version the effect key names.
+  `0070_sent_version.sql`, joined on the version the effect key names.
   `0064_draft_of_effect.sql` is the earlier three-argument function.
   `network.py` does not name a `conv_` table. A key with no version
   proves nothing and does not fall back to the draft's current text.
@@ -176,7 +176,7 @@ does not do these today:
 ## Finishing the network
 
 - `0064_draft_of_effect.sql` adds `kazsocial_draft_of_effect`. It follows
-  `0063_has_attachment.sql`, not `0057`. `0065_sent_version.sql` replaces
+  `0063_has_attachment.sql`, not `0057`. `0070_sent_version.sql` replaces
   the function with a fourth argument, the version that was sent. It does
   not read `current_version`.
 - A missing `created_at` on a post or a direct message is the time of the
