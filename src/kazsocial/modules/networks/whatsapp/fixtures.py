@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from .simulator import PHONE_NUMBER_ID, WhatsAppSimulator, message
+from .simulator import PHONE_NUMBER_ID, USER, WhatsAppSimulator, message
 
 _SIM = WhatsAppSimulator()
 _AT = datetime.fromtimestamp(1_700_000_000, timezone.utc)
@@ -30,5 +30,7 @@ SIGNED_WEBHOOK = {
     "external_account_id": PHONE_NUMBER_ID,
 }
 
+#: A business-scoped user id. The check sends here; `person-harbour` is not one.
+ADDRESS = USER
 ROWS = {"whatsapp_account_details": {"access_token_ref": "00000000-0000-7000-8000-0000000000aa"}}
 HTTP_ANSWER = {"status": 200, "body": {"messages": [{"id": "made-up"}]}, "headers": {}}

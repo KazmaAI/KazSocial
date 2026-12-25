@@ -150,3 +150,7 @@ whose read failed (voice, subjects, knowledge, tools, the words a post answers);
 Critical and high: none found open.
 
 - `test_a_failed_read_neither_ends_nor_releases_nor_sends`: the test was out of date. `get_account` reads `kazsocial_platform_noted`, so the sweep names that function. The same reads stay gates or asides. Part 1 of each phase passed, faults included. The unread note that `embed` swallows a failed database read was not what failed, and it was left.
+
+## Settled by later-5
+
+- `test_every_network_module_matches_the_contract`: the check was wrong (medium). It called WhatsApp `send_private` with `person-harbour`. The adapter accepts only a user id or a phone number, and that refusal is right; the template is not looked at until the address matches. A module may declare one made-up address as `fixtures.ADDRESS`. A module that declares none is still sent `person-harbour` or `thread-harbour`. A send that sends nothing still fails. The account the check sends from, when an address is declared, is the one `SIGNED_WEBHOOK` already names.

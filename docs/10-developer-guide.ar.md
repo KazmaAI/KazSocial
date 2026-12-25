@@ -2177,7 +2177,10 @@ HTTP_ANSWER = {"status": 200, "body": {"messages": [{"id": "made-up"}]}, "header
 المحاكي الذي لا يجيب إلا عن معرفات يعرفها يجب أن يعرف ما يرسله الفحص:
 الحساب `harbour-account` (المعرف الظاهر `harbour`)، والشخص `person-harbour`،
 والمحادثة `thread-harbour`، والمنشور `post-0` أو `post-1`، وكل وسيطة نصية أخرى
-هي اسمها متبوعا بـ `-harbour`، مثل `in_reply_to_external_id-harbour`.
+هي اسمها متبوعا بـ `-harbour`، مثل `in_reply_to_external_id-harbour`. المنصة
+التي لا تقبل إلا عنوانا من شكلها تعلن عنوانا مختلقا واحدا في `fixtures.ADDRESS`:
+يرسل الفحص إليه بدل `person-harbour` أو `thread-harbour`، ويرسل من الحساب الذي
+يسميه `SIGNED_WEBHOOK` عندما يسمي ذلك الثابت حسابا.
 
 **وحين تحتاج الطلبات أجوبة مختلفة،** مثل قراءة قبل إرسال، فأعط الفحص عميلك:
 يرجعه `for_check` تحت `http`. وفي قالب الشبكة عميل كهذا في `simulator.py`:
