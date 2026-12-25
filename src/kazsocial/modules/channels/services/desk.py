@@ -130,6 +130,22 @@ _EDIT_SAVED = (
     "Saved as a new version. It still needs approval. "
     "حُفظ نسخة جديدة، وما زال يحتاج إلى اعتماد."
 )
+_CARD_APPROVED = "This request was approved. This card is closed. اعتُمد هذا الطلب. أُغلقت هذه البطاقة."
+_CARD_REJECTED = "This request was rejected. This card is closed. رُفض هذا الطلب. أُغلقت هذه البطاقة."
+_CARD_DECIDED = "Your decision is recorded. This card is closed. سُجّل قرارك. أُغلقت هذه البطاقة."
+_CARD_CLOSED = "This request is closed. This card is closed. أُغلق هذا الطلب وهذه البطاقة."
+#: Open cards of one connection whose request was closed, or whose member
+#: decided on the web. Parameters: the organisation and the connection.
+_CARDS_TO_CLOSE = (
+    "from channel_approval_cards c "
+    "join channel_links l on l.tenant_id = c.tenant_id and l.id = c.link_id "
+    "join channel_messages m on m.tenant_id = c.tenant_id "
+    "and m.approval_request_id = c.approval_request_id and m.member_id = c.member_id "
+    "and m.kind = 'card' and m.direction = 'outbound' and m.external_message_id is not null "
+    "where c.tenant_id = %s and l.connection_id = %s and c.closed_shown_at is null "
+    "and c.status in ('pending', 'void') "
+    "and kazsocial_request_closing(c.tenant_id, c.approval_request_id, c.member_id) is not null"
+)
 _EDIT_REPLACED = (
     "This draft was edited. This card is closed. "
     "عُدّلت هذه المسودة. أُغلقت هذه البطاقة."
@@ -645,6 +661,7 @@ class ApprovalDesk:
         if self._effects is None or self._database is None:
             return 0
         connection = self._connection()
+        await self._show_closed(ctx, connection, limit)
 
         async def claim(session):
             # A card that left while its row could not be written is written now,
@@ -790,13 +807,46 @@ class ApprovalDesk:
         connection = self._connection()
 
         async def work(session):
+            # ``least`` skips a null: with no card to close, the clean-up's own time.
             return await session.fetch_value(
-                "select min(next_attempt_at) from channel_card_cleanups "
-                "where tenant_id = %s and connection_id = %s and finished_at is null",
-                (ctx.tenant_id, connection.id),
+                "select least((select min(next_attempt_at) from channel_card_cleanups "
+                "where tenant_id = %s and connection_id = %s and finished_at is null), "
+                "(select now() where %s and exists (select 1 " + _CARDS_TO_CLOSE + ")))",
+                (ctx.tenant_id, connection.id, self._effects is not None,
+                 ctx.tenant_id, connection.id),
             )
 
         return await self._database.transaction(ctx, work)
+
+    async def _show_closed(self, ctx: Context, connection, limit: int) -> None:
+        """Cards a decision or an edit taken elsewhere closed: each says so, once.
+
+        The web writes only the database. This is how the chat hears of it.
+        """
+        async def read(session):
+            return await session.fetch_all(
+                "select c.id, kazsocial_request_closing(c.tenant_id, c.approval_request_id, "
+                "c.member_id) as status, m.external_chat_id, m.external_message_id "
+                + _CARDS_TO_CLOSE + " order by c.id limit %s",
+                (ctx.tenant_id, connection.id, limit),
+            )
+
+        for card in await self._database.transaction(ctx, read):
+            words = {
+                "approved": _CARD_APPROVED, "rejected": _CARD_REJECTED,
+                "superseded": _EDIT_REPLACED, "pending": _CARD_DECIDED,
+            }.get(card["status"], _CARD_CLOSED)
+            await self._close_card(ctx, connection, card, words)
+
+            async def shown(session, card_id=card["id"]):
+                await session.execute(
+                    "update channel_approval_cards set closed_shown_at = now(), "
+                    "status = case when status = 'pending' then 'void' else status end "
+                    "where tenant_id = %s and id = %s",
+                    (ctx.tenant_id, card_id),
+                )
+
+            await self._database.transaction(ctx, shown)
 
     async def _deliver_card(
         self, ctx, effects, interaction, request_id, link, draft, version, workspace_id,
@@ -921,25 +971,10 @@ class ApprovalDesk:
     # -- editing from chat ----------------------------------------------------
 
     async def _may_edit(self, session, ctx, member_id, request_id, draft_id) -> bool:
-        """The governor lets this member decide the request, and both edit rights are held.
-
-        ``kazsocial_approval_block`` also answers a closed or expired request.
-        """
+        """The one rule of the web and the chat: ``kazsocial_may_edit_request``."""
         return await session.fetch_value(
-            "select coalesce(kazsocial_approval_block(%s, %s, %s) is null "
-            "and kazsocial_member_may(%s, %s, 'draft.edit', "
-            "kazsocial_account_workspace(%s, kazsocial_draft_account(%s, %s)), "
-            "kazsocial_draft_account(%s, %s), kazsocial_workspace_org_unit(%s, "
-            "kazsocial_account_workspace(%s, kazsocial_draft_account(%s, %s)))) "
-            "and kazsocial_member_may(%s, %s, 'approval.edit_and_approve', "
-            "kazsocial_account_workspace(%s, kazsocial_draft_account(%s, %s)), "
-            "kazsocial_draft_account(%s, %s), kazsocial_workspace_org_unit(%s, "
-            "kazsocial_account_workspace(%s, kazsocial_draft_account(%s, %s)))), false)",
-            (ctx.tenant_id, member_id, request_id,
-             *((ctx.tenant_id, member_id,
-                ctx.tenant_id, ctx.tenant_id, draft_id,
-                ctx.tenant_id, draft_id, ctx.tenant_id,
-                ctx.tenant_id, ctx.tenant_id, draft_id) * 2)),
+            "select kazsocial_may_edit_request(%s, %s, %s, %s)",
+            (ctx.tenant_id, member_id, request_id, draft_id),
         ) is True
 
     async def _begin_edit(self, ctx, connection, message, card_id: str) -> str:
@@ -1143,12 +1178,17 @@ class ApprovalDesk:
     async def _close_edited(self, ctx, card) -> None:
         """The old card says it was replaced, where the app can change a sent message."""
         connection = await self._connection_of(ctx, card["connection_id"])
-        if connection is None or Capability.EDITS not in channel_capabilities(
+        if connection is not None:
+            await self._close_card(ctx, connection, card, _EDIT_REPLACED)
+
+    async def _close_card(self, ctx, connection, card, words: str) -> None:
+        """Replace one card's text. One attempt for each card and message."""
+        if Capability.EDITS not in channel_capabilities(
             connection.kind, self._registries, str(connection.adapter),
         ):
             return
         closed = OutgoingCard(
-            title=_EDIT_REPLACED, body="", locale=_locale(connection.default_locale),
+            title=words, body="", locale=_locale(connection.default_locale),
         )
         await self._journal(
             ctx, connection, "channel.card_edited",
@@ -1223,15 +1263,10 @@ class ApprovalDesk:
                 return _EXPIRED, None
             # The rule the database would enforce, asked first: a member who may
             # not decide gets a refusal, not the database's own error.
+            # The same question the web asks, whichever way they decided before.
             blocked = await session.fetch_value(
-                # A decision is only ever made by a card, so the member's own cards
-                # say whether they decided, on whichever link.
-                "select coalesce(kazsocial_approval_block(%s, %s, %s), "
-                "case when exists (select 1 from channel_approval_cards where tenant_id = %s "
-                "and approval_request_id = %s and member_id = %s "
-                "and status in ('accepted', 'rejected')) then 'already decided' end)",
-                (ctx.tenant_id, link["member_id"], card["approval_request_id"],
-                 ctx.tenant_id, card["approval_request_id"], link["member_id"]),
+                "select kazsocial_approval_refusal(%s, %s, %s)",
+                (ctx.tenant_id, link["member_id"], card["approval_request_id"]),
             )
             if blocked is not None:
                 return None, str(blocked)

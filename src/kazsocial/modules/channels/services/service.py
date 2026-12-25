@@ -56,7 +56,7 @@ from kazsocial.modules.channels.ports import (
 from kazsocial.modules.channels.services.commands import Commands
 from kazsocial.modules.channels.services.desk import channel_capabilities, link_code
 from kazsocial.modules.effects.ports import EffectIntent
-from kazsocial.modules.security.ports import SecretValue, addressed_as
+from kazsocial.modules.security.ports import SecretValue, addressed_as, parse_secret_uri
 
 
 logger = logging.getLogger(__name__)
@@ -276,6 +276,7 @@ class ChannelService:
         if result.outcome is Outcome.UNKNOWN:
             self._require_done(result)
         if result.outcome is Outcome.REFUSED:
+            await self._drop_secrets(ctx, saved, stored)
             return checks[0] if checks else ConnectionCheck(False, problems=(result.detail,))
         check = checks[0]
         await self.store.update_connection(ctx, replace(
@@ -288,6 +289,20 @@ class ChannelService:
             return replace(check, problems=(*check.problems,
                 "The command menu was not published. لم تُنشر قائمة الأوامر."))
         return check
+
+    async def _drop_secrets(self, ctx: Context, saved, stored) -> None:
+        """A refused connection keeps no new secret: the vault destroys each one.
+
+        What the connection held before stays. An unknown outcome keeps them
+        all, since the app may hold the new ones.
+        """
+        kept = dict(stored.secret_refs) if stored is not None else {}
+        new = [ref for ref in saved.secret_refs.values() if ref not in kept.values()]
+        if not new or self.secrets is None:
+            return
+        await self.store.update_connection(ctx, replace(saved, secret_refs=kept))
+        for ref in new:
+            await self.secrets.delete(ctx, parse_secret_uri(ref))
 
     async def disconnect(self, ctx: Context, connection_id: ChannelConnectionId) -> None:
         """Disconnect a bot; its pending sends fail as refused, before anything is sent."""

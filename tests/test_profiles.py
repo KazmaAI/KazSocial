@@ -240,13 +240,8 @@ _HELD = (
 )
 
 
-_UNWIRED_GOVERNMENT = (
-    "privacy.retention.set",
-    "privacy.retention.sweep",
-    "privacy.legal_holds.place",
-    "privacy.legal_holds.precedence",
-    "privacy.legal_holds.release",
-)
+#: One of the government profile's options that is still a stub: the notice must name it.
+_UNWIRED_GOVERNMENT = ("privacy.residency.enforce",)
 
 
 def test_terms_need_an_https_page_and_a_date() -> None:
@@ -305,10 +300,10 @@ def test_a_profile_that_uses_a_network_must_turn_its_option_on() -> None:
 
 
 def test_an_unwired_option_is_a_notice_not_a_refusal() -> None:
-    """Retention and legal holds are named, and the profile is still applied.
+    """A stub a profile turns on is named, and the profile is still applied.
 
-    The five operations are stubs. A notice in both languages, with its own
-    code, says turning one on does not put it in force. It is not a refusal.
+    A notice in both languages, with its own code, says turning one on does
+    not put it in force. It is not a refusal.
     """
     loaded = load_registered(_MODULES)
     profile = loaded["profiles.government"]

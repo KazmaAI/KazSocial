@@ -1,4 +1,4 @@
-"""Entities and their graph: exact names, then meaning, then a model; people are never merged alone.
+"""Entities and their graph: exact folded names; people are never merged alone.
 
 Design from Kazma (same author): ``kazma-core/kazma_core/memory/entity_resolution.py``.
 """
@@ -31,7 +31,10 @@ class EntityService:
         self._models = models
 
     async def resolve(self, ctx: Context, name: str, kind: EntityKind) -> EntityId:
-        """The entity *name* means: exact folded match, then nearest by meaning, then a model."""
+        """The entity *name* means, by exact folded name or alias; a new one when none has it.
+
+        A person's name that matches nobody, or more than one, is refused.
+        """
         found = await self._graph.find_entities(ctx, fold(name), kind)
         if len(found) == 1 or (found and kind is not EntityKind.PERSON):
             return found[0].id

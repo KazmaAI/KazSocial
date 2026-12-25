@@ -37,29 +37,64 @@ Not run: tests are forbidden on this PC, no socket was opened and no SQL loaded.
 (`IdempotencyService(PostgresIdempotencyStore)`), `sign_in`, `accounts`,
 `member_service` (both mail-using services get one `SmtpMail`), `machine`,
 `channel_service`, `channel_store`, `channel_links`, `secrets`, `notifications`,
-`conversations`, `x_records`, `x_auth` (with `xdk_client`), `kill_switch`,
-`host`, `trusted_proxies`. Then `serve(Application(deps))`.
+`conversations`, `x_accounts`, `x_auth` (with `xdk_client`), `approvals`,
+`kill_switch`, `host`, `trusted_proxies`. Then `serve(Application(deps))`.
+
+The services' own parts:
+
+- `approvals`: `ApprovalService(store, roles, engine, {}, database=database,
+  drafts=conversations_store, revise=desks._revise, limit=desks._limit)`.
+  Without `revise` an edit answers 501.
+- `x_accounts`: `XAccountService(auth, api, records, capabilities, secrets,
+  outbox, alerts, webhooks=webhooks, conversations=conversations_store)`.
+- `kill_switch`: `KillSwitchService(PostgresKillSwitch(config), database)`.
+- After a web approval, wake the worker for the organisation as a chat message
+  does; without that the send starts at its next pass.
 
 `SmtpMail` config: `host`, `port`, `security`, `sender`, `link_base`,
 `username`, `password_ref` (a platform-organisation secret), `secrets`, `users`.
 `TenantService` needs the owner-connection tenant store and is not served.
 
+## Approvals, accounts and the stop switch (second round)
+
+- One rule for chat and web (governor 0034): `kazsocial_approval_refusal`,
+  `kazsocial_may_edit_request`. The desk asks the same two.
+- The audit line of a decision and of a member's edit is written by the
+  database, so both surfaces have it. The desk wrote none before.
+- `ApprovalService.queue`, `read`, `decide` (approve, reject) and `revise`.
+  A decision needs `If-Match` with the draft's current version; the database
+  also compares it with the version the request asks about.
+- A card decided or changed elsewhere is replaced once by the desk's card
+  clean-up pass (channels 0016, `closed_shown_at`). A chat decision shows on the
+  web because the web reads the database.
+- `XAccountService`: start, complete, disconnect, list, get. Disconnect closes
+  the account before asking X and again after. An unconfirmed revocation is
+  `unknown`; the tokens stay so a person can ask again.
+- `KillSwitchService`: engage, release, status, each with its own right check.
+  A stop survives a failed audit line; a release does not happen without it.
+- Reads of members, invitations, connections and drafts check the right in
+  `api/reads.py`.
+- A refused chat connection destroys the secrets given for it.
+- `test_could_not_tell.py`: the card pass is one new read in two tables.
+- Fixed: `x-accounts/connect` read `start.url`; the field is `authorize_url`.
+
 ## Open
 
-- **Approvals over the web: not built.** Only the chat desk's cards decide, and
-  no service lists, reads, edits or decides a request for a signed-in member.
-  Editing a draft is private to `DeskDirectory`. Their routes answer 501.
+- **Edit and approve in one step, request changes:** 501. A new version closes
+  the request, so approving it needs the new request the flow loop opens.
+- **Editing a draft that no request waits for:** refused.
+- **Move to another workspace, default account:** still stubs. No port moves an
+  account and no column keeps a default.
+- **Removing the X subscription:** the webhooks adapter is a stub, so
+  disconnect reports `not_removed`. The route is removed, so no event of that
+  user is taken.
+- The stop switch row keeps no `engaged_by`; the audit line does. History,
+  check and the chat command of `KillSwitchService` are stubs.
+- The approval table keeps no risk; `ApprovalService` reports it as high and the
+  web does not show it.
 - **X webhook check (CRC):** `Host.receive_webhook` does not pass the headers to
   the challenge, which `docs/progress-x-signin.md` says X's adapter needs.
-- **Disconnecting an X account: not built** (`XAccountService` is stubs).
-- `KillSwitchPort.engage` and `release` check nothing themselves and write no
-  audit line; the route's permission is the only check. Listing is not wired.
-- Reading members, invitations, chat connections, accounts and drafts goes to
-  the stores: there is no service for it.
-- No route lists organisations to switch to after sign-in, beyond the sign-in
-  answer. No `PATCH` is built, so `If-Match` has no resource yet.
+- No route lists organisations to switch to after sign-in.
 - The link pages (`/reset-password`, `/accept-invitation`) do not exist.
 - Work after an answer (the forgot mail) is lost if the process stops at once.
 - Cursors are the stores' own, unsigned.
-- `NotificationService.mark_read` refuses with `PolicyRefused` where the people
-  gate expects `NotWired` (seen with the gate's helper; not changed here).

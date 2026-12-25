@@ -9,15 +9,18 @@ submitted supersedes the request instead of being published as approved.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import not_wired
-from kazsocial.kernel.ids import MemberId
+from kazsocial.kernel.context import ActorKind, Context
+from kazsocial.kernel.errors import ConfigError, NotWired, PolicyRefused, not_wired
+from kazsocial.kernel.ids import MemberId, WorkspaceId, new_id
 from kazsocial.kernel.paging import PageOf, PageRequest
-from kazsocial.modules.conversations.ports import ConnectedAccountId
+from kazsocial.modules.conversations.ports import (
+    ConnectedAccountId, ConversationStorePort, DraftId, DraftVersion,
+)
 from kazsocial.modules.governor.ports import (
     ApprovalBridgePort,
     ApprovalPolicy,
@@ -31,6 +34,7 @@ from kazsocial.modules.governor.ports import (
     Delegation,
     DraftComment,
     RequestQuery,
+    RequestStatus,
     RiskLevel,
 )
 from kazsocial.modules.tenancy.ports import PolicyEnginePort, RoleStore
@@ -46,6 +50,57 @@ class ApprovalRoute:
     refused_reason: str = ""
 
 
+_NOT_FOUND = "No such request. لا يوجد هذا الطلب."
+_MAY_NOT = "You may not decide this request. لا يمكنك البتّ في هذا الطلب."
+_ALREADY = "You have already decided this request. سبق أن بتَّت في هذا الطلب."
+_CLOSED = "This request is closed. أُغلق هذا الطلب."
+_CHANGED = (
+    "These words changed since you saw them. Read the request again. "
+    "تغيّر هذا النص منذ قرأته. اقرأ الطلب من جديد."
+)
+_TOO_LONG = "The text is longer than the network takes. النص أطول مما تقبله الشبكة."
+_REQUEST = (
+    "r.id, r.action, r.subject_type, r.subject_id, r.summary, r.status, r.created_at, "
+    "r.policy_id, r.workspace_id, r.requested_by, r.expires_at, r.subject_digest, "
+    "r.draft_id, r.draft_version, kazsocial_draft_account(r.tenant_id, r.draft_id) as account"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalView:
+    """One request with what a person needs to answer it."""
+
+    request: ApprovalRequest
+    draft_id: DraftId
+    #: The version the request asks about, and the one the draft is on now.
+    asked_version: int
+    current_version: int
+    versions: tuple[DraftVersion, ...]
+    can_decide: bool
+    can_edit: bool
+
+
+def _request(row) -> ApprovalRequest:
+    """The table keeps no risk, so it is never reported as low."""
+    return ApprovalRequest(
+        id=row["id"], action=row["action"], subject_kind=row["subject_type"],
+        subject_id=row["subject_id"], summary=row["summary"] or "", risk=RiskLevel.HIGH,
+        status=RequestStatus(row["status"]), created_at=row["created_at"],
+        policy_id=row["policy_id"], workspace_id=row["workspace_id"],
+        account_id=row["account"], requested_by=row["requested_by"],
+        expires_at=row["expires_at"], subject_digest=row["subject_digest"],
+    )
+
+
+def _member(ctx: Context) -> MemberId:
+    if ctx.actor.kind is not ActorKind.MEMBER:
+        raise PolicyRefused(
+            "Only a signed-in member decides. لا يبتّ إلا عضو مسجَّل الدخول.",
+            policy_id="approval.member",
+        )
+    return MemberId(ctx.actor.id)
+
+
 class ApprovalService:
     """Routes actions to the people who must agree, and records what they decide."""
 
@@ -55,11 +110,21 @@ class ApprovalService:
         roles: RoleStore,
         engine: PolicyEnginePort,
         bridges: dict[str, ApprovalBridgePort],
+        database=None,
+        drafts: ConversationStorePort | None = None,
+        revise: Callable[..., Awaitable[int | None]] | None = None,
+        limit: Callable[..., Awaitable[int | None]] | None = None,
     ) -> None:
         self.store = store
         self.roles = roles
         self.engine = engine
         self.bridges = bridges
+        self.database = database
+        self.drafts = drafts
+        #: ``(ctx, draft_id, expected_version, text, member_id)``, as the chat's edit uses.
+        self.revise_words = revise
+        #: ``(ctx, draft_id)``: the longest text the draft's network takes, or None.
+        self.limit = limit
 
     async def route(
         self,
@@ -106,9 +171,137 @@ class ApprovalService:
         kind: DecisionKind,
         surface: DecisionSurface,
         comment: str = "",
+        *,
+        seen_version: int | None = None,
     ) -> ApprovalRequest:
-        """Approve, reject or ask for changes, once, from the decider's own channel."""
-        not_wired("approvals.decide")
+        """Approve or reject, once, the exact version that was seen.
+
+        The database holds the rules and writes the audit line
+        (``kazsocial_guard_approval_decision``, 0034). A chat card decides
+        through its own row, not through here.
+        """
+        member = _member(ctx)
+        if kind not in (DecisionKind.APPROVE, DecisionKind.REJECT):
+            raise PolicyRefused(
+                "Only approve or reject here. الاعتماد أو الرفض فقط هنا.",
+                policy_id="approval.kind",
+            )
+        if surface is DecisionSurface.CHAT_CARD:
+            raise PolicyRefused(_MAY_NOT, policy_id="approval.surface")
+
+        async def work(session):
+            row = await self._locked(session, ctx, request_id)
+            if seen_version is None or seen_version != row["draft_version"]:
+                raise PolicyRefused(_CHANGED, policy_id="approval.version")
+            blocked = await session.fetch_value(
+                "select kazsocial_approval_refusal(%s, %s, %s)",
+                (ctx.tenant_id, member, request_id),
+            )
+            if blocked is not None:
+                raise PolicyRefused(
+                    {"already decided": _ALREADY, "the request is closed": _CLOSED,
+                     "the request has expired": _CLOSED}.get(str(blocked), _MAY_NOT),
+                    policy_id="approval.member",
+                )
+            if row["draft_version"] != await session.fetch_value(
+                "select kazsocial_draft_version(%s, %s)", (ctx.tenant_id, row["draft_id"]),
+            ):
+                raise PolicyRefused(_CHANGED, policy_id="approval.version")
+            await session.execute(
+                "insert into approval_decisions (id, tenant_id, request_id, decided_by, "
+                "decision, channel, comment, draft_version) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s)",
+                (new_id(), ctx.tenant_id, request_id, member, kind.value, surface.value,
+                 comment or None, seen_version),
+            )
+            return _request(await self._locked(session, ctx, request_id))
+
+        return await self._store_of("approvals.decide").transaction(ctx, work)
+
+    async def read(self, ctx: Context, request_id: ApprovalRequestId) -> ApprovalView:
+        """One request with its draft's versions, for who may see or decide it."""
+        member = _member(ctx)
+        database = self._store_of("approvals.read")
+
+        async def work(session):
+            row = await self._locked(session, ctx, request_id, lock=False)
+            seen = await session.fetch_one(
+                "select kazsocial_approval_refusal(%s, %s, %s) as refusal, "
+                "kazsocial_may_edit_request(%s, %s, %s, %s) as edit, "
+                "kazsocial_member_may(%s, %s, 'approval.view', %s, %s, "
+                "kazsocial_workspace_org_unit(%s, %s)) as view",
+                (ctx.tenant_id, member, request_id,
+                 ctx.tenant_id, member, request_id, row["draft_id"],
+                 ctx.tenant_id, member, row["workspace_id"], row["account"],
+                 ctx.tenant_id, row["workspace_id"]),
+            )
+            return row, seen
+
+        row, seen = await database.transaction(ctx, work)
+        can_decide = seen["refusal"] is None
+        if not (can_decide or seen["view"]):
+            raise PolicyRefused(_NOT_FOUND, policy_id="approval.not_found")
+        draft_id = DraftId(row["draft_id"])
+        draft = await self.drafts.get_draft(ctx, draft_id)
+        return ApprovalView(
+            request=_request(row), draft_id=draft_id, asked_version=row["draft_version"],
+            current_version=draft.current_version,
+            versions=tuple(await self.drafts.versions(ctx, draft_id)),
+            can_decide=can_decide, can_edit=bool(seen["edit"]),
+        )
+
+    async def revise(
+        self, ctx: Context, draft_id: DraftId, text: str, *, expected_version: int,
+    ) -> int:
+        """New words for a draft that waits for approval; the new version's number.
+
+        The old request and its cards close, and the new words are asked about
+        again. Nothing is approved here.
+        """
+        member = _member(ctx)
+        database = self._store_of("approvals.edit")
+        if self.revise_words is None:
+            raise NotWired("approvals.edit")
+
+        async def work(session):
+            request = await session.fetch_value(
+                "select id from approval_requests where tenant_id = %s and draft_id = %s "
+                "and status = 'pending' order by created_at limit 1",
+                (ctx.tenant_id, draft_id),
+            )
+            return request is not None and await session.fetch_value(
+                "select kazsocial_may_edit_request(%s, %s, %s, %s)",
+                (ctx.tenant_id, member, request, draft_id),
+            ) is True
+
+        if await database.transaction(ctx, work) is not True:
+            raise PolicyRefused(
+                "You may not edit these words. لا يمكنك تعديل هذا النص.", policy_id="approval.edit",
+            )
+        longest = None if self.limit is None else await self.limit(ctx, draft_id)
+        # Counted in UTF-16 units, as the chat counts them.
+        if longest is not None and len(text.encode("utf-16-le")) // 2 > longest:
+            raise PolicyRefused(_TOO_LONG, policy_id="approval.edit.length")
+        number = await self.revise_words(ctx, draft_id, expected_version, text, member)
+        if number is None:
+            raise PolicyRefused(_CHANGED, policy_id="approval.version")
+        return number
+
+    def _store_of(self, option_id: str):
+        if self.database is None or self.drafts is None:
+            raise NotWired(option_id)
+        return self.database
+
+    async def _locked(self, session, ctx: Context, request_id, *, lock: bool = True):
+        """The request about a draft, held until the transaction ends when *lock*."""
+        row = await session.fetch_one(
+            f"select {_REQUEST} from approval_requests r where r.tenant_id = %s and r.id = %s "
+            + ("for update of r" if lock else ""),
+            (ctx.tenant_id, request_id),
+        )
+        if row is None or row["draft_id"] is None:
+            raise PolicyRefused(_NOT_FOUND, policy_id="approval.not_found")
+        return row
 
     async def edit_and_approve(
         self, ctx: Context, request_id: ApprovalRequestId, edited_text: str, surface: DecisionSurface
@@ -148,8 +341,48 @@ class ApprovalService:
         not_wired("approvals.comments")
 
     async def queue(self, ctx: Context, page: PageRequest, query: RequestQuery) -> PageOf[ApprovalRequest]:
-        """The approvals queue: what waits for whom."""
-        not_wired("approvals.queue")
+        """What waits for the member who asks: pending requests they may decide now."""
+        member = _member(ctx)
+        if query.status not in (None, RequestStatus.PENDING) or query.awaiting_member not in (None, member):
+            raise PolicyRefused(
+                "Only what waits for you is listed here. لا يُعرض هنا إلا ما ينتظرك.",
+                policy_id="approval.queue",
+            )
+        database = self._store_of("approvals.queue")
+        where = [
+            "r.tenant_id = %s", "r.status = 'pending'", "r.draft_id is not null",
+            "kazsocial_approval_refusal(r.tenant_id, %s, r.id) is null",
+        ]
+        values: list[object] = [ctx.tenant_id, member]
+        for column, value in (
+            ("r.workspace_id", query.workspace_id),
+            ("kazsocial_draft_account(r.tenant_id, r.draft_id)", query.account_id),
+            ("r.action", query.action),
+        ):
+            if value is not None:
+                where.append(f"{column} = %s")
+                values.append(value)
+        if page.cursor is not None:
+            try:
+                at, found = page.cursor.split("|")
+                position = (datetime.fromisoformat(at), UUID(found))
+            except ValueError:
+                raise ConfigError("That page cursor is not one. مؤشر الصفحة غير صالح.") from None
+            where.append("(r.created_at, r.id) > (%s, %s)")
+            values.extend(position)
+        limit = max(1, min(page.limit, 200))
+
+        async def work(session):
+            return await session.fetch_all(
+                f"select {_REQUEST} from approval_requests r where {' and '.join(where)} "
+                "order by r.created_at, r.id limit %s",
+                (*values, limit + 1),
+            )
+
+        rows = await database.transaction(ctx, work)
+        kept = rows[:limit]
+        cursor = f"{kept[-1]['created_at'].isoformat()}|{kept[-1]['id']}" if len(rows) > limit else None
+        return PageOf(tuple(_request(row) for row in kept), cursor)
 
     async def expire_due(self, ctx: Context, now: datetime) -> int:
         """Expire, reject or escalate requests past their time, as each policy says."""

@@ -39,11 +39,16 @@ to Apache-2.0 because the copyright holder is the same.
 ## 3. Language: Python
 
 The Kazma pieces copy across directly, and Python has the strongest tooling
-for models. The admin UI can be a separate web app.
+for models.
+
+**Where the staff screens live (decided by the owner, 25 Dec 2026).** Inside
+KazSocial, which serves them itself: one program to install. They are plain HTML,
+CSS and JavaScript over the `/v1` API, with no build step and no outside server.
+They are not a separate web app.
 
 **How the admin UI looks (decided by the owner, 24 Dec 2026).** It uses
 Kazma's house theme, with its own copy of the values: nothing is imported from
-Kazma. What the UI is built with is still open.
+Kazma.
 
 - Faces: IBM Plex Sans Arabic for all text, in both languages, and IBM Plex
   Mono for code. Both ship with the UI under the Open Font License. No font

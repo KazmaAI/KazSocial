@@ -10,6 +10,10 @@ from kazsocial.kernel.i18n import Bilingual as B
 from kazsocial.kernel.options import Option, Status
 
 OPTIONS = (
+    Option("channel.erasure.subjects", "channels",
+           B("Chat cards about a person, for their requests",
+             "بطاقات المحادثة عن الشخص لطلباته"),
+           "py:kazsocial.modules.channels.adapters.subjects:ChannelSubjects", status=Status.WIRED),
     Option('channel.table.channel_connections', "channels",
         B('Table: chat-app connections', 'جدول: اتصالات تطبيقات المحادثة'),
         'table:channel_connections',

@@ -11,6 +11,10 @@ from kazsocial.kernel.options import Option, Status
 _M = "governor"
 
 OPTIONS: tuple[Option, ...] = (
+    Option("governor.erasure.subjects", _M,
+           B("A person's escalations and decisions, for their requests",
+             "تصعيدات الشخص وقراراته لطلباته"),
+           "py:kazsocial.modules.governor.adapters.subjects:GovernorSubjects", status=Status.WIRED),
     Option(
         'approvals.table.approval_policies',
         _M,
@@ -202,12 +206,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Engage the stop-all switch', 'تفعيل مفتاح الإيقاف الشامل'),
         'py:kazsocial.modules.governor.services.kill_switch:KillSwitchService.engage',
+        status=Status.WIRED,
     ),
     Option(
         'approvals.kill_switch.release',
         _M,
         B('Release the stop-all switch', 'إلغاء الإيقاف الشامل'),
         'py:kazsocial.modules.governor.services.kill_switch:KillSwitchService.release',
+        status=Status.WIRED,
     ),
     Option(
         'approvals.kill_switch.check',
@@ -226,6 +232,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Stop-all status and history', 'حالة الإيقاف الشامل وسجله'),
         'py:kazsocial.modules.governor.services.kill_switch:KillSwitchService.status',
+        status=Status.WIRED,
     ),
     Option(
         'approvals.policies',
@@ -280,6 +287,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Approve or reject', 'الاعتماد أو الرفض'),
         'py:kazsocial.modules.governor.services.service:ApprovalService.decide',
+        status=Status.WIRED,
     ),
     Option(
         'approvals.edit_before_approve',
@@ -318,10 +326,25 @@ OPTIONS: tuple[Option, ...] = (
         'py:kazsocial.modules.governor.services.service:ApprovalService.comment',
     ),
     Option(
+        'approvals.read',
+        _M,
+        B('Read a waiting request', 'قراءة طلب ينتظر الاعتماد'),
+        'py:kazsocial.modules.governor.services.service:ApprovalService.read',
+        status=Status.WIRED,
+    ),
+    Option(
+        'approvals.edit',
+        _M,
+        B('Edit the words waiting for approval', 'تعديل النص المنتظر للاعتماد'),
+        'py:kazsocial.modules.governor.services.service:ApprovalService.revise',
+        status=Status.WIRED,
+    ),
+    Option(
         'approvals.queue',
         _M,
         B('Approvals queue', 'قائمة الاعتمادات'),
         'py:kazsocial.modules.governor.services.service:ApprovalService.queue',
+        status=Status.WIRED,
     ),
     Option(
         'approvals.expiry',

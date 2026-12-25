@@ -20,14 +20,14 @@ calling it raises `NotWired`.
 | knowledge | 98 | 41 | 57 |
 | models | 98 | 17 | 81 |
 | tools | 43 | 0 | 43 |
-| moderation | 85 | 15 | 70 |
-| channels | 103 | 22 | 81 |
-| notifications | 30 | 9 | 21 |
+| moderation | 86 | 16 | 70 |
+| channels | 104 | 23 | 81 |
+| notifications | 31 | 10 | 21 |
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
 | effects | 9 | 6 | 3 |
 | security | 58 | 11 | 47 |
-| privacy | 45 | 0 | 45 |
+| privacy | 45 | 18 | 27 |
 | audit | 22 | 10 | 12 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
@@ -40,17 +40,17 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 7 | 28 |
 | plugins | 11 | 4 | 7 |
-| conversations | 74 | 8 | 66 |
+| conversations | 75 | 9 | 66 |
 | evals | 41 | 0 | 41 |
 | flows | 22 | 7 | 15 |
-| governor | 162 | 16 | 146 |
+| governor | 165 | 24 | 141 |
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 24 | 20 | 4 |
-| networks.x | 605 | 16 | 589 |
+| networks.x | 605 | 21 | 584 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2772** | **415** | **2357** |
+| **all** | **2779** | **450** | **2329** |
 
 ## core
 
@@ -928,6 +928,7 @@ calling it raises `NotWired`.
 | `moderation.data.blocklists` | Blocklists | قوائم الحظر | stub | `table:blocklists` |
 | `moderation.data.policies` | Moderation policies | سياسات الإشراف | stub | `table:moderation_policies` |
 | `moderation.data.results` | Moderation verdicts | أحكام الإشراف | stub | `table:moderation_results` |
+| `moderation.erasure.subjects` | Verdicts on a person's words, for their requests | أحكام على كلام الشخص لطلباته | wired | `py:kazsocial.modules.moderation.adapters.subjects:ModerationSubjects` |
 | `moderation.incoming` | Incoming triage | فرز الوارد | wired | `py:kazsocial.modules.moderation.services.incoming:TriageService.triage` |
 | `moderation.incoming.account` | Sender account checks | فحص حساب المرسل | stub | `py:kazsocial.modules.moderation.services.incoming:TriageService.triage_account` |
 | `moderation.incoming.escalation` | Signals to escalation | تحويل المؤشرات إلى التصعيد | wired | `py:kazsocial.modules.moderation.services.incoming:TriageService.escalation_triggers` |
@@ -1010,6 +1011,7 @@ calling it raises `NotWired`.
 | `channel.email.graph` | Email (Microsoft Graph) | البريد الإلكتروني (مايكروسوفت جراف) | stub | `py:kazsocial.modules.channels.email.adapters.email_graph:EmailGraphChannel` |
 | `channel.email.ses` | Email (Amazon SES) | البريد الإلكتروني (أمازون SES) | stub | `py:kazsocial.modules.channels.email.adapters.email_ses:EmailSesChannel` |
 | `channel.email.smtp_imap` | Email (SMTP and IMAP) | البريد الإلكتروني (SMTP وIMAP) | stub | `py:kazsocial.modules.channels.email.adapters.email_imap:EmailImapChannel` |
+| `channel.erasure.subjects` | Chat cards about a person, for their requests | بطاقات المحادثة عن الشخص لطلباته | wired | `py:kazsocial.modules.channels.adapters.subjects:ChannelSubjects` |
 | `channel.feature.acknowledge` | Button presses acknowledged in time | الإقرار بضغطات الأزرار في وقتها | stub | `py:kazsocial.modules.channels.ports:ChannelPort.acknowledge` |
 | `channel.feature.chat_info` | Know what kind of chat a message came from | معرفة نوع المحادثة التي وردت منها الرسالة | stub | `py:kazsocial.modules.channels.ports:ChannelPort.chat_info` |
 | `channel.feature.delete` | Delete sent messages | حذف الرسائل المرسلة | stub | `py:kazsocial.modules.channels.ports:ChannelPort.delete_message` |
@@ -1082,6 +1084,7 @@ calling it raises `NotWired`.
 | `notify.escalation` | Escalate unread notifications | تصعيد الإشعارات غير المقروءة | wired | `py:kazsocial.modules.channels.services.notifications:NotificationService.escalate_unread` |
 | `notify.in_app` | In-app bell | جرس الإشعارات داخل التطبيق | stub | `py:kazsocial.modules.channels.notifiers.in_app:InAppNotifier` |
 | `notify.inbox` | Notification inbox | صندوق الإشعارات | wired | `py:kazsocial.modules.channels.services.notifications:NotificationService.inbox` |
+| `notify.mark_read` | Mark notifications read | تعليم الإشعارات مقروءة | wired | `py:kazsocial.modules.channels.services.notifications:NotificationService.mark_read` |
 | `notify.medium.chat` | Notifications by chat app | الإشعارات عبر تطبيق المحادثة | stub | `py:kazsocial.modules.channels.notifications:NotifyMedium.CHAT` |
 | `notify.medium.email` | Notifications by email | الإشعارات عبر البريد الإلكتروني | stub | `py:kazsocial.modules.channels.notifications:NotifyMedium.EMAIL` |
 | `notify.medium.sms` | Notifications by SMS | الإشعارات عبر الرسائل النصية | stub | `py:kazsocial.modules.channels.notifications:NotifyMedium.SMS` |
@@ -1260,21 +1263,21 @@ calling it raises `NotWired`.
 | `privacy.breach.notify` | Breach notification within the legal deadline | الإبلاغ عن الخرق ضمن المهلة القانونية | stub | `py:kazsocial.modules.privacy.services.breaches:BreachService.notify_authority` |
 | `privacy.breach.record` | Record a breach | تسجيل خرق للبيانات | stub | `py:kazsocial.modules.privacy.services.breaches:BreachService.record` |
 | `privacy.breach.register` | Breach register | سجل خروقات البيانات | stub | `table:breach_records` |
-| `privacy.consent.check` | Check consent before use | التحقق من الموافقة قبل الاستخدام | stub | `py:kazsocial.modules.privacy.services.consent:ConsentService.has_consent` |
-| `privacy.consent.grant` | Record consent | تسجيل الموافقة | stub | `py:kazsocial.modules.privacy.services.consent:ConsentService.grant` |
+| `privacy.consent.check` | Check consent before use | التحقق من الموافقة قبل الاستخدام | wired | `py:kazsocial.modules.privacy.services.consent:ConsentService.has_consent` |
+| `privacy.consent.grant` | Record consent | تسجيل الموافقة | wired | `py:kazsocial.modules.privacy.services.consent:ConsentService.grant` |
 | `privacy.consent.records` | Consent records | سجلات الموافقات | stub | `table:consent_records` |
-| `privacy.consent.withdraw` | Withdraw consent | سحب الموافقة | stub | `py:kazsocial.modules.privacy.services.consent:ConsentService.withdraw` |
+| `privacy.consent.withdraw` | Withdraw consent | سحب الموافقة | wired | `py:kazsocial.modules.privacy.services.consent:ConsentService.withdraw` |
 | `privacy.deletion_receipts` | Deletion receipts | إيصالات الحذف | stub | `table:deletion_receipts` |
-| `privacy.dsr.access` | Right of access | حق الاطلاع | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.access` |
-| `privacy.dsr.deadlines` | Request deadlines per law | مهل الطلبات حسب القانون | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.due_date` |
-| `privacy.dsr.delete` | Right to erasure | حق المحو | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.erase` |
-| `privacy.dsr.export` | Data portability export | تصدير البيانات لنقلها | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.export` |
-| `privacy.dsr.object` | Right to object | حق الاعتراض | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.object_to_processing` |
-| `privacy.dsr.receive` | Receive a data subject request | استلام طلب صاحب البيانات | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.receive` |
+| `privacy.dsr.access` | Right of access | حق الاطلاع | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.access` |
+| `privacy.dsr.deadlines` | Request deadlines per law | مهل الطلبات حسب القانون | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.due_date` |
+| `privacy.dsr.delete` | Right to erasure | حق المحو | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.erase` |
+| `privacy.dsr.export` | Data portability export | تصدير البيانات لنقلها | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.export` |
+| `privacy.dsr.object` | Right to object | حق الاعتراض | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.object_to_processing` |
+| `privacy.dsr.receive` | Receive a data subject request | استلام طلب صاحب البيانات | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.receive` |
 | `privacy.dsr.records` | Data subject request records | سجلات طلبات أصحاب البيانات | stub | `table:data_subject_requests` |
-| `privacy.dsr.rectify` | Right to rectification | حق التصحيح | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.rectify` |
-| `privacy.dsr.restrict` | Right to restrict processing | حق تقييد المعالجة | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.restrict` |
-| `privacy.dsr.verify_identity` | Verify the requester | التحقق من هوية مقدّم الطلب | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.verify_identity` |
+| `privacy.dsr.rectify` | Right to rectification | حق التصحيح | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.rectify` |
+| `privacy.dsr.restrict` | Right to restrict processing | حق تقييد المعالجة | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.restrict` |
+| `privacy.dsr.verify_identity` | Verify the requester | التحقق من هوية مقدّم الطلب | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.verify_identity` |
 | `privacy.erasure.tables` | Register-driven erasure of Postgres tables | محو بيانات جداول بوستغريس وفق سجل الجداول | stub | `py:kazsocial.modules.privacy.adapters.privacy:PostgresTableEraser` |
 | `privacy.law.ae_pdpl` | UAE Personal Data Protection Law | قانون حماية البيانات الشخصية في الإمارات | stub | `py:kazsocial.modules.privacy.services.law_profiles:UAE_PDPL` |
 | `privacy.law.bh_pdpl` | Bahrain Personal Data Protection Law | قانون حماية البيانات الشخصية في البحرين | stub | `py:kazsocial.modules.privacy.services.law_profiles:BAHRAIN_PDPL` |
@@ -1287,9 +1290,9 @@ calling it raises `NotWired`.
 | `privacy.law.qa_pdppl` | Qatar Personal Data Privacy Protection Law | قانون حماية خصوصية البيانات الشخصية في قطر | stub | `py:kazsocial.modules.privacy.services.law_profiles:QATAR_PDPPL` |
 | `privacy.law.sa_pdpl` | Saudi Personal Data Protection Law | نظام حماية البيانات الشخصية في السعودية | stub | `py:kazsocial.modules.privacy.services.law_profiles:SAUDI_PDPL` |
 | `privacy.legal_holds` | Legal hold records | سجلات الحفظ القانوني | stub | `table:legal_holds` |
-| `privacy.legal_holds.place` | Place a legal hold | فرض حفظ قانوني | stub | `py:kazsocial.modules.privacy.services.holds:LegalHoldService.place` |
-| `privacy.legal_holds.precedence` | Hold or deletion: which wins | الحفظ أم الحذف: أيهما يغلب | stub | `py:kazsocial.modules.privacy.services.holds:LegalHoldService.decide` |
-| `privacy.legal_holds.release` | Release a legal hold | رفع الحفظ القانوني | stub | `py:kazsocial.modules.privacy.services.holds:LegalHoldService.release` |
+| `privacy.legal_holds.place` | Place a legal hold | فرض حفظ قانوني | wired | `py:kazsocial.modules.privacy.services.holds:LegalHoldService.place` |
+| `privacy.legal_holds.precedence` | Hold or deletion: which wins | الحفظ أم الحذف: أيهما يغلب | wired | `py:kazsocial.modules.privacy.services.holds:LegalHoldService.decide` |
+| `privacy.legal_holds.release` | Release a legal hold | رفع الحفظ القانوني | wired | `py:kazsocial.modules.privacy.services.holds:LegalHoldService.release` |
 | `privacy.no_sensitive_inference` | No inference of sensitive traits | منع استنتاج السمات الحساسة | stub | `py:kazsocial.modules.privacy.services.sensitive:SensitiveInferenceGuard.check` |
 | `privacy.offboarding.erase` | Erase an organisation's data | محو بيانات جهة | stub | `py:kazsocial.modules.privacy.services.offboarding:OffboardingService.erase_tenant` |
 | `privacy.offboarding.export` | Export everything when an organisation leaves | تصدير كل البيانات عند مغادرة الجهة | stub | `py:kazsocial.modules.privacy.services.offboarding:OffboardingService.export_all` |
@@ -1297,11 +1300,11 @@ calling it raises `NotWired`.
 | `privacy.residency.enforce` | Refuse transfers outside the region | رفض نقل البيانات خارج المنطقة | stub | `py:kazsocial.modules.privacy.services.residency:ResidencyService.check_destination` |
 | `privacy.residency.region` | Data residency per organisation | إقامة البيانات لكل جهة | stub | `py:kazsocial.modules.privacy.services.residency:ResidencyService.region_of` |
 | `privacy.retention.rules` | Retention rules per data class | قواعد الاحتفاظ لكل فئة بيانات | stub | `table:retention_policies` |
-| `privacy.retention.set` | Set a retention rule | ضبط قاعدة احتفاظ | stub | `py:kazsocial.modules.privacy.services.retention:RetentionService.set_rule` |
-| `privacy.retention.sweep` | Apply retention | تطبيق قواعد الاحتفاظ | stub | `py:kazsocial.modules.privacy.services.retention:RetentionService.sweep` |
+| `privacy.retention.set` | Set a retention rule | ضبط قاعدة احتفاظ | wired | `py:kazsocial.modules.privacy.services.retention:RetentionService.set_rule` |
+| `privacy.retention.sweep` | Apply retention | تطبيق قواعد الاحتفاظ | wired | `py:kazsocial.modules.privacy.services.retention:RetentionService.sweep` |
 | `privacy.ropa` | Record of processing activities | سجل أنشطة المعالجة | stub | `table:processing_records` |
 | `privacy.ropa.export` | Export the record of processing | تصدير سجل أنشطة المعالجة | stub | `py:kazsocial.modules.privacy.services.ropa:ProcessingRecordService.export` |
-| `privacy.store.postgres` | Privacy records in Postgres | سجلات الخصوصية في بوستغريس | stub | `py:kazsocial.modules.privacy.adapters.privacy:PostgresPrivacyStore` |
+| `privacy.store.postgres` | Privacy records in Postgres | سجلات الخصوصية في بوستغريس | wired | `py:kazsocial.modules.privacy.adapters.privacy:PostgresPrivacyStore` |
 
 ## audit
 
@@ -2000,6 +2003,7 @@ calling it raises `NotWired`.
 | `conversations.draft.unschedule` | Cancel a draft's schedule | إلغاء جدولة مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.unschedule` |
 | `conversations.draft.versions` | Draft version history | سجل نسخ المسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.versions` |
 | `conversations.draft.withdraw` | Withdraw a draft | سحب مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.withdraw` |
+| `conversations.erasure.subjects` | A person's messages and names, for their requests | رسائل الشخص وأسماؤه لطلباته | wired | `py:kazsocial.modules.conversations.adapters.subjects:ConversationSubjects` |
 | `conversations.identity_links.consent` | Identity links across networks, only with consent | ربط الهوية عبر المنصات بموافقة صاحبها فقط | stub | `py:kazsocial.modules.conversations.ports:ConversationStorePort.confirm_link` |
 | `conversations.inbox.add` | Add to the inbox | إضافة إلى صندوق الوارد | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.add` |
 | `conversations.inbox.assign` | Assign to a team member | إسناد إلى عضو في الفريق | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.assign` |
@@ -2147,8 +2151,9 @@ calling it raises `NotWired`.
 | `approvals.cancel` | Withdraw a request | سحب طلب | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.cancel` |
 | `approvals.comments` | Comments on drafts | التعليقات على المسودات | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.comment` |
 | `approvals.comments.inline` | Comments on part of a draft | تعليقات على جزء من المسودة | stub | `py:kazsocial.modules.governor.ports:DraftComment.span` |
-| `approvals.decide` | Approve or reject | الاعتماد أو الرفض | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.decide` |
+| `approvals.decide` | Approve or reject | الاعتماد أو الرفض | wired | `py:kazsocial.modules.governor.services.service:ApprovalService.decide` |
 | `approvals.delegation` | Delegation and out of office | التفويض والغياب | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.delegate` |
+| `approvals.edit` | Edit the words waiting for approval | تعديل النص المنتظر للاعتماد | wired | `py:kazsocial.modules.governor.services.service:ApprovalService.revise` |
 | `approvals.edit_before_approve` | Edit before approving | التعديل قبل الاعتماد | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.edit_and_approve` |
 | `approvals.escalation` | Escalation | التصعيد | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.escalate` |
 | `approvals.expiry` | Request expiry | انتهاء صلاحية الطلبات | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.expire_due` |
@@ -2170,15 +2175,15 @@ calling it raises `NotWired`.
 | `approvals.governor.webhook_create` | Approval of creating webhooks | اعتماد إنشاء خطافات الويب | stub | `py:kazsocial.modules.governor.kinds:ACTION_KINDS` |
 | `approvals.kill_switch.chat_command` | Stop all from a chat app | الإيقاف الشامل من تطبيق المحادثة | stub | `py:kazsocial.modules.governor.services.kill_switch:KillSwitchService.engage_from_chat` |
 | `approvals.kill_switch.check` | Stop-all check before every outward action | فحص الإيقاف الشامل قبل كل إجراء خارجي | stub | `py:kazsocial.modules.governor.services.kill_switch:KillSwitchService.check` |
-| `approvals.kill_switch.engage` | Engage the stop-all switch | تفعيل مفتاح الإيقاف الشامل | stub | `py:kazsocial.modules.governor.services.kill_switch:KillSwitchService.engage` |
+| `approvals.kill_switch.engage` | Engage the stop-all switch | تفعيل مفتاح الإيقاف الشامل | wired | `py:kazsocial.modules.governor.services.kill_switch:KillSwitchService.engage` |
 | `approvals.kill_switch.postgres` | Stop-all switch in Postgres | مفتاح الإيقاف الشامل في Postgres | wired | `py:kazsocial.modules.governor.adapters.approvals_postgres:PostgresKillSwitch` |
-| `approvals.kill_switch.release` | Release the stop-all switch | إلغاء الإيقاف الشامل | stub | `py:kazsocial.modules.governor.services.kill_switch:KillSwitchService.release` |
+| `approvals.kill_switch.release` | Release the stop-all switch | إلغاء الإيقاف الشامل | wired | `py:kazsocial.modules.governor.services.kill_switch:KillSwitchService.release` |
 | `approvals.kill_switch.scope.account` | Stop all for one connected account | الإيقاف الشامل لحساب مرتبط | stub | `py:kazsocial.modules.governor.ports:KillScope.ACCOUNT` |
 | `approvals.kill_switch.scope.action` | Stop one kind of action everywhere | إيقاف نوع واحد من الإجراءات في كل مكان | stub | `py:kazsocial.modules.governor.ports:KillScope.ACTION_TYPE` |
 | `approvals.kill_switch.scope.autonomous` | Stop only what the agent does on its own | إيقاف ما يفعله الوكيل من تلقاء نفسه فقط | stub | `py:kazsocial.modules.governor.ports:KillScope.AUTONOMOUS` |
 | `approvals.kill_switch.scope.tenant` | Stop all for the organisation | الإيقاف الشامل للجهة | stub | `py:kazsocial.modules.governor.ports:KillScope.TENANT` |
 | `approvals.kill_switch.scope.workspace` | Stop all for a workspace | الإيقاف الشامل لمساحة عمل | stub | `py:kazsocial.modules.governor.ports:KillScope.WORKSPACE` |
-| `approvals.kill_switch.status` | Stop-all status and history | حالة الإيقاف الشامل وسجله | stub | `py:kazsocial.modules.governor.services.kill_switch:KillSwitchService.status` |
+| `approvals.kill_switch.status` | Stop-all status and history | حالة الإيقاف الشامل وسجله | wired | `py:kazsocial.modules.governor.services.kill_switch:KillSwitchService.status` |
 | `approvals.mode.automatic` | Automatic approval by rule | الاعتماد التلقائي وفق قاعدة | stub | `py:kazsocial.modules.governor.ports:ApprovalMode.AUTOMATIC` |
 | `approvals.mode.four_eyes` | Four eyes: never the author alone | العينان الأربع: لا ينفرد الكاتب بالاعتماد | stub | `py:kazsocial.modules.governor.ports:ApprovalMode.FOUR_EYES` |
 | `approvals.mode.n_of_m` | N of M approvers | عدد محدد من المعتمِدين | stub | `py:kazsocial.modules.governor.ports:ApprovalMode.N_OF_M` |
@@ -2191,7 +2196,8 @@ calling it raises `NotWired`.
 | `approvals.policy.match` | Match an action to its policy | مطابقة الإجراء مع سياسته | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.route` |
 | `approvals.policy.simulate` | Simulate approval policies | محاكاة سياسات الاعتماد | stub | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.simulate` |
 | `approvals.policy.templates` | Ready-made approval policies | سياسات اعتماد جاهزة | stub | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.templates` |
-| `approvals.queue` | Approvals queue | قائمة الاعتمادات | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.queue` |
+| `approvals.queue` | Approvals queue | قائمة الاعتمادات | wired | `py:kazsocial.modules.governor.services.service:ApprovalService.queue` |
+| `approvals.read` | Read a waiting request | قراءة طلب ينتظر الاعتماد | wired | `py:kazsocial.modules.governor.services.service:ApprovalService.read` |
 | `approvals.request` | Ask for approval | طلب الاعتماد | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.request` |
 | `approvals.request_changes` | Ask for changes | طلب تعديلات | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.request_changes` |
 | `approvals.risk` | Risk level from moderation | مستوى المخاطر من نتيجة الإشراف | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.assess_risk` |
@@ -2256,6 +2262,7 @@ calling it raises `NotWired`.
 | `governor.engagement.reply_rate` | Replies per person per day | عدد الردود لكل شخص يوميًا | stub | `py:kazsocial.modules.governor.services.engagement:EngagementService.within_reply_rate` |
 | `governor.engagement.thresholds` | Follower and account-age thresholds | حدود عدد المتابعين وعمر الحساب | stub | `py:kazsocial.modules.governor.services.engagement:EngagementService.passes_thresholds` |
 | `governor.engagement.verified_only` | Verified accounts only | الحسابات الموثقة فقط | stub | `py:kazsocial.modules.governor.services.engagement:EngagementService.passes_verification` |
+| `governor.erasure.subjects` | A person's escalations and decisions, for their requests | تصعيدات الشخص وقراراته لطلباته | wired | `py:kazsocial.modules.governor.adapters.subjects:GovernorSubjects` |
 | `governor.escalation.acknowledge` | Escalation acknowledgement | استلام التصعيد | stub | `py:kazsocial.modules.governor.services.escalation:EscalationService.acknowledge` |
 | `governor.escalation.evaluate` | Escalation rules | قواعد التصعيد | stub | `py:kazsocial.modules.governor.services.escalation:EscalationService.evaluate` |
 | `governor.escalation.raise` | Hand to a person | الإحالة إلى شخص | stub | `py:kazsocial.modules.governor.services.escalation:EscalationService.raise_escalation` |
@@ -2393,16 +2400,16 @@ calling it raises `NotWired`.
 | `x.account.bots.list` | List bot accounts | عرض حسابات الروبوتات | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.bots` |
 | `x.account.bots.revoke_token` | Revoke a bot account's token | إبطال رمز حساب الروبوت | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.revoke_bot_token` |
 | `x.account.bots.rotate_token` | Rotate a bot account's token | تدوير رمز حساب الروبوت | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.rotate_bot_token` |
-| `x.account.connect` | Connect an X account | ربط حساب على X | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.start_connection` |
-| `x.account.connect_complete` | Finish connecting an X account | إتمام ربط حساب على X | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.complete_connection` |
+| `x.account.connect` | Connect an X account | ربط حساب على X | wired | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.start_connection` |
+| `x.account.connect_complete` | Finish connecting an X account | إتمام ربط حساب على X | wired | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.complete_connection` |
 | `x.account.connect_expire` | Expire unfinished sign-ins | إنهاء صلاحية عمليات تسجيل الدخول غير المكتملة | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.expire_sign_ins` |
 | `x.account.connect_keys` | Connect the app owner's account with its own keys | ربط حساب مالك التطبيق بمفاتيحه | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.connect_with_keys` |
 | `x.account.default` | Choose a workspace's default account | اختيار الحساب الافتراضي لمساحة العمل | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.set_default` |
-| `x.account.disconnect` | Disconnect an X account | فصل حساب على X | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.disconnect` |
-| `x.account.get` | Show a connected account | عرض حساب مرتبط | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.account` |
+| `x.account.disconnect` | Disconnect an X account | فصل حساب على X | wired | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.disconnect` |
+| `x.account.get` | Show a connected account | عرض حساب مرتبط | wired | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.account` |
 | `x.account.health` | Account health | سلامة الحساب | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.health` |
 | `x.account.identity_check` | Confirm the tokens still act as the same X user | التأكد من أن الرموز ما زالت تعمل باسم مستخدم X نفسه | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.verify_identity` |
-| `x.account.list` | List connected accounts | عرض الحسابات المرتبطة | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.accounts` |
+| `x.account.list` | List connected accounts | عرض الحسابات المرتبطة | wired | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.accounts` |
 | `x.account.move` | Move an account to another workspace | نقل حساب إلى مساحة عمل أخرى | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.move_to_workspace` |
 | `x.account.policy.connection` | Account connection policy | سياسة ربط الحسابات | stub | `py:kazsocial.modules.networks.x.ports:XConnectionPolicy` |
 | `x.account.probe` | Measure what the account may do | قياس ما يُسمح للحساب بفعله | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.probe_capabilities` |
