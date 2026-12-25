@@ -1358,8 +1358,7 @@ _FROM_CODE: tuple[Option, ...] = (
     _o("ui.page.my_data", UI, B("My data", "بياناتي"), "py:kazsocial.ui.pages:Pages.my_data"),
     _o("ui.page.sign_in", UI, B("Sign in", "تسجيل الدخول"),
         "py:kazsocial.ui.pages:Pages.sign_in", status=W),
-    _o("ui.page.sign_up", UI, B("Sign up", "إنشاء حساب"),
-        "py:kazsocial.ui.pages:Pages.sign_up", status=W),
+    _o("ui.page.sign_up", UI, B("Sign up", "إنشاء حساب"), "py:kazsocial.ui.pages:Pages.sign_up"),
     _o("ui.page.two_step", UI, B("Two-step sign-in", "التحقق بخطوتين"),
         "py:kazsocial.ui.pages:Pages.two_step", status=W),
     _o(

@@ -4,7 +4,6 @@
 import {
   acceptInvitation, chooseOrganisation, forgot, resetPassword, signIn, twoStep,
 } from "./pages/auth.js";
-import { signUp } from "./pages/signup.js";
 import { chatApps, notifications, profile, security } from "./pages/account.js";
 import { approval, approvals } from "./pages/approvals.js";
 import { home } from "./pages/home.js";
@@ -121,7 +120,6 @@ export const ROUTES = [
 
   // --- signing in ---
   { path: "/sign-in", page: "sign_in", title: "page.sign_in", access: "public", render: signIn },
-  { path: "/sign-up", page: "sign_up", title: "page.sign_up", access: "public", render: signUp },
   { path: "/sign-in/two-step", page: "two_step", title: "page.two_step", access: "public",
     render: twoStep },
   { path: "/sign-in/forgot", page: "forgot_password", title: "page.forgot", access: "public",

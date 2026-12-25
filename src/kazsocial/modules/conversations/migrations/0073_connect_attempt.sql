@@ -1,4 +1,4 @@
--- 0072_connect_attempt: a platform sign-in is finished only by the member who
+-- 0073_connect_attempt: a platform sign-in is finished only by the member who
 -- began it, in the same browser session. The state is kept as a hash. It is
 -- used once and it expires. A foreign member or session does not spend it.
 

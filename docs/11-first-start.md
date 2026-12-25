@@ -53,16 +53,6 @@ still missing.
 
 ## 3. The organisation and its owner
 
-When the web service starts and no organisation exists yet, it prints a code once. The code is
-not written to the log. It works for one hour, and a restart prints a new one.
-
-Open `https://your.domain/sign-up`. The page is in English or Arabic, and it follows the
-light or dark choice of the browser. Type the code, the organisation's name, the owner's email
-and a password. This can be done once. When an organisation exists the page is closed, and two
-people doing it at the same moment make one organisation.
-
-The same step from the server, without the page:
-
 ```sh
 docker compose run --rm operator first-org --name "My company" --email you@example.org \
   --kind company --profile profiles.company
@@ -71,8 +61,7 @@ docker compose run --rm operator set-password
 
 `first-org` prints a link once. It works for one hour. With the TLS proxy in place, open it in a
 browser and choose the password there; then sign in at your address. Without a browser, run
-`set-password` and paste the link: it asks for the password without showing it. The command uses
-the same lock as the page, so it cannot make a second organisation.
+`set-password` and paste the link: it asks for the password without showing it.
 
 ## 4. A model
 

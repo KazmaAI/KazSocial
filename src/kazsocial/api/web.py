@@ -47,7 +47,7 @@ PAGE_PATHS = frozenset({
     # Drafts, numbers, health and alerts.
     "/drafts", "/analytics", "/operations/health", "/operations/alerts",
     # Home and signing in.
-    "/", "/sign-in", "/sign-up", "/sign-in/two-step", "/sign-in/forgot", "/reset-password",
+    "/", "/sign-in", "/sign-in/two-step", "/sign-in/forgot", "/reset-password",
     "/accept-invitation", "/organisations",
 })
 #: The screens of one item, named by its id.

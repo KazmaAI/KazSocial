@@ -13,23 +13,23 @@ The operator's command does not pass a session, so it is unchanged.
 A token typed on the page is handed to the platform adapter, which puts it in
 the vault. The answer and the log do not contain it.
 
-The first organisation is made at `/sign-up`, once. The web service prints a
-code when it starts and no organisation exists. The code is a hash in
-`setup_codes`, works for one hour, and a restart replaces it. Two creates at
-once take one lock; the second is refused. `first-org` uses the same lock.
-The guide, in both languages, says the page first and the command second.
 
 ## Holds
 
 - X still has its own routes. `api/connect.py` keeps the one branch those routes
   already required, so a key is not taken for X on the generic path. Instagram,
   Messenger and WhatsApp are not named there.
-- The profile is applied after the organisation row is stored. A failure there
-  leaves the organisation, and the page is closed.
 - The sign-in binding is the web service's. A caller of the adapter's
   `finish_connect` directly, as the operator command does, does not pass a session.
 
 ## Open
 
+- **The first organisation still needs the `first-org` command.** A page for it was
+  built and taken out: the web service signs in to the database with the narrow role
+  and is not given the owner's password (Compose, Helm), and row security hid the
+  existing organisation from an owner that is no superuser, so the page never closed.
+  A safe page needs a small service of its own that holds the owner's password, runs
+  after the migration and ends when the organisation exists.
+- Rows of `conv_connect_attempts` that expired are never deleted (low: a hash and ids).
 - Nothing here was run against Meta or X. The tests use each platform's stand-in.
 - The full suite was not run.

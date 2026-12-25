@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DOC = (ROOT / "docs" / "06-architecture.md").read_text(encoding="utf-8")
 SQL = schema_sql()
 GLOBAL = frozenset({"tenants", "users", "user_identities", "user_credentials", "user_sessions",
-                    "schema_migrations", "conv_private_kinds", "setup_codes",
+                    "schema_migrations", "conv_private_kinds",
                     "profile_locks", "profile_module_requires", "profile_module_catalog",
                     "setting_bounds", "public_actions", "profile_rule_installs"})
 POLICY = ("create policy {t}_tenant on {t} using (tenant_id = current_setting('kazsocial.tenant_id')::uuid) "

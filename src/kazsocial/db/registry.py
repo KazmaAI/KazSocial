@@ -264,13 +264,11 @@ TABLES: dict[str, TableInfo] = {
     "flow_holds": _t("flows", D.FLOWS),
     "plugin_installations": _t("plugins", D.PLUGINS),
     "backup_runs": _t("operations", D.BACKUPS),
-    "setup_codes": _g("tenancy", D.SYSTEM),
 }
 
 #: Tables added beyond the data model in docs/06-architecture.md, and why.
 ADDED_TABLES: dict[str, str] = {
     "conv_connect_attempts": "A platform sign-in bound to the member and the browser session.",
-    "setup_codes": "The one-time code that opens the first organisation, kept as a hash.",
 }
 
 #: Append-heavy tables to partition by month in a later migration; retention then detaches whole

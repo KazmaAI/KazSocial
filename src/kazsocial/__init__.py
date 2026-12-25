@@ -228,8 +228,6 @@ def operate(command: str, config: dict, args: dict, ask, show) -> None:
     # A wrong or missing database is said before anything starts.
     with asyncio.Runner(loop_factory=factory) as runner:
         runner.run(commands.check_schema(config))
-        if command in ("api", "all"):
-            runner.run(commands.print_setup_code(config))
     logs = asyncio.run(commands.start_logging(config))
     if command == "worker":
         try:
