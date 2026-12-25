@@ -170,6 +170,8 @@ class Persona:
     automation_disclosure: Bilingual | None = None
     workspace_id: WorkspaceId | None = None
     archived: bool = False
+    #: Which stored state this is. A save over an existing record names it.
+    version: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,6 +194,8 @@ class BrandVoice:
     signature: str = ""
     occasion: OccasionKind | None = None
     archived: bool = False
+    #: Which stored state this is. A save over an existing record names it.
+    version: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,6 +213,8 @@ class Stance:
     valid_from: datetime | None = None
     valid_to: datetime | None = None
     archived: bool = False
+    #: Which stored state this is. A save over an existing record names it.
+    version: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -225,6 +231,8 @@ class ReplyStyle:
     address_by_name: bool = False
     sign_off: str = ""
     archived: bool = False
+    #: Which stored state this is. A save over an existing record names it.
+    version: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,6 +248,8 @@ class ResponseTemplate:
     variables: tuple[str, ...] = ()
     occasion: OccasionKind | None = None
     archived: bool = False
+    #: Which stored state this is. A save over an existing record names it.
+    version: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -253,6 +263,9 @@ class Occasion:
     #: False for a date worked out by calendar arithmetic that depends on a sighting:
     #: it changes nothing until staff confirm it.
     confirmed: bool = True
+    id: UUID | None = None
+    #: Which stored state this is. A save over an existing record names it.
+    version: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -337,7 +350,9 @@ class BehaviourStorePort(Port):
         """Add or change a template."""
 
     @abstractmethod
-    async def archive(self, ctx: Context, kind: str, record_id: UUID) -> None:
+    async def archive(
+        self, ctx: Context, kind: str, record_id: UUID, *, version: str | None = None
+    ) -> None:
         """Archive one record of *kind* (a table name above); archived records stop applying."""
 
     @abstractmethod

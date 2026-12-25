@@ -296,7 +296,7 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
     async def blocklists(self, ctx: Context) -> tuple[Blocklist, ...]:
         async def work(session):
             return await session.fetch_all(
-                "select id, name, kind, action, workspace_id from blocklists where active "
+                "select id, name, kind, action, workspace_id, updated_at from blocklists where active "
                 "order by created_at, id",
             )
 
@@ -307,6 +307,7 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
             Blocklist(
                 id=row["id"], name=str(row["name"]), kind=kinds[str(row["kind"])],
                 workspace_id=row["workspace_id"], action=actions[str(row["action"])],
+                version=row["updated_at"].isoformat() if row.get("updated_at") else "",
             )
             for row in await _db(self).transaction(ctx, work)
         )
@@ -325,20 +326,25 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
                 "قائمة الحظر تحظر أو تطلب المراجعة أو تتجاهل.")
 
         async def work(session):
+            if not blocklist.version:
+                return await session.fetch_one(
+                    "insert into blocklists (id, tenant_id, workspace_id, name, kind, action) "
+                    "values (%s, %s, %s, %s, %s, %s) on conflict (id) do nothing returning id",
+                    (blocklist.id, ctx.tenant_id, blocklist.workspace_id, blocklist.name, kind,
+                     action),
+                )
             return await session.fetch_one(
-                "insert into blocklists (id, tenant_id, workspace_id, name, kind, action) "
-                "values (%s, %s, %s, %s, %s, %s) "
-                "on conflict (id) do update set workspace_id = excluded.workspace_id, "
-                "name = excluded.name, action = excluded.action "
-                "where blocklists.tenant_id = excluded.tenant_id and blocklists.kind = excluded.kind "
+                "update blocklists set workspace_id = %s, name = %s, action = %s "
+                "where tenant_id = %s and id = %s and kind = %s and updated_at = %s::timestamptz "
                 "returning id",
-                (blocklist.id, ctx.tenant_id, blocklist.workspace_id, blocklist.name, kind, action),
+                (blocklist.workspace_id, blocklist.name, action, ctx.tenant_id, blocklist.id, kind,
+                 blocklist.version),
             )
 
         if await _db(self).transaction(ctx, work) is None:
             raise _refused(
-                "The list was not saved. Its kind cannot change.",
-                "لم تُحفظ القائمة. لا يتغير نوعها.")
+                "The list was not saved. It changed since you read it, or its kind differs.",
+                "لم تُحفظ القائمة. تغيّرت بعد أن قرأتها، أو اختلف نوعها.")
         return blocklist.id
 
     async def add_entries(self, ctx: Context, entries: tuple[BlocklistEntry, ...]) -> int:

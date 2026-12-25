@@ -221,6 +221,8 @@ class Blocklist:
     kind: BlocklistKind
     workspace_id: WorkspaceId | None = None
     action: ModerationAction = ModerationAction.BLOCK
+    #: Which stored state this is. A save over an existing list names it.
+    version: str = ""
 
 
 @dataclass(frozen=True, slots=True)
