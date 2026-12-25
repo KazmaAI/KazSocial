@@ -129,6 +129,8 @@ INTAKE = "polling"
 
 #: (action id, NetworkPort method, argument role). The runtime dispatches from this.
 ACTION_METHODS = (
+    ("conversations.publish", "publish", "new"),
     ("conversations.reply", "reply", "in_reply_to"),
     ("conversations.send_private", "send_private", "person"),
+    ("conversations.delete", "delete", "external"),
 )

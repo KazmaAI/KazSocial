@@ -1031,7 +1031,7 @@ _FLOORS = (
     _floor("x.floor.automated_label", "The account is labelled as automated",
            "الحساب موسوم بأنه آلي", ("conversations.reply", "conversations.send_private")),
     _floor("x.floor.no_uninvited_mention", "No uninvited mention", "لا إشارة بدون دعوة",
-           ("conversations.reply",)),
+           ("conversations.reply", "conversations.publish")),
     _floor("x.floor.private_after_contact", "A private message only after they wrote",
            "رسالة خاصة فقط بعد أن يكتب الشخص", ("conversations.send_private",)),
     _floor("conversations.floor.private_opt_out", "Opt-out words stop private messages",
@@ -1105,7 +1105,11 @@ async def _check(adapter, ctx, proposed: ProposedAction) -> tuple[FloorVerdict, 
     interaction = None
     if proposed.interaction_id is not None:
         interaction = await store.get_interaction(ctx, proposed.interaction_id)
-    engaged = interaction is not None and interaction.kind in _ENGAGED
+    # A new post is not a reply. The engaged-first floor limits replies only.
+    if proposed.action == "conversations.reply":
+        engaged = interaction is not None and interaction.kind in _ENGAGED
+    else:
+        engaged = True
     held = await _slot_held(adapter, ctx, proposed.interaction_id)
     handles = set()
     account = await store.get_account(ctx, proposed.account_id)
