@@ -764,15 +764,15 @@ async def _add_account(config, args, ask, secret, show, vault, runtime, ctx) -> 
     public = str(config.get("public_url", "")).rstrip("/")
     if network == "x":
         raise ConfigError(_say(
-            "X cannot be connected yet: no X client factory is built, so X is off.",
-            "لا يمكن ربط X بعد: لم يُبن مصنع عميل X، فوحدة X متوقفة."))
+            "This command does not connect X. Use the web API: x-accounts/connect.",
+            "هذا الأمر لا يربط X. استخدم واجهة الويب: x-accounts/connect."))
     if network not in ("instagram", "messenger", "whatsapp"):
         raise ConfigError(_say("--network is instagram, messenger, whatsapp or x.",
                                "‏--network هو instagram أو messenger أو whatsapp أو x."))
     await _turn_on(config, f"networks.{network}", ctx)
     if network in ("instagram", "messenger"):
         adapter = runtime.registry.network(f"{network}.network")
-        start = await adapter.start_connect(ctx, ctx.workspace_id, f"{public}/connected")
+        start = await adapter.start_connect(ctx, ctx.workspace_id, f"{public}/")
         show(start.authorization_url)
         answered = ask(_say(
             "Sign in, then paste the address you were sent to (hidden): ",
