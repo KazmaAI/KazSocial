@@ -764,8 +764,8 @@ async def release(deps, r):
 # --- webhooks: the raw bytes and headers, as they came ----------------------
 
 
-@route("GET", "hooks/x/{subscription_key}")
-@route("POST", "hooks/x/{subscription_key}")
+@route("GET", "hooks/networks/{subscription_key}")
+@route("POST", "hooks/networks/{subscription_key}")
 async def network_hook(deps, r):
     found = None
     if deps.app_events is not None:

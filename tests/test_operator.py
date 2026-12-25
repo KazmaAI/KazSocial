@@ -437,7 +437,7 @@ def test_the_webhook_address_names_no_platform_and_its_route_answers() -> None:
     class _Host:
         async def receive_webhook(self, key, method, query, headers, body):
             seen.append((key, method, headers.get("webhook-request-origin")))
-            return NetworkWebhookReply(body=b"proof", headers={"content-type": "text/plain"})
+            return NetworkWebhookReply(body=b"{}", headers={"content-type": "application/json"})
 
     address = address_of(commands.network_hook("https://a.example/"), "made-up")
     assert address == "https://a.example/v1/hooks/networks/made-up"

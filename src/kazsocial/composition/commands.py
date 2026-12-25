@@ -198,6 +198,11 @@ async def check_schema(config: Mapping) -> None:
             "ترحيل يختلف عما طُبّق. شغّل الإصدار الذي ثُبّت."))
 
 
+def network_hook(public: str) -> str:
+    """The address a platform delivers to, one for every platform; ``{key}`` is filled in."""
+    return f"{public.rstrip('/')}/v1/hooks/networks/{{key}}"
+
+
 def _runtime_needs(config: Mapping, database, modules, registries, vault) -> RuntimeNeeds:
     public = str(config.get("public_url", "")).rstrip("/")
     served = public.startswith("https://")
@@ -216,7 +221,7 @@ def _runtime_needs(config: Mapping, database, modules, registries, vault) -> Run
             f"networks.{name}": dict(config[name])
             for name in ("instagram", "messenger") if config.get(name)
         } or None,
-        network_webhook_url=f"{public}/v1/hooks/x/{{key}}" if served else None,
+        network_webhook_url=network_hook(public) if served else None,
         channel_webhook_url=f"{public}/v1/hooks/channels/{{key}}" if served else None,
     )
 
@@ -442,7 +447,7 @@ def web_parts(config: Mapping) -> dict[str, object]:
     return {
         **_screen_parts(
             runtime, database, vault, members, sessions, totp, tokens,
-            f"{str(config['public_url']).rstrip('/')}/v1/hooks/x/{{key}}"),
+            network_hook(str(config["public_url"]))),
         "public_origin": f"{public.scheme}://{public.netloc}",
         "limiter": limiter, "sessions": sessions, "members": members,
         "may": _member_may(database),
@@ -861,7 +866,7 @@ async def _add_account(config, args, ask, secret, show, vault, runtime, ctx) -> 
     show(_say(
         "Register this callback address at Meta and subscribe to messages. It is shown once:",
         "سجّل عنوان الاستدعاء هذا لدى ميتا واشترك في الرسائل. يظهر مرة واحدة:"))
-    show(f"{public}/v1/hooks/x/{key}")
+    show(address_of(network_hook(public), key))
     await _ask_first(ctx, runtime, account)
     show(_say("A reply to a private message now waits for your approval.",
               "صار الرد على الرسالة الخاصة ينتظر موافقتك."))
