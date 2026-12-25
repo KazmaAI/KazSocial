@@ -1058,6 +1058,77 @@ def test_a_post_with_no_time_is_dated_when_it_was_read() -> None:
         assert before <= item.occurred_at <= after
 
 
+def test_the_web_disconnect_ends_activity_subscriptions_before_revoke() -> None:
+    """Unknown is not_removed. Disconnecting goes on. The delete is not tried again."""
+    from kazsocial.kernel.errors import DeliveryUnknown
+    from kazsocial.modules.networks.x.ports import (
+        XAccountStatus, XActivitySubscription, XActivitySubscriptionRef,
+    )
+    from kazsocial.modules.networks.x.services.accounts import XAccountService
+
+    order: list[str] = []
+
+    class _Records:
+        def __init__(self) -> None:
+            self.states: list[object] = []
+
+        async def get_account(self, ctx: object, account_id: object):
+            del ctx, account_id
+            return object()
+
+        async def set_account_status(self, ctx: object, account_id: object, status: object, detail: str = ""):
+            del ctx, account_id, detail
+            self.states.append(status)
+
+        async def current_token(self, ctx: object, account_id: object, kind: object):
+            del ctx, account_id, kind
+            return object()
+
+    class _Auth:
+        async def oauth2_revoke(self, ctx: object, account_id: object) -> None:
+            del ctx, account_id
+            order.append("revoke")
+
+    class _Activity:
+        def __init__(self, fail: bool) -> None:
+            self.fail = fail
+
+        async def activity_subscriptions(self, ctx: object, account_id: object):
+            del ctx, account_id
+            order.append("list")
+            return (XActivitySubscription(
+                "post.delete", {"user_id": "100"}, id=XActivitySubscriptionRef("501"),
+            ),)
+
+        async def delete_activity_subscriptions(self, ctx: object, account_id: object, refs: object):
+            del ctx, account_id
+            order.append("delete")
+            assert [str(item) for item in refs] == ["501"]
+            if self.fail:
+                raise DeliveryUnknown("X did not say. لم يقل X.")
+
+        async def unsubscribe_account(self, ctx: object, account_id: object, webhook: object, user: object):
+            del ctx, account_id, webhook, user
+            order.append("old")
+
+    records = _Records()
+    activity = _Activity(True)
+    service = XAccountService(_Auth(), None, records, None, None, None, None, webhooks=activity)
+    found = asyncio.run(service.disconnect(_ctx(), uuid4()))
+    assert found == {"revocation": "revoked", "subscription": "not_removed"}
+    assert order == ["list", "delete", "revoke"]
+    assert records.states[0] is XAccountStatus.DISCONNECTED
+    assert "old" not in order
+
+    order.clear()
+    records.states.clear()
+    done = XAccountService(
+        _Auth(), None, records, None, None, None, None, webhooks=_Activity(False),
+    )
+    assert asyncio.run(done.disconnect(_ctx(), uuid4()))["subscription"] == "removed"
+    assert order.index("delete") < order.index("revoke")
+
+
 def test_disconnect_closes_here_and_says_when_x_does_not() -> None:
     from kazsocial.modules.networks.x.ports import XActivitySubscription, XActivitySubscriptionRef
 
