@@ -5,6 +5,47 @@
 - (no test) medium: a moderation rule added after a person approved is not judged at the hand-off;
   the earlier yes lets the reply go. On purpose (docs/progress-moderation-core.md). Repair: ask again.
 
+## fix-rest7
+
+No critical or high line is open. One high fault was repaired: an escalation reason quoting a person
+outlived the erasure of their words (conversations 0072). All 23 new text columns have a decision.
+
+- medium: test_conformance::test_every_network_module_matches_the_contract (networks.instagram). Cause:
+  publish.image, .carousel, .story and mention.reply are declared WIRED but have no ACTION_METHODS entry,
+  since no flow writes the content extra they need, so a flow cannot run them. instagram.private_reply is
+  bound with role in_reply_to to send_private, whose parameter is conversation_external_id; the checker
+  drops it, while the runtime passes the comment id there. Repair: have the flows write the extras and bind
+  the four; give the private reply a role the checker accepts, in the contract, not in the checker's list.
+- medium: test_mcp_policies::test_an_mcp_tool_is_found_by_its_own_id_and_is_otherwise_denied. Cause:
+  agent/services/tools.py has _MCP = "agent.tools.mcp", while policies and governor.require_tool name MCP
+  tools tool.mcp.<name>. No MCP tool can be allowed; it fails closed. Repair: use "tool.mcp" there (the
+  three uses of _MCP, the fence source included).
+- medium: test_no_x_names_below_networks::...closed_list. Cause: api/connect.py and api/handlers.py name
+  _x_complete, x_records, x_auth, x_accounts, x_status; moderation/adapters/links.py holds "x.co".
+  Repair: reach X through the registry by network id; let networks.x give its link hosts.
+- low: test_x_adapters::test_adapters_import_only_the_core_and_ports and
+  test_x_services::test_services_take_ports_never_adapters. Cause: network.py imports EVENT_EFFECTS and
+  end_activity_subscriptions, and services/accounts.py the latter, from adapters/webhooks.py. Repair: move
+  both to networks/x/ports.py (they need only the ports and kernel errors).
+- test out of date: test_x_adapters builds_with_no_arguments[XdkApiClient], runs_only_the_named_methods,
+  stub_bodies_only_raise_not_wired. The client now runs on its own pool (docs/progress-x-client.md). Repair:
+  allow its __init__, list xdk_client and close, and skip private helper classes that have no base.
+- test out of date: test_round9_inlet::test_stops_in_opposite_orders_do_not_deadlock. The advisory lock is
+  taken inside kazsocial_hold_ids, so pg_stat_activity never shows pg_advisory_xact_lock. Repair: wait on
+  query like '%kazsocial_hold_ids%'. With that change it passes: the lock order is right.
+- test out of date: test_web_api_3 failed_wake and rule_route (500). Stand-ins: Approvals.decide lacks
+  own_words, Policies lacks floors. Repair: give them both.
+- test out of date: test_gaps_receive::test_a_poll_that_queues_for_the_database... The stand-in context has
+  no tenant_id, which bind_log reads. Repair: pass a real Context.
+- test out of date: test_conversations catalogue_counts (61, not 55) and
+  every_draft_and_flow_method_raises_not_wired (no value for person_names). Repair: the new count and name.
+- test out of date: test_platform_adapters (both, PostgresAuditLog). Its methods run while the option is
+  not marked wired, sealing being unbuilt. Repair: record the running methods in the test, or mark it wired.
+- test out of date: test_staff_screens_3 first_use_page. The try form's submit posts to /v1/agent/try, which
+  sends nothing. Repair: add that address to what waits for a press, and look only outside the handlers.
+- test out of date: test_staff_screens_3 account_of_any_network. The key fields are built from the server's
+  list (type password when secret). Repair: assert that, not the two names.
+
 ## Parts 1 and 6 of the first run: rank not decided yet
 
 Nobody has looked at these closely. Treat each as high until somebody has. The poll queue
