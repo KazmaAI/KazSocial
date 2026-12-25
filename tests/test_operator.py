@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -15,6 +16,7 @@ from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import RefusedBeforeEffect
 from kazsocial.kernel.jobs import JobRun
 from kazsocial.kernel.webhooks import challenge_headers, challenged_with
+from kazsocial.modules.audit import jobs as audit_jobs
 from kazsocial.modules.events import jobs
 from kazsocial.modules.storage.adapters.objects.local import LocalObjectStore
 
@@ -152,3 +154,18 @@ def test_a_command_without_a_configuration_file_is_refused(monkeypatch, caplog) 
     assert "--config" in caplog.text
     assert deployment.main(["add-bot", "--token", "made-up-secret"]) != 0
     assert "made-up-secret" not in caplog.text
+
+
+def test_a_broken_audit_chain_is_told_to_the_operator(caplog) -> None:
+    class _Audit:
+        def __init__(self, broken_at):
+            self.broken_at = broken_at
+
+        async def verify_chain(self, ctx):
+            return SimpleNamespace(broken_at=self.broken_at)
+
+    step = audit_jobs.JOBS[0].step
+    run(step(_ctx(), JobRun({"audit": _Audit(None)})))
+    assert "broken" not in caplog.text
+    run(step(_ctx(), JobRun({"audit": _Audit(7)})))
+    assert "broken at record 7" in caplog.text
