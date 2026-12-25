@@ -3,6 +3,8 @@
 # rights. The owner role needs CREATEROLE (and ADMIN on kazsocial_app if that role exists already),
 # and no default privileges may grant kazsocial_app anything: a database made by an earlier
 # deploy/postgres/init script needs deploy/postgres/upgrade-roles.sql run once, as a superuser.
+# A database made by hand needs, once, as a superuser: create extension vector; create extension
+# pg_trgm. The owner may not make them.
 apiVersion: batch/v1
 kind: Job
 metadata:

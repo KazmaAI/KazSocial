@@ -3883,8 +3883,9 @@ The owner need not be a superuser. It needs:
 - `CREATEROLE`, so that `prepare_runtime_role` can create the runtime's role.
   A role that someone else created can be prepared only if the owner was
   granted it `with admin option`, and it must not bypass row security;
-- the `vector` extension. It is not a trusted extension, so unless the owner is
-  a superuser an administrator runs `create extension vector` once in the
+- the `vector` and `pg_trgm` extensions. `vector` is not a trusted extension,
+  so unless the owner is a superuser an administrator runs
+  `create extension vector` and `create extension pg_trgm` once in the
   database, before the first start.
 
 While a migration runs, an owner who is no superuser lifts forced row security
