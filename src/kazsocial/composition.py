@@ -82,6 +82,25 @@ from kazsocial.kernel.webhooks import check_address_template
 from kazsocial.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused
 from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.registry import RegistryKind
+from kazsocial.modules.agent.adapters.dialect import ModelDialect
+from kazsocial.modules.agent.adapters.prompts import PostgresPromptRegistry
+from kazsocial.modules.agent.adapters.records import PostgresAgentRecords
+from kazsocial.modules.agent.services.context_window import ContextWindow
+from kazsocial.modules.agent.services.grounding import GroundingChecker
+from kazsocial.modules.agent.services.injection import InjectionScreen
+from kazsocial.modules.agent.services.language import LanguageService
+from kazsocial.modules.agent.services.limits import TurnLimiter
+from kazsocial.modules.agent.services.prompts import PromptService
+from kazsocial.modules.agent.services.review import ReviewerAgent
+from kazsocial.modules.agent.services.runtime import AgentRuntime
+from kazsocial.modules.agent.services.tools import ToolRegistry
+from kazsocial.modules.governor.adapters.tool_policies import PostgresToolPolicyStore
+from kazsocial.modules.memory.services.recall import RecallService
+from kazsocial.modules.models.adapters.language import ScriptLanguageDetector
+from kazsocial.modules.tools.adapters.escalate import EscalateTool
+from kazsocial.modules.tools.adapters.knowledge_search import KnowledgeSearchTool
+from kazsocial.modules.tools.adapters.memory_recall import MemoryRecallTool
+from kazsocial.modules.tools.adapters.shared import ReadConversationTool
 from kazsocial.modules.agent.services.drafting import DraftingService
 from kazsocial.modules.channels.adapters.store_postgres import (
     PostgresChannelLinks,
@@ -362,11 +381,67 @@ class _DraftsWhileActive(DraftingService):
         self._database = database
         self.ask = None
 
+    def use(self, runtime) -> None:
+        """Draft through the checked agent run. Without one the plain path asks a person."""
+        self._runtime = runtime
+
     async def draft_reply(self, ctx, request):
         if not await tenant_active(self._database, ctx):
             raise KillSwitchEngaged("suspended")
         output = await super().draft_reply(ctx, request)
         return output if self.ask is None else await self.ask(ctx, request, output)
+
+
+class _MemoryConsent:
+    """What the agent asks before it reads what is remembered about a person."""
+
+    def __init__(self, conversations, consent) -> None:
+        self._conversations = conversations
+        self._consent = consent
+
+    async def granted(self, ctx, person_id) -> bool:
+        person = await self._conversations.get_person(ctx, person_id)
+        return await self._consent.has_consent(ctx, DataSubject(
+            SubjectKind.AUDIENCE_PERSON, f"{person.network}:{person.external_user_id}",
+        ), "audience_memory")
+
+
+def _agent_runtime(
+    needs, models, store, effects, subjects, moderation, behaviour, knowledge, privacy,
+) -> AgentRuntime:
+    """The checked turn over the composed parts. A part not given makes a draft need a person.
+
+    Reply language of a message that names none needs a wired language detector.
+    """
+    config = {"database": needs.database}
+    records = PostgresAgentRecords(config)
+    search = None if knowledge is None else knowledge["search"]
+    memory = consent = None
+    if privacy:
+        kept = privacy["memory"]
+        memory = RecallService(kept, kept, kept, models, models)
+        consent = _MemoryConsent(store, privacy["consent"])
+    tools = {
+        "search_knowledge": KnowledgeSearchTool({"search": search}),
+        "recall_person": MemoryRecallTool({"recall": memory, "consent": consent}),
+        "read_conversation": ReadConversationTool({"store": store}),
+        "hand_to_person": EscalateTool({}),
+    }
+    registry = ToolRegistry(
+        PostgresToolPolicyStore(config), records, tools, None, effects=effects,
+    )
+    return AgentRuntime(
+        records, models, registry,
+        PromptService(PostgresPromptRegistry(config), records),
+        ContextWindow(models), TurnLimiter(),
+        screen=InjectionScreen((HeuristicInjectionDetector({}),)),
+        language=LanguageService(
+            ScriptLanguageDetector({}), ModelDialect({"models": models}), None),
+        grounding=None if search is None else GroundingChecker(models, search),
+        reviewer=ReviewerAgent(models), moderation=moderation,
+        behaviour=None if behaviour is None else behaviour["profile"],
+        subjects=subjects, memory=memory, knowledge=search, consent=consent,
+    )
 
 
 #: The wired erasers a request about a person reaches, by option id.
@@ -498,6 +573,7 @@ def _privacy_parts(
     return {
         "store": store,
         "consent": ConsentService(store),
+        "memory": memory,
         "requests": DataSubjectService(store, erasers),
         "retention": RetentionService(store, erasers),
         "forget": ForgetService(memory, memory, memory, store, cipher=cipher),
@@ -1195,6 +1271,12 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     privacy = _privacy_parts(needs, store, flow_store)
     if not privacy:
         off["consent and requests"] = "no master key file is given"
+    agent = _build_part(off, "agent", lambda: _agent_runtime(
+        needs, models, store, effects, policies, checks["outgoing"], behaviour, knowledge,
+        privacy,
+    ))
+    if agent is not None:
+        drafting.use(agent)
     jobs = _build_part(off, "periodic jobs", lambda: _jobs(needs, {
         "database": needs.database, "channels": channel_service,
         "notifications": notifications, "audit": audit,
