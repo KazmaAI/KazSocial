@@ -11,8 +11,8 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 25 Dec 2026. `main` is the last version with a clean full run; the
-work since then is on `round9`, which has about 4,820 tests that were not run and
-2,793 options. The full run of `main` is on GitHub Actions:
+work since then is on `round9`, which has 4,978 tests that were not run and
+2,801 options. The full run of `main` is on GitHub Actions:
 4,065 tests in 32 independent parts (4,069 on Windows, which has two event
 loops to try). The catalogue is 2,710 options. Finish line (the owner,
 24 Dec 2026): two proof rounds in a row with no serious problem, each an outside
@@ -141,17 +141,28 @@ it is needed. Joined on `round9`, each with its record, none of it tested:
 | `docs/progress-memory-core.md` | Memory about people with their consent, and their rights: access, export, erasure, legal holds |
 | `docs/progress-web-api.md` | The web API: sign-in, members, approvals, X accounts and the stop switch |
 | `docs/progress-x-ledger.md` | X's post ledger and rate limits |
+| `docs/progress-agent-core.md` | The agent that drafts, its tools and its checks; a doubt always needs a person |
+| `docs/progress-web-pages.md` | The staff screens: frame, sign-in, home, approvals, inbox, my account |
 
 Also joined, in the records above: approval policies, quiet hours, caps,
 escalation and crisis (`moderation-core`); workspaces, roles, settings, API keys
-and connecting accounts (`x-signin`).
+and connecting accounts (`x-signin`); setting up from the command line
+(`telegram-desk`); the staff's inbox and backups (`knowledge-core`); costs, logs,
+health, alerts and numbers (`memory-core`).
 
-Being built, each on its own branch: the agent that drafts (`agent-core`), reading
-and posting on X (`x-client`), the composition that connects every part
-(`telegram-desk`), web routes for everything that works (`staff-accounts`), the
-staff's inbox and backups (`knowledge-core`), costs, logs, health and alerts
-(`memory-core`), repairs of the structure rules (`x-signin`), and the staff
-screens, which KazSocial serves itself (`web-pages`; decision of 25 Dec 2026).
+Being built, each on its own branch:
+
+| Branch | What |
+|---|---|
+| `agent-core` | **Serious:** flows did not read a draft's "a person must look" |
+| `x-signin` | **Serious:** a person's words stayed in a waiting staff card after erasure; the structure faults |
+| `knowledge-core` | **Serious:** words erased after a backup come back with a restore, unless on its list; uploaded files in backups |
+| `telegram-desk` | The composition that connects every part, and a test of the whole path |
+| `x-client` | The rest of X as a network, and a text length each network counts itself |
+| `staff-accounts`, `memory-core` | The remaining routes, and the services they need |
+| `web-pages`, `moderation-core` | The remaining staff screens |
+| `link-checks` | Links and bots |
+| `sql-check` | Faults in SQL that never ran, found by parsing and reading |
 
 The structure rules of `tests/test_kernel_gates.py` and `tests/test_gates.py`
 that only read code were asked on the joined tree on 25 Dec 2026 and found 20
