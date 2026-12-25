@@ -1,22 +1,24 @@
-"""One handler for each route that is built. Each asks an existing service or store;
-no rule is decided here."""
+"""One handler for each route that is built. Each asks a service, or a read with
+its own right check (``api/reads.py``); no rule is decided here."""
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
+from uuid import UUID
 
 from kazsocial.api.http import (
     CLEAR_COOKIE, ApiError, Request, Response, reply, session_cookie,
 )
+from kazsocial.api.reads import Reads
 from kazsocial.kernel.context import Actor, ActorKind, Context
-from kazsocial.kernel.errors import NotPermitted, NotWired
+from kazsocial.kernel.errors import NotPermitted, NotWired, PolicyRefused
 from kazsocial.kernel.i18n import Locale
 from kazsocial.kernel.ids import new_id
 from kazsocial.modules.channels.ports import ChannelConnection
-from kazsocial.modules.governor.ports import KillScope
+from kazsocial.modules.governor.ports import DecisionKind, DecisionSurface, KillScope, RequestQuery
 from kazsocial.modules.identity.ports import DeviceInfo, SecondFactor, SignInOutcome
-from kazsocial.modules.security.ports import SecretValue
+from kazsocial.modules.security.ports import SecretValue, parse_secret_uri
 
 
 @dataclass(frozen=True)
@@ -41,7 +43,8 @@ class Deps:
     secrets: object = None
     notifications: object = None
     conversations: object = None
-    x_records: object = None
+    x_accounts: object = None
+    approvals: object = None
     x_auth: object = None
     kill_switch: object = None
     host: object = None
@@ -60,9 +63,9 @@ class Handler:
 HANDLERS: dict[tuple[str, str], Handler] = {}
 
 
-def route(method: str, path: str, *, secret_body: bool = False):
+def route(method: str, path: str, *, secret_body: bool = False, version=None):
     def register(run):
-        HANDLERS[(method, f"/v1/{path}")] = Handler(run, secret_body=secret_body)
+        HANDLERS[(method, f"/v1/{path}")] = Handler(run, version=version, secret_body=secret_body)
         return run
 
     return register
@@ -73,6 +76,11 @@ def _need(deps: Deps, r: Request, *names: str):
     if any(item is None for item in found):
         raise NotWired(r.route.option_id)
     return found[0] if len(found) == 1 else found
+
+
+def _reads(deps: Deps, r: Request, *names: str) -> Reads:
+    _need(deps, r, *names)
+    return Reads(deps.may, deps.members, deps.channel_store, deps.conversations)
 
 
 def _device(r: Request) -> DeviceInfo:
@@ -285,12 +293,12 @@ async def unlink(deps, r):
 
 @route("GET", "members")
 async def members(deps, r):
-    return reply(await deps.members.list_members(r.ctx, r.page()))
+    return reply(await _reads(deps, r, "members").members_page(r.ctx, r.page()))
 
 
 @route("GET", "members/{id}")
 async def member(deps, r):
-    return reply(await deps.members.get_member(r.ctx, r.id()))
+    return reply(await _reads(deps, r, "members").member(r.ctx, r.id()))
 
 
 @route("POST", "members/{id}/suspend")
@@ -315,7 +323,7 @@ async def offboard(deps, r):
 
 @route("GET", "invitations")
 async def invitations(deps, r):
-    return reply(await deps.members.list_invitations(r.ctx, r.page()))
+    return reply(await _reads(deps, r, "members").invitations_page(r.ctx, r.page()))
 
 
 @route("POST", "invitations")
@@ -354,15 +362,14 @@ def _connection(c) -> dict:
 
 @route("GET", "channels")
 async def channels(deps, r):
-    store = _need(deps, r, "channel_store")
-    found = await store.list_connections(r.ctx)
+    found = await _reads(deps, r, "channel_store").connections(r.ctx)
     return reply({"items": [_connection(c) for c in found], "next_cursor": None})
 
 
 @route("GET", "channels/{id}")
 async def channel(deps, r):
-    store = _need(deps, r, "channel_store")
-    return reply(_connection(await store.get_connection(r.ctx, r.id())))
+    reads = _reads(deps, r, "channel_store")
+    return reply(_connection(await reads.connection(r.ctx, r.id())))
 
 
 @route("POST", "channels", secret_body=True)
@@ -384,7 +391,13 @@ async def connect(deps, r):
             r.ctx, f"channel/{draft.id}/{name}/{new_id()}", SecretValue(value),
             purpose=f"channel.{name}")
         refs[name] = ref.uri()
-    check = await service.connect(r.ctx, replace(draft, secret_refs=refs))
+    try:
+        check = await service.connect(r.ctx, replace(draft, secret_refs=refs))
+    except PolicyRefused as refused:
+        if refused.policy_id == "channel.manage":  # nothing was saved: keep no secret
+            for ref in refs.values():
+                await vault.delete(r.ctx, parse_secret_uri(ref))
+        raise
     return reply({"id": draft.id, "ok": check.ok, "bot_identity": check.bot_identity,
                   "problems": check.problems}, 201 if check.ok else 409)
 
@@ -408,41 +421,38 @@ async def disconnect(deps, r):
 async def _account(deps, r, record) -> dict:
     status = None
     if deps.conversations is not None:
-        status = (await deps.conversations.get_account(r.ctx, record.id)).status
+        status = await _reads(deps, r).account_status(r.ctx, record.id)
     return {"id": record.id, "status": status, "restriction": record.x_status,
             "scopes": record.scopes, "disconnected_at": record.disconnected_at}
 
 
 @route("GET", "x-accounts")
 async def x_accounts(deps, r):
-    records = _need(deps, r, "x_records")
-    found = await records.list_accounts(r.ctx)
+    service = _need(deps, r, "x_accounts")
+    found = await service.accounts(r.ctx)
     return reply({"items": [await _account(deps, r, a) for a in found], "next_cursor": None})
 
 
 @route("GET", "x-accounts/{id}")
 async def x_account(deps, r):
-    records = _need(deps, r, "x_records")
-    found = await records.get_account(r.ctx, r.id())
-    if found is None:
-        raise ApiError(404, "not_found")
-    return reply(await _account(deps, r, found))
+    service = _need(deps, r, "x_accounts")
+    return reply(await _account(deps, r, await service.account(r.ctx, r.id())))
 
 
 @route("POST", "x-accounts/connect")
 async def x_connect(deps, r):
-    auth = _need(deps, r, "x_auth")
-    ctx = r.ctx.in_workspace(r.uuid_field("workspace_id"))
+    service = _need(deps, r, "x_accounts")
     scopes = frozenset(r.texts("scopes")) if "scopes" in r.json() else frozenset()
-    start = await auth.oauth2_authorize(
-        ctx, r.uuid_field("app_id"), r.text("redirect_uri", 500), scopes)
-    return reply({"url": start.url, "expires_at": start.expires_at}, secret=True)
+    start = await service.start_connection(
+        r.ctx, r.uuid_field("workspace_id"), app_id=r.uuid_field("app_id"), scopes=scopes,
+        redirect_uri=r.text("redirect_uri", 500))
+    return reply({"url": start.authorize_url, "expires_at": start.expires_at}, secret=True)
 
 
 @route("GET", "x-accounts/callback")
 async def x_callback(deps, r):
     """The member's own session, the attempt's organisation, their right to connect."""
-    auth = _need(deps, r, "x_auth")
+    auth, service = _need(deps, r, "x_auth", "x_accounts")
     callback = await auth.parse_callback(r.query)
     if callback.error or not callback.state or not callback.code:
         raise ApiError(400, "x.refused")
@@ -457,20 +467,120 @@ async def x_callback(deps, r):
                   trace_id=r.request_id, locale=r.locale)
     if not await deps.may(ctx, member.id, "network_account.connect", None):
         raise NotPermitted("network_account.connect")
-    await auth.oauth2_exchange(ctx, callback)
+    await service.complete_connection(ctx, callback)
     return reply({"status": "connected"})
+
+
+@route("DELETE", "x-accounts/{id}")
+@route("POST", "x-accounts/{id}/disconnect")
+async def x_disconnect(deps, r):
+    service = _need(deps, r, "x_accounts")
+    return reply(await service.disconnect(r.ctx, r.id()))
+
+
+# --- approvals --------------------------------------------------------------
+
+
+def _request(found) -> dict:
+    """Without the risk, which the table does not keep."""
+    return {
+        "id": found.id, "action": found.action, "status": found.status, "summary": found.summary,
+        "workspace_id": found.workspace_id, "account_id": found.account_id,
+        "requested_by": found.requested_by, "created_at": found.created_at,
+        "expires_at": found.expires_at, "draft_id": found.subject_id,
+    }
+
+
+def _given_id(r: Request, name: str):
+    value = r.query.get(name)
+    if not value:
+        return None
+    try:
+        return UUID(value)
+    except ValueError:
+        raise ApiError(400, f"field.{name}") from None
+
+
+@route("GET", "approval-requests")
+async def approval_requests(deps, r):
+    service = _need(deps, r, "approvals")
+    page = await service.queue(r.ctx, r.page(), RequestQuery(
+        workspace_id=_given_id(r, "workspace_id"), account_id=_given_id(r, "account_id")))
+    return reply({"items": [_request(item) for item in page.items],
+                  "next_cursor": page.next_cursor})
+
+
+@route("GET", "approval-requests/{id}")
+async def approval_request(deps, r):
+    service = _need(deps, r, "approvals")
+    view = await service.read(r.ctx, r.id())
+    return reply({
+        "request": _request(view.request), "asked_version": view.asked_version,
+        "current_version": view.current_version, "versions": view.versions,
+        "can_decide": view.can_decide, "can_edit": view.can_edit,
+    }, headers=[("etag", f'"{view.current_version}"')])
+
+
+async def _approval_version(deps, r) -> str:
+    service = _need(deps, r, "approvals")
+    return f'"{(await service.read(r.ctx, r.id())).current_version}"'
+
+
+async def _decide(deps, r, kind: DecisionKind):
+    service = _need(deps, r, "approvals")
+    # If-Match was compared with the draft's version before this ran; the
+    # database compares it again with the version the request asks about.
+    found = await service.decide(
+        r.ctx, r.id(), kind, DecisionSurface.WEB,
+        r.text("comment", 1000, required=False),
+        seen_version=int(r.headers["if-match"].strip('"')),
+    )
+    return reply(_request(found))
+
+
+@route("POST", "approval-requests/{id}/approve", version=_approval_version)
+async def approve(deps, r):
+    return await _decide(deps, r, DecisionKind.APPROVE)
+
+
+@route("POST", "approval-requests/{id}/reject", version=_approval_version)
+async def reject(deps, r):
+    return await _decide(deps, r, DecisionKind.REJECT)
 
 
 # --- drafts and the stop-all switch -----------------------------------------
 
 
+def _draft_tag(found) -> str:
+    return f'"{found.current_version}-{found.state.value}"'
+
+
 @route("GET", "drafts/{id}")
 async def draft(deps, r):
-    store = _need(deps, r, "conversations")
-    found = await store.get_draft(r.ctx, r.id())
-    versions = await store.versions(r.ctx, found.id)
-    return reply({"draft": found, "versions": versions},
-                 headers=[("etag", f'"{found.current_version}-{found.state.value}"')])
+    found, versions = await _reads(deps, r, "conversations").draft(r.ctx, r.id())
+    return reply({"draft": found, "versions": versions}, headers=[("etag", _draft_tag(found))])
+
+
+async def _draft_version(deps, r) -> str:
+    found, _ = await _reads(deps, r, "conversations").draft(r.ctx, r.id())
+    return _draft_tag(found)
+
+
+@route("PATCH", "drafts/{id}", version=_draft_version)
+async def edit_draft(deps, r):
+    """New words for a draft that waits for approval. Nothing else is edited here."""
+    service = _need(deps, r, "approvals")
+    number = await service.revise(
+        r.ctx, r.id(), r.text("text", 25000),
+        expected_version=int(r.headers["if-match"].strip('"').split("-")[0]),
+    )
+    return reply({"version": number})
+
+
+@route("GET", "kill-switches")
+async def stopped(deps, r):
+    switches = _need(deps, r, "kill_switch")
+    return reply({"items": await switches.status(r.ctx), "next_cursor": None})
 
 
 @route("POST", "kill-switches/engage")

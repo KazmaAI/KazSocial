@@ -425,7 +425,7 @@ class Application:
     async def _checked(self, request: Request, handler) -> Response:
         """``If-Match`` against the resource's own version, then the handler."""
         wanted = request.headers.get("if-match")
-        if handler.version is not None and request.method in ("PUT", "PATCH", "DELETE"):
+        if handler.version is not None and request.method != "GET":
             if wanted is None or wanted != await handler.version(self.deps, request):
                 raise ApiError(412, "version")
         elif wanted is not None:
