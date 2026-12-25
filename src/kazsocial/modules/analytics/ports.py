@@ -11,7 +11,7 @@ from __future__ import annotations
 from abc import abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any, ClassVar, Final, NewType
 from uuid import UUID
@@ -241,6 +241,28 @@ class ExportedFile:
     file: MediaRef
     format: ExportFormat
     rows: int
+
+
+@dataclass(frozen=True, slots=True)
+class DayCount:
+    """One number of one workspace and day. No names and no words."""
+
+    workspace_id: UUID | None
+    day: date
+    #: received, answered, waiting, answer_seconds, "refused.<step>", cost_micros, cost_unknown_calls.
+    metric: str
+    value: int
+    currency: str = ""
+
+
+class CountsPort(Port):
+    """Numbers counted in the database, per workspace and day."""
+
+    @abstractmethod
+    async def counts(
+        self, ctx: Context, start: datetime, end: datetime, time_zone: str
+    ) -> tuple[DayCount, ...]:
+        """What came in, was answered, waits, was refused and cost between *start* and *end*."""
 
 
 class AnalyticsStorePort(Port):

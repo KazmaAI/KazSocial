@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 
 from kazsocial.kernel.errors import (
     ConfigError, ConsentWithdrawn, CredentialsRefused, KillSwitchEngaged, NotWired, PolicyRefused,
-    RefusedBeforeEffect,
+    QuotaExceeded, RefusedBeforeEffect,
 )
 from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.registry import RegistryKind, require
@@ -67,6 +67,14 @@ _HONOURED = (
 #: What a suspended organisation still takes of events: what a person withdraws.
 #: Requests to stop and edits that withdraw words are honoured beside these.
 _WHILE_SUSPENDED = (EventEffect.DELETES, EventEffect.DELETES_PERSON, EventEffect.BLOCKS)
+
+
+def keeps_work(exc: BaseException) -> bool:
+    """A failure that is not the message's own: its work stays, and no attempt is counted.
+
+    A used-up limit is one: the reply waits until there is room, or for a person.
+    """
+    return could_not_tell(exc) or isinstance(exc, QuotaExceeded)
 
 
 class _Closed(Exception):
@@ -885,7 +893,7 @@ class Host:
             except Exception as exc:
                 await self._settle(hand)
                 await self._give_back(
-                    ctx, claim, error=type(exc).__name__, keep=could_not_tell(exc),
+                    ctx, claim, error=type(exc).__name__, keep=keeps_work(exc),
                     not_before=getattr(exc, "not_before", None),
                 )
                 skipped.add(interaction_id)

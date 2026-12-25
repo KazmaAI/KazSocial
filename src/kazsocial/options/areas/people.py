@@ -1301,7 +1301,8 @@ _FROM_CODE: tuple[Option, ...] = (
     _o("ui.page.secrets", UI, B("Secrets", "الأسرار"), "py:kazsocial.ui.pages:Pages.secrets"),
     _o("ui.page.events", UI, B("Events", "الأحداث"), "py:kazsocial.ui.pages:Pages.events"),
     _o("ui.page.options", UI, B("Options catalogue", "فهرس الخيارات"), "py:kazsocial.ui.pages:Pages.options"),
-    _o("ui.page.my_profile", UI, B("My profile", "ملفي"), "py:kazsocial.ui.pages:Pages.my_profile"),
+    _o("ui.page.my_profile", UI, B("My profile", "ملفي"),
+        "py:kazsocial.ui.pages:Pages.my_profile", status=W),
     _o(
         "ui.page.my_preferences",
         UI,
@@ -1312,19 +1313,19 @@ _FROM_CODE: tuple[Option, ...] = (
         "ui.page.my_security",
         UI,
         B("Sign-in and devices", "الدخول والأجهزة"),
-        "py:kazsocial.ui.pages:Pages.my_security",
+        "py:kazsocial.ui.pages:Pages.my_security", status=W,
     ),
     _o(
         "ui.page.my_chat_apps",
         UI,
         B("My chat apps", "تطبيقات المحادثة الخاصة بي"),
-        "py:kazsocial.ui.pages:Pages.my_chat_apps",
+        "py:kazsocial.ui.pages:Pages.my_chat_apps", status=W,
     ),
     _o(
         "ui.page.my_notifications",
         UI,
         B("Notifications", "الإشعارات"),
-        "py:kazsocial.ui.pages:Pages.my_notifications",
+        "py:kazsocial.ui.pages:Pages.my_notifications", status=W,
     ),
     _o("ui.page.my_away", UI, B("Out of office", "الغياب والتفويض"), "py:kazsocial.ui.pages:Pages.my_away"),
     _o(

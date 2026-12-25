@@ -328,10 +328,10 @@ class ModelGateway(
         """Hold the estimated spend against every budget that applies, or refuse before the call."""
         return await self._store.reserve_spend(ctx, role, estimate_micros)
 
-    async def price(self, ctx: Context, target: ModelTarget, usage: TokenUsage) -> int:
-        """What *usage* on *target* cost, in micro-units of the tenant's currency."""
+    async def price(self, ctx: Context, target: ModelTarget, usage: TokenUsage) -> int | None:
+        """What *usage* on *target* cost, in micro-units of the tenant's currency; None if unknown."""
         rates = _rates(await self._connection(ctx, target.provider_id), target.model)
-        return 0 if rates is None else rates.cost(usage)
+        return None if rates is None else rates.cost(usage)
 
     async def settle(
         self,
@@ -346,8 +346,8 @@ class ModelGateway(
     ) -> None:
         """Record the call's tokens and cost (``model_usage``) and release the reservation."""
         rates = _rates(await self._connection(ctx, target.provider_id), target.model)
-        cost = 0 if rates is None else rates.cost(usage)
-        await self._store.settle_spend(ctx, reservation_id, cost)
+        cost = None if rates is None else rates.cost(usage)  # unknown, never free
+        await self._store.settle_spend(ctx, reservation_id, cost or 0)
         await self._store.record_usage(ctx, ModelUsageRecord(
             provider_id=target.provider_id, model=target.model, usage=usage, cost_micros=cost,
             currency=rates.currency if rates else "USD", at=datetime.now(timezone.utc), role=role,
@@ -456,7 +456,7 @@ class ModelGateway(
                 try:
                     result = await call(adapter, target.model, left)
                 except (DeliveryUnknown, TimeoutError) as exc:
-                    await self._lost(ctx, held, target, route.role, estimate, currency)
+                    await self._lost(ctx, held, config, target, route.role, estimate, currency)
                     last = exc if isinstance(exc, DeliveryUnknown) else DeliveryUnknown(
                         "The model did not answer in time. لم يجب النموذج في الوقت.")
                 except (RefusedBeforeEffect, ConfigError, NotWired) as exc:
@@ -464,14 +464,14 @@ class ModelGateway(
                     last = exc
                 except BaseException:
                     # What the provider did is not known, so the estimate counts.
-                    await self._lost(ctx, held, target, route.role, estimate, currency)
+                    await self._lost(ctx, held, config, target, route.role, estimate, currency)
                     raise
                 else:
                     used_fallback = index > 0
                     used = result.usage
                     if estimate and not (used.input_tokens or used.output_tokens):
                         # A priced answer with no count is not free.
-                        await self._lost(ctx, held, target, route.role, estimate, currency)
+                        await self._lost(ctx, held, config, target, route.role, estimate, currency)
                     else:
                         await self._book(self.settle(
                             ctx, held, target, used, route.role,
@@ -489,14 +489,15 @@ class ModelGateway(
         raise last
 
     async def _lost(
-        self, ctx: Context, held: SpendReservationId, target: ModelTarget, role: ModelRole,
-        estimate: int, currency: str,
+        self, ctx: Context, held: SpendReservationId, config: ModelProviderConfig,
+        target: ModelTarget, role: ModelRole, estimate: int, currency: str,
     ) -> None:
         """A call that may have been billed: the estimate is spent and recorded."""
         await self._book(self._store.settle_spend(ctx, held, estimate))
         await self._book(self._store.record_usage(ctx, ModelUsageRecord(
             provider_id=target.provider_id, model=target.model, usage=TokenUsage(),
-            cost_micros=estimate, currency=currency, at=datetime.now(timezone.utc), role=role,
+            cost_micros=estimate if _rates(config, target.model) else None, currency=currency,
+            at=datetime.now(timezone.utc), role=role,
         )))
 
     async def _book(self, write: Awaitable[None]) -> None:

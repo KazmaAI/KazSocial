@@ -233,3 +233,53 @@ def test_the_catalogue_names_the_address_each_screen_has() -> None:
 
     for path, ident in re.findall(r"""\bpath:\s*"([^"]+)",\s*page:\s*"(\w+)\"""", text(WEB / "routes.js")):
         assert re.sub(r"\{\w+\}", "{id}", getattr(Pages, ident).path) == path, ident
+
+
+# --- the calls the screens make -----------------------------------------------
+
+_CALL = re.compile(r"""request\(\s*"(GET|POST|PUT|PATCH|DELETE)",\s*[`"](/v1/[^`"?]*)""")
+
+
+def calls() -> list[tuple[str, str, str]]:
+    return [(path.name, method, address)
+            for path in SCRIPTS for method, address in _CALL.findall(text(path))]
+
+
+def test_every_call_names_a_route_of_the_api() -> None:
+    from kazsocial.api.routes import ROUTES
+
+    patterns = [(r.method.value, re.compile(re.sub(r"\{\w+\}", "[^/]+", r.path) + r"\Z"))
+                for r in ROUTES]
+    found = calls()
+    assert len(found) >= 25
+    for name, method, address in found:
+        sample = re.sub(r"\$\{[^}]+\}", "x", address)
+        assert any(m == method and p.match(sample) for m, p in patterns), (name, method, address)
+    for address in re.findall(r"""\bprobe:\s*"(/v1/[^"?]*)""", text(WEB / "routes.js")):
+        assert any(m == "GET" and p.match(address) for m, p in patterns), address
+
+
+def test_a_decision_carries_the_version_that_was_on_the_screen() -> None:
+    source = text(WEB / "pages" / "approvals.js")
+    decisions = re.findall(r"""request\(\s*"(?:POST|PATCH)",[^;]*?\);""", source, re.DOTALL)
+    assert len(decisions) == 3
+    for call in decisions:
+        assert "ifMatch" in call, call
+
+
+def test_words_from_outside_are_marked_as_a_persons() -> None:
+    for name in ("approvals.js",):
+        assert "said(" in text(WEB / "pages" / name), name
+
+
+def test_what_is_shown_once_goes_through_the_one_part_for_it() -> None:
+    account = text(WEB / "pages" / "account.js")
+    for address in ("/v1/me/recovery-codes", "/v1/me/channel-links/code", "/v1/me/totp"):
+        assert address in account, address
+    assert account.count("secret(") >= 3
+
+
+def test_an_unknown_outcome_is_said_and_not_repeated() -> None:
+    source = text(WEB / "api.js")
+    assert source.count("fetch(") == 1 and "error.unknown_outcome" in source
+    assert re.search(r"\bfor\s*\(|\bwhile\s*\(|setTimeout|retry", source) is None
