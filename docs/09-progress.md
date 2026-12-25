@@ -8,11 +8,44 @@ updates it before it stops (the rule is in [AGENTS.md](../AGENTS.md),
 The plan itself is in [docs/08-modules.md](08-modules.md), "The move, in
 order". This file says how far along that plan the code is.
 
+## Start here
+
+*25 Dec 2026.* If you take over the work, read this section first.
+
+- **Branch.** Work from `round9`. It holds everything built and repaired so far.
+  `main` is older: the last version whose full run was clean. Nothing goes to
+  `main` before a clean full run on GitHub Actions, whose minutes return on
+  1 January 2027. Do not open a pull request before then: it starts a run.
+- **Tests.** The first full run of this work (commit `4ecba6f4`) passed 5,203 of
+  5,409. What blocked is repaired and joined, and tested in parts. All tests
+  together were not run again since. Run them with
+  `python scripts/run_tests.py --together 8` (Docker, about 45 minutes).
+- **The owner's rule now.** Building goes on. Repair only what blocks: it does not
+  install or start, the main path (message, approval, one reply) does not work, or
+  building cannot go on. Write everything else, high ones included, in
+  [first-run-open.md](first-run-open.md) with its rank, cause and repair.
+- **Being built now,** each on its own branch, so do not start them again:
+  `web-connect` (WhatsApp, Instagram, Messenger and the first organisation set up in
+  the browser) and `escalation` (the next person is asked when an approval waits,
+  the asker hears of a refusal, approval policies have a history). `fix-sweep`
+  finishes the test that no failed read loses a message.
+- **Next, in order:**
+  1. Join those three into `round9` and run all tests.
+  2. Repair the critical and high lines of `first-run-open.md`, look at the ones
+     whose rank is not decided, and bring the out-of-date tests up to date.
+  3. One audit of the whole. Read `modules/security/adapters/websocket.py` first.
+     Repair what is critical or high.
+  4. Two proof rounds in a row with no serious problem (see "Where we are").
+  5. A clean full run on GitHub Actions, then `main`.
+- **Not before all that:** connecting a real account. The owner decides when.
+- **Not in this version:** what "Known debts" and
+  [13-routes-not-built.md](13-routes-not-built.md) list.
+
 ## Where we are
 
 *Last updated 25 Dec 2026. `main` is the last version with a clean full run; the
-work since then is on `round9`, which has 5,409 tests that were not run and
-2,852 options. The full run of `main` is on GitHub Actions:
+work since then is on `round9`, which has over 5,409 tests (5,203 passed in the
+first full run) and 2,852 options. The full run of `main` is on GitHub Actions:
 4,065 tests in 32 independent parts (4,069 on Windows, which has two event
 loops to try). The catalogue is 2,710 options. Finish line (the owner,
 24 Dec 2026): two proof rounds in a row with no serious problem, each an outside
@@ -1683,6 +1716,10 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **25 Dec 2026**, the first full run of `round9`: 5,203 of 5,409 passed. What
+  blocked was repaired: a new installation (`pg_trgm`), the first-reply script, the
+  demo, X's usage call, and an escalation reason that outlived an erasure
+  (conversations 0072). The rest is in `docs/first-run-open.md`. Next: "Start here".
 - **25 Dec 2026**, the first usable version is joined on `round9`.
   No test, schema load or container ran. Next: the full run when the owner allows it, the one audit, and the proof rounds.
 - **25 Dec 2026**, first usable version. Ten parts joined on `round9` (the table in

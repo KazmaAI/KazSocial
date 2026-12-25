@@ -6,7 +6,10 @@
 --
 -- It takes away the default grants that reached every table the owner made, the shared identity
 -- tables among them, and lets the owner prepare the application's role. The migrate step then
--- takes back what those grants left on existing tables.
+-- takes back what those grants left on existing tables. It also makes the pg_trgm extension, which
+-- the migrate step needs and the owner may not make.
+
+create extension if not exists pg_trgm;
 
 alter default privileges for role kazsocial_owner in schema public
     revoke select, insert, update, delete on tables from kazsocial_app;

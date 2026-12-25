@@ -70,7 +70,8 @@ async def start(deps, r):
             r.ctx, workspace, app_id=r.uuid_field("app_id"), redirect_uri=address)
         return _started(found.authorize_url, None, found.expires_at)
     service = _need(deps, r, "account_connect")
-    found = await service.start(r.ctx, r.params["network_id"], workspace, address)
+    found = await service.start(
+        r.ctx, r.params["network_id"], workspace, address, session_id=r.session.id)
     return _started(found.authorization_url, found.state, found.expires_at)
 
 
@@ -82,7 +83,8 @@ async def finish(deps, r):
         return reply({"status": "connected"})
     service = _need(deps, r, "account_connect")
     return _connected(await service.finish(
-        r.ctx, r.params["network_id"], r.uuid_field("workspace_id"), state, code))
+        r.ctx, r.params["network_id"], r.uuid_field("workspace_id"), state, code,
+        session_id=r.session.id))
 
 
 @route("POST", "networks/{network_id}/accounts/keys", secret_body=True)
@@ -115,7 +117,7 @@ async def renew(deps, r):
     token = r.text("token", 4096, required=False)
     address = _return_address(deps, r, required=not token)
     found = await deps.account_connect.renew(
-        r.ctx, account.id, token=token, redirect_uri=address)
+        r.ctx, account.id, token=token, redirect_uri=address, session_id=r.session.id)
     if found is None:
         return reply()
     return _started(found.authorization_url, found.state, found.expires_at)
