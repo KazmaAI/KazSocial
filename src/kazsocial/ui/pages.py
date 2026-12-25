@@ -474,7 +474,7 @@ class Pages:
     )
     reset_password = P(
         "reset_password",
-        "/sign-in/reset",
+        "/reset-password",
         None,
         B("Set a new password", "تعيين كلمة مرور جديدة"),
         S.SIGN_IN,
@@ -504,7 +504,7 @@ class Pages:
         S.SIGN_IN,
         _SIGNED_IN,
     )
-    invitation = P("invitation", "/invite/{token}", None, B("Invitation", "الدعوة"), S.SIGN_IN, _SIGNED_IN)
+    invitation = P("invitation", "/accept-invitation", None, B("Invitation", "الدعوة"), S.SIGN_IN, _SIGNED_IN)
     oauth_consent = P(
         "oauth_consent", "/oauth/consent", None, B("Allow an app", "السماح لتطبيق"), S.SIGN_IN, _SIGNED_IN
     )

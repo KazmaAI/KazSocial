@@ -24,6 +24,7 @@ from enum import Enum
 from urllib.parse import parse_qsl
 from uuid import UUID, uuid4
 
+from kazsocial.api import web
 from kazsocial.api.contract import HttpMethod, PROBLEM_JSON, RateClass, Route, RouteAuth, scope_allows
 from kazsocial.api.routes import ROUTES
 from kazsocial.kernel import errors
@@ -271,7 +272,7 @@ class Application:
                         await asyncio.wait(self._tasks, timeout=30)
                     await send({"type": "lifespan.shutdown.complete"})
                     return
-        if scope["type"] != "http":
+        if scope["type"] != "http" or await web.answer(scope, send):
             return
         request_id = uuid4().hex
         headers: dict[str, str] = {}
