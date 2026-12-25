@@ -86,16 +86,18 @@ def can_reply(capabilities) -> bool:
     )
 
 
-def card_words(version, locale, writer: str = "") -> str:
-    """The draft's words, who wrote them when a member did, and why the agent
-    asked for a person, when it did."""
-    if not version.needs_person:
-        if not writer:
-            return version.text
-        lead = "بقلم" if locale == Locale.AR else "Written by"
-        return f"{version.text}\n\n{lead} {writer}"
-    english, _, arabic = version.person_reason.partition(" | ")
+def card_words(version, locale, writer: str = "", *, new_post: bool = False) -> str:
+    """The draft's words, that they are a new public post when they are, who
+    wrote them when a member did, and why the agent asked for a person."""
     arabic_card = locale == Locale.AR
+    if not version.needs_person:
+        notes = []
+        if new_post:
+            notes.append("منشور عام جديد" if arabic_card else "A new public post")
+        if writer:
+            notes.append(f"{'بقلم' if arabic_card else 'Written by'} {writer}")
+        return version.text + ("\n\n" + "\n".join(notes) if notes else "")
+    english, _, arabic = version.person_reason.partition(" | ")
     reason = arabic if arabic_card else english
     lead = "يطلب الوكيل أن تقرأ هذا" if arabic_card else "The agent asks you to read this"
     return f"{version.text}\n\n⚠ {lead}: {reason}" if reason else f"{version.text}\n\n⚠ {lead}."
@@ -660,8 +662,8 @@ class ApprovalDesk:
         if proposed is None:
             proposed = ProposedAction(
                 action=getattr(draft, "action", ""), account_id=interaction.account_id,
-                interaction_id=interaction.id, person_id=interaction.person_id,
-                text=version.text,
+                interaction_id=getattr(interaction, "interaction_id", interaction.id),
+                person_id=interaction.person_id, text=version.text,
             )
         return await self._opener(ctx, proposed, draft.id, version.number, policy_id)
 
@@ -902,7 +904,10 @@ class ApprovalDesk:
             )
             locale = _locale(connection.default_locale)
             card = replace(approval_card(
-                card_words(version, locale, writer), card_id, locale,
+                card_words(
+                    version, locale, writer,
+                    new_post=getattr(interaction, "new_post", False),
+                ), card_id, locale,
                 buttons=Capability.BUTTONS in capabilities,
                 edit=self._revise is not None and can_reply(capabilities),
             ), expires_at=expires_at)

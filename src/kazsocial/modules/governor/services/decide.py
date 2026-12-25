@@ -125,7 +125,9 @@ _APPROVAL_MATCH = (
 
 def _approval_args(proposed: ProposedAction, digest: str) -> tuple:
     return (
-        proposed.interaction_id, proposed.draft_id, proposed.draft_version, digest,
+        # A new post answers no message: its request is about the draft.
+        proposed.interaction_id or proposed.draft_id, proposed.draft_id,
+        proposed.draft_version, digest,
         proposed.action, proposed.account_id, proposed.action,
     )
 
@@ -1244,13 +1246,14 @@ class Governor:
                 "insert into approval_requests (id, tenant_id, policy_id, workspace_id, "
                 "subject_type, subject_id, draft_id, draft_version, requested_by_kind, "
                 "required_approvals, expires_at, summary, action, subject_digest, account_id) "
-                "values (%s, %s, %s, %s, 'thread', %s, %s, %s, 'agent', %s, %s, %s, %s, %s, %s) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, 'agent', %s, %s, %s, %s, %s, %s) "
                 "on conflict (tenant_id, draft_id, draft_version, subject_id, account_id, action) "
                 "where status = 'pending' and executed_at is null "
                 "do nothing returning id",
                 (
                     request_id, ctx.tenant_id, policy_id, account.workspace_id,
-                    proposed.interaction_id, draft_id, version, required,
+                    "draft" if proposed.interaction_id is None else "thread",
+                    proposed.interaction_id or draft_id, draft_id, version, required,
                     now + timedelta(seconds=seconds), summary,
                     proposed.action, content_digest(proposed.text), proposed.account_id,
                 ),
@@ -1263,7 +1266,10 @@ class Governor:
                 "and subject_id = %s and account_id = %s and action = %s "
                 "and status = 'pending' and executed_at is null "
                 "order by created_at, id limit 1",
-                (draft_id, version, proposed.interaction_id, proposed.account_id, proposed.action),
+                (
+                    draft_id, version, proposed.interaction_id or draft_id,
+                    proposed.account_id, proposed.action,
+                ),
             )
             if existing is None:
                 raise ConfigError(
@@ -1281,13 +1287,14 @@ class Governor:
                     "insert into approval_requests (id, tenant_id, policy_id, workspace_id, "
                     "subject_type, subject_id, draft_id, draft_version, requested_by_kind, "
                     "required_approvals, expires_at, summary, action, subject_digest, account_id) "
-                    "values (%s, %s, %s, %s, 'thread', %s, %s, %s, 'agent', %s, %s, %s, %s, %s, %s) "
+                    "values (%s, %s, %s, %s, %s, %s, %s, %s, 'agent', %s, %s, %s, %s, %s, %s) "
                     "on conflict (tenant_id, draft_id, draft_version, subject_id, account_id, action) "
                     "where status = 'pending' and executed_at is null "
                     "do nothing returning id",
                     (
                         request_id, ctx.tenant_id, policy_id, account.workspace_id,
-                        proposed.interaction_id, draft_id, version, required,
+                        "draft" if proposed.interaction_id is None else "thread",
+                    proposed.interaction_id or draft_id, draft_id, version, required,
                         now + timedelta(seconds=seconds), summary,
                         proposed.action, content_digest(proposed.text), proposed.account_id,
                     ),
@@ -1580,7 +1587,7 @@ class Governor:
         not a match.
         """
         if (
-            proposed.interaction_id is None or proposed.draft_id is None
+            proposed.draft_id is None
             or proposed.draft_version is None or not proposed.action
         ):
             return None
@@ -1613,7 +1620,7 @@ class Governor:
         yet, and a refused or unknown send must not look done.
         """
         if (
-            decision.approval_request_id is None or decision.interaction_id is None
+            decision.approval_request_id is None
             or decision.draft_id is None or decision.draft_version is None
             or not decision.content_digest or not decision.action
         ):
@@ -1627,8 +1634,9 @@ class Governor:
                 + " and kazsocial_request_permits(r.tenant_id, r.id) returning r.id",
                 (
                     decision.approval_request_id, ctx.tenant_id,
-                    decision.interaction_id, decision.draft_id, decision.draft_version,
-                    decision.content_digest, decision.action, decision.account_id, decision.action,
+                    decision.interaction_id or decision.draft_id, decision.draft_id,
+                    decision.draft_version, decision.content_digest, decision.action,
+                    decision.account_id, decision.action,
                 ),
             )
             return row is not None

@@ -242,9 +242,10 @@ async def claim_delivery(
         # Read after the slot is held: a waiting run stored meanwhile is seen.
         # Raising rolls the claim and the journal row back together.
         holder = await session.fetch_value(
-            "select id from flow_runs where interaction_id = %s "
+            "select id from flow_runs where (interaction_id = %s "
+            "or (interaction_id is null and draft_id = %s)) "
             "and status = 'waiting_for_approval' limit 1",
-            (intent.interaction_id,),
+            (intent.interaction_id, intent.draft_id),
         )
         if holder is not None and str(holder) != str(waiting_run_id):
             raise PolicyRefused(WAITING_HOLDS, policy_id="flows.waiting")
@@ -264,8 +265,58 @@ async def claim_delivery(
     return False, existing
 
 
+async def send_time(adapter, ctx, run_id) -> tuple:
+    """The time the run must not send before, and when it was first found due."""
+
+    async def work(session):
+        row = await session.fetch_one(
+            "select send_at, send_reached_at from flow_runs where tenant_id = %s and id = %s",
+            (ctx.tenant_id, run_id),
+        )
+        return (None, None) if row is None else (row["send_at"], row["send_reached_at"])
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def mark_due(adapter, ctx, run_id) -> None:
+    async def work(session):
+        await session.execute(
+            "update flow_runs set send_reached_at = now() "
+            "where tenant_id = %s and id = %s and send_reached_at is null",
+            (ctx.tenant_id, run_id),
+        )
+
+    await _db(adapter).transaction(ctx, work)
+
+
+async def change_send_time(adapter, ctx, run_id, at) -> bool:
+    """A new time, only for a waiting run whose own time has not begun."""
+
+    async def work(session):
+        return await session.execute(
+            "update flow_runs set send_at = %s where tenant_id = %s and id = %s "
+            "and status = 'waiting_for_approval' and send_reached_at is null "
+            "and send_at > now()",
+            (at, ctx.tenant_id, run_id),
+        ) == 1
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def waiting_of_draft(adapter, ctx, draft_id):
+    async def work(session):
+        return await session.fetch_value(
+            "select id from flow_runs where tenant_id = %s and draft_id = %s "
+            "and status = 'waiting_for_approval' order by created_at limit 1",
+            (ctx.tenant_id, draft_id),
+        )
+
+    return await _db(adapter).transaction(ctx, work)
+
+
 async def start_reply(
     adapter, ctx, run: FlowRun, answer: FlowAnswer, policy_id=None, asked_by=None,
+    send_at=None,
 ) -> FlowRunId:
     """The answer slot and the run in one transaction, with the flow's policy.
 
@@ -278,11 +329,11 @@ async def start_reply(
             "insert into flow_answers (id, tenant_id, account_id, post_key) values (%s, %s, %s, %s)",
             (answer.id, ctx.tenant_id, answer.account_id, answer.post_key),
         )
-        await _insert_run(session, ctx, run, policy_id=policy_id, asked_by=asked_by)
+        await _insert_run(session, ctx, run, policy_id=policy_id, asked_by=asked_by, send_at=send_at)
         # A hold ends where a person's approval begins: a later one starts anew.
         await session.execute(
             "delete from flow_holds where tenant_id = %s and interaction_id = %s",
-            (ctx.tenant_id, run.interaction_id),
+            (ctx.tenant_id, run.interaction_id or run.draft_id),
         )
         return run.id
 
@@ -295,16 +346,18 @@ async def start_reply(
         raise refused from None
 
 
-async def _insert_run(session, ctx, run: FlowRun, policy_id=None, asked_by=None) -> None:
+async def _insert_run(
+    session, ctx, run: FlowRun, policy_id=None, asked_by=None, send_at=None,
+) -> None:
     await session.execute(
         "insert into flow_runs (id, tenant_id, flow_id, action_id, status, ask_kind, "
         "interaction_id, answer_id, account_id, person_id, draft_id, decision_id, "
-        "approval_policy_id, asked_by) "
-        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        "approval_policy_id, asked_by, send_at) "
+        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (
             run.id, ctx.tenant_id, run.flow_id, run.action_id, run.status.value, run.ask_kind.value,
             run.interaction_id, run.answer_id, run.account_id, run.person_id, run.draft_id,
-            run.decision_id, policy_id, asked_by,
+            run.decision_id, policy_id, asked_by, send_at,
         ),
     )
 
@@ -330,7 +383,7 @@ async def set_waiting_request(adapter, ctx, run_id, request_id, policy_id) -> No
         # later hold starts a new bound.
         await session.execute(
             "delete from flow_holds where tenant_id = %s and interaction_id in ("
-            "select interaction_id from flow_runs where id = %s "
+            "select coalesce(interaction_id, draft_id) from flow_runs where id = %s "
             "and status = 'waiting_for_approval' "
             "and approval_request_id is distinct from %s)",
             (ctx.tenant_id, run_id, request_id),
@@ -421,7 +474,8 @@ async def waiting_runs_without_cards(
 #: what is sent after that is another reply.
 _HOLD_OVER = (
     "exists (select 1 from flow_runs run where run.tenant_id = held.tenant_id "
-    "and run.interaction_id = held.interaction_id and run.action_id <> 'flows.draft' "
+    "and coalesce(run.interaction_id, run.draft_id) = held.interaction_id "
+    "and run.action_id <> 'flows.draft' "
     "and run.status in ('done', 'refused', 'failed', 'unknown') "
     "and run.updated_at >= held.held_since)"
 )
@@ -573,8 +627,9 @@ async def get_run(adapter, ctx, run_id):
 async def runs_for_interaction(adapter, ctx, interaction_id) -> list[FlowRun]:
     async def work(session):
         rows = await session.fetch_all(
-            "select * from flow_runs where interaction_id = %s order by created_at",
-            (interaction_id,),
+            "select * from flow_runs where interaction_id = %s "
+            "or (interaction_id is null and draft_id = %s) order by created_at",
+            (interaction_id, interaction_id),
         )
         return [_run(row) for row in rows]
 
@@ -636,7 +691,10 @@ PERSON_MUST_LOOK = (
 
 
 async def tell_staff(session, ctx, event_type: str, reason, *, run_id=None, effect_id=None) -> None:
-    """One outbox event for staff, in the caller's transaction. No message text."""
+    """One outbox event for staff, in the caller's transaction. No message text.
+
+    A run a member asked for names them, so that they are told too.
+    """
     subject = run_id if run_id is not None else effect_id
     payload = {
         "reason_en": reason[0], "reason_ar": reason[1],
@@ -644,11 +702,13 @@ async def tell_staff(session, ctx, event_type: str, reason, *, run_id=None, effe
         "effect_id": None if effect_id is None else str(effect_id),
     }
     await session.execute(
-        "select kazsocial_append_event(%s, %s, %s, %s, %s, %s::jsonb)",
+        "select kazsocial_append_event(%s, %s, %s, %s, %s, %s::jsonb || coalesce(("
+        "select jsonb_build_object('writer_id', asked_by) from flow_runs "
+        "where id = %s and asked_by is not null), '{}'::jsonb))",
         (
             ctx.tenant_id, new_id(), event_type,
             "flow_run" if run_id is not None else "effect", str(subject),
-            json.dumps(payload, ensure_ascii=False),
+            json.dumps(payload, ensure_ascii=False), run_id,
         ),
     )
 

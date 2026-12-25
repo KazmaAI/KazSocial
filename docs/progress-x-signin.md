@@ -274,8 +274,23 @@ Open:
 
 No test was run; nothing but imports, `rules.py` and `--collect-only`. Built:
 job `runtime.deletions`, confined jobs for modules that are not built in, RSA,
-ECDSA P-256 and signed-token proofs (`tests/test_strangers.py`). Not done: the
-rest of points 5 and 6 of the brief.
+ECDSA P-256 and signed-token proofs (`tests/test_strangers.py`). Points 5 and
+6, later the same day: the starter tables got their times and the touch trigger;
+the guide was brought to the web routes, the content checks, `send_message`, a
+card's expiry and a deletion's fields; `fixture_signature` and
+`fixture_public_key` let a module sign its own fixture; docs/08-modules.md says
+the move is made. Two sketched platforms (polled, deletions only when asked;
+Ed25519 with threads) pass the check's read-only part with no problem.
+
+Still open:
+
+- Threads in a staff chat: the core keeps `thread_ref` and never answers inside
+  the thread (`reply_in_thread` is `NotWired`).
+- Escalation rules cannot be written (`NotWired`), and a signed token for a
+  staff channel is not read (no key set is fetched).
+- The guide was compared by symbol and by the statements about what is wired,
+  not proved sentence by sentence; docs/08-modules.md got its status lines, not
+  a rewrite of 2,500 lines of record.
 
 Composition (`composition.py`) must:
 

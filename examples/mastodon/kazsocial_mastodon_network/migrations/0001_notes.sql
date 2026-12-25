@@ -7,9 +7,13 @@ create table mastodon_notes (
     external_id text not null,
     body text not null default '',
     cleared_at timestamptz,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
     foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id),
     unique (tenant_id, id)
 );
+create trigger mastodon_notes_touch before update on mastodon_notes
+    for each row execute function kazsocial_touch_updated_at();
 alter table mastodon_notes enable row level security;
 alter table mastodon_notes force row level security;
 create policy mastodon_notes_tenant on mastodon_notes
