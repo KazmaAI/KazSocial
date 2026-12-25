@@ -16,6 +16,7 @@ from kazsocial.modules.agent.ports import AgentRequest, DraftOutput
 from kazsocial.modules.agent.services.fence import DataFence
 from kazsocial.modules.models.ports import (
     ChatMessage, ChatModelPort, ChatRequest, ChatResponse, ContentPart, MessageRole, PartKind,
+    ModelRole,
 )
 from kazsocial.modules.agent.services.runtime import AgentRuntime
 
@@ -44,7 +45,7 @@ class DraftingService:
                 role=MessageRole.USER, parts=(ContentPart(kind=PartKind.TEXT, text=prompt),),
             ),),
             model=str(getattr(self._models, "config", {}).get("model", "")),
-            role=None,
+            role=ModelRole.REPLYING,
         ))
         return DraftOutput(
             kind=request.kind, text=response.text, language=request.language or "en",

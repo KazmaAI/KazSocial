@@ -97,6 +97,7 @@ def test_wired_options_are_few_and_real() -> None:
         if opt.status is Status.WIRED and ".adapters." in opt.anchor
     )
     assert wired_adapters == [
+        "analytics.counts.postgres",
         "approvals.kill_switch.postgres",
         "audit.log.append",
         "audit.log.export",
@@ -155,6 +156,9 @@ def test_wired_options_are_few_and_real() -> None:
         "moderation.provider.model",
         "moderation.store.postgres",
         "objects.scan.clamav",
+        "observability.alerts.postgres",
+        "observability.logs.json",
+        "observability.logs.text",
         "privacy.store.postgres",
         "profiles.settings.change",
         "profiles.settings.read",

@@ -23,8 +23,8 @@ from kazsocial.modules.models.services.model_gateway import ModelGateway
 from kazsocial.modules.observability.adapters.logs import JsonLogging, TextLogging
 from kazsocial.modules.observability.masking import mask_text, mask_value
 from kazsocial.modules.observability.ports import AlertFiring, HealthState
-from kazsocial.modules.observability.services.alerts import AlertWatch
 from kazsocial.modules.observability.services.health import HealthService
+from kazsocial.modules.runtime.services.alerting import AlertWatch
 from kazsocial.modules.runtime.services.host import keeps_work
 
 NOW = datetime(2026, 3, 18, tzinfo=timezone.utc)

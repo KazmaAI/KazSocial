@@ -514,7 +514,7 @@ class ModelUsageRecord:
     provider_id: ModelProviderId
     model: str
     usage: TokenUsage
-    cost_micros: int
+    cost_micros: int | None  # None: the price is not known
     currency: str
     at: datetime
     role: ModelRole | None = None
@@ -528,8 +528,9 @@ class UsageTotal:
     key: str  # a role, model, provider, workspace or day, per the grouping
     calls: int
     usage: TokenUsage
-    cost_micros: int
+    cost_micros: int  # of the calls whose price is known
     currency: str
+    unknown_calls: int = 0
 
 
 @dataclass(frozen=True, slots=True)

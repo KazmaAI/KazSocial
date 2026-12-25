@@ -4,7 +4,7 @@ title_en = "Analytics"
 title_ar = "التحليلات"
 layer = 5
 kernel = ">=0.1,<1"
-requires = ["storage", "tenancy", "conversations", "memory", "models", "privacy", "scheduling"]
+requires = ["governor", "storage", "tenancy", "conversations", "memory", "models", "privacy", "scheduling"]
 prefixes = ["analytics."]
 table_prefixes = ["analytics_"]
 table_names = ["reports", "report_schedules", "saved_views"]
