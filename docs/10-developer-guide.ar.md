@@ -391,6 +391,7 @@ deletions(ctx, account_id, since)
 | `edited_at` | `datetime \| None` | `None` |
 | `edit_external_id` | `str \| None` | `None` |
 | `unreadable` | `bool` | `False` |
+| `has_attachment` | `bool` | `False` |
 | `withdrawals_only` | `bool` | `False` |
 | `automated` | `bool` | `False` |
 <!-- /contract:received -->

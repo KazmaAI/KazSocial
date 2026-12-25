@@ -100,8 +100,8 @@ def _rank(policy: ToolPolicy, workspace_id, account_id) -> int:
 def _policy_for(
     policies, name: str, workspace_id, account_id, option_id: str = "",
 ) -> ToolPolicy | None:
-    """The nearest policy. A built-in tool is also named by its option id; MCP tools share one."""
-    names = {name} if option_id == _MCP else {name, option_id}
+    """The nearest policy. A built-in tool is also named by its option id; an MCP tool by tool.mcp.<name>."""
+    names = {name, f"{_MCP}.{name}"} if option_id == _MCP else {name, option_id}
     ranked = [
         ( _rank(policy, workspace_id, account_id), policy)
         for policy in policies if policy.tool_name in names

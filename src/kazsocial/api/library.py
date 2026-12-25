@@ -7,7 +7,7 @@ import base64
 import binascii
 from dataclasses import replace
 from datetime import datetime, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from kazsocial.api import common
 from kazsocial.api.decode import build, fields
@@ -15,6 +15,7 @@ from kazsocial.api.handlers import _need, _reads, route
 from kazsocial.api.http import ApiError, Response, reply
 from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.ids import new_id
+from kazsocial.modules.governor.ports import ToolDecision, ToolPolicy, ToolTier
 from kazsocial.modules.knowledge.ports import (
     AnswerState, Collection, DocumentFormat, DocumentState, SearchMode,
 )
@@ -435,3 +436,78 @@ async def change_rule(deps, r):
 async def receipts(deps, r):
     found = await _ask(deps, r, "privacy.view", "privacy_store", "receipts", common.given(r, "dsr_id"))
     return common.paged(r, found)
+
+
+# -- tool policies: always through the service, never the table ---------------
+
+def _policy_from(r, found: ToolPolicy | None) -> ToolPolicy:
+    """The policy the body asks for. A field it leaves out keeps *found*'s value."""
+    body = r.json()
+
+    def taken(name: str, default):
+        return body[name] if name in body else default
+
+    def ident(name: str, default):
+        value = taken(name, default)
+        if value is None or not isinstance(value, str):
+            return value
+        try:
+            return UUID(value)
+        except ValueError:
+            raise ApiError(400, f"field.{name}") from None
+
+    def count(name: str, default):
+        value = taken(name, default)
+        if value is None or (type(value) is int and value >= 0):
+            return value
+        raise ApiError(400, f"field.{name}")
+
+    role = taken("approver_role", found.approver_role if found else None)
+    if role is not None and not isinstance(role, str):
+        raise ApiError(400, "field.approver_role")
+    return ToolPolicy(
+        tool_name=found.tool_name if found else r.text("tool", 200),
+        tier=common.chosen(ToolTier, taken("tier", found.tier if found else "gated"), "tier"),
+        decision=common.chosen(
+            ToolDecision, taken("decision", found.decision if found else "deny"), "decision"),
+        workspace_id=found.workspace_id if found else ident("workspace_id", None),
+        account_id=ident("account_id", found.account_id if found else None),
+        max_calls_per_run=count("max_calls_per_run", found.max_calls_per_run if found else None),
+        approver_role=role,
+        version=count("version", None) or 0,
+    )
+
+
+async def _stored_policy(service, r) -> ToolPolicy:
+    wanted = r.id()
+    for item in await service.policies(r.ctx):
+        if item.id == wanted:
+            return item
+    raise ApiError(404, "not_found")
+
+
+@route("GET", "tool-policies")
+async def tool_policies(deps, r):
+    return reply(await _need(deps, r, "tool_policies").policies(r.ctx))
+
+
+@route("POST", "tool-policies")
+async def add_tool_policy(deps, r):
+    await _need(deps, r, "tool_policies").save(r.ctx, _policy_from(r, None))
+    return reply(status=201)
+
+
+@route("PATCH", "tool-policies/{id}")
+async def change_tool_policy(deps, r):
+    """``version`` is the one that was read: a change over someone else's is refused."""
+    service = _need(deps, r, "tool_policies")
+    await service.save(r.ctx, _policy_from(r, await _stored_policy(service, r)))
+    return reply()
+
+
+@route("DELETE", "tool-policies/{id}")
+async def remove_tool_policy(deps, r):
+    service = _need(deps, r, "tool_policies")
+    found = await _stored_policy(service, r)
+    await service.remove(r.ctx, found.tool_name, found.workspace_id)
+    return reply()

@@ -169,6 +169,8 @@ class AgentRequest:
     limits: TurnLimits = field(default_factory=TurnLimits)
     reasoning: ReasoningLevel = ReasoningLevel.OFF
     requested_by: MemberId | None = None
+    #: The message came with a picture, a file or a recording that was not read.
+    unseen_attachment: bool = False
 
 
 @dataclass(frozen=True, slots=True)

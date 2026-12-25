@@ -753,6 +753,7 @@ class Host:
                 person_id=person_id, conversation_id=conversation_id, text=item.text,
                 language=item.language, in_reply_to_external_id=item.in_reply_to_external_id,
                 edited_at=item.edited_at, unreadable=item.unreadable,
+                has_attachment=item.has_attachment,
             ))
             if item.edited_at is not None and item.edit_external_id:
                 edit_ids[stored[-1].id] = item.edit_external_id

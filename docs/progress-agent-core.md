@@ -125,8 +125,8 @@ person and the card says why.
   row the organisation has, so it never loosens a stricter choice.
 - Rows carry the option id, because `ToolPolicyService` accepts only a declared
   tool. The agent matches a built-in tool by its name or its option id, and an
-  MCP tool by its name only. `ToolPolicyService` still refuses an MCP tool's
-  name, so an MCP tool cannot be allowed through it.
+  MCP tool by `tool.mcp.<name>`. `ToolPolicyService` accepts that id, so an
+  MCP tool can be allowed; without a row it stays denied.
 - A save carries the version that was read (0 for a new row). A change over
   someone else's is refused. Only the system, or a member with
   `tool_policy.manage`, writes. Every write and removal is audited.
@@ -134,9 +134,8 @@ person and the card says why.
   tool whatever a row says.
 - There is one row for a tool in a workspace, whatever its account (the
   existing unique index).
-- The web API's generic `tool-policies` resource writes the table directly. It
-  raises the version by the trigger, but checks no tool id and writes its own
-  audit only.
+- `GET`, `POST tool-policies`, `PATCH` and `DELETE tool-policies/{id}` go
+  through `ToolPolicyService`. A change sends the `version` that was read.
 - A profile applied before `0037` wrote no rows. Nothing is released, so there
   is no backfill: apply the profile again, or add the rows.
 
@@ -185,24 +184,35 @@ reverse. Recall without an embedding model is called partial.
 
 - A mail address, link or domain in a draft must be in the knowledge, the
   organisation's own instructions or a knowledge search of the run, or the
-  draft is `claims_unsupported`. A sentence with no space after its full stop
-  can read as a domain.
+  draft is `claims_unsupported`. A bare domain is seen only with a known ending
+  written in one case, so a missing space is not one. A rare ending without
+  `http` or `www` is missed.
 - A draft in the other language waits for a person, unless the persona mirrors
   the asker and the message holds both languages or is in the draft's.
 - A draft that repeats six words of the agent's own instructions waits.
 - An insult repeated is seen only by the reviewer and the content checks. No
   code knows what an insult is.
-- The script detector reads any Latin script as English.
+- Latin text with no common English word has no language (`""`). From such a
+  message the persona's default language is used. A draft like that waits when
+  it should be Arabic, or has four words or more when it should be English; a
+  shorter one passes.
 
 ## A member's correction as an approved answer
 
-Nothing offers this. `ApprovedAnswerService.propose` and `approve` exist, and
-the API has `POST knowledge/approved-answers` and `.../approve`, but no
-approval card, desk or web page takes a corrected draft there. Missing: an
-action a person chooses on an edited approval ("keep as an approved answer"),
-which takes the question that was asked and the corrected words in both
-languages, strips what is about the one person, proposes a draft answer, and
-leaves approval to someone with the right. Nothing was built.
+`ApprovedAnswerService.offer_correction(ctx, question, answer, private)` proposes
+a draft answer. Only a member may. It takes out mail addresses, handles, numbers
+of seven digits or more and the names in `private`, and never approves.
+
+Still needed, none built:
+
+- Card: on an approval whose version a member edited, "Keep as an approved
+  answer". Nothing happens unless it is pressed.
+- Route: `POST knowledge/approved-answers/from-correction` with `question`,
+  `answer_en`, `answer_ar` and the interaction id; the server fills `private`
+  with the person's display name and handle and calls the service
+  (`knowledge.manage`).
+- Screen: both languages prefilled and editable (the correction is in one only),
+  what was removed shown, then the existing approve action.
 
 ## Still open
 

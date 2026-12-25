@@ -51,7 +51,7 @@ class PostgresToolPolicyStore(Adapter, ToolPolicyStorePort):
     async def tool_policies(self, ctx: Context, workspace_id: WorkspaceId | None) -> tuple[ToolPolicy, ...]:
         async def work(session):
             return await session.fetch_all(
-                "select tool, tier, decision, workspace_id, account_id, max_calls_per_run, "
+                "select id, tool, tier, decision, workspace_id, account_id, max_calls_per_run, "
                 "approver_role, version from tool_policies where tenant_id = %s and "
                 "(%s::uuid is null or workspace_id is null or workspace_id = %s) "
                 "order by tool, workspace_id nulls last",
@@ -63,7 +63,7 @@ class PostgresToolPolicyStore(Adapter, ToolPolicyStorePort):
                 tool_name=str(row["tool"]), tier=ToolTier(row["tier"]),
                 decision=ToolDecision(row["decision"]), workspace_id=row["workspace_id"],
                 account_id=row["account_id"], max_calls_per_run=row["max_calls_per_run"],
-                approver_role=row["approver_role"], version=row["version"],
+                approver_role=row["approver_role"], version=row["version"], id=row.get("id"),
             )
             for row in await _db(self).transaction(ctx, work)
         )

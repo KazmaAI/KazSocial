@@ -23,7 +23,7 @@ from kazsocial.modules.agent.ports import AgentRequest, AgentRun, DraftOutput, L
 from kazsocial.modules.agent.services.fence import DataFence
 from kazsocial.modules.agent.services.injection import InjectionScreen
 from kazsocial.modules.agent.services.reasons import Reasons
-from kazsocial.modules.agent.services.runtime import AgentRuntime, model_failure, model_refused
+from kazsocial.modules.agent.services.runtime import UNSEEN, AgentRuntime, model_failure, model_refused
 from kazsocial.modules.behaviour.ports import DraftKind, ReviewFinding
 from kazsocial.modules.models.ports import (
     ChatMessage,
@@ -192,6 +192,8 @@ class DraftingService:
         said = (*request.history, *request.outside)
         blocks = [await fence.fence(ctx, item) for item in said]
         prompt = request.instructions
+        if request.unseen_attachment:
+            prompt = (prompt + "\n" if prompt else "") + UNSEEN
         if blocks:
             prompt = (prompt + "\n" if prompt else "") + "\n".join(blocks)
         if await fence.holds_unfenced_outside_text(ctx, prompt, said):
