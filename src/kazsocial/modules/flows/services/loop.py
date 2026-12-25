@@ -44,7 +44,7 @@ from kazsocial.modules.conversations.ports import (
     content_digest, floor_gap, floor_verdict_problem, network_floors,
 )
 from kazsocial.modules.effects.ports import (
-    IN_FLIGHT_EFFECT, STALE_EFFECT, EffectIntent, EffectStatus,
+    IN_FLIGHT_EFFECT, STALE_EFFECT, EffectId, EffectIntent, EffectStatus,
 )
 from kazsocial.modules.flows.adapters import flow_sql
 from kazsocial.modules.flows.kinds import require_flow_action
@@ -244,6 +244,8 @@ class NewPost:
     deleted_on_network_at: None = None
     interaction_id: None = None
     new_post: bool = True
+    #: True when the card asks to delete what was posted.
+    deleting: bool = False
 
     @property
     def external_id(self) -> str:
@@ -1166,7 +1168,9 @@ class FlowService:
             needs_person=bool(output.needs_human),
         ))
 
-    async def _require_right(self, ctx: Context, permission: str, account) -> None:
+    async def _require_right(
+        self, ctx: Context, permission: str, account, member: UUID | None = None,
+    ) -> None:
         """``NotPermitted`` unless this member holds *permission* over the account."""
         workspace = account.workspace_id
 
@@ -1174,7 +1178,7 @@ class FlowService:
             return await session.fetch_value(
                 "select kazsocial_member_may(%s, %s, %s, %s, %s, "
                 "kazsocial_workspace_org_unit(%s, %s))",
-                (ctx.tenant_id, ctx.actor.id, permission, workspace, account.id,
+                (ctx.tenant_id, member or ctx.actor.id, permission, workspace, account.id,
                  ctx.tenant_id, workspace),
             )
 
@@ -1183,20 +1187,28 @@ class FlowService:
         ):
             raise NotPermitted(permission)
 
-    async def delete_post(self, ctx: Context, publication_id: PublicationId) -> EffectResult:
+    async def delete_post(
+        self, ctx: Context, publication_id: PublicationId,
+    ) -> EffectResult | ApprovalPending:
         """Delete one of our own published posts on its network. It cannot be undone.
 
-        The governor decides, the journal holds one attempt per publication,
-        and an unknown outcome is never tried again. Where the governor wants
-        a person's approval this refuses: a deletion has no draft to approve.
+        The governor decides. Where a person must approve it, a request of its
+        own is opened about this publication and nothing is deleted until it is
+        approved. The journal holds one attempt per publication, and an unknown
+        outcome is never tried again.
         """
         member = _member(ctx)
         if member is None:
             raise NotPermitted("post.delete")
         await self._require_active(ctx)
+        return await self._delete(ctx, publication_id, member)
+
+    async def _delete(
+        self, ctx: Context, publication_id, member: UUID,
+    ) -> EffectResult | ApprovalPending:
         publication = await self._conversations.get_publication(ctx, publication_id)
         account = await self._conversations.get_account(ctx, publication.account_id)
-        await self._require_right(ctx, "post.delete", account)
+        await self._require_right(ctx, "post.delete", account, member)
         if publication.state is PublicationState.DELETED:
             raise PolicyRefused("It is already deleted. حُذف من قبل.", policy_id="flows.deleted")
         if publication.state is not PublicationState.PUBLISHED or not publication.external_id:
@@ -1206,14 +1218,34 @@ class FlowService:
         await self._require_signed_in(ctx, account.id)
         network = str(account.network)
         method, role = self._binding(network, "conversations.delete")
-        # The post's id is what is asked about, so the permit names this post.
+        draft, version = await self._sent_words(ctx, publication)
+        # With the words kept, an approval and the permit are bound to them.
+        # Without them the permit names the post, and no approval can be shown.
         proposed = ProposedAction(
-            action="conversations.delete", account_id=account.id, interaction_id=None,
-            text=publication.external_id,
+            action="conversations.delete", account_id=account.id,
+            text=publication.external_id if version is None else version.text,
+            draft_id=None if version is None else draft.id,
+            draft_version=None if version is None else version.number,
+            subject_id=None if version is None else publication.id,
         )
+        key = f"conversations.delete:{publication.id}"
+        # An attempt that left, or may have, is the answer: nothing is asked again.
+        earlier = await self._effect_status(ctx, key)
+        if earlier in _MAY_HAVE_LEFT:
+            if earlier in ("done", "reconciled_done"):
+                await self._conversations.set_publication_state(
+                    ctx, publication.id, PublicationState.DELETED, None, "",
+                )
+                return EffectResult(Outcome.DONE, EffectId(publication.id))
+            return EffectResult(Outcome.UNKNOWN, EffectId(publication.id))
         decision = await self._governor.decide(ctx, proposed, UseKind.MENTION, asked_by=member)
         if decision.unread:
             raise CouldNotTell("what the governor needs")
+        if (
+            decision.outcome is GovernorOutcome.ASK and version is not None
+            and self._approvals is not None
+        ):
+            return await self._ask_to_delete(ctx, publication, proposed, draft, version)
         if decision.outcome is not GovernorOutcome.ALLOW:
             said = decision.reason
             raise PolicyRefused(
@@ -1221,13 +1253,13 @@ class FlowService:
                 else f"{said.en} {said.ar}",
                 policy_id=decision.step.value if decision.step else "governor.decide",
             )
-        permit = await self._governor.permit(ctx, decision.id)
         intent = EffectIntent(
-            kind="conversations.delete", target=str(account.id),
-            idempotency_key=f"conversations.delete:{publication.id}",
-            request_digest=decision.content_digest, summary="A post is deleted.",
+            kind="conversations.delete", target=str(account.id), idempotency_key=key,
+            request_digest=content_digest(proposed.text), summary="A post is deleted.",
             workspace_id=account.workspace_id, network=network,
+            draft_id=proposed.draft_id, draft_version=proposed.draft_version,
         )
+        permit = await self._governor.permit(ctx, decision.id)
         adapter = self._adapter_for(network)
         hung = NewPost(publication.id, account.id)
 
@@ -1266,7 +1298,44 @@ class FlowService:
             await self._conversations.set_publication_state(
                 ctx, publication.id, PublicationState.DELETED, None, "",
             )
+            if decision.approval_request_id is not None:
+                await self._record_execution(ctx, decision.approval_request_id)
         return result
+
+    async def _sent_words(self, ctx: Context, publication):
+        """The draft and the version that left as this post. Neither when not kept."""
+        if publication.draft_id is None or publication.effect_id is None:
+            return None, None
+        sent = await self._effects.get(ctx, publication.effect_id)
+        draft = await self._conversations.get_draft(ctx, publication.draft_id)
+        latest = (await self._conversations.versions(ctx, draft.id))[-1]
+        if sent is None or not latest.text or content_digest(latest.text) != sent.request_digest:
+            return None, None
+        return draft, latest
+
+    async def _ask_to_delete(self, ctx, publication, proposed, draft, version) -> ApprovalPending:
+        """One request about this publication, and its cards. Asking again reuses both."""
+        hung = NewPost(publication.id, proposed.account_id, new_post=False, deleting=True)
+        request_id = await self._approvals.open_request(ctx, hung, draft, version, proposed)
+        try:
+            await self._approvals.send_card(ctx, hung, request_id, draft, version)
+        except PolicyRefused as exc:
+            logger.warning("A deletion's card was not sent: %s", exc.policy_id)
+        return ApprovalPending(request_id)
+
+    async def _delete_approved(self, ctx: Context, publication_id, member) -> bool:
+        """Carry out an approved deletion. False keeps the completion for another try."""
+        if member is None:
+            return True
+        await self._require_active(ctx)
+        try:
+            result = await self._delete(
+                ctx, PublicationId(UUID(str(publication_id))), UUID(str(member)),
+            )
+        except (PolicyRefused, NotPermitted) as exc:
+            logger.warning("An approved deletion was not carried out: %s", type(exc).__name__)
+            return True
+        return getattr(result, "detail", "") not in (STALE_EFFECT, IN_FLIGHT_EFFECT)
 
     async def draft_thread(
         self, ctx: Context, account_id: ConnectedAccountId, brief: DraftBrief,
@@ -2529,6 +2598,11 @@ class FlowService:
         subject = payload.get("subject_id")
         if subject is None:
             return False
+        if payload.get("action") == "conversations.delete":
+            # A deletion has no waiting run: the request is its own record.
+            if status == "approved":
+                return await self._delete_approved(ctx, subject, payload.get("requested_by"))
+            return True
         interaction_id = InteractionId(UUID(str(subject)))
         if status == "approved":
             return await self._resume_approved(ctx, interaction_id, payload, event["aggregate_id"])

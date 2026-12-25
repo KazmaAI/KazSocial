@@ -240,8 +240,9 @@ Routes (staff-accounts) and screens (web-pages):
 
 Still open:
 
-- Where the organisation asks approval for public actions, a deletion is
-  refused: an approval needs a draft.
+- A deletion that needs a person has its own request (subject `action`, the
+  publication; governor 0041) and cards; approval carries it out, once. It
+  needs the sent words still kept, else it is refused where approval is asked.
 - The X client's `delete_post` gets an effect id of the adapter's own, not the
   journal's; x-client should check that its client accepts it.
 - A reply edited while it waits is asked about again, as before; an edited
