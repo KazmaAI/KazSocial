@@ -72,7 +72,7 @@ import re
 import signal
 import threading
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -94,7 +94,7 @@ from kazsocial.modules.channels.services.desk import ApprovalDesk
 from kazsocial.modules.channels.services.notifications import NotificationService
 from kazsocial.modules.channels.services.service import ChannelService
 from kazsocial.modules.conversations.adapters.postgres import PostgresConversationStore
-from kazsocial.modules.conversations.ports import DraftVersion
+from kazsocial.modules.conversations.ports import DraftState, DraftVersion, Visibility
 from kazsocial.modules.conversations.services.private import PrivateTextService
 from kazsocial.modules.effects.adapters.effects import PostgresEffectJournal
 from kazsocial.modules.effects.services.service import EffectService
@@ -147,8 +147,26 @@ from kazsocial.kernel import loader
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.i18n import Locale
 from kazsocial.kernel.options import Status
+from kazsocial.kernel.paging import PageRequest
 from kazsocial.kernel.registry import registries_at_start
 from kazsocial.modules.audit.adapters.audit import PostgresAuditLog
+from kazsocial.modules.channels.adapters.subjects import ChannelSubjects
+from kazsocial.modules.conversations.adapters.subjects import ConversationSubjects
+from kazsocial.modules.governor.adapters.approvals_postgres import PostgresApprovalStore
+from kazsocial.modules.governor.adapters.subjects import GovernorSubjects
+from kazsocial.modules.governor.services.kill_switch import KillSwitchService
+from kazsocial.modules.governor.services.service import ApprovalService
+from kazsocial.modules.memory.adapters.postgres import PostgresMemoryStore
+from kazsocial.modules.memory.services.forget import ForgetService
+from kazsocial.modules.moderation.adapters.subjects import ModerationSubjects
+from kazsocial.modules.observability.adapters.alerts import PostgresAlerts
+from kazsocial.modules.privacy.adapters.privacy import PostgresPrivacyStore
+from kazsocial.modules.privacy.ports import DataSubject, ErasurePort, SubjectKind
+from kazsocial.modules.privacy.services.consent import ConsentService
+from kazsocial.modules.privacy.services.retention import RetentionService
+from kazsocial.modules.privacy.services.subjects import DataSubjectService
+from kazsocial.modules.privacy.words import question, read_answer, read_request
+from kazsocial.modules.security.adapters.cipher import AesGcmEnvelopeCipher
 from kazsocial.modules.audit.services.service import AuditService
 from kazsocial.modules.behaviour.adapters.behaviour_store import PostgresBehaviourStore
 from kazsocial.modules.behaviour.adapters.occasions import IslamicOccasions
@@ -333,16 +351,178 @@ class _SwitchesWhileActive:
 
 
 class _DraftsWhileActive(DraftingService):
-    """No draft is generated for a suspended organisation."""
+    """No draft is generated for a suspended organisation.
+
+    The first reply to a person in private carries the consent question, so it
+    goes the one send path, approval included. ``ask`` is set when privacy is on.
+    """
 
     def __init__(self, database, models) -> None:
         super().__init__(None, models)  # type: ignore[arg-type]
         self._database = database
+        self.ask = None
 
     async def draft_reply(self, ctx, request):
         if not await tenant_active(self._database, ctx):
             raise KillSwitchEngaged("suspended")
-        return await super().draft_reply(ctx, request)
+        output = await super().draft_reply(ctx, request)
+        return output if self.ask is None else await self.ask(ctx, request, output)
+
+
+#: The wired erasers a request about a person reaches, by option id.
+_ERASER_MODULES = (
+    "channels", "conversations", "flows", "governor", "knowledge", "memory", "moderation",
+)
+#: With the question, a reply stays within the shortest limit of a private message.
+_REPLY_ROOM = 1000
+#: How far back the message that carried the question is looked for.
+_LOOK_BACK = 100
+
+
+def _check_erasers(modules, erasers) -> None:
+    """Refuse to start when a wired eraser is left out: a request would miss its data."""
+    given = {eraser.option_id for eraser in erasers}
+    left = []
+    for module in modules:
+        try:
+            options = importlib.import_module(f"{module.package}.options").OPTIONS
+        except ModuleNotFoundError:
+            continue
+        for option in options:
+            path, _, name = option.anchor.removeprefix("py:").partition(":")
+            if option.status is not Status.WIRED or ".adapters" not in path or "." in name:
+                continue
+            found = getattr(importlib.import_module(path), name)
+            if issubclass(found, ErasurePort) and option.id not in given:
+                left.append(option.id)
+    if left:
+        names = ", ".join(sorted(left))
+        raise ConfigError(
+            f"These erasers are not composed: {names}. أدوات المحو هذه غير مركبة: {names}.")
+
+
+class _Privacy:
+    """What is done about a person's consent and requests, message by message."""
+
+    def __init__(self, database, conversations, flows, store, consent, requests) -> None:
+        self._database = database
+        self._conversations = conversations
+        self._flows = flows
+        self._store = store
+        self._consent = consent
+        self._requests = requests
+
+    async def _subject(self, ctx, item) -> DataSubject:
+        person = await self._conversations.get_person(ctx, item.person_id)
+        return DataSubject(
+            SubjectKind.AUDIENCE_PERSON, f"{item.network}:{person.external_user_id}")
+
+    async def _asked_in(self, ctx, item):
+        """The draft that carried the question to this person and was sent, or None."""
+        page = await self._conversations.interactions(
+            ctx, item.account_id, PageRequest(limit=_LOOK_BACK), frozenset({item.kind}))
+        for other in page.items:
+            if other.person_id != item.person_id or other.id == item.id:
+                continue
+            for run in await self._flows._runs_for_interaction(ctx, other.id):
+                if run.draft_id is None:
+                    continue
+                draft = await self._conversations.get_draft(ctx, run.draft_id)
+                if draft.state is not DraftState.PUBLISHED:
+                    continue
+                words = (await self._conversations.versions(ctx, draft.id))[-1].text
+                if question().en in words or question().ar in words:
+                    return draft.id
+        return None
+
+    async def read(self, ctx, item) -> None:
+        """Before the agent sees a private message. The words are never logged."""
+        if item.visibility is not Visibility.PRIVATE or item.person_id is None or not item.text:
+            return
+        subject = await self._subject(ctx, item)
+        asked = None
+        if read_answer(item.text) is not None:
+            asked = await self._asked_in(ctx, item)
+        await self._consent.answer(
+            ctx, subject, item.text, private=True,
+            question_ref="" if asked is None else str(asked), answer_ref=str(item.id))
+        wanted = read_request(item.text)
+        if wanted is not None:
+            await self._requests.receive(ctx, wanted, subject, channel="private_message")
+
+    async def ask(self, ctx, request, output):
+        """Add the question to the reply of a person's first private message, once.
+
+        Only where the organisation turned memory on and nothing about consent
+        is recorded for the person.
+        """
+        if request.account_id is None or not request.outside:
+            return output
+        item = await self._conversations.interaction_by_external_id(
+            ctx, request.account_id, request.outside[0].origin)
+        if item is None or item.visibility is not Visibility.PRIVATE or item.person_id is None:
+            return output
+        if not await operation_open(self._database, ctx, "memory", "memory.store.postgres"):
+            return output
+        if await self._conversations.person_interactions(
+                ctx, item.person_id, frozenset({item.kind})) != 1:
+            return output
+        if await self._store.consents(ctx, await self._subject(ctx, item)):
+            return output
+        words = question()
+        asked = words.ar if str(output.language or "").startswith("ar") else words.en
+        text = f"{output.text}\n\n{asked}"
+        return output if len(text) > _REPLY_ROOM else replace(output, text=text)
+
+
+def _privacy_parts(
+    needs: RuntimeNeeds, conversations, flow_store,
+) -> dict[str, object]:
+    """Consent, requests, retention and forgetting over one set of erasers."""
+    base = {"database": needs.database}
+    cipher = None
+    if needs.master_key_file:
+        cipher = AesGcmEnvelopeCipher({**base, "master_key_path": needs.master_key_file})
+    subjects = ConversationSubjects({**base, "cipher": cipher})
+    memory = PostgresMemoryStore({**base, "cipher": cipher, "people": conversations})
+    store = PostgresPrivacyStore({
+        **base, "digest": subjects.digest, "audit": PostgresAuditLog(base)})
+    erasers = (
+        subjects, flow_store, GovernorSubjects(base), ModerationSubjects(base),
+        ChannelSubjects(base), memory, PostgresKnowledgeStore(base),
+    )
+    _check_erasers(
+        [module for module in needs.modules if module.id in _ERASER_MODULES], erasers)
+    if cipher is None:
+        return {}
+    return {
+        "store": store,
+        "consent": ConsentService(store),
+        "requests": DataSubjectService(store, erasers),
+        "retention": RetentionService(store, erasers),
+        "forget": ForgetService(memory, memory, memory, store, cipher=cipher),
+    }
+
+
+class _WakingApprovals:
+    """The web's approvals: after a decision or an edit the worker is woken, as after a chat."""
+
+    def __init__(self, approvals, wake) -> None:
+        self._approvals = approvals
+        self._wake = wake
+
+    def __getattr__(self, name: str):
+        return getattr(self._approvals, name)
+
+    async def decide(self, ctx, *args, **kwargs):
+        found = await self._approvals.decide(ctx, *args, **kwargs)
+        self._wake(ctx)
+        return found
+
+    async def revise(self, ctx, *args, **kwargs):
+        version = await self._approvals.revise(ctx, *args, **kwargs)
+        self._wake(ctx)
+        return version
 
 
 _ROLE_NAME = re.compile(r"(?!pg_)[a-z_][a-z0-9_]{0,62}")
@@ -511,6 +691,9 @@ class RuntimeNeeds:
     models: object | None = None
     #: ``(host, port)`` of clamd. Without it no file is uploaded.
     scanner: tuple[str, int] | None = None
+    #: The master key's file. Without it nobody can be identified, so no consent
+    #: is asked and no request is recorded.
+    master_key_file: str | None = None
     #: ``(ctx) -> ModelPolicy``: where an organisation lets its text go. Without
     #: one the built gateway asks local models only.
     model_policy: Callable | None = None
@@ -828,6 +1011,8 @@ class Runtime:
     behaviour: object = None
     #: The audit record's service.
     audit: object = None
+    #: Consent, requests, retention and forgetting by name; empty without the master key.
+    privacy: Mapping[str, object] = field(default_factory=dict)
     #: X's parts by name; empty when X is off.
     x: Mapping[str, object] = field(default_factory=dict)
     #: What is not configured, and why.
@@ -1006,9 +1191,14 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     behaviour = _build_part(off, "behaviour", lambda: _behaviour(needs, models))
     audit = _build_part(off, "audit", lambda: AuditService(
         PostgresAuditLog({"database": needs.database})))
+    # Outside _build_part: a wired eraser left out stops the start.
+    privacy = _privacy_parts(needs, store, flow_store)
+    if not privacy:
+        off["consent and requests"] = "no master key file is given"
     jobs = _build_part(off, "periodic jobs", lambda: _jobs(needs, {
         "database": needs.database, "channels": channel_service,
         "notifications": notifications, "audit": audit,
+        "privacy_retention": privacy.get("retention"), "memory_forget": privacy.get("forget"),
         "knowledge_lifecycle": None if knowledge is None else knowledge["lifecycle"],
         "knowledge_files": None if knowledge is None or needs.objects is None
         else knowledge["lifecycle"],
@@ -1023,6 +1213,10 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         registry, store, flow, effects, clock=needs.clock, wake=wake, routes=tenant_routes,
         webhook_url=needs.network_webhook_url,
     )
+    if privacy:
+        reader = _Privacy(
+            needs.database, store, flow, privacy["store"], privacy["consent"], privacy["requests"])
+        host.before_agent, drafting.ask = reader.read, reader.ask
     # One send has the same time whether a message or an approval started it.
     flow.item_deadline_s = host.item_deadline_s
     maintenance = PrivateTextService(store)
@@ -1049,7 +1243,8 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         flow=flow, host=host, worker=worker, directory=directory,
         maintenance=maintenance, channels=channel_service, connections=channel_store,
         notifications=notifications, jobs=jobs, models=models, moderation=checks,
-        knowledge=knowledge, behaviour=behaviour, audit=audit, x=x, off=off,
+        knowledge=knowledge, behaviour=behaviour, audit=audit,
+        privacy=privacy, x=x, off=off,
     )
 
 
@@ -1323,6 +1518,7 @@ def _runtime_needs(config: Mapping, database, modules, registries, vault) -> Run
             "max_bytes": int(objects.get("max_mb", 100)) * 1024 * 1024,
         }),
         scanner=None if not scanner else (str(scanner["host"]), int(scanner["port"])),
+        master_key_file=config.get("secrets", {}).get("master_key_file"),
         allow_private=bool(config.get("models", {}).get("allow_private", False)),
         module_config={
             f"networks.{name}": dict(config[name])
@@ -1395,6 +1591,22 @@ def _app_events(runtime: Runtime):
     return take
 
 
+def _x_accounts(runtime: Runtime, vault):
+    """X's account service, only with a client factory: without one X is off."""
+    records, auth = runtime.x.get("records"), runtime.x.get("sign_in")
+    if records is None or auth is None or auth.config.get("xdk_client") is None:
+        return None
+    from kazsocial.modules.networks.x.adapters.capability import DeclaredXPlan
+    from kazsocial.modules.networks.x.adapters.client_xdk import XdkApiClient
+    from kazsocial.modules.networks.x.services.accounts import XAccountService
+
+    base = {"database": runtime.database, "secrets": vault, **auth.config}
+    return XAccountService(
+        auth, XdkApiClient(base), records, DeclaredXPlan(base), vault,
+        PostgresOutbox(base), PostgresAlerts(base), webhooks=runtime.x.get("webhooks"),
+        conversations=runtime.store)
+
+
 def web_parts(config: Mapping) -> dict[str, object]:
     """What ``api.handlers.Deps`` is built from."""
     public = urlsplit(str(config.get("public_url", "")))
@@ -1430,8 +1642,13 @@ def web_parts(config: Mapping) -> dict[str, object]:
         "channel_service": runtime.channels, "channel_store": runtime.connections,
         "channel_links": PostgresChannelLinks(base), "secrets": vault,
         "notifications": runtime.notifications, "conversations": runtime.store,
-        "x_records": runtime.x.get("records"), "x_auth": runtime.x.get("sign_in"),
-        "kill_switch": PostgresKillSwitch(base), "host": runtime.host,
+        "x_accounts": _x_accounts(runtime, vault), "x_auth": runtime.x.get("sign_in"),
+        "approvals": _WakingApprovals(ApprovalService(
+            PostgresApprovalStore(base), PostgresRoleStore(base), None, {}, database=database,
+            drafts=runtime.store, revise=runtime.directory._revise,
+            limit=runtime.directory._limit), runtime.worker.wake),
+        "kill_switch": KillSwitchService(PostgresKillSwitch(base), database),
+        "host": runtime.host,
         "app_events": _app_events(runtime),
         "trusted_proxies": frozenset(config.get("web", {}).get("trusted_proxies", ())),
     }

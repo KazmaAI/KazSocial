@@ -83,6 +83,9 @@ class Host:
         self._registry = registry
         self._conversations = conversations
         self._flows = flows
+        #: ``(ctx, interaction)``, set by the composition: what is done with a
+        #: message before the agent sees it.
+        self.before_agent = None
         self._effects = effects
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._wake = wake
@@ -947,6 +950,10 @@ class Host:
                 raise KillSwitchEngaged("suspended")
             # Switched off or signed out, perhaps for a while: not finished.
             raise _Closed
+        if self.before_agent is not None:
+            # Consent and requests about a person's data are read first, also from
+            # a person the agent never answers. A fault leaves the work for later.
+            await self.before_agent(ctx, item)
         lookup = getattr(self._flows, "_runs_for_interaction", None)
         if lookup is not None:
             runs = await lookup(ctx, interaction_id)
