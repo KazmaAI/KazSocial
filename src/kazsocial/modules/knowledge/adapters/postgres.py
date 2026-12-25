@@ -142,12 +142,15 @@ def _answer(row: Mapping) -> ApprovedAnswer:
 
 
 def _chunk_hit(row: Mapping) -> KnowledgeHit:
+    audience = KnowledgeAudience(row["audience"])
+    # Internal words inform an answer and are never offered as a quote.
+    quote = row["body"][:_QUOTE] if audience is KnowledgeAudience.PUBLIC else ""
     cited = Citation(
-        CitationKind.KNOWLEDGE_CHUNK, str(row["id"]), title=row["title"], quote=row["body"][:_QUOTE],
+        CitationKind.KNOWLEDGE_CHUNK, str(row["id"]), title=row["title"], quote=quote,
         url=row["source_url"], version=row["version"])
     return KnowledgeHit(
-        IndexedKind.CHUNK, row["id"], row["body"], float(row["score"]), cited,
-        KnowledgeAudience(row["audience"]), DocumentId(row["document_id"]))
+        IndexedKind.CHUNK, row["id"], row["body"], float(row["score"]), cited, audience,
+        DocumentId(row["document_id"]))
 
 
 def _answer_hit(row: Mapping, asked: str) -> KnowledgeHit:

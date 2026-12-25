@@ -76,7 +76,8 @@ class KnowledgeSearch:
             terms = ()
         return await self._index.search_index(ctx, IndexQuery(
             text=asked, folded_terms=terms, vector=vector, mode=mode, collection_ids=collection_ids,
-            language=language, limit=max(1, min(limit, _MOST_HITS))))
+            # No language filter: an Arabic question finds English knowledge, and the reverse.
+            language=None, limit=max(1, min(limit, _MOST_HITS))))
 
     async def rerank(
         self, ctx: Context, question: str, hits: tuple[KnowledgeHit, ...]
@@ -91,7 +92,9 @@ class KnowledgeSearch:
         return first + tuple(hit for at, hit in enumerate(hits) if at not in ranked)
 
     async def cite(self, ctx: Context, hit: KnowledgeHit) -> Citation:
-        """The citation of a hit: document, version, page and the words quoted."""
+        """The citation of a hit: document, version, page and, for public knowledge, the words."""
+        if hit.audience is not KnowledgeAudience.PUBLIC:
+            return replace(hit.citation, quote="")
         return replace(hit.citation, quote=(hit.citation.quote or hit.text)[:_QUOTE])
 
     async def as_fenced(self, ctx: Context, hits: tuple[KnowledgeHit, ...]) -> tuple[FencedText, ...]:
@@ -100,5 +103,6 @@ class KnowledgeSearch:
             FencedText(
                 FenceSource.KNOWLEDGE, hit.text,
                 origin=f"{hit.citation.kind.value}:{hit.citation.ref_id}:v{hit.citation.version}:"
-                       f"{hit.audience.value}")
+                       f"{hit.audience.value}"
+                       + ("" if hit.audience is KnowledgeAudience.PUBLIC else ":do-not-quote"))
             for hit in hits if hit.audience is not KnowledgeAudience.RESTRICTED)
