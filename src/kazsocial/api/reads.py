@@ -64,6 +64,7 @@ class Reads:
             raise NotWired("conversations.draft.versions")
         return found, await self.drafts.versions(ctx, found.id)
 
-    async def account_status(self, ctx: Context, account_id):
+    async def account(self, ctx: Context, account_id):
+        """The account as every network's list shows it: its handle, name and state."""
         await self._require(ctx, "network_account.view")
-        return (await self.conversations.get_account(ctx, account_id)).status
+        return await self.conversations.get_account(ctx, account_id)

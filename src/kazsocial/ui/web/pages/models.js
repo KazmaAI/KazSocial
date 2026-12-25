@@ -5,7 +5,7 @@ import { h } from "../dom.js";
 import { t } from "../i18n.js";
 import { badge, card, form, heading, name, notice } from "../parts.js";
 import {
-  act, choice, choices, facts, offered, records, row, section, shortId,
+  act, choice, choices, facts, offered, records, removeRead, row, section, shortId,
 } from "./more.js";
 
 const ROLES = ["drafting", "replying", "classification", "embeddings", "reranking", "moderation",
@@ -62,7 +62,7 @@ function provider(p, reload) {
       }),
       offered("DELETE /v1/models/providers/{id}") && act(t("models.remove"), {
         danger: true, body: t("models.remove_body"),
-        run: () => request("DELETE", `/v1/models/providers/${p.id}`), done: reload,
+        run: () => removeRead(`/v1/models/providers/${p.id}`), done: reload,
       })),
   ];
 }
@@ -93,7 +93,7 @@ function jobRoute(r, reload) {
         ? name(r.fallbacks.map((f) => `${providerName(f.provider_id)} · ${f.model}`).join(", ")) : ""]]),
     offered("DELETE /v1/models/routes/{id}") && row(act(t("models.remove"), {
       danger: true, body: t("models.remove_route"),
-      run: () => request("DELETE", `/v1/models/routes/${r.id}`), done: reload,
+      run: () => removeRead(`/v1/models/routes/${r.id}`), done: reload,
     })),
   ];
 }
@@ -126,7 +126,7 @@ function budget(b, reload) {
       [t("models.warn_at"), `${b.warn_at_percent}%`]]),
     offered("DELETE /v1/models/budgets/{id}") && row(act(t("models.remove"), {
       danger: true, body: t("models.remove_limit"),
-      run: () => request("DELETE", `/v1/models/budgets/${b.id}`), done: reload,
+      run: () => removeRead(`/v1/models/budgets/${b.id}`), done: reload,
     })),
   ];
 }

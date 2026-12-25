@@ -8,17 +8,6 @@ import { button, card, dialog, empty, failed, loading, name, notice } from "../p
 // Changes the server has no handler for yet: their buttons and forms are not shown.
 // tests/test_staff_screens_2.py fails when a handler arrives, so the line is taken out.
 const LATER = new Set([
-  "POST /v1/x-accounts/{id}/refresh-token",
-  "POST /v1/models/providers",
-  "PATCH /v1/models/providers/{id}",
-  "DELETE /v1/models/providers/{id}",
-  "POST /v1/models/routes",
-  "PATCH /v1/models/routes/{id}",
-  "DELETE /v1/models/routes/{id}",
-  "POST /v1/models/budgets",
-  "PATCH /v1/models/budgets/{id}",
-  "DELETE /v1/models/budgets/{id}",
-  "DELETE /v1/knowledge/documents/{id}",
   "DELETE /v1/moderation/policies/{id}",
   "DELETE /v1/blocklists/{id}",
   "PATCH /v1/members/{id}",
@@ -27,6 +16,12 @@ const LATER = new Set([
 ]);
 
 export const offered = (key) => !LATER.has(key);
+
+// A removal names the version it removes, so the version is read first.
+export async function removeRead(path) {
+  const { etag } = await request("GET", path);
+  return request("DELETE", path, { ifMatch: etag });
+}
 
 // A card that reads one list. It takes itself away when the person may not see it
 // or the server cannot answer it yet.

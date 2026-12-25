@@ -3,6 +3,7 @@ its own right check (``api/reads.py``); no rule is decided here."""
 
 from __future__ import annotations
 
+import html
 import inspect
 import logging
 from collections.abc import Awaitable, Callable
@@ -93,6 +94,7 @@ class Deps:
     account_connect: object = None
     model_admin: object = None
     knowledge_admin: object = None
+    x_records: object = None
     subject_policies: object = None
     draft_moderation: object = None
     inbox: object = None
@@ -521,11 +523,13 @@ async def disconnect(deps, r):
 
 
 async def _account(deps, r, record) -> dict:
-    status = None
+    shared = None
     if deps.conversations is not None:
-        status = await _reads(deps, r).account_status(r.ctx, record.id)
-    return {"id": record.id, "status": status, "restriction": record.x_status,
-            "scopes": record.scopes, "disconnected_at": record.disconnected_at}
+        shared = await _reads(deps, r).account(r.ctx, record.id)
+    return {"id": record.id, "status": shared and shared.status,
+            "handle": shared and shared.handle, "display_name": shared and shared.display_name,
+            "restriction": record.x_status, "scopes": record.scopes,
+            "disconnected_at": record.disconnected_at}
 
 
 @route("GET", "x-accounts")
@@ -573,8 +577,16 @@ async def _x_complete(deps, r, query) -> None:
 
 @route("GET", "x-accounts/callback")
 async def x_callback(deps, r):
+    """The browser arrives here from X: a page that leads back to the accounts."""
     await _x_complete(deps, r, r.query)
-    return reply({"status": "connected"})
+    back = html.escape(deps.public_origin + "/network-accounts", quote=True)
+    page = (
+        "<!doctype html><html><head><meta charset=utf-8>"
+        f'<meta http-equiv="refresh" content="3;url={back}"><title>KazSocial</title></head>'
+        f'<body><p>The account is connected. <a href="{back}">Go back to your accounts</a>.</p>'
+        f'<p dir="rtl" lang="ar">تم ربط الحساب. <a href="{back}">العودة إلى حساباتكم</a>.</p>'
+        "</body></html>")
+    return Response(200, page.encode(), "text/html; charset=utf-8", [])
 
 
 @route("POST", "x-accounts/{id}/refresh-token")
@@ -768,5 +780,5 @@ def _hook(found) -> Response:
 
 # Each registers its handlers with ``route`` above.
 from kazsocial.api import (  # noqa: E402,F401
-    admin, connect, desk, governance, library, organisation, rules, watch,
+    admin, connect, desk, governance, library, organisation, rules, setup, watch,
 )

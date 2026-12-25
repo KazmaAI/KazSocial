@@ -1,0 +1,156 @@
+"""Handlers of setting an organisation up: what is still missing, what each setting means,
+the rights a key can have, the X apps, who linked a chat app, trying a text, and one
+person's consents (asked for in a body, so no identifier stands in an address)."""
+
+from __future__ import annotations
+
+from kazsocial.api.handlers import _need, _reads, route
+from kazsocial.api.http import ApiError, reply
+from kazsocial.api.library import _ask, _subject
+from kazsocial.api.setting_words import ABOUT, SETTINGS
+from kazsocial.kernel.errors import NotPermitted, NotWired
+from kazsocial.kernel.paging import PageRequest
+from kazsocial.modules.tenancy.services.permissions import OPERATOR_PERMISSIONS, PERMISSIONS
+
+# --- what is still to set up -------------------------------------------------
+
+
+async def _has_model(deps, r):
+    return bool(await _ask(deps, r, "model.view", "model_store", "providers")) and bool(
+        await _ask(deps, r, "model.view", "model_store", "routes", r.ctx.workspace_id))
+
+
+async def _has_account(deps, r):
+    found = await _need(deps, r, "account_connect").list_accounts(r.ctx)
+    return any(account.status == "connected" for account in found)
+
+
+async def _has_chat(deps, r):
+    return bool(await _reads(deps, r, "channel_store").connections(r.ctx))
+
+
+async def _has_documents(deps, r):
+    found = await _ask(deps, r, "knowledge.view", "knowledge_store", "documents",
+                       None, None, PageRequest(limit=1))
+    return bool(found.items)
+
+
+async def _has_voice(deps, r):
+    return bool(await _ask(deps, r, "behaviour.view", "behaviour_store", "personas")) or bool(
+        await _ask(deps, r, "behaviour.view", "behaviour_store", "brand_voices"))
+
+
+async def _has_approvers(deps, r):
+    """Someone who may approve. The first two hundred members are looked at."""
+    page = await _reads(deps, r, "members").members_page(r.ctx, PageRequest(limit=200))
+    for member in page.items:
+        if member.status == "active" and await deps.may(r.ctx, member.id, "approval.decide", None):
+            return True
+    return False
+
+
+_STEPS = (
+    ("model", _has_model), ("account", _has_account), ("chat_app", _has_chat),
+    ("documents", _has_documents), ("voice", _has_voice), ("approvers", _has_approvers),
+)
+
+
+@route("GET", "setup", asks=("settings.view",))
+async def setup_state(deps, r):
+    """``done`` is null for a step this member may not see or the server cannot answer."""
+    items = []
+    for step, done in _STEPS:
+        try:
+            found = await done(deps, r)
+        except (NotPermitted, NotWired):
+            found = None
+        items.append({"id": step, "done": found})
+    return reply({"items": items, "next_cursor": None})
+
+
+# --- settings and rights, in both languages ----------------------------------
+
+
+@route("GET", "settings/definitions", asks=("settings.view",))
+async def setting_definitions(deps, r):
+    return reply({"items": [
+        {"id": s.id, "name": s.title, "about": ABOUT[s.id], "type": s.value_type,
+         "choices": getattr(s, "choices", ())}
+        for s in SETTINGS], "next_cursor": None})
+
+
+@route("GET", "permissions")
+async def permissions(deps, r):
+    """The rights a role or an API key can name. The installation's own are not listed."""
+    return reply({"items": [
+        {"id": name, "name": words} for name, words in PERMISSIONS.items()
+        if name not in OPERATOR_PERMISSIONS], "next_cursor": None})
+
+
+# --- X apps ------------------------------------------------------------------
+
+
+def _app(app) -> dict:
+    """Never the references to what is kept in the vault."""
+    return {"id": app.id, "kind": app.kind, "name": app.name, "client_id": app.client_id,
+            "callback_urls": app.callback_urls}
+
+
+async def _apps(deps, r):
+    found = await _ask(deps, r, "network_app.view", "x_records", "list_apps")
+    return [_app(app) for app in found]
+
+
+@route("GET", "x-apps")
+async def x_apps(deps, r):
+    return reply({"items": await _apps(deps, r), "next_cursor": None})
+
+
+@route("GET", "x-apps/{id}")
+async def x_app(deps, r):
+    wanted = r.id()
+    found = next((app for app in await _apps(deps, r) if app["id"] == wanted), None)
+    if found is None:
+        raise ApiError(404, "not_found")
+    return reply(found)
+
+
+# --- who linked a chat app ---------------------------------------------------
+
+
+def _link(link) -> dict:
+    """Without the person's identifiers on the chat app."""
+    return {"id": link.id, "member_id": link.member_id, "kind": link.kind,
+            "status": link.status, "linked_at": link.linked_at,
+            "connection_id": link.connection_id}
+
+
+@route("GET", "channel-links")
+async def chat_links(deps, r):
+    page = await _ask(deps, r, "channel.view", "channel_links", "list_links", r.page(),
+                      r.query.get("kind") or None)
+    return reply({"items": [_link(item) for item in page.items], "next_cursor": page.next_cursor})
+
+
+@route("DELETE", "channel-links/{id}", asks=("channel.view", "channel.manage"))
+async def remove_chat_link(deps, r):
+    service = _need(deps, r, "channel_service")
+    await _reads(deps, r).of(r.ctx, "channel.manage", service.unlink, r.id())
+    return reply()
+
+
+# --- trying a text, and one person's consents --------------------------------
+
+
+@route("POST", "moderation/try", asks=("moderation.view",))
+async def try_text(deps, r):
+    """What the outgoing checks say of a text. Nothing is kept or sent."""
+    checks = _need(deps, r, "draft_moderation")
+    return reply(await checks.try_text(
+        r.ctx, r.text("text", 25000), r.text("language", 10, required=False) or None))
+
+
+@route("POST", "privacy/consents/lookup", asks=("privacy.view",))
+async def consents(deps, r):
+    found = await _ask(deps, r, "privacy.view", "privacy_store", "consents", _subject(r))
+    return reply({"items": found, "next_cursor": None}, secret=True)

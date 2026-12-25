@@ -346,14 +346,6 @@ async def fulfil(deps, r):
     return reply({"changed": await service.object_to_processing(r.ctx, r.id())})
 
 
-@route("GET", "privacy/consents")
-async def consents(deps, r):
-    subject = DataSubject(
-        common.chosen(SubjectKind, r.query.get("kind"), "kind"), r.query.get("key", ""))
-    found = await _ask(deps, r, "privacy.view", "privacy_store", "consents", subject)
-    return common.paged(r, found)
-
-
 @route("POST", "privacy/consents", asks=("privacy.view", "consent.manage"))
 async def consent(deps, r):
     """``granted`` false withdraws."""

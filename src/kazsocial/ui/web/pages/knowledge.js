@@ -4,7 +4,7 @@ import { request } from "../api.js";
 import { h } from "../dom.js";
 import { t } from "../i18n.js";
 import { badge, card, empty, form, heading, name, notice, said, table } from "../parts.js";
-import { act, choice, choices, facts, offered, records, row, section } from "./more.js";
+import { act, choice, choices, facts, offered, records, removeRead, row, section } from "./more.js";
 
 const AUDIENCES = ["public", "internal", "restricted"];
 const EXTENSIONS = { md: "markdown", htm: "html" };
@@ -59,7 +59,7 @@ function documents(c) {
         }),
         offered("DELETE /v1/knowledge/documents/{id}") && act(t("know.delete"), {
           body: t("know.delete_body"), danger: true,
-          run: () => request("DELETE", `/v1/knowledge/documents/${d.id}`), done: draw,
+          run: () => removeRead(`/v1/knowledge/documents/${d.id}`), done: draw,
         })) },
     ],
   }));
