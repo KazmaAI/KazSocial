@@ -11,3 +11,7 @@ RULE = (Path(__file__).resolve().parents[1] / "src/kazsocial/modules/governor/mi
 def test_creating_an_organisation_engages_its_stop() -> None:
     assert "when (NEW.action = 'tenant.created')" in RULE
     assert "'tenant', NEW.tenant_id, true" in RULE
+
+
+def test_the_first_hold_leaves_the_staff_chat_open_until_a_member_stops() -> None:
+    assert "engaged_at = created_at and p_action like 'channel.%'" in RULE
