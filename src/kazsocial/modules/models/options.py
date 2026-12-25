@@ -658,6 +658,7 @@ OPTIONS: tuple[Option, ...] = (
         'py:kazsocial.modules.models.adapters.language:ScriptLanguageDetector',
         notes=('No model: counts Arabic and Latin letters (kazsocial.kernel.text.direction_of_text) and '
                'reads mixed text; the fallback that always works offline.'),
+        status=Status.WIRED,
     ),
     Option(
         'model.language.fasttext',

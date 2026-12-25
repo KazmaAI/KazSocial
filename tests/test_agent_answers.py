@@ -10,6 +10,7 @@ import pytest
 from kazsocial.kernel.errors import PolicyRefused
 from kazsocial.modules.agent.ports import LimitKind, RunStatus
 from kazsocial.modules.agent.services.drafting import DraftingService
+from kazsocial.modules.agent.services.language import LanguageService
 from kazsocial.modules.memory.adapters.consent import MemoryConsent
 from kazsocial.modules.models.adapters.language import ScriptLanguageDetector
 from kazsocial.modules.models.ports import ToolCallRequest
@@ -31,6 +32,10 @@ def _claims(text: str):
 
 def _none():
     return Model(_reply(_NO_CLAIMS))
+
+
+def _by_script():
+    return LanguageService(ScriptLanguageDetector({}), None, None)
 
 
 def _draft(runtime, request):
@@ -155,14 +160,15 @@ def test_the_model_is_told_to_say_it_does_not_know_or_to_hand_over() -> None:
 def test_a_message_in_two_languages_may_be_answered_in_either() -> None:
     runtime = _checked(
         model=Model(_reply(_AR_ANSWER)), knowledge=Knowledge(_hit(_AR_ANSWER)),
-        checker_model=_claims(_AR_ANSWER))
+        checker_model=_claims(_AR_ANSWER), language=_by_script())
     draft = _draft(runtime, _request("When do you open? " + _AR_QUESTION))
     assert not draft.needs_human, draft.escalation_reason
 
 
 @pytest.mark.parametrize("message", ["\U0001F44D", "https://made-up.example/page"])
 def test_a_message_of_only_an_emoji_or_a_link_gets_a_plain_answer(message) -> None:
-    runtime = _checked(model=Model(_reply("Thank you.")), checker_model=_none())
+    runtime = _checked(
+        model=Model(_reply("شكرًا لك.")), checker_model=_none(), language=_by_script())
     assert not _draft(runtime, _request(message, language=None)).needs_human
 
 

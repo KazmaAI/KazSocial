@@ -6,13 +6,23 @@ with the class's option id.
 
 from __future__ import annotations
 
+import re
+
 from kazsocial.kernel.context import Context
 from kazsocial.modules.models.ports import DetectedLanguage, LanguageDetectorPort
 from kazsocial.kernel.base import Adapter
 
+_ARABIC = re.compile("[\u0621-\u064a\u0671-\u06d3]")
+#: A run of letters of one script; an Arabic word keeps its vowel marks.
+_WORD = re.compile("[\u0621-\u065f\u0670-\u06d3]+|[A-Za-z\u00c0-\u024f]+")
+#: Addresses and handles say nothing about the language a person writes.
+_ADDRESS = re.compile(r"(?:https?://|www\.)\S+|\S*@\S+")
+#: A second language counts from this many words: fewer is a name or a product.
+_SECOND = 3
+
 
 class ScriptLanguageDetector(Adapter, LanguageDetectorPort):
-    """Language by script. Stub: every method raises NotWired.
+    """Arabic or English by the letters. No model, no network.
 
     No model: counts Arabic and Latin letters (kazsocial.kernel.text.direction_of_text) and reads mixed
     text; the fallback that always works offline.
@@ -21,7 +31,17 @@ class ScriptLanguageDetector(Adapter, LanguageDetectorPort):
     option_id = "model.language.script"
 
     async def detect_language(self, ctx: Context, text: str) -> DetectedLanguage:
-        self._not_wired()
+        """The script most words are in; ``""`` when there are no words. Latin reads as English."""
+        words = _WORD.findall(_ADDRESS.sub(" ", text))
+        arabic = sum(1 for word in words if _ARABIC.match(word))
+        latin = len(words) - arabic
+        if not words:
+            return DetectedLanguage("", 0.0)
+        is_arabic = arabic > latin or (arabic == latin and _ARABIC.match(words[0]) is not None)
+        most, least = (arabic, latin) if is_arabic else (latin, arabic)
+        return DetectedLanguage(
+            "ar" if is_arabic else "en", most / len(words), "Arab" if is_arabic else "Latn",
+            mixed=least >= _SECOND and least * 4 >= len(words))
 
 
 class FastTextLanguageDetector(Adapter, LanguageDetectorPort):

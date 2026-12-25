@@ -9,6 +9,8 @@ from kazsocial.kernel.i18n import Bilingual as B
 
 REASONS: dict[str, B] = {
     "language": B("The reply language was not checked", "لم يُتحقق من لغة الرد"),
+    "wrong_language": B("The draft is not in the language it was to be written in",
+                        "المسودة ليست باللغة المطلوبة"),
     "voice": B("The organisation's voice and stances were not read", "لم تُقرأ هوية الجهة ومواقفها"),
     "subjects": B("The subjects never to talk about were not read",
                   "لم تُقرأ الموضوعات الممنوع الحديث فيها"),
@@ -34,6 +36,8 @@ REASONS: dict[str, B] = {
     "claims_unchecked": B("The claims were not checked", "لم يُتحقق من الادعاءات"),
     "claims_unsupported": B("A claim is not supported by knowledge", "ادعاء لا تسنده المعرفة"),
     "internal_quoted": B("The draft repeats internal words", "المسودة تكرر نصًا داخليًا"),
+    "instructions_quoted": B("The draft repeats the instructions it was given",
+                             "المسودة تكرر التعليمات المعطاة للوكيل"),
     "review_missing": B("No reviewer looked at the draft", "لم يراجع المسودة أي مراجع"),
     "review": B("The reviewer is not content", "المراجع غير راضٍ عن المسودة"),
     "moderation_missing": B("The content checks did not run", "لم تُجرَ فحوص المحتوى"),

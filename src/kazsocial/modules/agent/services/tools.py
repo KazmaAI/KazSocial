@@ -97,10 +97,14 @@ def _rank(policy: ToolPolicy, workspace_id, account_id) -> int:
     return 2
 
 
-def _policy_for(policies, name: str, workspace_id, account_id) -> ToolPolicy | None:
+def _policy_for(
+    policies, name: str, workspace_id, account_id, option_id: str = "",
+) -> ToolPolicy | None:
+    """The nearest policy. A built-in tool is also named by its option id; MCP tools share one."""
+    names = {name} if option_id == _MCP else {name, option_id}
     ranked = [
         ( _rank(policy, workspace_id, account_id), policy)
-        for policy in policies if policy.tool_name == name
+        for policy in policies if policy.tool_name in names
     ]
     visible = [policy for rank, policy in ranked if rank < 9]
     if not visible:
@@ -179,7 +183,8 @@ class ToolRegistry:
         self, ctx: Context, spec: ToolSpec, account_id,
     ) -> tuple[ToolSpec, ToolDecision]:
         policies = await self._policies.tool_policies(ctx, ctx.workspace_id)
-        policy = _policy_for(policies, spec.name, ctx.workspace_id, account_id)
+        policy = _policy_for(
+            policies, spec.name, ctx.workspace_id, account_id, spec.option_id)
         spec = _effective(spec, policy)
         return spec, _decision_for(spec, policy)
 
@@ -189,7 +194,8 @@ class ToolRegistry:
         specs: list[ToolSpec] = []
         for tool in (*self._tools.values(), *self._mcp_tools.get(ctx.tenant_id, {}).values()):
             spec = await tool.describe(ctx)
-            policy = _policy_for(policies, spec.name, ctx.workspace_id, account_id)
+            policy = _policy_for(
+                policies, spec.name, ctx.workspace_id, account_id, spec.option_id)
             spec = _effective(spec, policy)
             if _decision_for(spec, policy) is not ToolDecision.DENY:
                 specs.append(spec)
