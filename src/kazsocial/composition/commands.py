@@ -562,6 +562,8 @@ async def _command(command, config, args, ask, show, secret, database, vault, ru
             await _add_model(args, secret, show, database, vault, ctx)
         elif command == "add-bot":
             await _add_bot(args, secret, show, vault, runtime, ctx)
+        elif command == "add-x-app":
+            await _add_x_app(config, args, secret, show, vault, runtime, ctx)
         elif command == "add-account":
             await _add_account(config, args, ask, secret, show, vault, runtime, ctx)
 
@@ -801,13 +803,41 @@ async def _turn_on(config: Mapping, module_id: str, ctx: Context) -> None:
         await owner.execute(statement)
 
 
+async def _add_x_app(config, args, secret, show, vault, runtime, ctx) -> None:
+    """The organisation's own X developer app, which signing in with X goes through."""
+    from kazsocial.modules.networks.x.ports import XApiPlan, XAppId, XAppKind, XAppRecord, XSecretRef
+
+    name, client = _given(args, "name"), _given(args, "client-id")
+    plans = [str(plan) for plan in XApiPlan if plan is not XApiPlan.UNKNOWN]
+    plan = _given(args, "plan")
+    if plan not in plans:
+        raise ConfigError(_say(f"--plan is one of: {', '.join(plans)}.",
+                               f"‏--plan إحدى: {', '.join(plans)}."))
+    service = runtime.x.get("accounts")
+    if service is None:
+        raise ConfigError(_say("X is off: see the start-up lines.", "إكس متوقف: انظر سطور البدء."))
+    callback = f"{str(config.get('public_url', '')).rstrip('/')}/v1/x-accounts/callback"
+    await _turn_on(config, "networks.x", ctx)
+    app_id = XAppId(new_id())
+    held = await vault.put(
+        ctx, f"x.app.{app_id}", SecretValue(secret("OAuth 2.0 client secret / سر العميل: ")),
+        purpose="x.app.client_secret")
+    await service.register_own_app(ctx, XAppRecord(
+        id=app_id, kind=XAppKind.OWN, name=name, client_id=client, plan=XApiPlan(plan),
+        client_secret_ref=XSecretRef(held.uri()), callback_urls=(callback,)))
+    show(_say(f"X app recorded. Its id: {app_id}", f"سُجل تطبيق إكس. معرّفه: {app_id}"))
+    show(_say("Add this callback address to the app at X, then sign in from the accounts page:",
+              "أضف عنوان العودة هذا إلى التطبيق لدى إكس ثم سجّل الدخول من صفحة الحسابات:"))
+    show(callback)
+
+
 async def _add_account(config, args, ask, secret, show, vault, runtime, ctx) -> None:
     network = _given(args, "network")
     public = str(config.get("public_url", "")).rstrip("/")
     if network == "x":
         raise ConfigError(_say(
-            "This command does not connect X. Use the web API: x-accounts/connect.",
-            "هذا الأمر لا يربط X. استخدم واجهة الويب: x-accounts/connect."))
+            "X is connected by signing in: add-x-app once, then the accounts page.",
+            "يُربط إكس بتسجيل الدخول: add-x-app مرة واحدة ثم صفحة الحسابات."))
     if network not in ("instagram", "messenger", "whatsapp"):
         raise ConfigError(_say("--network is instagram, messenger, whatsapp or x.",
                                "‏--network هو instagram أو messenger أو whatsapp أو x."))
