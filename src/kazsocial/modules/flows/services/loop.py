@@ -461,6 +461,10 @@ _REVOKED = {
     "approval_expired": _EXPIRED_WHILE_WAITING,
     "approver_left": _APPROVER_LEFT,
     "window": _PRIVATE_REFUSAL["conversations.floor.reply_window"],
+    "noted": (
+        "The platform said the consent was withdrawn or the message is gone. "
+        "قالت المنصة إن الموافقة سُحبت أو إن الرسالة لم تعد موجودة."
+    ),
 }
 
 
@@ -2868,6 +2872,11 @@ class FlowService:
             # set is asked again: the stop switch, the governor's steps, the
             # approval this send needs and the flow that sends it.
             try:
+                # Read first: what changes from here on is asked anew.
+                settings = await self._governor.send_settings(
+                    ctx, str(record.account.network), record.interaction.account_id,
+                    record.network_action, record.semantics.use,
+                )
                 # A flow's conditions are not asked again only of a send that a
                 # person approved while its run waited.
                 changed = await self._changed_meanwhile(
@@ -2916,7 +2925,7 @@ class FlowService:
                     "reply_window", None,
                 ) is False
                 revoked = await self._send_stopped(
-                    ctx, record, permit.decision_id, no_window)
+                    ctx, record, permit.decision_id, no_window, settings)
             except Exception as exc:
                 await note(PublicationState.FAILED, None, _UNREAD_SEND)
                 raise nothing_left() from exc
@@ -2924,9 +2933,10 @@ class FlowService:
                 suspended["value"] = True
                 await note(PublicationState.FAILED, None, _SUSPENDED_SEND)
                 raise nothing_left()
-            if revoked == "stop_pending":
-                # A request to stop waits for another post's outcome: neither a
-                # yes nor a no, so the send is held.
+            if revoked in ("stop_pending", "settings_changed"):
+                # A request to stop waits for another post's outcome, or a
+                # setting moved since the governor was asked: neither a yes nor
+                # a no, so the send is held.
                 if not erased:
                     await note(PublicationState.FAILED, None, _UNREAD_SEND)
                     raise nothing_left()
@@ -2953,7 +2963,8 @@ class FlowService:
                 raise nothing_left()
             async def still_allowed() -> bool:
                 """The last question again, as a write is about to leave."""
-                return not await self._send_stopped(ctx, record, permit.decision_id, no_window)
+                return not await self._send_stopped(
+                    ctx, record, permit.decision_id, no_window, settings)
 
             try:
                 result = await perform_network(
@@ -3144,25 +3155,30 @@ class FlowService:
         return _CHANGED_MEANWHILE
 
     async def _send_stopped(
-        self, ctx, record: SendRecord, decision_id, no_window: bool,
+        self, ctx, record: SendRecord, decision_id, no_window: bool, settings: tuple,
     ) -> str:
         """What has ended the right to send, as of one moment. Empty: nothing has.
 
         One statement (``kazsocial_send_stopped``), so that everything it reads
         held together: the organisation, the account, a platform's note, the
         stop switches, the approval, the draft's version, what ``people`` and
-        the message forbid, a private send's window or template, and the flow.
+        the message forbid, a private send's window or template, the flow, and
+        that crisis mode, the circuit and the module and option switches are
+        as ``settings`` found them before the governor was asked. A change of
+        one holds the send, and the governor is asked anew.
 
         Asked before it, at the hand-off, and not again with it: the network's
-        floors, quiet hours, blackouts, posting caps and quotas, the circuit,
-        the feature and option switches, subjects, moderation, crisis mode, the
-        flow's conditions and a newly required approval. One of these changed
-        between the hand-off and the write does not stop this one send; the
-        next one meets it. A failed read raises, and nothing leaves.
+        floors, quiet hours, blackouts, posting caps and quotas (the circuit's
+        daily limit among them), subjects, moderation, the flow's conditions
+        and a newly required approval; and who a circuit admits by a person's
+        groups or a member's standing. One of these changed between the
+        hand-off and the write does not stop this one send; the next one meets
+        it. A failed read raises, and nothing leaves.
         """
         database = flow_sql._db(self._store)
         people = list(_person_ids(record.audience, record.interaction.person_id))
         flow = record.flow
+        modules, options, stood = settings
         args = (
             ctx.tenant_id, record.interaction.id, record.draft.id, record.version.number,
             people, record.interaction.account_id, record.network_action, decision_id,
@@ -3171,13 +3187,15 @@ class FlowService:
             None if flow is None else flow.approval_policy_id,
             record.semantics.private, record.interaction.conversation_id,
             _template_id(record.version) if record.semantics.private else None,
-            record.version.text, no_window,
+            record.version.text, no_window, record.semantics.use.value, modules, options,
+            stood,
         )
 
         async def work(session):
             return await session.fetch_value(
                 "select kazsocial_send_stopped(%s, %s, %s, %s::integer, %s::uuid[], %s, %s, "
-                "%s, %s::uuid, %s, %s::uuid, %s, %s::uuid, %s::uuid, %s, %s)",
+                "%s, %s::uuid, %s, %s::uuid, %s, %s::uuid, %s::uuid, %s, %s, "
+                "%s, %s::text[], %s::text[], %s)",
                 args,
             )
 

@@ -2,7 +2,8 @@
 -- in one statement, so that all of it held at one moment.
 
 -- '' when a send may leave. Otherwise the first thing that ends it, and last
--- 'stop_pending', which is no end: the send waits.
+-- two that are no end, where the send waits: 'settings_changed' (p_settings,
+-- what the governor was asked under, stands no more) and 'stop_pending'.
 --
 -- plpgsql, so that kazsocial_platform_noted (conversations) is looked up when
 -- the question is asked. Until that function exists the question fails, and
@@ -11,7 +12,8 @@ create function kazsocial_send_stopped(
     p_tenant uuid, p_interaction uuid, p_draft uuid, p_version integer, p_people uuid[],
     p_account uuid, p_action text, p_decision uuid,
     p_flow uuid, p_flow_approval text, p_flow_policy uuid,
-    p_private boolean, p_thread uuid, p_template uuid, p_text text, p_no_window boolean)
+    p_private boolean, p_thread uuid, p_template uuid, p_text text, p_no_window boolean,
+    p_use text, p_modules text[], p_options text[], p_settings text)
     returns text
     language plpgsql
     stable
@@ -37,6 +39,9 @@ begin
             when p_private and not kazsocial_private_open(
                 p_tenant, p_account, p_thread, p_template, p_text, p_no_window
             ) then 'window'
+            when kazsocial_send_settings(
+                p_tenant, p_account, p_use, p_modules, p_options
+            ) is distinct from p_settings then 'settings_changed'
             else r.revoked
         end
         from (select kazsocial_dispatch_revoked(

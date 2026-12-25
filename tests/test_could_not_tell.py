@@ -582,7 +582,7 @@ flow_sql.held_since<loop._execute_route|flow_holds
 decide.check_approval<decide.recheck|kazsocial_action_visibility
 decide.check_approval<decide.recheck|kazsocial_tenant_setting_text
 loop._send_stopped<loop.act|kazsocial_send_stopped
-loop._send_settings<loop.act|kazsocial_send_settings
+decide.send_settings<loop.act|kazsocial_send_settings
 ports.tenant_active<loop._active|kazsocial_tenant_active
 ports.tenant_active<composition.draft_reply|kazsocial_tenant_active
 ports.tenant_active<composition.engaged_for|kazsocial_tenant_active
@@ -839,7 +839,7 @@ decide._request_permits<decide.recheck|kazsocial_request_permits
 loop.act<service.perform|kazsocial_approval_expired
 decide._permit_life<decide._issue_permit|kazsocial_approval_expires_at
 loop._send_stopped<loop.act|kazsocial_send_stopped
-loop._send_settings<loop.act|kazsocial_send_settings
+decide.send_settings<loop.act|kazsocial_send_settings
 ports.tenant_active<loop._active|kazsocial_tenant_active
 ports.tenant_active<composition.engaged_for|kazsocial_tenant_active
 ports.tenant_active<host.organisation_active|kazsocial_tenant_active

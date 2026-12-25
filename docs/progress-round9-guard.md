@@ -175,9 +175,16 @@ design.
   template (`kazsocial_private_open`, conversations 0060, also the check before
   the permit), the flow's status and approval setting (no longer compared in
   Python).
+- Crisis mode, the circuit and the module and option switches are in the same
+  statement as a comparison: `kazsocial_send_settings` (governor 0032) is read
+  before the governor is asked and again with the last question. A difference
+  holds the send and the governor decides anew, so no rule is written twice.
+  The code has no half-open circuit: one that admitted this send and has not
+  changed lets it go.
 - Not asked again after the hand-off: floors, quiet hours, blackouts, caps and
-  quotas, circuit, feature switches, subjects, moderation, crisis, the flow's
-  conditions, a newly required approval.
+  quotas (the circuit's daily limit too), subjects, moderation, the flow's
+  conditions, a newly required approval, and a circuit's groups and members
+  changing.
 - It calls `kazsocial_platform_noted`, which rule 2 adds. Without it the
   function loads (plpgsql) and every send is refused, so this branch sends
   only once joined.
