@@ -811,6 +811,7 @@ async def _stale_delivery(ready: SimpleNamespace) -> None:
         id=new_id(), draft_id=world.draft.id, number=2, text="After the check.",
         language="en", written_at=world.now, by_agent=True,
     )
+    await world.store.add_version(world.ctx, again)
     await world.flows._send(
         world.ctx, world.interaction, world.draft, again, None,
         "flows.answer", "conversations.reply",
@@ -1115,8 +1116,8 @@ async def _delivery_world(ready: SimpleNamespace, label: str, *, hold: bool = Tr
         sender, modules=ready.started.modules,
     )
     return SimpleNamespace(
-        ctx=ctx, flows=flows, sender=sender, interaction=interaction, draft=draft,
-        version=version, account_id=account_id, now=now,
+        ctx=ctx, flows=flows, sender=sender, store=store, interaction=interaction,
+        draft=draft, version=version, account_id=account_id, now=now,
     )
 
 
@@ -1242,7 +1243,7 @@ async def _card_once(ready: SimpleNamespace) -> None:
         account_id=account_id, id=InteractionId(new_id()), person_id=None,
     )
     draft = SimpleNamespace(id=draft_id)
-    version = SimpleNamespace(number=1, text=text)
+    version = SimpleNamespace(number=1, text=text, needs_person=False, person_reason="")
     config = {"database": ready.app}
     governor = Governor(
         PostgresCircuitStore(config), PostgresDecisionLog(config), PostgresKillSwitch(config),
@@ -1812,7 +1813,8 @@ async def _desk_recipients(ready: SimpleNamespace) -> None:
     )
     interaction = SimpleNamespace(account_id=account_id, id=InteractionId(new_id()), person_id=None)
     await desk.open_card(
-        ctx, interaction, SimpleNamespace(id=draft_id), SimpleNamespace(number=1, text=text), None,
+        ctx, interaction, SimpleNamespace(id=draft_id),
+        SimpleNamespace(number=1, text=text, needs_person=False, person_reason=""), None,
     )
     assert channel.sent == [f"chat-reviewer:{text}"]
     leaked = await ready.app.transaction(ctx, lambda session: session.fetch_value(
@@ -6282,6 +6284,10 @@ class _GuideRegistry:
     def __init__(self, channel, sender) -> None:
         self._channel = channel
         self._sender = sender
+
+    def streaming_channels(self) -> tuple[str, ...]:
+        """No chat adapter in the example holds a connection open."""
+        return ()
 
     def channel(self, adapter):
         del adapter
