@@ -70,7 +70,7 @@ OPTIONS: tuple[Option, ...] = (
            notes="Only after the person wrote. The opt-out floor applies to every network."),
     Option("flows.draft_from_brief", _M,
            B("Draft a post from a brief", "صياغة منشور من موجز"),
-           f"{_P}.services.loop:FlowService.draft_from_brief", status=Status.WIRED,
+           f"{_P}.services.loop:FlowService.draft_from_brief",
            notes="The agent writes it. Any network."),
     Option("flows.draft_thread", _M,
            B("Draft a thread from a brief", "صياغة سلسلة منشورات من موجز"),

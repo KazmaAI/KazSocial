@@ -25,7 +25,7 @@ from kazsocial.kernel.effects import EffectResult, Outcome, MAX_DEFER_S
 from kazsocial.kernel.errors import (
     ConfigError, ConsentWithdrawn, ContentGone, CredentialsRefused, DeliveryNotStarted,
     DeliveryUnknown, KillSwitchEngaged,
-    NotPermitted, NotRecorded, NotWired, PolicyRefused, RefusedBeforeEffect, not_wired,
+    NotRecorded, NotWired, PolicyRefused, RefusedBeforeEffect, not_wired,
 )
 from kazsocial.kernel.fence import FenceSource, FencedText
 from kazsocial.kernel.i18n import Bilingual, Locale
@@ -107,15 +107,6 @@ _HELD_TOO_LONG = (
     "Quiet hours would hold this longer than a reply may wait. It was not sent. "
     "ستؤجّل ساعات الهدوء هذا الرد أطول مما يجوز أن ينتظره. لم يُرسل."
 )
-_LATE_SEND = (
-    "The time to send passed while KazSocial was not running. Save the draft again and "
-    "submit it. مضى وقت الإرسال والنظام متوقف. احفظ المسودة من جديد وأرسلها للاعتماد."
-)
-_TAKEN_BACK = "Taken back before it was sent. سُحب قبل إرساله."
-#: A run due this much longer than it should have been is not sent.
-_LATE = timedelta(hours=1)
-#: How often a run that waits for its time is looked at, so a changed time is met.
-_TIME_LOOK_S = 60
 _EXPIRED_WHILE_WAITING = (
     "The approval expired while the reply waited. انتهت صلاحية الاعتماد أثناء انتظار الرد."
 )
@@ -252,8 +243,6 @@ class SendRecord:
     key: str = ""
     #: The member who asked for this send. None for an automatic one.
     asked_by: UUID | None = None
-    #: Not before this time. Only a send that waits for approval carries one.
-    send_at: datetime | None = None
 
     @property
     def network_action(self) -> str:
@@ -984,10 +973,8 @@ class FlowService:
         _run_id, result = await self._execute(ctx, record)
         return result
 
-    async def submit_reply(
-        self, ctx: Context, draft_id: DraftId, send_at: datetime | None = None,
-    ) -> UUID:
-        """Ask for approval of a member's reply; it is sent when approved, not before *send_at*.
+    async def submit_reply(self, ctx: Context, draft_id: DraftId) -> UUID:
+        """Ask for approval of a member's reply; it is sent when approved.
 
         The same path as every reply, always asking a person's policy. The
         caller has checked the member's right over the draft. The result is the
@@ -1007,11 +994,6 @@ class FlowService:
                 "لا يمكن إرسال منشور جديد بعد، الردود فقط.",
                 policy_id="flows.post",
             )
-        if send_at is not None and (send_at.tzinfo is None or send_at <= _now()):
-            raise PolicyRefused(
-                "Choose a time to come, with its time zone. اختر وقتاً قادماً مع منطقته الزمنية.",
-                policy_id="flows.time",
-            )
         interaction = await self._conversations.get_interaction(ctx, draft.in_reply_to)
         self._refuse_closed(await self._closed_person(ctx, interaction))
         await self._refuse_while_waiting(ctx, interaction.id)
@@ -1024,114 +1006,18 @@ class FlowService:
                 "flows.send_private" if self._private_action(draft.action) else "flows.answer"
             ),
         )
-        record = replace(record, asked_by=member, approval_required=True, send_at=send_at)
+        record = replace(record, asked_by=member, approval_required=True)
         run_id, result = await self._execute(ctx, record)
         if not isinstance(result, ApprovalPending):
             return run_id
         state = await self._waiting(ctx, await self._store.get_run(ctx, run_id))
         return state.request_id or run_id
 
-    async def set_send_time(self, ctx: Context, draft_id: DraftId, send_at: datetime) -> None:
-        """Change a submitted reply's time, until it begins."""
-        if send_at.tzinfo is None or send_at <= _now():
-            raise PolicyRefused(
-                "Choose a time to come, with its time zone. اختر وقتاً قادماً مع منطقته الزمنية.",
-                policy_id="flows.time",
-            )
-        run_id = await self._store.waiting_of_draft(ctx, draft_id)
-        if run_id is None or not await self._store.change_send_time(ctx, run_id, send_at):
-            raise PolicyRefused(
-                "This time can no longer be changed. لم يعد بالإمكان تغيير هذا الوقت.",
-                policy_id="flows.time",
-            )
-
-    async def take_back(self, ctx: Context, draft_id: DraftId) -> None:
-        """Withdraw a submitted reply before its time begins: nothing is sent.
-
-        A send that has started holds its run past this point and is not undone.
-        """
-        run_id = await self._store.waiting_of_draft(ctx, draft_id)
-        # Moving the time first proves the run waits and has not begun.
-        if run_id is None or not await self._store.change_send_time(
-            ctx, run_id, _now() + timedelta(days=365),
-        ):
-            raise PolicyRefused(
-                "This can no longer be taken back. لم يعد بالإمكان سحبه.", policy_id="flows.time",
-            )
-        run = await self._store.get_run(ctx, run_id)
-        await self._end_waiting(ctx, run, FlowRunStatus.REFUSED, reason=_reason(_TAKEN_BACK))
-
-    async def _wait_for_time(self, ctx, run, request_id) -> None:
-        """``NotYet`` before the run's time; a refusal once it is too late or expired."""
-        send_at, reached = await self._store.send_time(ctx, run.id)
-        if send_at is None:
-            return
-        now = _now()
-        if now < send_at:
-            raise NotYet(min(send_at, now + timedelta(seconds=_TIME_LOOK_S)))
-        if request_id is not None and await self._sql_true(
-            ctx, "select kazsocial_approval_expired(%s)", (request_id,),
-        ):
-            raise PolicyRefused(_EXPIRED_WHILE_WAITING, policy_id="flows.expired")
-        if reached is not None:
-            return
-        decided = None if request_id is None else await self._decided_at(ctx, request_id)
-        # An approval given after the time is not the worker having been down.
-        if now - max(send_at, decided or send_at) > _LATE:
-            raise PolicyRefused(_LATE_SEND, policy_id="flows.late")
-        await self._store.mark_due(ctx, run.id)
-
-    async def _decided_at(self, ctx, request_id) -> datetime | None:
-        async def work(session):
-            return await session.fetch_value(
-                "select kazsocial_approval_decided_at(%s)", (request_id,),
-            )
-
-        return await flow_sql._db(self._store).transaction(ctx, work)
-
     async def draft_from_brief(
         self, ctx: Context, account_id: ConnectedAccountId, brief: DraftBrief,
     ) -> DraftId:
-        """The agent writes a post from *brief*, as this member's draft. Nothing is sent."""
-        member = _member(ctx)
-        if member is None:
-            raise NotPermitted("draft.create")
-        await self._require_active(ctx)
-        account = await self._conversations.get_account(ctx, account_id)
-        workspace = account.workspace_id
-
-        async def may(session):
-            return await session.fetch_value(
-                "select kazsocial_member_may(%s, %s, 'draft.create', %s, %s, "
-                "kazsocial_workspace_org_unit(%s, %s))",
-                (ctx.tenant_id, member, workspace, account_id, ctx.tenant_id, workspace),
-            )
-
-        if await flow_sql._db(self._store).transaction(ctx, may) is not True or (
-            ctx.workspace_id is not None and ctx.workspace_id != workspace
-        ):
-            raise NotPermitted("draft.create")
-        if self._drafting is None:
-            raise NotWired("flows.draft_from_brief")
-        asked = "\n".join((brief.topic, *brief.points, *brief.links))
-        output = await self._drafting.draft_post(
-            ctx if workspace is None else ctx.in_workspace(workspace),
-            AgentRequest(
-                trigger="flows.member_request", kind=DraftKind.POST, instructions=asked,
-                account_id=account_id, language=brief.language.value,
-                persona_id=brief.persona_id, requested_by=member,
-            ),
-        )
-        now = _now()
-        draft = Draft(
-            id=DraftId(new_id()), account_id=account_id, action="conversations.publish",
-            state=DraftState.DRAFTING, created_at=now, created_by=member,
-        )
-        return await self._conversations.create_draft(ctx, draft, DraftVersion(
-            id=new_id(), draft_id=draft.id, number=1, text=output.text,
-            language=output.language, written_at=now, by_agent=True,
-            needs_person=bool(output.needs_human),
-        ))
+        """The agent writes one draft from *brief*. The stored draft is ``conversations.draft.get``."""
+        not_wired("flows.draft_from_brief")
 
     async def draft_thread(
         self, ctx: Context, account_id: ConnectedAccountId, brief: DraftBrief,
@@ -1566,11 +1452,6 @@ class FlowService:
                 "الاعتماد ليس الذي ينتظره هذا التشغيل.",
                 policy_id="approval.request",
             )
-        if waiting is None and record.send_at is not None:
-            raise PolicyRefused(
-                "A time to send needs an approval to wait for. وقت الإرسال يحتاج اعتماداً ينتظره.",
-                policy_id="flows.time",
-            )
         if claimed_decision is not None:
             permit = await self._governor._permit_for_claimed(
                 ctx, decision.id, record.effect_key(),
@@ -1818,9 +1699,6 @@ class FlowService:
             interaction = await self._conversations.get_interaction(ctx, interaction_id)
             self._refuse_closed(await self._closed_person(ctx, interaction))
             state = await self._waiting(ctx, waiting)
-            # Before anything is asked or claimed: quiet hours, caps and stops
-            # are asked when the time has come.
-            await self._wait_for_time(ctx, waiting, state.request_id)
             flow = await self._waiting_flow(ctx, waiting, state)
             draft = await self._conversations.get_draft(ctx, waiting.draft_id)
             version = (await self._conversations.versions(ctx, waiting.draft_id))[-1]
@@ -2851,8 +2729,7 @@ class FlowService:
                 ask_kind=AskKind.QUESTION, interaction_id=record.interaction.id,
                 account_id=record.interaction.account_id, person_id=record.audience,
                 draft_id=record.draft.id, decision_id=decision.id, answer_id=answer.id,
-            ), answer, policy_id=record.approval_policy_id, asked_by=record.asked_by,
-                **({} if record.send_at is None else {"send_at": record.send_at}))
+            ), answer, policy_id=record.approval_policy_id, asked_by=record.asked_by)
         except Exception:
             slot = await flow_sql.slot_of(
                 self._store, ctx, record.interaction.account_id, answer.post_key,

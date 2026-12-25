@@ -62,23 +62,10 @@ class PostgresFlowStore(Adapter, FlowStorePort, ErasurePort):
 
     async def start_reply(
         self, ctx: Context, run: FlowRun, answer: FlowAnswer, policy_id=None, asked_by=None,
-        send_at=None,
     ) -> FlowRunId:
         return await flow_sql.start_reply(
-            self, ctx, run, answer, policy_id=policy_id, asked_by=asked_by, send_at=send_at,
+            self, ctx, run, answer, policy_id=policy_id, asked_by=asked_by,
         )
-
-    async def send_time(self, ctx: Context, run_id: FlowRunId) -> tuple:
-        return await flow_sql.send_time(self, ctx, run_id)
-
-    async def mark_due(self, ctx: Context, run_id: FlowRunId) -> None:
-        await flow_sql.mark_due(self, ctx, run_id)
-
-    async def change_send_time(self, ctx: Context, run_id: FlowRunId, at) -> bool:
-        return await flow_sql.change_send_time(self, ctx, run_id, at)
-
-    async def waiting_of_draft(self, ctx: Context, draft_id) -> FlowRunId | None:
-        return await flow_sql.waiting_of_draft(self, ctx, draft_id)
 
     async def finish_waiting(
         self, ctx: Context, run_id: FlowRunId, decision_id, status: FlowRunStatus,
