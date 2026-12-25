@@ -86,10 +86,25 @@ data by a script outside the repository.
   unfocusable controls (none) and in Arabic for unnamed ones (none), with made-up
   or empty data. Real keys were pressed only on the approved answers page.
 
+## Built: rights on buttons, the try, the Web Risk card
+
+- `GET /v1/me/rights` names which of the screens' rights a member holds, for the
+  organisation or in any workspace. `ui/web/rights.js` hides buttons with it;
+  when it cannot be read, all are shown. The server still checks every change.
+- The first-use try shows the agent's whole answer through `POST /v1/agent/try`.
+- The rules screen has a Web Risk key card for staff-accounts' route.
+- Walked as administrator, reviewer and drafter with made-up data and the
+  built-in roles' rights. Public sign-in screens: every control has a name and
+  takes focus.
+
 ## Open
 
-- No Web Risk key screen: no route for `WebRiskService` exists yet (staff-accounts).
-- The public sign-in screens were not swept again.
+- `api/handlers.py` `Deps` needs `trying: object = None`, and the composition
+  `"trying": TryAnswer(runtime.drafting.agent)`. Until then the try shows the
+  checks only.
+- The Web Risk card stays hidden until staff-accounts' route is joined, and the
+  test that every call names a route fails until then.
+- Arabic was not reviewed line by line, nor every page's words for jargon.
 - Removing a behaviour record or a word list sends no version.
 - A request has a reason only where the governor recorded a decision.
 - No screen reader program was run. The QR code was not scanned with a phone.
