@@ -189,7 +189,7 @@ def _addresses(text: str) -> set[str]:
     """The mail addresses, links and domain names in *text*, written one way."""
     found = set()
     for match in _ADDRESS.finditer(text):
-        address = re.sub(r"^(?:https?://)?(?:www\.)?", "", match.group().lower()).rstrip("./,!?:")
+        address = re.sub(r"^(?:https?://)?(?:www\.)?", "", match.group().lower()).rstrip("./,!?:،؛؟")
         found.add(address)
     return found
 

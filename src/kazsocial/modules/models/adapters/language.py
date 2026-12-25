@@ -1,7 +1,7 @@
 """Language detectors.
 
-Every class here is a stub until it is wired: each port method raises ``NotWired``
-with the class's option id.
+The script detector works. Every other class is a stub until it is wired: each port
+method raises ``NotWired`` with the class's option id.
 """
 
 from __future__ import annotations
@@ -24,8 +24,8 @@ _SECOND = 3
 class ScriptLanguageDetector(Adapter, LanguageDetectorPort):
     """Arabic or English by the letters. No model, no network.
 
-    No model: counts Arabic and Latin letters (kazsocial.kernel.text.direction_of_text) and reads mixed
-    text; the fallback that always works offline.
+    Counts the words written in Arabic and in Latin letters, and says when both are
+    there; the fallback that always works offline.
     """
 
     option_id = "model.language.script"
