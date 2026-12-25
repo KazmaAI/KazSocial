@@ -1,4 +1,4 @@
--- 0004_x_activity: X Activity subscriptions. One webhook row per app, and one row
+-- 0005_x_activity: X Activity subscriptions. One webhook row per app, and one row
 -- per subscription delivered to it, so a webhook id is no longer unique by itself.
 
 alter table x_webhook_subscriptions

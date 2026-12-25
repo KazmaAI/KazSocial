@@ -42,7 +42,7 @@ was checked by reading it against the migrations. `round9` is merged in.
   Stream rules, usage and compliance jobs are stubs. A stored event holds ids
   only, never words, so what was said cannot be rebuilt from it: the delivery
   is handed to intake in the request that brought it.
-- Migrations: `networks/x/0004_x_activity` (mode, subscription id, one row per
+- Migrations: `networks/x/0005_x_activity` (mode, subscription id, one row per
   subscription) and `conversations/0053_user_route` (a disconnected account
   loses its `<network>:<external_id>` route).
 
