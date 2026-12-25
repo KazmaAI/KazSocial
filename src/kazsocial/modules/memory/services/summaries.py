@@ -10,9 +10,11 @@ from kazsocial.kernel.errors import RefusedBeforeEffect
 from kazsocial.kernel.ids import new_id
 from kazsocial.modules.conversations.ports import NetworkPersonId
 from kazsocial.modules.memory.ports import (
+    EpisodeKind,
     EpisodeStorePort,
     FactStorePort,
     PersonSummary,
+    Provenance,
     SummaryStorePort,
     SUMMARY_EPISODES,
     SummaryId,
@@ -53,9 +55,14 @@ class SummaryService:
     async def summarise(self, ctx: Context, person_id: NetworkPersonId) -> PersonSummary:
         """A new summary from the person's current facts and recent interactions; nothing forgotten."""
         now = datetime.now(timezone.utc)
-        facts = await self._facts.facts(ctx, person_id, None, False)
-        episodes = await self._episodes.episodes(
+        # A summary is read beyond the private conversation, so nothing said there goes into it.
+        # The agent answering there recalls those facts for itself.
+        facts = [f for f in await self._facts.facts(ctx, person_id, None, False)
+                 if f.provenance is not Provenance.PRIVATE_MESSAGE]
+        episodes = [e for e in await self._episodes.episodes(
             ctx, person_id, TimeWindow(None, now), SUMMARY_EPISODES)
+            if e.provenance is not Provenance.PRIVATE_MESSAGE
+            and e.kind not in (EpisodeKind.DM_IN, EpisodeKind.DM_OUT)]
         if not facts and not episodes:
             raise RefusedBeforeEffect(
                 "There is nothing to summarise. لا يوجد ما يُلخَّص.", reason="nothing_to_summarise")

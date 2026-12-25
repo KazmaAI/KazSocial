@@ -413,16 +413,23 @@ async def refuse(deps, r):
     return reply()
 
 
+async def _export_file(deps, r, data: bytes) -> Response:
+    """A person's own export is their right: it goes into the file with their private words,
+    never onto a screen, and the audit line says whether it holds any."""
+    private = any(mark in data for mark in (b'"private_message"', b'"private"'))
+    await _need(deps, r, "audit").record(r.ctx, AuditEntry(
+        "dsr.export", "dsr", str(r.id()), r.ctx.actor, datetime.now(timezone.utc),
+        details={"private_words": private}))
+    return Response(200, data, "application/octet-stream", secret=True)
+
+
 @route("POST", "privacy/requests/{id}/fulfil", asks=_DSR)
 async def fulfil(deps, r):
     service = _need(deps, r, "subjects")
     kind = (await _request(deps, r)).kind
     if kind is DsrKind.EXPORT:
         data = await gathered(service.export(r.ctx, r.id()))
-        # The file holds everything kept: with private words in it, it takes their right too.
-        if b'"private_message"' in data and not await _may_private(deps, r):
-            raise NotPermitted("dm.view")
-        return Response(200, data, "application/octet-stream", secret=True)
+        return await _export_file(deps, r, data)
     if kind is DsrKind.ACCESS:
         return reply({"items": await service.access(r.ctx, r.id())}, secret=True)
     if kind is DsrKind.DELETE:
