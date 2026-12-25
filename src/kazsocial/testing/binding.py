@@ -68,7 +68,8 @@ def _plain(value: object) -> str:
 
 def _declared_address(package: str) -> str:
     """``fixtures.ADDRESS``, the one made-up address a module may declare."""
-    return _plain(getattr(_fixtures_of(package), "ADDRESS", None))
+    declared = getattr(_fixtures_of(package), "ADDRESS", None)
+    return _plain(declared)
 
 
 def _signed_account(package: str) -> str:
