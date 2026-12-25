@@ -97,9 +97,11 @@ def test_the_modules_declare_their_jobs_without_the_core_naming_them() -> None:
     } <= names
 
 
-def test_x_has_no_text_limit_of_its_own_here() -> None:
+def test_x_states_its_weighted_limit_of_280() -> None:
     import inspect
 
     from kazsocial.modules.networks.x.adapters import network
 
-    assert "max_text_length" not in inspect.getsource(network)
+    source = inspect.getsource(network)
+    assert "max_text_length=280" in source or "max_text_length = 280" in source
+    assert "def text_length" in source

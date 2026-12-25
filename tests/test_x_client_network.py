@@ -21,7 +21,8 @@ import pytest
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.effects import EffectResult, Outcome
 from kazsocial.kernel.errors import (
-    ContentGone, DeliveryNotStarted, DeliveryUnknown, QuotaExceeded,
+    ContentGone, DeliveryNotStarted, DeliveryUnknown, NotRecorded, QuotaExceeded,
+    RefusedBeforeEffect,
 )
 from kazsocial.kernel.ids import TenantId, WorkspaceId
 from kazsocial.kernel.options import Status
@@ -69,12 +70,14 @@ def _effect() -> EffectId:
     return EffectId(uuid4())
 
 
-def _json(status: int, payload: object) -> object:
+def _json(status: int, payload: object, headers: dict[str, str] | None = None) -> object:
     from kazsocial.modules.security.ports import OutboundResponse
 
+    sent = {"content-type": "application/json"}
+    if headers:
+        sent.update(headers)
     return OutboundResponse(
-        status=status, headers={"content-type": "application/json"},
-        body=json.dumps(payload).encode("utf-8"),
+        status=status, headers=sent, body=json.dumps(payload).encode("utf-8"),
     )
 
 
@@ -323,10 +326,17 @@ def _connected(external: str = "100") -> ConnectedAccount:
 class _Store:
     def __init__(self, account: ConnectedAccount) -> None:
         self.account = account
+        self.saved: list[AccountStatus] = []
 
     async def get_account(self, ctx: object, account_id: object) -> ConnectedAccount:
         del ctx, account_id
         return self.account
+
+    async def save_account(self, ctx: object, account: ConnectedAccount) -> ConnectedAccountId:
+        del ctx
+        self.account = account
+        self.saved.append(account.status)
+        return account.id
 
 
 class _Journal:
@@ -345,12 +355,22 @@ class _Quota:
         self.confirmed: list[str] = []
         self.released: list[str] = []
         self.marked: list[str] = []
+        self.kinds: list[object] = []
+        self.texts: list[str] = []
+        self.external: list[tuple[object, str]] = []
+        self.duplicate = False
 
     async def reserve(self, ctx: object, account_id: object, kind: object, text: str, *, at: object):
-        del ctx, account_id, text, at
+        del ctx, account_id, at
+        if self.duplicate:
+            raise RefusedBeforeEffect(
+                "This text was posted recently. نُشر هذا النص قريبا.", reason="duplicate_post",
+            )
         if self.full:
             raise QuotaExceeded("No post is left. لم تبقَ منشورات.", quota="x.post")
         self.reserved += 1
+        self.kinds.append(kind)
+        self.texts.append(text)
         assert kind in {XPublicationKind.POST, XPublicationKind.REPLY}
         now = datetime.now(timezone.utc)
         return XQuotaReservation(
@@ -358,7 +378,9 @@ class _Quota:
             text_hash="made-up", reserved_at=now,
         )
 
-    async def confirm(self, ctx: object, reservation_id: object, post: object, publication_id: object = None) -> None:
+    async def confirm(
+        self, ctx: object, reservation_id: object, post: object, publication_id: object = None,
+    ) -> None:
         del ctx, reservation_id, publication_id
         self.confirmed.append(str(post))
 
@@ -371,9 +393,11 @@ class _Quota:
         self.marked.append(str(post))
         return True
 
-    async def record_external(self, ctx: object, account_id: object, kind: object, post: object, text: str, *, at: object) -> None:
-        del ctx, account_id, kind, text, at
-        self.confirmed.append(str(post))
+    async def record_external(
+        self, ctx: object, account_id: object, kind: object, post: object, text: str, *, at: object,
+    ) -> None:
+        del ctx, account_id, at
+        self.external.append((kind, text, str(post)))
 
 
 class _Rows:
@@ -391,7 +415,7 @@ class _Rows:
     async def fetch_one(self, sql: str, params: object = ()) -> dict[str, object] | None:
         del params
         self.sql.append(sql)
-        if "conv_draft_versions" not in sql:
+        if "kazsocial_draft_of_effect" not in sql:
             return None
         return {"text": self.text, "reply_to": self.reply_to}
 
@@ -400,7 +424,9 @@ class _Rows:
         return None
 
 
-def _post(post_id: str, author: str, text: str, *, reply_to: str | None = None, at: datetime | None = None) -> XPost:
+def _post(
+    post_id: str, author: str, text: str, *, reply_to: str | None = None, at: datetime | None = None,
+) -> XPost:
     referenced = () if reply_to is None else (XReferencedPost("replied_to", XPostRef(reply_to)),)
     return XPost(
         id=XPostRef(post_id), text=text, author=XUserRef(author),
@@ -426,7 +452,11 @@ class _Api:
         self.calls: list[tuple[str, object]] = []
         self.write: EffectResult | BaseException | None = None
         self.found: XPost | None = None
+        self.user = None
         self.timeline: list[dict[str, object]] = []
+        self.by_operation: dict[str, object] = {}
+        self.fail_operations: set[str] = set()
+        self.operation_script: dict[str, list[object]] = {}
 
     async def mentions(self, ctx: object, account_id: object, user: object, *, opts: object = None) -> XPage:
         del ctx, account_id, user
@@ -452,43 +482,78 @@ class _Api:
         assert isinstance(self.write, EffectResult)
         return self.write
 
-    async def create_post(self, ctx: object, account_id: object, post: object, *, effect_id: object) -> EffectResult:
+    async def create_post(
+        self, ctx: object, account_id: object, post: object, *, effect_id: object,
+    ) -> EffectResult:
         del ctx, account_id, post
         return await self._write("create_post", effect_id)
 
-    async def reply_to_post(self, ctx: object, account_id: object, in_reply_to: object, post: object, *, effect_id: object) -> EffectResult:
+    async def reply_to_post(
+        self, ctx: object, account_id: object, in_reply_to: object, post: object, *, effect_id: object,
+    ) -> EffectResult:
         del ctx, account_id, in_reply_to, post
         return await self._write("reply_to_post", effect_id)
 
-    async def send_dm(self, ctx: object, account_id: object, participant: object, message: object, *, effect_id: object) -> EffectResult:
+    async def send_dm(
+        self, ctx: object, account_id: object, participant: object, message: object,
+        *, effect_id: object,
+    ) -> EffectResult:
         del ctx, account_id, participant, message
         return await self._write("send_dm", effect_id)
 
-    async def delete_post(self, ctx: object, account_id: object, post_ref: object, *, effect_id: object) -> EffectResult:
+    async def delete_post(
+        self, ctx: object, account_id: object, post_ref: object, *, effect_id: object,
+    ) -> EffectResult:
         del ctx, account_id, post_ref
         return await self._write("delete_post", effect_id)
 
-    async def get_post(self, ctx: object, account_id: object, post_ref: object, *, fields: object = None) -> XPost | None:
-        del ctx, account_id, post_ref, fields
-        self.calls.append(("get_post", None))
+    async def get_post(
+        self, ctx: object, account_id: object, post_ref: object, *, fields: object = None,
+    ) -> XPost | None:
+        del ctx, account_id, fields
+        self.calls.append(("get_post", str(post_ref)))
         return self.found
 
-    async def call(self, ctx: object, account_id: object, operation_id: str, params: object = None, body: object = None, *, auth: object = None, effect_id: object = None) -> object:
+    async def get_user(self, ctx: object, account_id: object, user: object, *, fields: object = None):
+        del ctx, account_id, user, fields
+        self.calls.append(("get_user", None))
+        return getattr(self, "user", None)
+
+    async def call(
+        self, ctx: object, account_id: object, operation_id: str, params: object = None,
+        body: object = None, *, auth: object = None, effect_id: object = None,
+    ) -> object:
         del ctx, account_id, body, auth, effect_id
         from kazsocial.modules.networks.x.ports import XApiResponse
 
         self.calls.append((operation_id, params))
+        script = self.operation_script.get(operation_id)
+        if script:
+            answer = script.pop(0)
+            if isinstance(answer, BaseException):
+                raise answer
+            return answer
+        if operation_id in self.fail_operations:
+            raise DeliveryUnknown("The read timed out. انتهت مهلة القراءة.")
+        if operation_id in self.by_operation:
+            return self.by_operation[operation_id]
         return XApiResponse(status=200, data=list(self.timeline), meta={})
 
 
-def _network(account: ConnectedAccount, api: _Api, quota: _Quota | None = None, journal: _Journal | None = None, rows: _Rows | None = None):
+def _network(
+    account: ConnectedAccount, api: _Api, quota: _Quota | None = None,
+    journal: _Journal | None = None, rows: _Rows | None = None, **extra: object,
+):
     from kazsocial.modules.networks.x.adapters.network import XNetwork
 
-    config: dict[str, object] = {"store": _Store(account), "api": api, "journal": journal or _Journal(None)}
+    config: dict[str, object] = {
+        "store": _Store(account), "api": api, "journal": journal or _Journal(None),
+    }
     if quota is not None:
         config["quota"] = quota
     if rows is not None:
         config["database"] = rows
+    config.update(extra)
     return XNetwork(config)
 
 
@@ -594,7 +659,8 @@ def test_sends_reserve_confirm_and_never_release_an_unknown() -> None:
     api.write = EffectResult(Outcome.DONE, effect, "77")
     quota = _Quota()
     private = asyncio.run(_network(account, api, quota).send_private(
-        ctx, _permit(ctx, "conversations.send_private", account.id), account.id, "7", _content(effect, "A made-up message"),
+        ctx, _permit(ctx, "conversations.send_private", account.id), account.id, "7",
+        _content(effect, "A made-up message"),
     ))
     assert private.outcome is Outcome.DONE and private.external_id == "77"
     assert quota.reserved == 0
@@ -688,12 +754,18 @@ def test_reconcile_says_only_what_a_read_of_our_posts_can_prove() -> None:
         account, api, journal=_Journal(record), rows=rows,
     ).reconcile(ctx, account.id, effect))
     assert proved.outcome is Outcome.DONE and proved.external_id == "9002"
-    assert rows.sql and "conv_publications" in rows.sql[0] and "conv_draft_versions" in rows.sql[0]
-    assert "in_reply_to_id" in rows.sql[0] and "current_version" in rows.sql[0]
+    assert rows.sql and "kazsocial_draft_of_effect" in rows.sql[0]
+    assert "conv_" not in rows.sql[0]
 
     api.timeline = [
-        {"id": "9002", "text": "A made-up harbour note", "author_id": "100", "created_at": "2026-06-02T00:00:01Z"},
-        {"id": "9003", "text": "A made-up harbour note", "author_id": "100", "created_at": "2026-06-02T00:00:02Z"},
+        {
+            "id": "9002", "text": "A made-up harbour note", "author_id": "100",
+            "created_at": "2026-06-02T00:00:01Z",
+        },
+        {
+            "id": "9003", "text": "A made-up harbour note", "author_id": "100",
+            "created_at": "2026-06-02T00:00:02Z",
+        },
     ]
     unsure = asyncio.run(_network(
         account, api, journal=_Journal(record), rows=rows,
@@ -707,7 +779,8 @@ def test_reconcile_says_only_what_a_read_of_our_posts_can_prove() -> None:
     assert absent.outcome is Outcome.UNKNOWN
 
 
-def test_the_weighted_count_is_xs_and_the_port_cannot_carry_it() -> None:
+def test_the_weighted_count_is_what_x_compares_with_280() -> None:
+    from kazsocial.modules.conversations.ports import NetworkPort
     from kazsocial.modules.networks.x.adapters import network as mod
 
     assert mod.weighted_length("a") == 1
@@ -718,20 +791,401 @@ def test_the_weighted_count_is_xs_and_the_port_cannot_carry_it() -> None:
     assert mod.weighted_length("👍🏽") == 2
     assert mod.weighted_length("👨‍👩‍👧‍👦") == 2
     account = _connected()
-    caps = asyncio.run(_network(account, _Api()).capabilities(_ctx(), account.id))
-    assert caps.max_text_length is None
-    assert caps.extras["weighted_maximum"] == 280
-    assert caps.extras["url_weight"] == 23
+    network = _network(account, _Api())
+    ctx = _ctx()
+    caps = asyncio.run(network.capabilities(ctx, account.id))
+    assert caps.max_text_length == 280
+    assert asyncio.run(network.text_length(ctx, "あ")) == 2
+    assert asyncio.run(network.text_length(ctx, "مرحبا")) == 5
+    # A platform that sets nothing still counts UTF-16, as the desk does today.
+    assert asyncio.run(NetworkPort.text_length(object(), ctx, "あ")) == 1
+    assert asyncio.run(NetworkPort.text_length(object(), ctx, "مرحبا")) == 5
+    assert asyncio.run(NetworkPort.text_length(object(), ctx, None)) == 0
     assert caps.extras["intake"] == "polling"
 
 
-def test_fetch_new_is_wired_and_the_class_was_already_wired() -> None:
+def test_fetch_new_is_wired_and_the_client_option_stays_a_stub() -> None:
     found = {opt.id: opt for opt in OPTIONS}
     assert found["x.network"].status is Status.WIRED
     assert found["x.network.fetch_new"].status is Status.WIRED
-    from kazsocial.modules.networks.x.adapters.network import XNetwork
+    assert found["x.api.client.xdk"].status is Status.STUB
 
-    network = XNetwork({})
-    with pytest.raises(Exception) as caught:
-        asyncio.run(network.disconnect(_ctx(), ConnectedAccountId(uuid4())))
-    assert type(caught.value).__name__ == "NotWired"
+
+_NOT_FOUND = "https://api.x.com/2/problems/resource-not-found"
+
+
+def test_reconcile_counts_the_proved_post_with_its_text_and_kind() -> None:
+    account = _connected("100")
+    ctx = _ctx()
+    effect = _effect()
+    when = datetime(2026, 6, 2, tzinfo=timezone.utc)
+    record = EffectRecord(
+        id=effect, kind="conversations.reply", target=str(account.id),
+        status=EffectStatus.UNKNOWN, idempotency_key="made-up-key", attempt=1,
+        created_at=when,
+    )
+    rows = _Rows("A made-up harbour note", reply_to="7000")
+    api = _Api()
+    api.timeline = [{
+        "id": "9002", "text": "A made-up harbour note", "author_id": "100",
+        "created_at": "2026-06-02T00:00:01Z",
+        "referenced_posts": [{"type": "replied_to", "id": "7000"}],
+    }]
+    quota = _Quota()
+    proved = asyncio.run(_network(
+        account, api, quota, journal=_Journal(record), rows=rows,
+    ).reconcile(ctx, account.id, effect))
+    assert proved.outcome is Outcome.DONE and proved.external_id == "9002"
+    assert quota.external == [(XPublicationKind.REPLY, "A made-up harbour note", "9002")]
+    assert quota.released == []
+
+
+def test_a_duplicate_and_a_lost_confirm_do_not_release() -> None:
+    account = _connected()
+    ctx = _ctx()
+    effect = _effect()
+    api = _Api()
+    api.write = EffectResult(Outcome.DONE, effect, "9001")
+    quota = _Quota()
+    quota.duplicate = True
+    refused = asyncio.run(_network(account, api, quota).publish(
+        ctx, _permit(ctx, "conversations.publish", account.id), account.id, _content(effect),
+    ))
+    assert refused.outcome is Outcome.REFUSED and api.calls == [] and quota.released == []
+
+    quota = _Quota()
+    quota_confirm = quota.confirm
+
+    async def lost(ctx: object, reservation_id: object, post: object, publication_id: object = None):
+        del ctx, reservation_id, post, publication_id
+        raise NotRecorded("The line was not the one reserved. السطر ليس المحجوز.")
+
+    quota.confirm = lost  # type: ignore[method-assign]
+    del quota_confirm
+    done = asyncio.run(_network(account, api, quota).publish(
+        ctx, _permit(ctx, "conversations.publish", account.id), account.id, _content(effect),
+    ))
+    assert done.outcome is Outcome.DONE and done.external_id == "9001"
+    assert quota.released == []
+
+
+def test_a_post_with_no_time_is_dated_when_it_was_read() -> None:
+    account = _connected("100")
+    api = _Api()
+    bare = XPost(id=XPostRef("40"), text="hello @madeup", author=XUserRef("7"), created_at=None)
+    old = _post("11", "7", "before the connection", at=datetime(2020, 1, 1, tzinfo=timezone.utc))
+    api.mention_pages = [XPage(items=(bare, old), includes={"users": [
+        {"id": "7", "username": "sam", "name": "Sam"},
+    ]})]
+    api.dm_pages = [XPage(items=(
+        XDmEvent(
+            id=XDmEventRef("80"), kind="MessageCreate", sender=XUserRef("7"), text="no time",
+            created_at=None, conversation=XDmConversationRef("100-7"),
+        ),
+    ))]
+    before = datetime.now(timezone.utc)
+    result = asyncio.run(_network(account, api).fetch_new(_ctx(), account.id, None))
+    after = datetime.now(timezone.utc)
+    found = {item.external_id: item for item in result.interactions}
+    assert "11" not in found
+    assert "40" in found and "80" in found
+    for item in (found["40"], found["80"]):
+        assert item.occurred_at != account.connected_at
+        assert before <= item.occurred_at <= after
+
+
+def test_disconnect_closes_here_and_says_when_x_does_not() -> None:
+    from kazsocial.modules.networks.x.ports import XActivitySubscription, XActivitySubscriptionRef
+
+    account = _connected("100")
+    api = _Api()
+    network = _network(account, api)
+    store = network.config["store"]
+    order: list[str] = []
+
+    class _Activity:
+        async def activity_subscriptions(self, ctx: object, account_id: object):
+            del ctx, account_id
+            order.append("list")
+            return (XActivitySubscription(
+                "post.delete", {"user_id": "100"}, id=XActivitySubscriptionRef("501"),
+            ),)
+
+        async def delete_activity_subscriptions(self, ctx: object, account_id: object, refs: object):
+            del ctx, account_id
+            order.append("delete")
+            assert [str(item) for item in refs] == ["501"]
+            raise DeliveryUnknown("X did not say. لم يقل X.")
+
+    class _Auth:
+        async def oauth2_revoke(self, ctx: object, account_id: object) -> None:
+            del ctx
+            order.append("revoke")
+            assert str(account_id) == str(account.id)
+
+    network.config["activity"] = _Activity()
+    network.config["auth"] = _Auth()
+
+    async def save(ctx: object, item: ConnectedAccount) -> ConnectedAccountId:
+        order.append("local")
+        return await _Store.save_account(store, ctx, item)  # type: ignore[arg-type]
+
+    store.save_account = save  # type: ignore[method-assign]
+    with pytest.raises(DeliveryUnknown):
+        asyncio.run(network.disconnect(_ctx(), account.id))
+    assert order[0] == "local"
+    assert store.account.status is AccountStatus.DISCONNECTED
+    assert "revoke" in order and order.index("local") < order.index("delete")
+
+
+def test_connect_uses_sign_in_and_the_simulator_stays_on_its_path() -> None:
+    from types import SimpleNamespace
+
+    from kazsocial.modules.networks.x.ports import (
+        XAccountRecord, XAppId, XAuthAttemptId, XAuthKind, XAuthorizationStart,
+    )
+
+    account = _connected()
+    ctx = _ctx()
+    seen: list[str] = []
+
+    class _SignIn:
+        async def start_connection(self, ctx: object, workspace_id: object, **kwargs: object):
+            del ctx
+            seen.append("start")
+            assert kwargs.get("redirect_uri") == "https://example.invalid/back"
+            assert workspace_id == account.workspace_id
+            return XAuthorizationStart(
+                "https://example.invalid/authorize", "made-up-state",
+                XAuthAttemptId(uuid4()), XAuthKind.OAUTH2_USER,
+                datetime.now(timezone.utc) + timedelta(minutes=10),
+            )
+
+        async def complete_connection(self, ctx: object, callback: object):
+            del ctx
+            seen.append("finish")
+            assert callback.state == "made-up-state" and callback.code == "made-up-code"
+            return XAccountRecord(id=XAccountId(account.id), x_app_id=XAppId(uuid4()))
+
+    api = _Api()
+    network = _network(account, api, signin=_SignIn(), app_id=uuid4())
+    started = asyncio.run(network.start_connect(ctx, account.workspace_id, "https://example.invalid/back"))
+    assert started.authorization_url == "https://example.invalid/authorize"
+    assert started.state == "made-up-state"
+    finished = asyncio.run(network.finish_connect(ctx, "made-up-state", "made-up-code"))
+    assert finished.id == account.id and seen == ["start", "finish"]
+
+    sim = _Api()
+    sim._sim = {  # type: ignore[attr-defined]
+        "owner": SimpleNamespace(id="100", username="madeup", name="Made Up"),
+    }
+    simulator = _network(account, sim)
+    began = asyncio.run(simulator.start_connect(ctx, account.workspace_id, "https://example.invalid/back"))
+    assert began.authorization_url.startswith("http://127.0.0.1/sim/")
+    assert seen == ["start", "finish"]
+
+
+def test_conversation_is_bounded_and_a_person_is_what_x_says() -> None:
+    from kazsocial.modules.networks.x.ports import XApiResponse, XUser
+
+    account = _connected("100")
+    ctx = _ctx()
+    api = _Api()
+    root = _post("8000", "7", "the root", at=datetime(2026, 6, 1, tzinfo=timezone.utc))
+    root = XPost(
+        id=root.id, text=root.text, author=root.author, created_at=root.created_at,
+        conversation_id=XPostRef("8000"),
+    )
+    api.found = root
+    later = datetime(2026, 6, 2, tzinfo=timezone.utc)
+    page = [
+        {"id": str(9000 + index), "text": "note", "author_id": "7", "created_at": later.isoformat()}
+        for index in range(101)
+    ]
+    api.by_operation["searchPostsRecent"] = XApiResponse(status=200, data=page, meta={})
+    found = asyncio.run(_network(account, api).conversation(ctx, account.id, "8000"))
+    assert len(found) <= 100
+    assert found == tuple(sorted(found, key=lambda item: item.occurred_at))
+    asked = [item for item in api.calls if item[0] == "searchPostsRecent"]
+    assert asked and "conversation_id:8000" in str(asked[0][1])
+
+    api.user = XUser(id=XUserRef("7"), username="sam", name="Sam", verified_type="blue")
+    person = asyncio.run(_network(account, api).lookup_person(ctx, account.id, "7"))
+    assert person is not None and person.handle == "sam" and person.display_name == "Sam"
+    assert person.verified is True and person.suspected_bot is False
+    api.user = None
+    assert asyncio.run(_network(account, api).lookup_person(ctx, account.id, "7")) is None
+
+
+def test_a_failed_read_is_not_a_deletion() -> None:
+    from kazsocial.modules.conversations.ports import DeletionKind
+    from kazsocial.modules.networks.x.ports import XApiResponse
+
+    account = _connected()
+    ids = [f"{index:03d}" for index in range(150)]
+
+    class _Posts:
+        def __init__(self) -> None:
+            self.sql: list[str] = []
+
+        async def transaction(self, ctx: object, work: object) -> object:
+            del ctx
+            return await work(self)  # type: ignore[operator]
+
+        async def fetch_all(self, sql: str, params: object = ()) -> list[dict[str, str]]:
+            del params
+            self.sql.append(sql)
+            return [{"x_post_id": item} for item in ids]
+
+    api = _Api()
+    gone = ids[99]
+    api.operation_script["getPostsByIds"] = [
+        XApiResponse(
+            status=200, data=[{"id": item} for item in ids[:99]],
+            errors=({"resource_id": gone, "type": _NOT_FOUND},),
+        ),
+        DeliveryUnknown("The read timed out. انتهت مهلة القراءة."),
+    ]
+    posts = _Posts()
+    found = asyncio.run(_network(account, api, database=posts).deletions(
+        _ctx(), account.id, datetime(2026, 1, 1, tzinfo=timezone.utc),
+    ))
+    assert [item.external_id for item in found] == [gone]
+    assert all(item.kind is DeletionKind.CONTENT for item in found)
+    calls = [item for item in api.calls if item[0] == "getPostsByIds"]
+    assert len(calls) == 2
+    assert len(calls[0][1]["ids"]) == 100  # type: ignore[index]
+    assert len(calls[1][1]["ids"]) == 50  # type: ignore[index]
+    assert posts.sql and "x_posts" in posts.sql[0] and "conv_" not in posts.sql[0]
+
+
+def test_the_draft_lookup_is_a_conversations_function() -> None:
+    import inspect
+    from pathlib import Path
+
+    from kazsocial.modules.networks.x.adapters import network as mod
+
+    source = inspect.getsource(mod)
+    for name in ("conv_publications", "conv_drafts", "conv_draft_versions", "conv_interactions"):
+        assert name not in source
+    migration = Path("src/kazsocial/modules/conversations/migrations/0058_draft_of_effect.sql")
+    text = migration.read_text(encoding="utf-8")
+    assert "kazsocial_draft_of_effect" in text
+    assert "conv_publications" in text and "conv_draft_versions" in text
+    assert "current_version" in text and "in_reply_to_id" in text
+
+
+def test_the_desk_and_a_thread_use_the_length_they_are_given() -> None:
+    from types import SimpleNamespace
+
+    from kazsocial.modules.agent.services.drafting import _split
+    from kazsocial.modules.channels.services.desk import ApprovalDesk
+
+    measured: list[str] = []
+
+    async def limit(ctx: object, draft_id: object) -> int:
+        del ctx, draft_id
+        return 3
+
+    async def length(ctx: object, draft_id: object, text: str) -> int:
+        del ctx, draft_id
+        measured.append(text)
+        return len(text)
+
+    class _Database:
+        async def transaction(self, ctx: object, work: object) -> object:
+            del ctx
+            return await work(self)  # type: ignore[operator]
+
+        async def fetch_value(self, sql: str, params: object = ()) -> object:
+            del sql, params
+            return uuid4()
+
+    desk = ApprovalDesk(_Database(), None, None, None, limit=limit, length=length)
+    message = SimpleNamespace(sender_id="s", chat_id="c", external_id="e")
+    connection = SimpleNamespace(id=uuid4())
+    assert asyncio.run(desk._fits(_ctx(), connection, message, "hi")) is True
+    assert measured == ["hi"]
+    parts = _split("abcd", limit=2, units=lambda text: len(text))
+    assert parts == ("ab", "cd")
+
+
+def test_the_limiter_is_asked_before_the_call_and_told_the_headers_after() -> None:
+    from kazsocial.modules.networks.x.ports import (
+        XAccountRecord, XAppId, XBackoff, XRateLimitKey, XSecretRef, XTokenId, XTokenRecord,
+    )
+    from kazsocial.modules.security.ports import SecretRef, SecretRefId
+
+    _xdk()
+    app = XAppId(uuid4())
+    account = _account()
+    order: list[str] = []
+    seen: dict[str, object] = {}
+
+    class _Limiter:
+        def __init__(self, refuse: bool = False) -> None:
+            self.refuse = refuse
+
+        async def before_call(self, ctx: object, key: XRateLimitKey) -> XBackoff:
+            del ctx
+            order.append("before")
+            seen["sent_before"] = len(http.sent)
+            seen["key"] = key
+            if self.refuse:
+                return XBackoff(30.0, "limited", refuse=True)
+            return XBackoff(0.0)
+
+        async def observe(self, ctx: object, key: object, status: int, headers: object) -> object:
+            del ctx, key
+            order.append("after")
+            seen["status"] = status
+            seen["headers"] = {str(name).lower(): value for name, value in headers.items()}
+            return None
+
+    class _Held:
+        def __init__(self) -> None:
+            self.ref = SecretRef(SecretRefId(uuid4()))
+
+        async def current_token(self, ctx: object, account_id: object, kind: object) -> object:
+            del ctx
+            return XTokenRecord(
+                id=XTokenId(uuid4()), account_id=account_id, kind=kind,
+                access_ref=XSecretRef(self.ref.uri()),
+            )
+
+        async def get_account(self, ctx: object, account_id: object) -> XAccountRecord:
+            del ctx
+            return XAccountRecord(id=account_id, x_app_id=app)
+
+    body = {"data": {
+        "id": "42", "username": "made_up", "name": "Made Up",
+        "public_metrics": {
+            "followers_count": 1, "following_count": 1, "listed_count": 0, "post_count": 1,
+        },
+    }}
+    http = _Http(_json(200, body, {
+        "x-rate-limit-limit": "100",
+        "x-rate-limit-remaining": "99",
+        "x-rate-limit-reset": "1893456000",
+    }))
+    from kazsocial.modules.networks.x.adapters.client_xdk import XdkApiClient
+
+    client = XdkApiClient({
+        "http": http, "secrets": _Secrets(), "accounts": _Held(), "rate_limit": _Limiter(),
+    })
+    asyncio.run(client.get_user(_ctx(), account, XUserRef("42")))
+    assert order == ["before", "after"]
+    assert seen["sent_before"] == 0
+    assert seen["key"].app_id == app and seen["key"].operation_id  # type: ignore[attr-defined]
+    assert seen["status"] == 200
+    assert seen["headers"]["x-rate-limit-remaining"] == "99"  # type: ignore[index]
+
+    http.sent.clear()
+    order.clear()
+    blocked = XdkApiClient({
+        "http": http, "secrets": _Secrets(), "accounts": _Held(),
+        "rate_limit": _Limiter(refuse=True),
+    })
+    with pytest.raises(RefusedBeforeEffect):
+        asyncio.run(blocked.get_user(_ctx(), account, XUserRef("42")))
+    assert http.sent == [] and order == ["before"]
