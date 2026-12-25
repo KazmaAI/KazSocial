@@ -22,6 +22,22 @@ OPTIONS: tuple[Option, ...] = (
                'The endpoint is not known to be on the organisation machine, so this provider is outside.'),
     ),
     Option(
+        'model.provider.openai_compatible.complete',
+        _M,
+        B('OpenAI-compatible chat', 'المحادثة عبر خدمة متوافقة مع OpenAI'),
+        'py:kazsocial.modules.models.adapters.openai_compatible:OpenAICompatibleProvider.complete',
+        status=Status.WIRED,
+        notes='One method of its provider; the provider as a whole is not wired.',
+    ),
+    Option(
+        'model.provider.openai_compatible.embed',
+        _M,
+        B('OpenAI-compatible embeddings', 'التمثيلات المتجهية عبر خدمة متوافقة مع OpenAI'),
+        'py:kazsocial.modules.models.adapters.openai_compatible:OpenAICompatibleProvider.embed',
+        status=Status.WIRED,
+        notes='One method of its provider; the provider as a whole is not wired.',
+    ),
+    Option(
         'model.provider.openai',
         _M,
         B('OpenAI', 'نماذج OpenAI'),
@@ -55,12 +71,36 @@ OPTIONS: tuple[Option, ...] = (
                'token counting and Message Batches.'),
     ),
     Option(
+        'model.provider.anthropic.complete',
+        _M,
+        B('Anthropic Claude chat', 'المحادثة مع Claude'),
+        'py:kazsocial.modules.models.adapters.anthropic:AnthropicProvider.complete',
+        status=Status.WIRED,
+        notes='One method of its provider; the provider as a whole is not wired.',
+    ),
+    Option(
         'model.provider.google_gemini',
         _M,
         B('Google Gemini API', 'واجهة Gemini من Google'),
         'py:kazsocial.modules.models.adapters.google_gemini:GeminiProvider',
         notes=('The Gemini API (generativelanguage.googleapis.com): generateContent and its stream, '
                'embedContent, Imagen, context caching and batch mode.'),
+    ),
+    Option(
+        'model.provider.google_gemini.complete',
+        _M,
+        B('Gemini chat', 'المحادثة مع Gemini'),
+        'py:kazsocial.modules.models.adapters.google_gemini:GeminiProvider.complete',
+        status=Status.WIRED,
+        notes='One method of its provider; the provider as a whole is not wired.',
+    ),
+    Option(
+        'model.provider.google_gemini.embed',
+        _M,
+        B('Gemini embeddings', 'التمثيلات المتجهية من Gemini'),
+        'py:kazsocial.modules.models.adapters.google_gemini:GeminiProvider.embed',
+        status=Status.WIRED,
+        notes='One method of its provider; the provider as a whole is not wired.',
     ),
     Option(
         'model.provider.google_vertex',
@@ -329,6 +369,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Model settings and usage in Postgres', 'إعدادات النماذج واستهلاكها في Postgres'),
         'py:kazsocial.modules.models.adapters.store:PostgresModelStore',
+        status=Status.WIRED,
         notes=("model_providers, model_routes, model_usage and model_budgets, through the platform's "
                'DatabasePort (kazsocial.modules.storage.ports), under row security.'),
     ),
@@ -337,6 +378,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Routed chat completions', 'إكمال المحادثة الموجَّه'),
         'py:kazsocial.modules.models.services.model_gateway:ModelGateway.complete',
+        status=Status.WIRED,
         requires=('model.routing', 'model.budgets', 'model.accounting'),
     ),
     Option(
@@ -356,6 +398,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Routed embeddings', 'التمثيلات المتجهية الموجَّهة'),
         'py:kazsocial.modules.models.services.model_gateway:ModelGateway.embed',
+        status=Status.WIRED,
     ),
     Option(
         'model.gateway.rerank',
@@ -386,12 +429,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Model routing per tenant', 'توجيه النماذج لكل جهة'),
         'py:kazsocial.modules.models.services.model_gateway:ModelGateway.resolve_route',
+        status=Status.WIRED,
     ),
     Option(
         'model.routing.fallbacks',
         _M,
         B('Model fallbacks', 'النماذج البديلة'),
         'py:kazsocial.modules.models.services.model_gateway:ModelGateway.call_with_fallbacks',
+        status=Status.WIRED,
         requires=('model.routing', 'model.routing.fallback_notice'),
     ),
     Option(
@@ -399,6 +444,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Fallback notice', 'التنبيه عند استخدام البديل'),
         'py:kazsocial.modules.models.services.model_gateway:ModelGateway.notify_fallback',
+        status=Status.WIRED,
     ),
     Option(
         'model.routing.test',
@@ -442,6 +488,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Retry policy', 'سياسة إعادة المحاولة'),
         'py:kazsocial.modules.models.services.model_gateway:ModelGateway.retry_policy',
+        status=Status.WIRED,
     ),
     Option(
         'model.circuit_breaker',
@@ -460,6 +507,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Model budgets per tenant', 'ميزانيات النماذج لكل جهة'),
         'py:kazsocial.modules.models.services.model_gateway:ModelGateway.reserve_budget',
+        status=Status.WIRED,
         notes="Port from Kazma's x_api/ai_budget.py (daily spend reservations).",
     ),
     Option(
@@ -467,18 +515,21 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Model prices', 'أسعار النماذج'),
         'py:kazsocial.modules.models.services.model_gateway:ModelGateway.price',
+        status=Status.WIRED,
     ),
     Option(
         'model.accounting',
         _M,
         B('Token accounting', 'محاسبة الرموز'),
         'py:kazsocial.modules.models.services.model_gateway:ModelGateway.settle',
+        status=Status.WIRED,
     ),
     Option(
         'model.usage_report',
         _M,
         B('Model usage report', 'تقرير استهلاك النماذج'),
         'py:kazsocial.modules.models.services.model_gateway:ModelGateway.usage_report',
+        status=Status.WIRED,
     ),
     Option(
         'model.role.drafting',

@@ -6,6 +6,7 @@ networks lives in conversations. This module stores no copy of it.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import NoReturn
 
 from kazsocial.kernel.context import Context
@@ -86,9 +87,14 @@ FLOORS = (
         "The token is used once and expires within a year. Not available on Instagram."),
 )
 
-INTAKE = "polling"
+INTAKE = "webhook"
 
+#: Policy overview, read 25 December 2026: 24 hours. A Click-to-Messenger first
+#: message may get 7 days; the module keeps the shorter window.
+STANDARD_WINDOW = timedelta(hours=24)
+
+#: Messenger has no public reply: an answer is a private send.
 ACTION_METHODS = (
-    ("conversations.reply", "reply", "in_reply_to"),
-    ("conversations.send_private", "send_private", "person"),
+    ("conversations.send_private", "send_private", "conversation"),
 )
+SEND_ACTIONS = tuple(item[0] for item in ACTION_METHODS)

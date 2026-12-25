@@ -631,7 +631,12 @@ async def _stand_in_template(ctx: object, account_id: object, template_id: objec
     return None if template_id == UNAVAILABLE_TEMPLATE else TemplateName("harbour_template", "en")
 
 
-#: The runtime's services a network may declare in ``runtime_needs``, stood in.
+async def _stand_in_bytes(ctx: object, key: object) -> bytes:
+    del ctx, key
+    return b"harbour"
+
+
+#: The runtime's services a network or channel may declare in ``runtime_needs``, stood in.
 #: ``tests/test_round5_check.py`` holds it to what the composition lends.
 _LENT = {
     "store": {
@@ -641,6 +646,7 @@ _LENT = {
     },
     "journal": {"get": _stand_in_none},
     "flows": {"runs_for_interaction": _stand_in_empty},
+    "objects": {"get": _stand_in_bytes},
 }
 
 

@@ -6,12 +6,14 @@ networks lives in conversations. This module stores no copy of it.
 
 from __future__ import annotations
 
+from types import MappingProxyType
 from typing import NoReturn
 
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import not_wired
 from kazsocial.kernel.i18n import Bilingual as B
 from kazsocial.kernel.registry import Declaration
+from kazsocial.modules.conversations.ports import EventEffect
 
 
 async def on_network_deletion(
@@ -40,6 +42,19 @@ INTERACTION_KINDS = (
         B("A call from the person",
           "مكالمة من الشخص")),
 )
+
+#: Events, not messages. A revoke arrives only for numbers shared with the
+#: WhatsApp Business app (webhooks/reference/messages/revoke). "stop" and
+#: "resume" are the marketing preference (webhooks/reference/user_preferences).
+#: Read 25 December 2026. A stop here blocks every send until the person writes:
+#: stricter than "marketing only".
+EVENT_EFFECTS = MappingProxyType({
+    "whatsapp.delivery_failed": EventEffect.DELIVERY_FAILED,
+    "whatsapp.revoke": EventEffect.DELETES,
+    "whatsapp.marketing_stop": EventEffect.BLOCKS,
+    "whatsapp.marketing_resume": EventEffect.UNBLOCKS,
+})
+UNBLOCKING_KINDS = frozenset({"whatsapp.message", "whatsapp.call"})
 
 ACTION_KINDS = (
     Declaration(
@@ -117,9 +132,9 @@ FLOORS = (
         "law enforcement, the military and intelligence are prohibited."),
 )
 
-INTAKE = "polling"
+INTAKE = "webhook"
 
+#: WhatsApp has no public reply, so no public action is bound.
 ACTION_METHODS = (
-    ("conversations.reply", "reply", "in_reply_to"),
     ("conversations.send_private", "send_private", "person"),
 )

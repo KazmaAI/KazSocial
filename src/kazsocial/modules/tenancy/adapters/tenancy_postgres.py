@@ -3,10 +3,13 @@ settings."""
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import re
+import secrets
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from kazsocial.kernel.context import Actor, ActorKind, Context
@@ -26,6 +29,7 @@ from kazsocial.modules.tenancy.ports import (
     DomainStatus,
     Invitation,
     InvitationId,
+    InvitationKind,
     InvitationRequest,
     InvitationStatus,
     JoinPolicy,
@@ -94,6 +98,37 @@ def _workspace(row: Mapping[str, object]) -> Workspace:
         id=WorkspaceId(row["id"]), name=str(row["name_en"]), name_ar=str(row["name_ar"]),
         org_unit_id=row["org_unit_id"], status=WorkspaceStatus(row["status"]),
     )
+
+
+_INVITATION_COLUMNS = (
+    "id, kind, role_keys, invited_by, expires_at, email, workspace_id, uses_left, "
+    "case when status = 'pending' and expires_at <= now() then 'expired' else status end "
+    "as status"
+)
+#: The longest an invitation stays open, and the most uses a link has.
+_LONGEST_INVITATION = timedelta(days=30)
+_MOST_USES = 1000
+
+
+def _invitation(row: Mapping[str, object]) -> Invitation:
+    return Invitation(
+        id=InvitationId(row["id"]), kind=InvitationKind(row["kind"]),
+        role_keys=tuple(row["role_keys"]), invited_by=row["invited_by"],
+        expires_at=row["expires_at"], status=InvitationStatus(row["status"]),
+        email=row["email"], workspace_id=row["workspace_id"], uses_left=int(row["uses_left"]),
+    )
+
+
+def _digest(token: str) -> bytes:
+    return hashlib.sha256(token.encode("ascii")).digest()
+
+
+def _tenant_of(token: str) -> TenantId | None:
+    """The organisation a token names, as ``<32 hex>.<secret>``; None when it is no token."""
+    head, dot, secret = token.partition(".")
+    if not (dot and secret and token.isascii() and re.fullmatch(r"[0-9a-f]{32}", head)):
+        return None
+    return TenantId(UUID(head))
 
 
 def _limit(page: PageRequest) -> int:
@@ -358,9 +393,9 @@ class PostgresOrgStore(Adapter, OrgStore):
 class PostgresMemberStore(Adapter, MemberStore):
     """Members, invitations (token digests only) and join requests, in members and invitations.
 
-    Members are added, read, listed, suspended, reactivated and removed, each
-    change by a member who holds the permission, and audited. The invitations
-    and join requests raise ``NotWired``.
+    Members are added, read, listed, changed, suspended, reactivated and
+    removed, and invited, each change by a member who holds the permission, and
+    audited. The join requests raise ``NotWired``.
     """
 
     option_id = "tenancy.store.members"
@@ -442,7 +477,30 @@ class PostgresMemberStore(Adapter, MemberStore):
         return _page(found, page)
 
     async def update_member(self, ctx: Context, member_id: MemberId, changes: Mapping[str, object]) -> Member:
-        self._not_wired()
+        """``display_name``, ``kind`` and ``org_unit_id``, by a member with ``member.manage``."""
+        actor = acting_member(ctx, "member.manage")
+        if not changes or set(changes) - {"display_name", "kind", "org_unit_id"}:
+            raise ConfigError(
+                "Only the name, kind and unit change here. يتغير هنا الاسم والنوع والوحدة فقط."
+            )
+        name = changes.get("display_name")
+        if "display_name" in changes:
+            name = str(name or "").strip()
+            if not name:
+                raise ConfigError("A member needs a name. العضو يحتاج اسمًا.")
+        kind = MemberKind(changes["kind"]).value if "kind" in changes else None
+
+        async def work(session):
+            await session.execute(
+                "select kazsocial_update_member(%s, %s, %s, %s, %s, %s, %s, %s)",
+                (
+                    ctx.tenant_id, actor, member_id, name, kind, "org_unit_id" in changes,
+                    changes.get("org_unit_id"), ctx.trace_id,
+                ),
+            )
+
+        await change(self, ctx, "member.manage", work)
+        return await self.get_member(ctx, member_id)
 
     async def set_member_status(
         self, ctx: Context, member_id: MemberId, status: MemberStatus, reason: str
@@ -469,23 +527,134 @@ class PostgresMemberStore(Adapter, MemberStore):
     async def create_invitation(
         self, ctx: Context, request: InvitationRequest, invited_by: MemberId
     ) -> tuple[Invitation, str]:
-        self._not_wired()
+        """By the acting member, who may invite and holds every permission of the roles.
+
+        The token is ``<organisation>.<secret>``, returned once; only its digest
+        is stored. The message is not stored.
+        """
+        actor = acting_member(ctx, "member.invite")
+        if invited_by != actor:
+            raise NotPermitted("member.invite")
+        email = folded = None
+        if request.kind is InvitationKind.EMAIL:
+            if request.email is None or request.max_uses != 1:
+                raise ConfigError(
+                    "An email invitation names one address and works once. "
+                    "دعوة البريد لعنوان واحد وتعمل مرة واحدة."
+                )
+            email, folded = _address(request.email)
+        elif request.email is not None:
+            raise ConfigError("A link names no address. الرابط لا يسمي عنوانا.")
+        keys = sorted(set(request.role_keys))
+        seconds = int(request.valid_for.total_seconds())
+        if not keys or not 1 <= request.max_uses <= _MOST_USES or not (
+            0 < seconds <= _LONGEST_INVITATION.total_seconds()
+        ):
+            raise ConfigError(
+                "An invitation names a role, 1 to 1000 uses and at most 30 days. "
+                "الدعوة تسمي دورا، ومن 1 إلى 1000 استعمال، و30 يوما على الأكثر."
+            )
+        invitation = InvitationId(new_id())
+        token = f"{ctx.tenant_id.hex}.{secrets.token_urlsafe(32)}"
+
+        async def work(session):
+            return await session.fetch_value(
+                "select kazsocial_create_invitation("
+                "%s, %s, %s, %s, %s, %s, %s::text[], %s, %s, %s, %s, %s, %s)",
+                (
+                    ctx.tenant_id, actor, invitation, request.kind.value, email, folded, keys,
+                    request.workspace_id, _digest(token), seconds, request.max_uses,
+                    request.member_kind.value, ctx.trace_id,
+                ),
+            )
+
+        expires = await change(self, ctx, "member.invite", work)
+        return (
+            Invitation(
+                id=invitation, kind=request.kind, role_keys=tuple(keys),
+                invited_by=MemberId(actor), expires_at=expires, status=InvitationStatus.PENDING,
+                email=email, workspace_id=request.workspace_id, uses_left=request.max_uses,
+            ),
+            token,
+        )
 
     async def list_invitations(
         self, ctx: Context, page: PageRequest, *, status: InvitationStatus | None = None
     ) -> PageOf[Invitation]:
-        self._not_wired()
+        """One past its end reads as expired."""
+        after = _cursor(page)
+        wanted = None if status is None else status.value
+        rows = await read(
+            self, ctx,
+            f"select * from (select {_INVITATION_COLUMNS} from invitations "
+            "where tenant_id = %s) i "
+            "where (cast(%s as text) is null or status = cast(%s as text)) "
+            "and (cast(%s as uuid) is null or id > cast(%s as uuid)) order by id limit %s",
+            (ctx.tenant_id, wanted, wanted, after, after, _limit(page) + 1),
+        )
+        return _page([_invitation(row) for row in rows], page)
 
     async def set_invitation_status(
         self, ctx: Context, invitation_id: InvitationId, status: InvitationStatus
     ) -> Invitation:
-        self._not_wired()
+        """Revoke or expire one that is still pending. Accepting is ``redeem_invitation``."""
+        actor = acting_member(ctx, "member.invite")
+        if status not in (InvitationStatus.REVOKED, InvitationStatus.EXPIRED):
+            raise ConfigError("An invitation is only revoked or expired. تُلغى الدعوة أو تنتهي فقط.")
 
+        async def work(session):
+            await session.execute(
+                "select kazsocial_end_invitation(%s, %s, %s, %s, %s)",
+                (ctx.tenant_id, actor, invitation_id, status.value, ctx.trace_id),
+            )
+
+        await change(self, ctx, "member.invite", work)
+        rows = await read(
+            self, ctx,
+            f"select {_INVITATION_COLUMNS} from invitations where tenant_id = %s and id = %s",
+            (ctx.tenant_id, invitation_id),
+        )
+        if not rows:
+            raise missing()
+        return _invitation(rows[0])
+
+    @tenantless
     async def find_invitation(self, token: str) -> tuple[TenantId, Invitation] | None:
-        self._not_wired()
+        """A live invitation only. The token names its organisation, and row security
+        then limits the look to that one."""
+        tenant = _tenant_of(token)
+        if tenant is None:
+            return None
+        ctx = Context(
+            tenant_id=tenant, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="find-invitation",
+        )
+        digest = _digest(token)
+        rows = await read(
+            self, ctx,
+            f"select token_hash, {_INVITATION_COLUMNS} from invitations "
+            "where tenant_id = %s and token_hash = %s and status = 'pending' "
+            "and expires_at > now() and uses_left > 0 and invited_by is not null "
+            "and kazsocial_tenant_active(tenant_id)",
+            (tenant, digest),
+        )
+        if not rows or not hmac.compare_digest(bytes(rows[0]["token_hash"]), digest):
+            return None
+        return tenant, _invitation(rows[0])
 
     async def redeem_invitation(self, ctx: Context, invitation_id: InvitationId, user_id: UserId) -> Member:
-        self._not_wired()
+        """For the system, after ``find_invitation``: the caller has checked the token
+        and that *user_id* is the signed-in person."""
+        if ctx.actor.kind is not ActorKind.SYSTEM:
+            raise NotPermitted("member.invite")
+
+        async def work(session):
+            return await session.fetch_value(
+                "select kazsocial_redeem_invitation(%s, %s, %s, %s, %s)",
+                (ctx.tenant_id, invitation_id, new_id(), user_id, ctx.trace_id),
+            )
+
+        member = await change(self, ctx, "member.invite", work)
+        return await self.get_member(ctx, MemberId(member))
 
     async def create_join_request(
         self, ctx: Context, user_id: UserId, email: str, domain: str
