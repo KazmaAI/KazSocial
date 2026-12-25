@@ -40,6 +40,7 @@ from kazsocial.modules.profiles.services.profiles import (
 )
 from kazsocial.modules.runtime.services.registry import build_registry
 from kazsocial.modules.security.adapters.http import PinnedHttpClient
+from conftest import CheckedDrafts
 from test_personal_path import _Rules
 from test_runtime import example_names_in_the_core, example_option_collisions
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
@@ -262,7 +263,7 @@ async def _paths(
     network.config.update({
         "store": runtime.store, "api": api, "journal": runtime.journal, "flows": runtime.flows,
     })
-    runtime.flow._drafting = _Drafts(runtime.drafting)
+    runtime.flow._drafting = _Drafts(CheckedDrafts(runtime.drafting))
     await _personal(ready, personal, api, network, runtime, bluesky, model_seen)
     await _company(
         ready, company, api, network, runtime, slack, telegram_urls, member, hook_ref, bot,
