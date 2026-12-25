@@ -210,7 +210,7 @@ class PostgresPrivacyStore(Adapter, PrivacyStorePort):
                  channel, due_at))
 
         await self._run(ctx, work)
-        await self._audit(ctx, "dsr.received", "dsr", made, kind=kind.value)
+        await self._audit(ctx, "dsr.received", "dsr", made, request=kind.value)
         return made
 
     async def update_dsr(self, ctx: Context, dsr_id: DsrId, status: DsrStatus, *, outcome: str = "") -> None:

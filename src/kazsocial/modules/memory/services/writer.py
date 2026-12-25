@@ -138,8 +138,9 @@ class MemoryWriter:
 
     async def end_fact(self, ctx: Context, fact_id: FactId, reason: ChangeReason) -> None:
         """Close a fact that stopped being true, keeping the history."""
+        # The store reads the value it ends, so none is given here.
         await self._facts.end_fact(ctx, fact_id, FactChange(
-            fact_id, reason, datetime.now(timezone.utc), by=_member(ctx)))
+            fact_id, reason, datetime.now(timezone.utc), None, None, by=_member(ctx)))
 
     async def index(self, ctx: Context, items: tuple[IndexItem, ...]) -> None:
         """Add memories to the word and meaning indexes, with folded text and vectors."""
