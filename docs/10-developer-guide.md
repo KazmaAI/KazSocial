@@ -379,6 +379,8 @@ floors(ctx)
 check(ctx, proposed)
 start_connect(ctx, workspace_id, redirect_uri)
 finish_connect(ctx, state, code)
+connect_with_keys(ctx, workspace_id, keys)
+renew_token(ctx, account_id, token)
 disconnect(ctx, account_id)
 verify_webhook(headers, body)
 accept_challenge(query)
@@ -1010,7 +1012,9 @@ read it with `challenge_secret(self.config)` (from
 `kazsocial.modules.conversations.ports`), compare with `hmac.compare_digest`, and
 return None when it is empty or does not match. It is never a setting or a
 `module_config` value. A platform whose challenge is answered by signing the
-query reads `webhook_secret(self.config)` there, as `verify_webhook` does.
+query reads `webhook_secret(self.config)` there, as `verify_webhook` does; one
+that signs it in headers reads them with `challenge_headers()` from
+`kazsocial.kernel.webhooks` (names in lower case).
 
 **A challenge in the body, and words in the answer.** Declare what the
 platform needs as data on your adapter class; the core runs it. Both classes
@@ -1620,6 +1624,35 @@ clear "no problem" for every waiting floor lets the send go without a person.
 No model, a failure, a timeout, an unknown check, a version with extras (a
 template, a poll) or a waiting floor with no `check`: a person decides.
 
+### Work of your own on a schedule
+
+Put `JOBS` in `jobs.py` beside your manifest; the runtime finds it, with no
+change to the core. The check does not read this file.
+
+```text
+from kazsocial.kernel.jobs import Job, JobRun
+
+async def _tidy(ctx, run: JobRun) -> None:
+    database = run.parts.get("database")
+    if database is None:
+        return
+    ...                      # one bounded piece of work for this organisation
+    run.bookmark = "..."     # given back at the next step
+
+JOBS = (Job("place.tidy", 3600, _tidy, option_id="place.network"),)
+```
+
+- One step runs for one organisation at a time, and one worker holds it. It has
+  60 seconds. A failed step waits longer each time, to an hour. Make it safe to
+  run again.
+- With `option_id`, it runs only for organisations that have that option on.
+  With `""` it runs for every active organisation, yours or not: name one.
+- A job name is unique in the installation; a second one stops the start.
+- `run.parts` holds only the services the composition chose to give. Of use to
+  you is `database`. Your adapter, `secrets`, `http` and the runtime are not
+  there, so a job cannot call your platform. Work that must, such as asking for
+  deletions, is still the operator's to schedule.
+
 ### The effect journal, the permit, and the governor
 
 KazSocial calls `Governor.decide`, then `Governor.permit`. Only that permit
@@ -1644,6 +1677,11 @@ waits for anything after checking it (an access token, a setting, a count of
 requests) checks it again right before the request leaves. If it has ended,
 nothing has left: raise `RefusedBeforeEffect` with `reason="could_not_tell"`, and
 the reply is kept and tried again.
+
+An adapter whose own record of the platform's answer cannot be written (a
+ledger row of your module) raises `NotRecorded` from
+`kazsocial.kernel.errors`: the journal row stays started and `reconcile` is
+asked again. Never report `REFUSED` for it.
 
 An adapter sends the approved text and adds nothing to it: no signature, no
 disclosure line, no link. What a platform requires in every message belongs in
@@ -2315,7 +2353,8 @@ check. Each key your `for_check` does not supply is stood in:
 - `secrets`: every reference resolves to one made-up value. `put`, `rotate`,
   `delete`, `destroy_version`, `seal_value` and `open_value` work too, so a
   token renewal runs; a value put or rotated is what resolves afterwards.
-- `store`, `journal`, `flows`: only the calls your `runtime_needs` declares.
+- `store`, `journal`, `flows`, `objects`: only the calls your `runtime_needs`
+  declares.
   `get_account`, `get_interaction` and `get_person` answer whole records of
   their port types, on your network.
 - `http`: status 200. One `HTTP_ANSWER` answers every request the module
@@ -2574,14 +2613,34 @@ restriction, and a save with an older `last_seen` does not rename the person.
 A connection closed by withdrawn consent is never saved again: connect with a
 new id.
 
-**A token from the platform's console.** Such a platform has no connect call:
-leave both methods unwired. Put the signing secret and the access token in the
-vault (`SecretStorePort.put`). Save the account yourself, once, with
-`runtime.store.save_account(ctx, ConnectedAccount(...))`, its
-`webhook_secret_ref` set to the signing secret's id and its `external_id` to
-the id the platform sends. Keep the token's reference, never the token, in a
-table of your module, through a port of your own, and resolve it at each send.
-[examples/line](../examples/line) does this: `save_token_ref` in
+**A platform with no sign-in page** (a token from its console, a bot
+password). Leave `start_connect` and `finish_connect` unwired and wire
+`connect_with_keys` and `renew_token`. They are not abstract, so the generated
+method table in section 5 does not list them. In `connect_with_keys`, ask the
+platform that the values are good, put each secret in the vault
+(`SecretStorePort.put`), save with `save_account` and return the account; on any
+failure keep nothing. The core calls it from `AccountConnectService`
+(`kazsocial.modules.conversations.services.accounts`), which checks the
+member's right and writes the audit line:
+
+```text
+AccountConnectService(runtime.registry, runtime.store, runtime.host.open_webhook)
+    .connect_with_keys(ctx, network_id, workspace_id, keys)
+```
+
+- Name the platform's account id `keys["external_id"]`: the core refuses one
+  that is connected already.
+- The core adds `keys["verify_token"]`, a word it made. A platform that asks for
+  one is shown it once; save it as `webhook_challenge_ref`.
+- For `INTAKE = "webhook"` the core then opens the webhook address, and calls
+  your `disconnect` if it cannot. So wire `disconnect` too.
+- `renew(ctx, account_id, token=...)` of the same service calls `renew_token`.
+
+`build_runtime` does not build this service, and its HTTP routes
+(`networks/{network_id}/accounts/keys` and the others) have no handler yet:
+your application builds it. [examples/line](../examples/line) shows the other
+half, a table of your own for the token's reference (never the token), read at
+each send: `save_token_ref` in
 [its adapter](../examples/line/kazsocial_line_network/adapters/network.py).
 
 **`send_private` and a direct mention.** `conversation_external_id` is the
@@ -3530,7 +3589,7 @@ class PlaceNetwork(Adapter, NetworkPort):
 
 Each name becomes `self.config[name]`. `store` lends `save_account`,
 `get_account`, `get_person`, `get_interaction` and `template_name`; `journal` lends `get`;
-`flows` lends `runs_for_interaction`. Any other name or call stops the build.
+`flows` lends `runs_for_interaction`; `objects` lends `get`. Any other name or call stops the build.
 A value you gave in `module_config` under the same name is kept. An adapter
 that declares nothing gets nothing new.
 

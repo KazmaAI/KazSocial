@@ -25,6 +25,7 @@ The kernel checks the shape (`shape_problems` in
 | `settings.py` | settings this module owns | [src/kazsocial/modules/conversations/settings.py](../src/kazsocial/modules/conversations/settings.py) |
 | `events.py` | event types | [src/kazsocial/modules/conversations/events.py](../src/kazsocial/modules/conversations/events.py) |
 | `flags.py` | feature flags, when a flag is this module's | [src/kazsocial/modules/networks/x/flags.py](../src/kazsocial/modules/networks/x/flags.py) |
+| `jobs.py` | `JOBS`, periodic work the runtime finds (developer guide, "Work of your own on a schedule") | [src/kazsocial/modules/conversations/jobs.py](../src/kazsocial/modules/conversations/jobs.py) |
 | `adapters/` | one class per option that implements a port | [src/kazsocial/modules/effects/adapters/effects.py](../src/kazsocial/modules/effects/adapters/effects.py) |
 | `services/` | work built from ports | [src/kazsocial/modules/effects/services/service.py](../src/kazsocial/modules/effects/services/service.py) |
 | `migrations/` | `0001_name.sql` and so on | [src/kazsocial/modules/plugins/migrations/0001_plugins.sql](../src/kazsocial/modules/plugins/migrations/0001_plugins.sql) |

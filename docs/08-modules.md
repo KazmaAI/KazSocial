@@ -1853,7 +1853,11 @@ Still before wiring anything:
    `NetworkPort.fetch_new`, delete, publish and webhooks; subject
    classification and moderation classifiers; memory and knowledge;
    the HTTP API and the UI; every chat app except
-   the simulated Telegram bot; a live Telegram bot.
+   the simulated Telegram bot; a live Telegram bot. That was on 17 Dec. **On
+   25 Dec** the Telegram adapter has every `ChannelPort` method and
+   `ChannelService.connect` is written
+   ([progress-telegram-desk.md](progress-telegram-desk.md)); no test was run
+   and no call was made to Telegram, so it stays unproven.
 
    A live run needs, from the owner: an X developer app and its keys,
    the X account and its automated label, a Telegram bot token, a local

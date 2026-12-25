@@ -20,6 +20,20 @@ _TYPES = {
 }
 #: The screens, as ``ui/web/routes.js`` lists them; a test compares the two.
 PAGE_PATHS = frozenset({
+    # The second half of the staff screens.
+    "/privacy",
+    "/governance/audit-log",
+    "/members",
+    "/members/invitations",
+    "/workspaces",
+    "/settings",
+    "/settings/api-keys",
+    "/behaviour/rules",
+    "/behaviour/personas",
+    "/knowledge",
+    "/models",
+    "/channels",
+    "/network-accounts",
     # Inbox, approvals, stop all, my account.
     "/inbox", "/approvals", "/stop-all", "/me", "/me/security", "/me/chat-apps",
     "/me/notifications",
