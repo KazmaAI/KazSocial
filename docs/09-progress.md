@@ -11,7 +11,7 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 25 Dec 2026. `main` is the last version with a clean full run; the
-work since then is on `round9`, which has 5,044 tests that were not run and
+work since then is on `round9`, which has 5,063 tests that were not run and
 2,802 options. The full run of `main` is on GitHub Actions:
 4,065 tests in 32 independent parts (4,069 on Windows, which has two event
 loops to try). The catalogue is 2,710 options. Finish line (the owner,
@@ -154,7 +154,7 @@ Being built, each on its own branch:
 
 | Branch | What |
 |---|---|
-| `agent-core` | **Serious:** flows did not read a draft's "a person must look" |
+| `agent-core` | The agent's tool policies; no draft can leave unasked until they are read |
 | `x-signin` | The guide, templates and examples follow the core as it is now |
 | `knowledge-core` | **Serious:** words erased after a backup come back with a restore, unless on its list; uploaded files in backups |
 | `telegram-desk` | The composition that connects every part, and a test of the whole path |
