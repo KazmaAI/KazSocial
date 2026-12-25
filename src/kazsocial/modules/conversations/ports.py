@@ -1076,6 +1076,8 @@ class InboxFilter:
     statuses: frozenset[InboxStatus] = frozenset()
     assignee: MemberId | None = None
     label: str | None = None
+    #: Only private items, only public ones, or both.
+    private: bool | None = None
 
 
 # -- ports ----------------------------------------------------------------------
