@@ -417,6 +417,14 @@ class ModerationStorePort(Port):
         """Add or change a blocklist."""
 
     @abstractmethod
+    async def delete_policy(self, ctx: Context, policy_id: ModerationPolicyId) -> None:
+        """Remove one check policy. Results already recorded stay, without it."""
+
+    @abstractmethod
+    async def delete_blocklist(self, ctx: Context, list_id: BlocklistId) -> None:
+        """Remove one list and its words."""
+
+    @abstractmethod
     async def add_entries(self, ctx: Context, entries: tuple[BlocklistEntry, ...]) -> int:
         """Add entries; the count added."""
 

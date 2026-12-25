@@ -8,8 +8,6 @@ import { button, card, dialog, empty, failed, loading, name, notice } from "../p
 // Changes the server has no handler for yet: their buttons and forms are not shown.
 // tests/test_staff_screens_2.py fails when a handler arrives, so the line is taken out.
 const LATER = new Set([
-  "DELETE /v1/moderation/policies/{id}",
-  "DELETE /v1/blocklists/{id}",
 ]);
 
 export const offered = (key) => !LATER.has(key);

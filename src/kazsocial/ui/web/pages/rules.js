@@ -394,9 +394,11 @@ const blocklistForm = (done) => adding("rules.add_list", [
     options: choices("rules.action", ["block", "require_approval", "flag", "escalate"]) },
 ], "/v1/blocklists", (v) => v, done);
 
-function policy(p) {
+function policy(p, reload) {
   return [h("h3", null, choice("rules.stage", p.stage)),
     ...(p.rules || []).map((rule) => sentence(t("rules.check_sentence", {
       check: choice("rules.check", rule.check), what: choice("rules.action", rule.action),
-    })))];
+    }))),
+    offered("DELETE /v1/moderation/policies/{id}") && row(
+      removal(`/v1/moderation/policies/${p.id}`, reload))];
 }

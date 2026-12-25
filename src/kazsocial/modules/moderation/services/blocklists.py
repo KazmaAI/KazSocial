@@ -31,6 +31,11 @@ class BlocklistService:
         ctx.require("moderation.manage")
         return await self._store.save_blocklist(ctx, blocklist)
 
+    async def delete_list(self, ctx: Context, list_id: BlocklistId) -> None:
+        """Remove a list and its words."""
+        ctx.require("moderation.manage")
+        await self._store.delete_blocklist(ctx, list_id)
+
     async def add(self, ctx: Context, entries: tuple[BlocklistEntry, ...]) -> int:
         """Add entries, folded; the count added."""
         ctx.require("moderation.manage")

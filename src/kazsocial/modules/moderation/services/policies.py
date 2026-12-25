@@ -79,6 +79,11 @@ class ModerationPolicyService:
         ctx.require("moderation.manage")
         return await self._store.save_policy(ctx, policy)
 
+    async def delete_policy(self, ctx: Context, policy_id: ModerationPolicyId) -> None:
+        """Remove a check policy. The floors are not policies and stay."""
+        ctx.require("moderation.manage")
+        await self._store.delete_policy(ctx, policy_id)
+
     async def decide(
         self, ctx: Context, policy: ModerationPolicy, results: tuple[CheckResult, ...]
     ) -> ModerationVerdict:

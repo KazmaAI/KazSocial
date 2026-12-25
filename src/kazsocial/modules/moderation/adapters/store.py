@@ -383,6 +383,26 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
 
         return await _db(self).transaction(ctx, work)
 
+    async def delete_policy(self, ctx: Context, policy_id: ModerationPolicyId) -> None:
+        await self._delete(ctx, "delete from moderation_policies where tenant_id = %s and id = %s",
+                           policy_id, "moderation_policy")
+
+    async def delete_blocklist(self, ctx: Context, list_id: BlocklistId) -> None:
+        await self._delete(ctx, "delete from blocklists where tenant_id = %s and id = %s",
+                           list_id, "blocklist")
+
+    async def _delete(self, ctx: Context, statement: str, row_id, kind: str) -> None:
+        """One row and its audit line, or neither."""
+        async def work(session):
+            if not await session.execute(statement, (ctx.tenant_id, row_id)):
+                raise _refused("It is not stored.", "غير مسجّل.")
+            await session.fetch_value(
+                "select kazsocial_audit_append(%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s)",
+                (ctx.tenant_id, ctx.actor.kind.value, ctx.actor.id, None, f"{kind}.removed",
+                 kind, str(row_id), "{}", ctx.trace_id))
+
+        await _db(self).transaction(ctx, work)
+
     async def match_blocklists(
         self, ctx: Context, folded_text: str, external_user_id: str | None, domains: tuple[str, ...]
     ) -> tuple[BlocklistHit, ...]:

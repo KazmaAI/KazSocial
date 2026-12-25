@@ -20,7 +20,7 @@ calling it raises `NotWired`.
 | knowledge | 102 | 45 | 57 |
 | models | 107 | 27 | 80 |
 | tools | 43 | 4 | 39 |
-| moderation | 90 | 21 | 69 |
+| moderation | 92 | 23 | 69 |
 | channels | 104 | 23 | 81 |
 | notifications | 31 | 10 | 21 |
 | scheduling | 20 | 0 | 20 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 23 | 582 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2842** | **687** | **2155** |
+| **all** | **2844** | **689** | **2155** |
 
 ## core
 
@@ -919,6 +919,7 @@ calling it raises `NotWired`.
 | `moderation.blocklist.users` | Blocklist: Never reply to these accounts | قائمة حظر: حسابات لا يُرد عليها أبدًا | stub | `py:kazsocial.modules.moderation.ports:BlocklistKind.USERS` |
 | `moderation.blocklist.words` | Blocklist: Words | قائمة حظر: كلمات | stub | `py:kazsocial.modules.moderation.ports:BlocklistKind.WORDS` |
 | `moderation.blocklists` | Blocklists | قوائم الحظر | wired | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.save_list` |
+| `moderation.blocklists.delete` | Remove a word list | إزالة قائمة كلمات | wired | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.delete_list` |
 | `moderation.blocklists.edit` | Blocklist editing | تعديل قوائم الحظر | wired | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.add` |
 | `moderation.blocklists.entries` | Read a word list | قراءة قائمة كلمات | wired | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.entries` |
 | `moderation.blocklists.import` | Blocklist import | استيراد قوائم الحظر | stub | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.import_file` |
@@ -993,6 +994,7 @@ calling it raises `NotWired`.
 | `moderation.pii.presidio` | Microsoft Presidio | مكتبة Microsoft Presidio | stub | `py:kazsocial.modules.moderation.adapters.pii:PresidioPiiDetector` |
 | `moderation.policies` | Moderation policies | سياسات الإشراف | wired | `py:kazsocial.modules.moderation.services.policies:ModerationPolicyService.policy_for` |
 | `moderation.policies.decide` | Moderation verdict | حكم الإشراف | wired | `py:kazsocial.modules.moderation.services.policies:ModerationPolicyService.decide` |
+| `moderation.policies.delete` | Remove a check policy | إزالة سياسة فحص | wired | `py:kazsocial.modules.moderation.services.policies:ModerationPolicyService.delete_policy` |
 | `moderation.policies.save` | Moderation policy editing | تعديل سياسات الإشراف | wired | `py:kazsocial.modules.moderation.services.policies:ModerationPolicyService.save_policy` |
 | `moderation.provider.aws_comprehend` | Amazon Comprehend toxicity | كشف الإساءة عبر Amazon Comprehend | stub | `py:kazsocial.modules.moderation.adapters.classifiers:AwsComprehendClassifier` |
 | `moderation.provider.azure_content_safety` | Azure AI Content Safety | خدمة Azure AI Content Safety | stub | `py:kazsocial.modules.moderation.adapters.classifiers:AzureContentSafety` |
