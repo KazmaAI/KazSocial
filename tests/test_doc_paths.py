@@ -197,8 +197,8 @@ def test_the_five_guide_sentences_agree() -> None:
     assert "two backtick characters on each side" in en
     assert "علامتي backtick على كل جانب" in ar
     assert "علامتي اقتباس" not in ar
-    assert "For a channel, declare no network id." in en
-    assert "للقناة لا تعلن معرّف شبكة." in ar
+    assert "A staff channel declares no network id, no interaction kind and no floor." in en
+    assert "قناة الموظفين لا تعلن معرّف شبكة ولا نوع تفاعل ولا قاعدة." in ar
     assert "لا تعلن شيئا للقناة" not in ar
 
 

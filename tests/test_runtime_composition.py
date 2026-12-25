@@ -93,6 +93,9 @@ def test_the_runtime_binds_one_desk_per_connection() -> None:
             def channel(self, adapter):
                 return _Channel()
 
+            def streaming_channels(self):
+                return ()
+
         connection = ChannelConnection(
             id=uuid4(), kind="channel.telegram", name="desk", adapter="channel.telegram",
         )
@@ -167,6 +170,9 @@ def test_the_runtime_reads_a_stored_connection_through_the_store_reader() -> Non
         def channel(self, adapter):
             return object()
 
+        def streaming_channels(self):
+            return ()
+
     needs = _needs()
     runtime = build_runtime(RuntimeNeeds(
         database=_Database(), registries=_Registries(), modules=(), secrets=needs.secrets,
@@ -192,8 +198,8 @@ def test_the_worker_runs_the_private_text_cleanup() -> None:
         assert isinstance(runtime.maintenance, PrivateTextService)
         jobs = runtime.worker._maintenance.jobs
         assert jobs[:3] == (
-            runtime.maintenance.clear_expired_private_text, runtime.host.erase_due,
-            runtime.host.apply_content_limits,
+            runtime.maintenance.clear_expired_private_text,
+            runtime.host.apply_content_limits, runtime.host.erase_due,
         )
         assert [job.__name__ for job in jobs[3:]] == ["close_cut_off_runs"]
 

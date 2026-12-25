@@ -223,7 +223,9 @@ def _account(row: dict) -> ConnectedAccount:
         webhook_challenge_ref=row["webhook_challenge_ref"],
         address_shared=bool(row["webhook_shared"]),
         first_connection_id=row["first_connection_id"],
-        closed=row["withdrawn_at"] is not None,
+        # A withdrawal note stops the account from the moment it is written,
+        # before the row itself is closed.
+        closed=row["withdrawn_at"] is not None or bool(row.get("noted")),
     )
 
 
@@ -363,13 +365,14 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
         if noted is not None:
             await _apply_withdrawn(session, ctx, noted)
         # A copy of a closed row saves nothing: not over it, and not over the
-        # row that connected the platform account again.
+        # row that connected the platform account again. Returned, not raised:
+        # raising here would roll back the closing just applied.
         if await session.fetch_value(
             "select withdrawn_at from conv_accounts where tenant_id = %s and id = %s "
             "for no key update",
             (ctx.tenant_id, account.id),
         ) is not None:
-            raise PolicyRefused(_CLOSED, policy_id="conversations.account.closed")
+            return None
         row = await session.fetch_one(
             "insert into conv_accounts (id, tenant_id, workspace_id, network, reply_window, "
             "external_id, handle, display_name, status, connected_at, webhook_secret_ref, "
@@ -414,7 +417,10 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
         )
         return ConnectedAccountId(row["id"])
 
-    return await _db(adapter).transaction(ctx, work)
+    saved = await _db(adapter).transaction(ctx, work)
+    if saved is None:
+        raise PolicyRefused(_CLOSED, policy_id="conversations.account.closed")
+    return saved
 
 
 _SIGN_IN_REFUSED = (
@@ -908,7 +914,8 @@ async def clear_content_older_than(adapter, ctx, network: str, age: timedelta) -
 async def get_account(adapter, ctx, account_id: ConnectedAccountId) -> ConnectedAccount:
     async def work(session):
         row = await session.fetch_one(
-            "select * from conv_accounts where id = %s", (account_id,),
+            "select *, kazsocial_platform_noted(tenant_id, id, null) as noted "
+            "from conv_accounts where id = %s", (account_id,),
         )
         if row is None:
             raise _missing("account")

@@ -43,7 +43,10 @@ def test_the_organisations_own_questions_need_their_words_and_no_person() -> Non
 def test_a_typed_message_shows_the_answer_its_sources_and_the_reason() -> None:
     tried = _go(TryAnswer(_checked()).answer(_ctx_viewer(), "When does the office open?", "en"))
     assert tried.text == "The office opens at nine."
-    assert tried.sources and tried.needs_person is None
+    assert tried.sources and tried.sources[0].kind.value == "knowledge_chunk"
+    # The stand-in has no voice to read, so a person is told why, in both languages.
+    assert "voice and stances were not read" in tried.needs_person
+    assert "لم تُقرأ هوية الجهة ومواقفها" in tried.needs_person
 
 
 def test_a_run_over_cases_gives_each_its_verdict() -> None:

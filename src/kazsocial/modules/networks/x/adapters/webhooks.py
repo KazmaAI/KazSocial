@@ -103,29 +103,6 @@ _XAA = {
 }
 
 
-async def end_activity_subscriptions(activity, ctx, account_id) -> tuple[str, bool]:
-    """End this account's Activity subscriptions once, before a token is revoked.
-
-    The word is ``removed`` or ``not_removed``. The second value is true when
-    X's answer is unknown. A refusal is ``not_removed`` and not unknown.
-    Nothing is tried again, and the caller is not stopped.
-    """
-    if activity is None:
-        return "not_removed", False
-    try:
-        held = await activity.activity_subscriptions(ctx, XAccountId(account_id))
-        refs = tuple(item.id for item in held if getattr(item, "id", None) is not None)
-        if refs:
-            await activity.delete_activity_subscriptions(ctx, XAccountId(account_id), refs)
-    except DeliveryUnknown:
-        return "not_removed", True
-    except (DeliveryNotStarted, RefusedBeforeEffect):
-        return "not_removed", False
-    except Exception:
-        return "not_removed", True
-    return "removed", False
-
-
 def app_route_key(app_id: XAppId) -> str:
     """The ``network_webhook`` route key that names the organisation of an app's webhook."""
     return hashlib.sha256(f"x.app:{app_id}".encode()).hexdigest()

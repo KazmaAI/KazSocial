@@ -489,7 +489,7 @@ refused. After a release, the next expiry run updates
 
 `FloorVerdict` fields: floor_id, allowed, reason, needs_person, check.
 
-`ProposedAction` fields: action, account_id, interaction_id, person_id, text, draft_id, draft_version.
+`ProposedAction` fields: action, account_id, interaction_id, person_id, text, draft_id, draft_version, subject_id.
 
 `NetworkCapabilities` fields: network, public_replies, private_messages,
 edits, deletes, polls, quotes, public_posts, reply_window,

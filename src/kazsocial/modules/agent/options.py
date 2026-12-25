@@ -12,6 +12,48 @@ _M = "agent"
 
 OPTIONS: tuple[Option, ...] = (
     Option(
+        'agent.context.fit',
+        _M,
+        B('Whether a turn fits the window', 'هل تتسع الجولة في النافذة'),
+        'py:kazsocial.modules.agent.services.context_window:ContextWindow.fit',
+        status=Status.WIRED,
+    ),
+    Option(
+        'agent.context.cost',
+        _M,
+        B('The cost of a turn', 'تكلفة الجولة'),
+        'py:kazsocial.modules.agent.services.context_window:ContextWindow.cost',
+        status=Status.WIRED,
+    ),
+    Option(
+        'agent.injection.examine',
+        _M,
+        B('Examine text for hidden instructions', 'فحص النص عن تعليمات مخفية'),
+        'py:kazsocial.modules.agent.services.injection:InjectionScreen.examine',
+        status=Status.WIRED,
+    ),
+    Option(
+        'agent.tools.mcp_describe',
+        _M,
+        B('Describe one MCP tool', 'وصف أداة MCP'),
+        'py:kazsocial.modules.agent.services.tools:_McpTool.describe',
+        status=Status.WIRED,
+    ),
+    Option(
+        'agent.tools.mcp_invoke',
+        _M,
+        B('Call one MCP tool', 'استدعاء أداة MCP'),
+        'py:kazsocial.modules.agent.services.tools:_McpTool.invoke',
+        status=Status.WIRED,
+    ),
+    Option(
+        'agent.try.answer',
+        _M,
+        B('Try an answer without sending it', 'تجربة إجابة دون إرسالها'),
+        'py:kazsocial.modules.agent.services.trying:TryAnswer.answer',
+        status=Status.WIRED,
+    ),
+    Option(
         'agent.engine.langgraph',
         _M,
         B('LangGraph engine', 'محرك LangGraph'),
@@ -393,6 +435,13 @@ OPTIONS: tuple[Option, ...] = (
         B('Default-deny tool decisions', 'رفض الأدوات افتراضيًا'),
         'py:kazsocial.modules.agent.services.tools:ToolRegistry.decide',
         status=Status.WIRED,),
+    Option(
+        'agent.tools.approve_call',
+        _M,
+        B('Record that a person approved one tool call', 'تسجيل اعتماد شخص لاستدعاء أداة'),
+        'py:kazsocial.modules.agent.services.tools:ToolRegistry.approve',
+        status=Status.WIRED,
+    ),
     Option(
         'agent.tools.approval',
         _M,

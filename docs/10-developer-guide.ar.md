@@ -450,7 +450,7 @@ follow_checked_redirects و client_certificate و delivers_nothing. `headers` و
 
 حقول `FloorVerdict`: floor_id و allowed و reason و needs_person و check.
 
-حقول `ProposedAction`: action و account_id و interaction_id و person_id و text و draft_id و draft_version.
+حقول `ProposedAction`: action و account_id و interaction_id و person_id و text و draft_id و draft_version و subject_id.
 
 حقول `NetworkCapabilities`: network و public_replies و private_messages و
 edits و deletes و polls و quotes و public_posts و reply_window و

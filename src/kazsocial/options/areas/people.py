@@ -390,6 +390,12 @@ _LITERAL: tuple[Option, ...] = (
         _CHS + "notifications:NotificationService.escalate_unread", status=W,
     ),
     _o(
+        "notify.approval",
+        N,
+        B("Tell staff an approval moved", "إخبار الموظفين بانتقال اعتماد"),
+        _CHS + "notifications:NotificationService.tell_approval", status=W,
+    ),
+    _o(
         "notify.quiet_hours",
         N,
         B("Quiet hours per member", "فترات الهدوء لكل عضو"),

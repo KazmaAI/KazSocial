@@ -5,6 +5,7 @@ person's consents (asked for in a body, so no identifier stands in an address)."
 from __future__ import annotations
 
 import asyncio
+import logging
 
 from kazsocial.api.handlers import _need, _reads, route
 from kazsocial.api.http import ApiError, reply
@@ -17,6 +18,8 @@ from kazsocial.kernel.registry import RegistryKind, registries_at_start
 from kazsocial.modules.networks.x.ports import XApiPlan, XAppId, XAppKind, XAppRecord, XSecretRef
 from kazsocial.modules.security.ports import SecretValue
 from kazsocial.modules.tenancy.ports import PERMISSIONS
+
+logger = logging.getLogger(__name__)
 
 # --- what is still to set up -------------------------------------------------
 
@@ -69,6 +72,11 @@ async def setup_state(deps, r):
         try:
             found = await done(deps, r)
         except (NotPermitted, NotWired):
+            found = None
+        except Exception as exc:
+            # One step that cannot be answered is unknown. It does not
+            # fail the page: the member still sees the other steps.
+            logger.warning("A setup step was not answered: %s", type(exc).__name__)
             found = None
         items.append({"id": step, "done": found})
     return reply({"items": items, "next_cursor": None})

@@ -286,7 +286,11 @@ def test_a_refusal_after_the_approval_is_told_to_staff(ready, name) -> None:
         assert len(told) == 1, told
         english, arabic = told[0].split(" | ")
         assert english and any("\u0600" <= letter <= "\u06ff" for letter in arabic)
-        if name != "option_off":
+        if name == "floor":
+            assert "x.floor.engaged_first" in english and "x.floor.engaged_first" in arabic
+            assert "Reply only after the person engaged" in english
+            assert "الرد فقط بعد أن يبدأ الشخص" in arabic
+        elif name != "option_off":
             assert words in english, told
 
     run(scenario())
@@ -890,7 +894,12 @@ def test_every_gate_is_asked_again_after_the_wait(ready, name) -> None:
         assert world.sender.sent == [] and len(calls) == 1
         assert ended.status.value == "refused"
         (told,) = await _told(world, ended.id)
-        assert words in told, told
+        if name == "floor":
+            assert "x.floor.engaged_first" in told
+            assert "Reply only after the person engaged" in told
+            assert "الرد فقط بعد أن يبدأ الشخص" in told
+        else:
+            assert words in told, told
 
     run(scenario())
 

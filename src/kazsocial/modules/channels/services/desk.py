@@ -180,7 +180,11 @@ _CARDS_TO_CLOSE = (
     "and m.kind = 'card' and m.direction = 'outbound' and m.external_message_id is not null "
     "where c.tenant_id = %s and l.connection_id = %s and c.closed_shown_at is null "
     "and c.status in ('pending', 'void') "
-    "and kazsocial_request_closing(c.tenant_id, c.approval_request_id, c.member_id) is not null"
+    "and kazsocial_request_closing(c.tenant_id, c.approval_request_id, c.member_id) is not null "
+    # A clean-up already replaces this card once. A second edit would say
+    # the same thing again.
+    "and not exists (select 1 from channel_card_cleanups k "
+    "where k.tenant_id = m.tenant_id and k.message_id = m.id)"
 )
 _EDIT_REPLACED = (
     "This draft was edited. This card is closed. "

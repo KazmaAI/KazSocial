@@ -322,9 +322,9 @@ def test_slack_1_and_3_a_staff_channel_declares_no_floors(
         assert any("a staff channel declares a floor" in item for item in found), found
 
     said = {
-        "en": ("A staff channel declares no floors (section 5).",
+        "en": ("A staff channel declares no network id, no interaction kind and no floor (section 5).",
                "A staff channel declares no network id, no interaction kind and no floor."),
-        "ar": ("قناة الموظفين لا تعلن قواعد (القسم 5).",
+        "ar": ("قناة الموظفين لا تعلن معرّف شبكة ولا نوع تفاعل ولا قاعدة (القسم 5).",
                "قناة الموظفين لا تعلن معرّف شبكة ولا نوع تفاعل ولا قاعدة."),
     }
     for language, sentences in said.items():

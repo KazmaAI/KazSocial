@@ -98,6 +98,16 @@ def _told(flow: Flow) -> dict:
             "trigger": flow.trigger_id, "policy": flow.approval_policy_id}
 
 
+_FLOW_ROWS = (
+    ("approval_policy_id",
+     "The approval policy is not stored. سياسة الاعتماد غير مسجّلة."),
+    ("person_id", "The person is not stored. الشخص غير مسجّل."),
+    ("circuit_id", "The circuit is not stored. الدائرة غير مسجّلة."),
+    ("workspace_id", "The workspace is not stored. مساحة العمل غير مسجّلة."),
+    ("created_by", "The member is not stored. العضو غير مسجّل."),
+)
+
+
 async def _write_flow(adapter, ctx, work):
     try:
         return await _db(adapter).transaction(ctx, work)

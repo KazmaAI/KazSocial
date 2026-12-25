@@ -124,6 +124,9 @@ class Host:
         held = nullcontext() if database is None else database
         async with held:
             account = await self._conversations.get_account(ctx, account_id)
+            # A withdrawal note closes the account before the row is updated.
+            if getattr(account, "closed", False):
+                return 0
             mode = self._guard(str(account.network))
             if not await self._operational(ctx, account):
                 return 0
