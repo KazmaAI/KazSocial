@@ -31,7 +31,7 @@ calling it raises `NotWired`.
 | audit | 22 | 10 | 12 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
-| ui | 191 | 32 | 159 |
+| ui | 191 | 35 | 156 |
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 87 | 4 | 83 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 23 | 582 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2843** | **686** | **2157** |
+| **all** | **2843** | **689** | **2154** |
 
 ## core
 
@@ -1548,7 +1548,7 @@ calling it raises `NotWired`.
 | `ui.page.approval_policies` | Approval policies | سياسات الاعتماد | stub | `py:kazsocial.ui.pages:Pages.approval_policies` |
 | `ui.page.approvals` | Approvals queue | قائمة الاعتمادات | wired | `py:kazsocial.ui.pages:Pages.approvals` |
 | `ui.page.approved_answers` | Approved answers | الإجابات المعتمدة | stub | `py:kazsocial.ui.pages:Pages.approved_answers` |
-| `ui.page.audience` | Audience | الجمهور | stub | `py:kazsocial.ui.pages:Pages.audience` |
+| `ui.page.audience` | Audience | الجمهور | wired | `py:kazsocial.ui.pages:Pages.audience` |
 | `ui.page.audit_log` | Audit log | سجل التدقيق | wired | `py:kazsocial.ui.pages:Pages.audit_log` |
 | `ui.page.backups` | Backups and restore drills | النسخ الاحتياطية وتجارب الاستعادة | stub | `py:kazsocial.ui.pages:Pages.backups` |
 | `ui.page.behaviour_rules` | Escalation, quiet hours and blackouts | التصعيد وفترات الهدوء وحظر النشر | wired | `py:kazsocial.ui.pages:Pages.behaviour_rules` |
@@ -1595,7 +1595,7 @@ calling it raises `NotWired`.
 | `ui.page.media_library` | Media library | مكتبة الوسائط | stub | `py:kazsocial.ui.pages:Pages.media_library` |
 | `ui.page.member` | Member | العضو | stub | `py:kazsocial.ui.pages:Pages.member` |
 | `ui.page.members` | Members | الأعضاء | wired | `py:kazsocial.ui.pages:Pages.members` |
-| `ui.page.memory` | Memory | الذاكرة | stub | `py:kazsocial.ui.pages:Pages.memory` |
+| `ui.page.memory` | Memory | الذاكرة | wired | `py:kazsocial.ui.pages:Pages.memory` |
 | `ui.page.memory_duplicates` | Possible duplicates | التكرارات المحتملة | stub | `py:kazsocial.ui.pages:Pages.memory_duplicates` |
 | `ui.page.models` | Models | النماذج | wired | `py:kazsocial.ui.pages:Pages.models` |
 | `ui.page.moderation` | Moderation | الإشراف | stub | `py:kazsocial.ui.pages:Pages.moderation` |
@@ -1625,7 +1625,7 @@ calling it raises `NotWired`.
 | `ui.page.org_structure` | Organisation structure | الهيكل التنظيمي | stub | `py:kazsocial.ui.pages:Pages.org_structure` |
 | `ui.page.outbox` | Chat outbox | صندوق صادر المحادثات | stub | `py:kazsocial.ui.pages:Pages.outbox` |
 | `ui.page.outcomes` | Unknown outcomes | النتائج غير المعروفة | stub | `py:kazsocial.ui.pages:Pages.outcomes` |
-| `ui.page.person` | Person profile | ملف الشخص | stub | `py:kazsocial.ui.pages:Pages.person` |
+| `ui.page.person` | Person profile | ملف الشخص | wired | `py:kazsocial.ui.pages:Pages.person` |
 | `ui.page.personas` | Personas and voice | الشخصيات والنبرة | wired | `py:kazsocial.ui.pages:Pages.personas` |
 | `ui.page.plugins` | Plugins | الإضافات | stub | `py:kazsocial.ui.pages:Pages.plugins` |
 | `ui.page.privacy` | Privacy centre | مركز الخصوصية | wired | `py:kazsocial.ui.pages:Pages.privacy` |

@@ -1039,8 +1039,8 @@ _FROM_CODE: tuple[Option, ...] = (
     ),
     _o("ui.page.inbox", UI, B("Inbox", "صندوق الوارد"), "py:kazsocial.ui.pages:Pages.inbox"),
     _o("ui.page.conversation", UI, B("Conversation", "المحادثة"), "py:kazsocial.ui.pages:Pages.conversation"),
-    _o("ui.page.audience", UI, B("Audience", "الجمهور"), "py:kazsocial.ui.pages:Pages.audience"),
-    _o("ui.page.person", UI, B("Person profile", "ملف الشخص"), "py:kazsocial.ui.pages:Pages.person"),
+    _o("ui.page.audience", UI, B("Audience", "الجمهور"), "py:kazsocial.ui.pages:Pages.audience", status=W),
+    _o("ui.page.person", UI, B("Person profile", "ملف الشخص"), "py:kazsocial.ui.pages:Pages.person", status=W),
     _o("ui.page.monitors", UI, B("Monitors", "قواعد الرصد"), "py:kazsocial.ui.pages:Pages.monitors"),
     _o("ui.page.lists", UI, B("X lists", "قوائم إكس"), "py:kazsocial.ui.pages:Pages.lists"),
     _o(
@@ -1051,7 +1051,7 @@ _FROM_CODE: tuple[Option, ...] = (
     ),
     _o("ui.page.analytics", UI, B("Analytics", "التحليلات"), "py:kazsocial.ui.pages:Pages.analytics"),
     _o("ui.page.reports", UI, B("Reports", "التقارير"), "py:kazsocial.ui.pages:Pages.reports"),
-    _o("ui.page.memory", UI, B("Memory", "الذاكرة"), "py:kazsocial.ui.pages:Pages.memory"),
+    _o("ui.page.memory", UI, B("Memory", "الذاكرة"), "py:kazsocial.ui.pages:Pages.memory", status=W),
     _o("ui.page.knowledge", UI, B("Knowledge", "المعرفة"), "py:kazsocial.ui.pages:Pages.knowledge", status=W),
     _o(
         "ui.page.approved_answers",
