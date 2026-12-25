@@ -423,9 +423,27 @@ class PostgresKnowledgeStore(Adapter, KnowledgeStorePort, KnowledgeIndexPort, Er
 
         return await self._run(ctx, work)
 
-    async def delete_document(self, ctx: Context, document_id: DocumentId) -> None:
+    async def document_stamp(self, ctx: Context, document_id: DocumentId) -> datetime:
+        async def work(session):
+            return (await self._document_row(session, ctx, document_id, _SEEN))["updated_at"]
+
+        return await self._run(ctx, work)
+
+    async def delete_document(
+        self, ctx: Context, document_id: DocumentId, version: datetime | None = None,
+    ) -> None:
         async def work(session):
             await self._document_row(session, ctx, document_id, _OWNED)
+            if version is not None and version != await session.fetch_value(
+                "select updated_at from kb_documents where tenant_id = %s and id = %s for update",
+                (ctx.tenant_id, document_id),
+            ):
+                raise RefusedBeforeEffect(
+                    "It changed since you read it. تغيّر بعد أن قرأته.", reason="version")
+            await session.execute(
+                "select kazsocial_audit_append(%s, %s, %s, %s, %s, %s, %s, '{}'::jsonb, %s)",
+                (ctx.tenant_id, ctx.actor.kind.value, ctx.actor.id, ctx.workspace_id,
+                 "knowledge.document.removed", "kb_document", str(document_id), ctx.trace_id))
             # Versions, chunks and vectors go with it, by their foreign keys.
             await session.execute(
                 "delete from kb_documents where tenant_id = %s and id = %s", (ctx.tenant_id, document_id))

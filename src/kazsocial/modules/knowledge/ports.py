@@ -436,7 +436,13 @@ class KnowledgeStorePort(Port):
         """The chunks of one version, in order."""
 
     @abstractmethod
-    async def delete_document(self, ctx: Context, document_id: DocumentId) -> None:
+    async def document_stamp(self, ctx: Context, document_id: DocumentId) -> datetime:
+        """When the document last changed, to name in a change."""
+
+    @abstractmethod
+    async def delete_document(
+        self, ctx: Context, document_id: DocumentId, version: datetime | None = None
+    ) -> None:
         """Delete a document, its versions and its chunks (retention, erasure)."""
 
     @abstractmethod

@@ -81,7 +81,12 @@ class InMemoryKnowledgeStore(Adapter, KnowledgeStorePort, KnowledgeIndexPort):
     async def chunks(self, ctx: Context, version_id: DocumentVersionId) -> tuple[Chunk, ...]:
         self._not_wired()
 
-    async def delete_document(self, ctx: Context, document_id: DocumentId) -> None:
+    async def document_stamp(self, ctx: Context, document_id: DocumentId) -> datetime:
+        self._not_wired()
+
+    async def delete_document(
+        self, ctx: Context, document_id: DocumentId, version: datetime | None = None,
+    ) -> None:
         self._not_wired()
 
     async def files_to_remove(self, ctx: Context, limit: int) -> tuple[str, ...]:

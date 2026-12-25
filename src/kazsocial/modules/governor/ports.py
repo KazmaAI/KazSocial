@@ -679,7 +679,13 @@ class PolicyStorePort(Port):
         """Every subject policy."""
 
     @abstractmethod
-    async def save_subject_policy(self, ctx: Context, policy: SubjectPolicy) -> SubjectPolicyId:
+    async def subject_policy_versions(self, ctx: Context) -> dict[SubjectPolicyId, datetime]:
+        """``id -> updated_at`` of every subject policy."""
+
+    @abstractmethod
+    async def save_subject_policy(
+        self, ctx: Context, policy: SubjectPolicy, version: datetime | None = None
+    ) -> SubjectPolicyId:
         """Add or change a subject policy."""
 
     @abstractmethod

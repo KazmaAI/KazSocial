@@ -41,6 +41,11 @@ class BlocklistService:
         ctx.require("moderation.manage")
         return await self._store.remove_entries(ctx, list_id, values)
 
+    async def entries(self, ctx: Context, list_id: BlocklistId) -> tuple[str, ...]:
+        """The words of one list, as they were typed."""
+        ctx.require("moderation.view")
+        return await self._store.entries(ctx, list_id)
+
     async def import_file(self, ctx: Context, list_id: BlocklistId, file: MediaRef) -> int:
         """Import entries from a CSV or text file; the count added."""
         not_wired("moderation.blocklists.import")
