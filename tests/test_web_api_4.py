@@ -179,3 +179,13 @@ def test_setting_up_shows_unknown_where_a_part_is_missing() -> None:
         assert status == 200 and {step["done"] for step in body["items"]} == {None}
 
     run(scenario())
+
+
+def test_x_is_x_under_the_id_its_accounts_carry() -> None:
+    async def scenario() -> None:
+        status, _, body = await _call(
+            _app(account_connect=object()), "POST", "/v1/networks/x.network/accounts/keys",
+            {"workspace_id": str(uuid4()), "keys": {"token": "made up"}}, headers=_key(5))
+        assert (status, body["code"]) == (409, "use_sign_in")
+
+    run(scenario())

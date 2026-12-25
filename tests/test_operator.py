@@ -539,3 +539,42 @@ def test_words_are_counted_in_the_networks_units_and_else_as_utf16() -> None:
 class _Accounts:
     async def get_account(self, ctx, account_id):
         return SimpleNamespace(id=account_id, network="made.up")
+
+
+def test_signing_in_with_x_asks_to_reply_and_a_given_app_may_be_looked_up() -> None:
+    from kazsocial.modules.networks.x.adapters.network import XNetwork
+    from kazsocial.modules.networks.x.services.accounts import XAccountService
+
+    asked = []
+
+    class _Auth:
+        async def oauth2_authorize(self, ctx, app_id, redirect_uri, scopes):
+            asked.append((app_id, scopes))
+            return SimpleNamespace(authorize_url="u", state="s", expires_at=None)
+
+    service = XAccountService(_Auth(), None, None, None, None, None, None)
+    app = uuid4()
+
+    async def the_app(ctx):
+        return app
+
+    adapter = XNetwork({"signin": service, "app_id": the_app})
+    run(adapter.start_connect(_ctx(), uuid4(), "https://a.example/back"))
+    assert asked == [(app, frozenset({"tweet.write", "dm.read", "dm.write"}))]
+
+
+def test_the_operators_x_app_is_recorded_for_the_sign_in() -> None:
+    from kazsocial.modules.networks.x.ports import XApiPlan, XAppKind, XAppRecord
+    from kazsocial.modules.networks.x.services.accounts import XAccountService
+
+    saved = []
+
+    class _Records:
+        async def save_app(self, ctx, app):
+            saved.append(app)
+
+    app = XAppRecord(
+        id=uuid4(), kind=XAppKind.OWN, name="made up", client_id="made-up", plan=XApiPlan.FREE,
+        callback_urls=("https://a.example/v1/x-accounts/callback",))
+    service = XAccountService(None, None, _Records(), None, None, None, None)
+    assert run(service.register_own_app(_ctx(), app)) == app.id and saved == [app]
