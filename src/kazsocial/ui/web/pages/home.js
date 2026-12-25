@@ -51,7 +51,7 @@ export function home() {
 
   // The person's own first: it needs no right beyond being a member.
   const links = part(t("home.setup_mine"), () => read("/v1/me/channel-links"), (found) => lines(
-    found.items.length ? [] : [line(t("home.no_chat_link"), "/me/chat-apps", t("home.link_chat"))],
+    found.items.some((i) => i.status === "active") ? [] : [line(t("home.no_chat_link"), "/me/chat-apps", t("home.link_chat"))],
     t("home.all_set")));
 
   const accounts = part(t("home.setup_accounts"), () => read("/v1/x-accounts"), (found) => lines(
