@@ -82,57 +82,14 @@ keys page and the Google Cloud Service Specific Terms, section 44.
 `_moderation` still passes `UrlhausLinks({})`, so every link asks a person.
 It must pass instead:
 
-    web_risk = GoogleWebRiskLinks({"http": http, "secrets": vault, "settings": settings, "database": database})
+    web_risk = GoogleWebRiskLinks(
+        {"http": http, "secrets": vault, "settings": settings, "database": database})
     links = BuiltInLinks({"store": store, "documents": knowledge_store, "outside": web_risk})
     DraftModeration((model,), PatternPiiDetector({}), links, store, rules)
 
 `knowledge_store` is the `PostgresKnowledgeStore`; `settings` is the
 `profiles.settings.read` reader made with `module_id="moderation"`. Without `documents` every
 link the agent writes asks; without `outside` Google is never asked.
-
-## Second task (25 December 2026): what was added
-
-- **The bound of turns** has its own check, `turn_limit` ("Many answers to one
-  sender" / "ردود كثيرة على مرسل واحد"), apart from "Automated account".
-  Messages still waiting for an answer count too, all but the next one.
-  `ThreadService.allow_turns` (`conversations.thread.allow_turns`,
-  `mention.manage`, audited) lets one conversation go on: the count starts
-  again from now for it, so after ten more it asks again. A message already
-  held stays with the person. Migration `conversations/0060_turns`.
-- A bot-count **read that fails now keeps the message for later**; before, it
-  held the message for a person for good. A detector that fails still asks.
-- **Web Risk:** the setting is gone. `WebRiskService` (`state`, `set_key`,
-  `turn_off`) is the one way in; the key goes to the vault once, the reference
-  to `moderation_link_keys` (`moderation/0003_link_keys`). A profile or
-  organisation that switches the option off is respected.
-- **Automated:** `ReceivedInteraction.automated` is the platform's own
-  statement and fills `conv_people.suspected_bot`, which a later message never
-  takes back. Nothing is guessed.
-- **Pictures and files:** `ReceivedInteraction.unseen_attachment`, stored in
-  `conversations/0061_unseen`. Nothing of the attachment is kept or fetched.
-  With no words the message is stored as unreadable (no flow, no model) and its
-  inbox item is escalated to a person. WhatsApp (caption read), Instagram and
-  Messenger set it; an attachment alone on the last two was dropped before.
-
-## What other owners must pass
-
-- **agent-core (`modules/flows`)**, both places in `services/loop.py` that
-  build `AgentRequest` for an interaction:
-  `instructions=UNSEEN_ATTACHMENT_FACT if interaction.unseen_attachment else ""`
-  (`conversations.ports`). **Until then a captioned picture is drafted from the
-  caption with the agent not told.**
-- **x-client (`networks/x`)**: `unseen_attachment=bool(media_keys)` for posts,
-  direct messages and webhooks, keeping a direct message with no words; ask for
-  the user field `org_only` and pass `automated=user.get("org_only") is True`.
-- **Web and command line owners:** routes and commands for `WebRiskService` and
-  `allow_turns`.
-
-## What X states about automation (read 25 December 2026)
-
-The XDK 0.19.0 `User` model and https://docs.x.com/x-api/fundamentals/data-dictionary
-have no "automated" label field. The only statement about bots is `org_only`
-("this User is an org-only bot"), left out when X cannot tell. `parody` is not
-automation. https://docs.x.com/x-api/users/get-user-by-id was read in part.
 
 ## Second task (25 December 2026): point 1 only
 
