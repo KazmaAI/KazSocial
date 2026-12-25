@@ -4,7 +4,7 @@ title_en = "Knowledge"
 title_ar = "المعرفة"
 layer = 4
 kernel = ">=0.1,<1"
-requires = ["storage", "security", "tenancy", "privacy", "models"]
+requires = ["storage", "security", "tenancy", "privacy", "models", "audit"]
 prefixes = ["knowledge."]
 table_prefixes = ["kb_", "approved_"]
 sdk_homes = ["pypdf", "docx"]

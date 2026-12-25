@@ -687,4 +687,58 @@ OPTIONS: tuple[Option, ...] = (
         'py:kazsocial.modules.models.adapters.language:ModelLanguageDetector',
         notes="The tenant's classification route (a ChatModelPort given by wiring), with structured output.",
     ),
+    Option(
+        "model.admin.versions", _M,
+        B("Model settings versions", "إصدارات إعدادات النماذج"),
+        "py:kazsocial.modules.models.services.admin:ModelAdminService.versions",
+        status=Status.WIRED,
+    ),
+    Option(
+        "model.admin.provider.add", _M,
+        B("Add a model provider", "إضافة مزوّد نماذج"),
+        "py:kazsocial.modules.models.services.admin:ModelAdminService.add_provider",
+        status=Status.WIRED,
+    ),
+    Option(
+        "model.admin.provider.change", _M,
+        B("Change a model provider", "تغيير مزوّد نماذج"),
+        "py:kazsocial.modules.models.services.admin:ModelAdminService.change_provider",
+        status=Status.WIRED,
+    ),
+    Option(
+        "model.admin.provider.remove", _M,
+        B("Remove a model provider", "حذف مزوّد نماذج"),
+        "py:kazsocial.modules.models.services.admin:ModelAdminService.remove_provider",
+        status=Status.WIRED,
+    ),
+    Option(
+        "model.admin.provider.test", _M,
+        B("Test a model provider", "اختبار مزوّد نماذج"),
+        "py:kazsocial.modules.models.services.admin:ModelAdminService.test_provider",
+        status=Status.WIRED,
+    ),
+    Option(
+        "model.admin.route.set", _M,
+        B("Choose the models of a job", "اختيار نماذج مهمة"),
+        "py:kazsocial.modules.models.services.admin:ModelAdminService.set_route",
+        status=Status.WIRED,
+    ),
+    Option(
+        "model.admin.route.remove", _M,
+        B("Remove a job's models", "حذف نماذج مهمة"),
+        "py:kazsocial.modules.models.services.admin:ModelAdminService.remove_route",
+        status=Status.WIRED,
+    ),
+    Option(
+        "model.admin.budget.save", _M,
+        B("Set a model spending limit", "ضبط حد إنفاق النماذج"),
+        "py:kazsocial.modules.models.services.admin:ModelAdminService.save_budget",
+        status=Status.WIRED,
+    ),
+    Option(
+        "model.admin.budget.remove", _M,
+        B("Remove a model spending limit", "حذف حد إنفاق النماذج"),
+        "py:kazsocial.modules.models.services.admin:ModelAdminService.remove_budget",
+        status=Status.WIRED,
+    ),
 )

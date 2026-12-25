@@ -10,10 +10,11 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from kazsocial.kernel.context import ActorKind, Context
-from kazsocial.kernel.errors import NotPermitted, not_wired
+from kazsocial.kernel.errors import NotPermitted, RefusedBeforeEffect, not_wired
 from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.ids import new_id
 from kazsocial.modules.tenancy.ports import (
+    PERMISSIONS,
     AccessDecision,
     AccessGovernancePort,
     AccessReview,
@@ -32,7 +33,6 @@ from kazsocial.modules.tenancy.ports import (
     Scope,
     ScopeKind,
 )
-from kazsocial.modules.tenancy.services.permissions import PERMISSIONS
 
 _EVERYWHERE = Scope(ScopeKind.TENANT)
 
@@ -42,6 +42,13 @@ def _me(ctx: Context, permission: str) -> Principal:
     if ctx.actor.kind is not ActorKind.MEMBER:
         raise NotPermitted(permission)
     return Principal(PrincipalKind.MEMBER, ctx.actor.id)
+
+
+def _named(version: datetime | None) -> datetime:
+    if version is None:
+        raise RefusedBeforeEffect(
+            "Name the version you are changing. حدّد الإصدار الذي تغيّره.", reason="version")
+    return version
 
 
 class AuthzService:
@@ -117,6 +124,23 @@ class AuthzService:
     ) -> Role:
         """Make a role from catalogue permissions; never one the creator does not hold."""
         return await self.roles.create_role(ctx, key, title, permissions)
+
+    async def role_version(self, ctx: Context, role_id: RoleId) -> datetime:
+        """The version a change of this role names."""
+        return await self.roles.role_version(ctx, role_id)
+
+    async def update_custom_role(
+        self, ctx: Context, role_id: RoleId, version: datetime, *, title: Bilingual | None = None,
+        permissions: frozenset[str] | None = None, description: Bilingual | None = None,
+    ) -> None:
+        """Rename an own role or change its permissions; only rights the actor holds."""
+        await self.roles.update_role(
+            ctx, role_id, title=title, permissions=permissions, description=description,
+            version=_named(version))
+
+    async def delete_custom_role(self, ctx: Context, role_id: RoleId, version: datetime) -> None:
+        """Delete an own role that nobody holds and no rule names."""
+        await self.roles.delete_role(ctx, role_id, _named(version))
 
     async def grant_role(
         self,

@@ -346,6 +346,15 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
 
         return await _db(self).transaction(ctx, work)
 
+    async def entries(self, ctx: Context, list_id: BlocklistId) -> tuple[str, ...]:
+        async def work(session):
+            return await session.fetch_all(
+                "select value from blocklist_entries where tenant_id = %s and blocklist_id = %s "
+                "order by created_at, id", (ctx.tenant_id, list_id),
+            )
+
+        return tuple(row["value"] for row in await _db(self).transaction(ctx, work))
+
     async def remove_entries(self, ctx: Context, list_id: BlocklistId, values: tuple[str, ...]) -> int:
         folded = [fold(value) for value in values]
 

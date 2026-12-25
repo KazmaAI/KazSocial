@@ -21,6 +21,7 @@ from enum import StrEnum
 from typing import ClassVar, NewType, Protocol
 from uuid import UUID
 
+from kazsocial.modules.tenancy.services.permissions import PERMISSIONS as PERMISSIONS
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.i18n import CalendarSystem, Locale, NumeralSystem
 from kazsocial.kernel.ids import MemberId, OrgUnitId, TenantId, UserId, WorkspaceId
@@ -480,8 +481,13 @@ class OrgStore(Port):
         """The organisation's workspaces."""
 
     @abstractmethod
+    async def workspace_version(self, ctx: Context, workspace_id: WorkspaceId) -> datetime:
+        """When the workspace last changed, to name in a change."""
+
+    @abstractmethod
     async def update_workspace(
-        self, ctx: Context, workspace_id: WorkspaceId, changes: Mapping[str, object]
+        self, ctx: Context, workspace_id: WorkspaceId,
+        changes: Mapping[str, object], version: datetime | None = None
     ) -> Workspace:
         """Rename a workspace or move it to another unit."""
 
@@ -885,12 +891,16 @@ class RoleStore(Port):
         *,
         title: Bilingual | None = None,
         permissions: frozenset[str] | None = None,
-        description: Bilingual | None = None,
+        description: Bilingual | None = None, version: datetime | None = None,
     ) -> Role:
         """Change a custom role. Built-in roles are fixed."""
 
     @abstractmethod
-    async def delete_role(self, ctx: Context, role_id: RoleId) -> None:
+    async def role_version(self, ctx: Context, role_id: RoleId) -> datetime:
+        """When the role last changed, to name in a change."""
+
+    @abstractmethod
+    async def delete_role(self, ctx: Context, role_id: RoleId, version: datetime | None = None) -> None:
         """Delete a custom role nobody holds."""
 
     @abstractmethod

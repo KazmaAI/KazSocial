@@ -6,9 +6,10 @@ import json
 from datetime import datetime, timezone
 
 from kazsocial.kernel.context import ActorKind
-from kazsocial.kernel.errors import ConfigError
+from kazsocial.kernel.errors import ConfigError, RefusedBeforeEffect
 from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.ids import new_id
+from kazsocial.kernel.text import fold
 from kazsocial.modules.governor.ports import (
     REMOVAL_ONLY_ACTIONS,
     BlackoutPeriod,
@@ -336,6 +337,51 @@ async def subject_policies(adapter, ctx) -> tuple[SubjectPolicy, ...]:
         return tuple(_subject_policy(row) for row in rows)
 
     return await _db(adapter).transaction(ctx, work)
+
+
+async def subject_policy_versions(adapter, ctx) -> dict:
+    async def work(session):
+        return await session.fetch_all(
+            "select id, updated_at from subject_policies where tenant_id = %s", (ctx.tenant_id,))
+
+    return {row["id"]: row["updated_at"] for row in await _db(adapter).transaction(ctx, work)}
+
+
+async def save_subject_policy(adapter, ctx, policy, version) -> object:
+    """In the bound workspace. A new one takes no version; a change names the one it read."""
+    note = policy.note
+    values = (policy.subject, fold(policy.subject), policy.level.value, list(policy.terms),
+              None if note is None else note.en, None if note is None else note.ar,
+              policy.applies_to_incoming, policy.applies_to_outgoing, policy.archived)
+
+    async def work(session):
+        held = await session.fetch_one(
+            "select updated_at from subject_policies where tenant_id = %s and id = %s for update",
+            (ctx.tenant_id, policy.id))
+        if (held["updated_at"] if held else None) != version:
+            raise RefusedBeforeEffect(
+                "It changed since you read it. تغيّر بعد أن قرأته.", reason="version")
+        if held is None:
+            await session.execute(
+                "insert into subject_policies (subject, subject_folded, level, terms, note_en, "
+                "note_ar, applies_to_incoming, applies_to_outgoing, archived, id, tenant_id, "
+                "workspace_id, declared_by) values (%s, %s, %s, %s::text[], %s, %s, %s, %s, %s, "
+                "%s, %s, %s, %s)",
+                (*values, policy.id, ctx.tenant_id, ctx.workspace_id,
+                 ctx.actor.id if ctx.actor.kind.value == "member" else None))
+        else:
+            await session.execute(
+                "update subject_policies set subject = %s, subject_folded = %s, level = %s, "
+                "terms = %s::text[], note_en = %s, note_ar = %s, applies_to_incoming = %s, "
+                "applies_to_outgoing = %s, archived = %s where tenant_id = %s and id = %s",
+                (*values, ctx.tenant_id, policy.id))
+        await session.execute(
+            "select kazsocial_audit_append(%s, %s, %s, %s, %s, %s, %s, '{}'::jsonb, %s)",
+            (ctx.tenant_id, ctx.actor.kind.value, ctx.actor.id, ctx.workspace_id,
+             "governor.subject_policy.saved", "subject_policy", str(policy.id), ctx.trace_id))
+
+    await _db(adapter).transaction(ctx, work)
+    return policy.id
 
 
 def _quiet_hours(row: dict) -> QuietHours:

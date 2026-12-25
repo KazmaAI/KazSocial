@@ -680,4 +680,28 @@ OPTIONS: tuple[Option, ...] = (
         B('Approved answers', 'الإجابات المعتمدة'),
         'table:approved_answers',
     ),
+    Option(
+        "knowledge.document.version", _M,
+        B("Document versions for changes", "إصدار المستند للتغيير"),
+        "py:kazsocial.modules.knowledge.services.admin:KnowledgeAdminService.version",
+        status=Status.WIRED,
+    ),
+    Option(
+        "knowledge.document.remove", _M,
+        B("Remove a document", "حذف مستند"),
+        "py:kazsocial.modules.knowledge.services.admin:KnowledgeAdminService.remove_document",
+        status=Status.WIRED,
+    ),
+    Option(
+        "knowledge.document.refresh", _M,
+        B("Refresh a document", "تحديث مستند"),
+        "py:kazsocial.modules.knowledge.services.admin:KnowledgeAdminService.refresh",
+        status=Status.WIRED,
+    ),
+    Option(
+        "knowledge.ask", _M,
+        B("Ask and see", "اسأل وانظر"),
+        "py:kazsocial.modules.knowledge.services.admin:KnowledgeAdminService.ask",
+        status=Status.WIRED,
+    ),
 )

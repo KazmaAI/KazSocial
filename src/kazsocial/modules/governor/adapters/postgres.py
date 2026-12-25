@@ -47,8 +47,13 @@ class PostgresPolicyStore(Adapter, PolicyStorePort):
     async def subject_policies(self, ctx: Context) -> tuple[SubjectPolicy, ...]:
         return await rule_sql.subject_policies(self, ctx)
 
-    async def save_subject_policy(self, ctx: Context, policy: SubjectPolicy) -> SubjectPolicyId:
-        self._not_wired()
+    async def save_subject_policy(
+        self, ctx: Context, policy: SubjectPolicy, version: datetime | None = None,
+    ) -> SubjectPolicyId:
+        return await rule_sql.save_subject_policy(self, ctx, policy, version)
+
+    async def subject_policy_versions(self, ctx: Context) -> dict[SubjectPolicyId, datetime]:
+        return await rule_sql.subject_policy_versions(self, ctx)
 
     async def escalation_rules(self, ctx: Context) -> tuple[EscalationRule, ...]:
         self._not_wired()

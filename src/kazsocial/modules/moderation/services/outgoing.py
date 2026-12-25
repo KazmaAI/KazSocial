@@ -73,6 +73,12 @@ class DraftModeration:
         return await self._check(
             ctx, replace(item, stage=ModerationStage.BEFORE_PUBLISH), models=models)
 
+    async def try_text(self, ctx: Context, text: str, language: str | None = None) -> ModerationVerdict:
+        """What the outgoing checks would say of *text*. Nothing is kept or sent."""
+        ctx.require("moderation.view")
+        return await self._check(
+            ctx, ModerationInput(ModerationStage.OUTGOING_DRAFT, text, language=language))
+
     async def redact_personal_data(self, ctx: Context, text: str, language: str | None) -> str:
         """*text* with personal data a reply must not repeat replaced."""
         return await self._pii.redact(ctx, text, language)

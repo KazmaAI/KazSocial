@@ -497,12 +497,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Export settings', 'تصدير الإعدادات'),
         'py:kazsocial.modules.tenancy.services.settings:SettingsService.export_settings',
+        status=Status.WIRED,
     ),
     Option(
         'tenancy.settings.import',
         _M,
         B('Import settings', 'استيراد الإعدادات'),
         'py:kazsocial.modules.tenancy.services.settings:SettingsService.import_settings',
+        status=Status.WIRED,
     ),
     Option(
         'tenancy.flags.check',
@@ -910,5 +912,35 @@ OPTIONS: tuple[Option, ...] = (
         B('Install operator', 'مشغّل المنصّة'),
         'py:kazsocial.modules.tenancy.services.roles:BuiltinRoles.operator',
         Status.WIRED,
+    ),
+    Option(
+        "authz.roles.custom.version", _M,
+        B("Role versions for changes", "إصدار الدور للتغيير"),
+        "py:kazsocial.modules.identity.services.access:AuthzService.role_version",
+        status=Status.WIRED,
+    ),
+    Option(
+        "authz.roles.custom.change", _M,
+        B("Change a custom role", "تغيير دور مخصّص"),
+        "py:kazsocial.modules.identity.services.access:AuthzService.update_custom_role",
+        status=Status.WIRED,
+    ),
+    Option(
+        "authz.roles.custom.delete", _M,
+        B("Delete a custom role", "حذف دور مخصّص"),
+        "py:kazsocial.modules.identity.services.access:AuthzService.delete_custom_role",
+        status=Status.WIRED,
+    ),
+    Option(
+        "tenancy.workspaces.update", _M,
+        B("Change a workspace", "تغيير مساحة عمل"),
+        "py:kazsocial.modules.tenancy.services.org:OrgService.update_workspace",
+        status=Status.WIRED,
+    ),
+    Option(
+        "tenancy.workspaces.version", _M,
+        B("Workspace versions for changes", "إصدار مساحة العمل للتغيير"),
+        "py:kazsocial.modules.tenancy.services.org:OrgService.workspace_version",
+        status=Status.WIRED,
     ),
 )

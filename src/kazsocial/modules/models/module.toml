@@ -4,6 +4,6 @@ title_en = "Models"
 title_ar = "النماذج"
 layer = 4
 kernel = ">=0.1,<1"
-requires = ["storage", "security", "tenancy", "metering"]
+requires = ["storage", "security", "tenancy", "metering", "audit"]
 prefixes = ["model."]
 table_prefixes = ["model_"]
