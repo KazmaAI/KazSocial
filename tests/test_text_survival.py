@@ -158,6 +158,29 @@ def test_a_network_deletion_erases_the_draft_and_the_card(ready, subject: str) -
     run(body())
 
 
+@pytest.mark.parametrize("subject", ["person", "content"])
+def test_an_escalation_reason_does_not_outlive_the_words(ready, subject: str) -> None:
+    async def body() -> None:
+        _world, case = await _case(ready)
+        item = new_id()
+        await ready.migrator.execute(
+            "insert into conv_inbox_items (id, tenant_id, account_id, interaction_id, "
+            f"status, received_at) select '{item}', tenant_id, account_id, id, 'escalated', "
+            f"received_at from conv_interactions where id = '{case['interaction']}'")
+        write = (
+            f"update conv_inbox_items set escalation_reason = '{_QUOTE}' where id = '{item}'")
+        read = f"select escalation_reason from conv_inbox_items where id = '{item}'"
+        await ready.migrator.execute(write)
+        assert await ready.migrator.fetch_text(read) == _QUOTE
+        await _tombstone(ready, subject, "person-erase" if subject == "person" else "post-erase")
+        assert await ready.migrator.fetch_text(read) == ""
+        # A reason written after the erasure is not kept either.
+        await ready.migrator.execute(write)
+        assert await ready.migrator.fetch_text(read) == ""
+
+    run(body())
+
+
 def test_removing_the_person_row_erases_the_draft(ready) -> None:
     async def body() -> None:
         _world, case = await _case(ready)

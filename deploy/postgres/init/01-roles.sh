@@ -33,6 +33,8 @@ create role kazsocial_dispatcher login password :'dispatcher_pw' bypassrls;
 \unset dispatcher_pw
 
 create extension if not exists vector;
+-- People are searched with it. The owner may not make it: it has no CREATE on the database.
+create extension if not exists pg_trgm;
 
 grant connect on database :"dbname" to kazsocial_owner, kazsocial_dispatcher;
 grant usage, create on schema public to kazsocial_owner;
