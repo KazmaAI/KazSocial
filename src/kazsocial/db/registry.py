@@ -218,6 +218,7 @@ TABLES: dict[str, TableInfo] = {
     "approved_answers": _t("knowledge", D.KNOWLEDGE),
     "moderation_policies": _t("moderation", D.MODERATION),
     "moderation_results": _t("moderation", D.MODERATION),
+    "moderation_link_keys": _t("moderation", D.MODERATION),
     "blocklists": _t("moderation", D.MODERATION),
     "blocklist_entries": _t("moderation", D.MODERATION),
     "channel_connections": _t("channels", D.CHAT_MESSAGES),

@@ -66,3 +66,42 @@ export async function request(method, path, { body, ifMatch, quiet = false } = {
       || failure.code === "not_a_member")) lost(failure);
   throw failure;
 }
+
+// The browser saves what it is given under this name.
+export function save(file, filename) {
+  const address = URL.createObjectURL(file);
+  const anchor = document.createElement("a");
+  anchor.setAttribute("href", address);
+  anchor.setAttribute("download", filename);
+  anchor.click();
+  URL.revokeObjectURL(address);
+}
+
+// A file the server gives back to a POST, which request() cannot read. Like request(),
+// it sends once; a failure whose outcome is not known says so.
+export async function download(path, body, filename) {
+  let response;
+  let file;
+  try {
+    response = await fetch(path, {
+      method: "POST", credentials: "same-origin", redirect: "error", body: JSON.stringify(body),
+      headers: {
+        "content-type": "application/json", "accept-language": language(),
+        "idempotency-key": crypto.randomUUID(),
+      },
+    });
+    if (response.ok) file = await response.blob();
+  } catch (broken) {
+    throw new Failure({ code: "network", unknown: true });
+  }
+  if (!response.ok) {
+    const problem = await response.json().catch(() => ({}));
+    const failure = new Failure({
+      status: response.status, code: problem.code, title: problem.title || t("error.generic"),
+      detail: problem.detail, optionId: problem.option_id,
+    });
+    if (["no_session", "no_organisation", "not_a_member"].includes(failure.code)) lost(failure);
+    throw failure;
+  }
+  save(file, filename);
+}

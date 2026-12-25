@@ -1034,7 +1034,8 @@ async def _observe_person(
         f"display_name = case when {keeps} "
         "then conv_people.display_name else excluded.display_name end, "
         "language = excluded.language, verified = excluded.verified, "
-        "suspected_bot = excluded.suspected_bot, followers = excluded.followers, "
+        "suspected_bot = conv_people.suspected_bot or excluded.suspected_bot, "
+        "followers = excluded.followers, "
         "last_seen = excluded.last_seen, "
         "deleted_on_network_at = excluded.deleted_on_network_at "
         f"returning id, {stale} as old",

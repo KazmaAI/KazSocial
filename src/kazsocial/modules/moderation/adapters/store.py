@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import ConfigError
+from kazsocial.kernel.errors import ConfigError, RefusedBeforeEffect
 from kazsocial.kernel.ids import MemberId
 from kazsocial.kernel.base import Adapter
 from kazsocial.kernel.i18n import Bilingual
@@ -30,6 +30,7 @@ from kazsocial.modules.moderation.ports import (
     Check,
     CheckResult,
     CheckRule,
+    LinkKey,
     ModerationAction,
     ModerationPolicy,
     ModerationPolicyId,
@@ -40,6 +41,24 @@ from kazsocial.modules.moderation.ports import (
     ModerationVerdict,
     Severity,
 )
+from kazsocial.modules.profiles.ports import option_off_in
+
+_WEB_RISK_OPTION = "moderation.links.google_web_risk"
+_WEB_RISK = "google_web_risk"
+
+
+def _changed() -> RefusedBeforeEffect:
+    return RefusedBeforeEffect(
+        "Somebody else changed this first. Read it again. غيّره عضو آخر قبلك. اقرأه من جديد.",
+        reason="changed")
+
+
+async def _audit(session, ctx: Context, action: str, row_id) -> None:
+    """One audit line in the caller's transaction. No words and no key."""
+    await session.execute(
+        "select kazsocial_audit_append(%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s)",
+        (ctx.tenant_id, ctx.actor.kind.value, ctx.actor.id, None, action, "link_key",
+         str(row_id), "{}", ctx.trace_id))
 
 
 def _db(adapter: object):
@@ -403,6 +422,57 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
 
         rows = await _db(self).transaction(ctx, work)
         return _hits(rows, folded_text or "", external_user_id, domains)
+
+    async def web_risk_key(self, ctx: Context) -> LinkKey | None:
+        async def work(session):
+            return await session.fetch_one(
+                "select api_key_ref_id, updated_at from moderation_link_keys "
+                "where tenant_id = %s and service = %s", (ctx.tenant_id, _WEB_RISK))
+
+        row = await _db(self).transaction(ctx, work)
+        return None if row is None else LinkKey(row["api_key_ref_id"], row["updated_at"])
+
+    async def web_risk_in_use(self, ctx: Context) -> UUID | None:
+        async def work(session):
+            if await option_off_in(session, ctx, _WEB_RISK_OPTION):
+                return None
+            return await session.fetch_value(
+                "select api_key_ref_id from moderation_link_keys "
+                "where tenant_id = %s and service = %s", (ctx.tenant_id, _WEB_RISK))
+
+        return await _db(self).transaction(ctx, work)
+
+    async def save_web_risk_key(self, ctx: Context, ref: UUID, version: datetime | None) -> datetime:
+        async def work(session):
+            if version is None:
+                row = await session.fetch_one(
+                    "insert into moderation_link_keys (id, tenant_id, service, api_key_ref_id) "
+                    "values (%s, %s, %s, %s) on conflict (tenant_id, service) do nothing "
+                    "returning id, updated_at", (new_id(), ctx.tenant_id, _WEB_RISK, ref))
+            else:
+                row = await session.fetch_one(
+                    "update moderation_link_keys set api_key_ref_id = %s "
+                    "where tenant_id = %s and service = %s and updated_at = %s "
+                    "returning id, updated_at", (ref, ctx.tenant_id, _WEB_RISK, version))
+            if row is None:
+                raise _changed()
+            await _audit(session, ctx, "moderation.web_risk.set_key", row["id"])
+            return row["updated_at"]
+
+        return await _db(self).transaction(ctx, work)
+
+    async def remove_web_risk_key(self, ctx: Context, version: datetime) -> UUID:
+        async def work(session):
+            row = await session.fetch_one(
+                "delete from moderation_link_keys where tenant_id = %s and service = %s "
+                "and updated_at = %s returning id, api_key_ref_id",
+                (ctx.tenant_id, _WEB_RISK, version))
+            if row is None:
+                raise _changed()
+            await _audit(session, ctx, "moderation.web_risk.turn_off", row["id"])
+            return row["api_key_ref_id"]
+
+        return await _db(self).transaction(ctx, work)
 
     async def bot_signals(
         self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str,

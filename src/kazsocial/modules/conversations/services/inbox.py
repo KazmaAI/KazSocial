@@ -18,6 +18,7 @@ from kazsocial.kernel.errors import NotPermitted, NotWired
 from kazsocial.kernel.ids import MemberId, WorkspaceId, new_id
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.modules.conversations.ports import (
+    ConversationId,
     ConversationStorePort,
     Draft,
     DraftId,
@@ -87,6 +88,8 @@ class InboxEntry:
     messages: tuple[ThreadMessage, ...]
     drafts: tuple[DraftRecord, ...]
     publications: tuple[Publication, ...]
+    #: The conversation of the interaction, when it has one.
+    conversation_id: ConversationId | None = None
 
 
 def _item(row) -> InboxItem:
@@ -256,7 +259,7 @@ class InboxService:
                 )
             return InboxEntry(
                 _about(row), private, tuple(sorted(messages, key=lambda m: (m.at, str(m.id)))),
-                drafts, publications,
+                drafts, publications, conversation_id=conversation,
             )
 
         return await database.transaction(ctx, work)

@@ -1040,6 +1040,8 @@ RESOURCES: tuple[Resource, ...] = (
         actions=(
             _a(POST, "assign", "mention.manage", "Assign to a member", "إسناد إلى عضو"),
             _a(POST, "close", "mention.manage", "Archive a conversation", "أرشفة محادثة"),
+            _a(POST, "go-on", "mention.manage", "Let a conversation go on",
+               "السماح للمحادثة بالاستمرار"),
         ),
     ),
     R(
@@ -2772,6 +2774,7 @@ INTERNAL_TABLES: dict[str, str] = {
     "kb_file_deletions": "Files waiting to be removed from the object store; internal.",
     "leases": "Worker leases; internal to the job runner.",
     "idempotency_keys": "Kept by the API itself for the Idempotency-Key header.",
+    "moderation_link_keys": "The vault reference of the Web Risk key. Never exposed.",
     "conv_accounts": _NOT_YET,
     "conv_identity_links": _NOT_YET,
     "conv_intake_cursors": _NOT_YET,

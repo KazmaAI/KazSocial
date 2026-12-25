@@ -118,7 +118,7 @@ OPTIONS: tuple[Option, ...] = (
         'py:kazsocial.modules.moderation.adapters.links:GoogleWebRiskLinks',
         status=Status.WIRED,
         notes=("The Web Risk Lookup API (the commercial Safe Browsing), with the organisation's own "
-               "key. Off until moderation.links.web_risk_key is set. Only the address leaves."),
+               "key. Off until services.web_risk:WebRiskService.set_key. Only the address leaves."),
     ),
     Option(
         'moderation.links.builtin',
@@ -579,6 +579,12 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Moderation verdicts', 'أحكام الإشراف'),
         'table:moderation_results',
+    ),
+    Option(
+        'moderation.data.link_keys',
+        _M,
+        B('Keys of outside link checks', 'مفاتيح خدمات فحص الروابط'),
+        'table:moderation_link_keys',
     ),
     Option('moderation.data.blocklists', _M, B('Blocklists', 'قوائم الحظر'), 'table:blocklists'),
     Option(
