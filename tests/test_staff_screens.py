@@ -395,3 +395,11 @@ def test_the_screens_ask_which_buttons_this_member_may_press() -> None:
     for script in SCRIPTS:
         used |= set(re.findall(r'may\("([a-z_.]+)"\)', script.read_text(encoding="utf-8")))
     assert used and used <= set(BUTTON_RIGHTS)
+
+
+def test_the_menu_asks_whether_a_screen_opens_and_every_member_route_names_a_right() -> None:
+    from kazsocial.api.contract import RouteAuth
+    from kazsocial.api.routes import ROUTES
+
+    assert "entries.map(mayOpen)" in (WEB / "app.js").read_text(encoding="utf-8")
+    assert not [r.path for r in ROUTES if r.auth is RouteAuth.MEMBER and r.permission is None]
