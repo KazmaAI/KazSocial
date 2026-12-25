@@ -1,9 +1,9 @@
 // The people of the organisation, their roles, invitations, workspaces, settings and API keys.
 
-import { request } from "../api.js";
+import { download, request, save } from "../api.js";
 import { h, link } from "../dom.js";
 import { language, t } from "../i18n.js";
-import { badge, card, date, form, heading, loaded, name, notice, secret } from "../parts.js";
+import { badge, card, date, dialog, form, heading, loaded, name, notice, secret } from "../parts.js";
 import {
   act, both, choice, choices, edit, facts, offered, records, removeRead, row, section, shortId,
   words,
@@ -314,7 +314,78 @@ export function settings() {
     }));
   draw();
   return [heading(t("page.settings")), h("p", null, t("org.settings_intro")),
-    h("p", null, link("/onboarding", t("setup.again"))), box];
+    h("p", null, link("/onboarding", t("setup.again"))), box, settingsFile(draw),
+    offered("POST /v1/tenant/export") ? everything() : null];
+}
+
+// The settings, with no secret among them, out to a file and back.
+function settingsFile(done) {
+  const chosen = h("input", { type: "file", id: "settings-file", accept: ".json" });
+  const out = h("p", { role: "status" });
+  const read = async () => {
+    const file = chosen.files[0];
+    if (!file) throw new Error(t("org.file.none"));
+    let found;
+    try {
+      found = JSON.parse(await file.text());
+    } catch (broken) {
+      found = null;
+    }
+    if (!found?.organisation) throw new Error(t("org.file.bad"));
+    return found.organisation;
+  };
+  const take = async () => {
+    out.textContent = "";
+    try {
+      const given = await read();
+      // The version of what is being replaced is read now, and sent back with the file.
+      const held = (await request("GET", "/v1/settings/export")).data;
+      const changed = Object.keys(given).filter(
+        (key) => JSON.stringify(given[key]) !== JSON.stringify(held.organisation[key]));
+      if (!changed.length) {
+        out.textContent = t("org.file.same");
+        return;
+      }
+      dialog({
+        title: t("org.file.take"), label: t("org.file.take"),
+        body: t("org.file.changes", { names: changed.join(t("more.comma")) }),
+        submit: async () => {
+          await request("POST", "/v1/settings/import",
+            { body: { organisation: given, version: held.version } });
+          notice(t("more.saved"), "good");
+          done();
+        },
+      });
+    } catch (failure) {
+      out.textContent = failure.words || failure.message;
+    }
+  };
+  const give = async () => {
+    try {
+      const { data } = await request("GET", "/v1/settings/export");
+      save(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
+        "settings.json");
+    } catch (failure) {
+      out.textContent = failure.words;
+    }
+  };
+  return card(h("h2", null, t("org.file.title")), h("p", null, t("org.file.body")),
+    row(h("button", { type: "button", onclick: give }, t("org.file.give"))),
+    h("div", { class: "field" }, h("label", { for: "settings-file" }, t("org.file.choose")),
+      chosen),
+    row(h("button", { type: "button", onclick: take }, t("org.file.take"))), out);
+}
+
+// Everything the organisation holds, as one file.
+function everything() {
+  const out = h("p", { role: "status" });
+  return card(h("h2", null, t("org.all.title")), h("p", null, t("org.all.body")),
+    row(h("button", {
+      type: "button",
+      onclick: () => download("/v1/tenant/export", {}, "organisation.zip").catch((failure) => {
+        out.textContent = failure.words;
+      }),
+    }, t("org.all.give"))), out);
 }
 
 export function apiKeys() {

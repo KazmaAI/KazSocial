@@ -101,6 +101,7 @@ function draw(moved) {
       main.focus();
     },
   }, t("action.skip"));
+  if (state.cameBack) waiting(main, inside, path);
   root.replaceChildren(skip, topBar(nav),
     inside ? h("div", { class: "shell" }, nav, main) : h("div", { class: "signed-out" }, main));
   document.title = `${t(route.title)} · ${t("app.name")}`;
@@ -114,6 +115,18 @@ async function welcome() {
   welcomed = true;
   const first = ROUTES.find((route) => route.path === "/onboarding");
   if (await may(first) && location.pathname === "/") replace("/onboarding");
+}
+
+// The code of a sign-in that came back is only in this tab's memory: say so until the
+// person reaches the accounts screen signed in, where it is used.
+function waiting(main, inside, path) {
+  if (inside && path === "/network-accounts") {
+    state.cameBack = false;
+    return;
+  }
+  main.firstChild.prepend(h("p", { class: "notice warning" },
+    t(inside ? "net.waiting" : "net.waiting_sign_in"), " ",
+    inside ? link("/network-accounts", t("net.finish")) : ""));
 }
 
 function go(path) {
