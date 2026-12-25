@@ -42,6 +42,12 @@ class DataSubjectService:
         self._store = store
         self._erasers = erasers
 
+    @staticmethod
+    def _allowed(ctx: Context) -> None:
+        """A member needs the right; the runtime acting on the person's own request needs none."""
+        if ctx.actor.kind is not ActorKind.SYSTEM:
+            ctx.require("dsr.manage")
+
     async def _known(self, ctx: Context, dsr_id: DsrId) -> DsrRecord:
         record = await self._store.get_dsr(ctx, dsr_id)
         if record is None:
@@ -78,6 +84,7 @@ class DataSubjectService:
 
     async def access(self, ctx: Context, dsr_id: DsrId) -> list[ErasureReport]:
         """What is kept about the subject, per area and table."""
+        self._allowed(ctx)
         record = await self._verified(ctx, dsr_id)
         reports: list[ErasureReport] = []
         for eraser in self._erasers:
@@ -89,6 +96,7 @@ class DataSubjectService:
 
     async def export(self, ctx: Context, dsr_id: DsrId) -> AsyncIterator[bytes]:
         """Everything kept about the subject, in a portable format."""
+        self._allowed(ctx)
         record = await self._verified(ctx, dsr_id)
         chunks: list[bytes] = []
         for eraser in self._erasers:
@@ -106,6 +114,7 @@ class DataSubjectService:
 
     async def erase(self, ctx: Context, dsr_id: DsrId) -> DeletionReceipt:
         """Forget the subject everywhere, except what a legal hold keeps; write ``dsr.completed``."""
+        self._allowed(ctx)
         record = await self._verified(ctx, dsr_id)
         # Consent goes first: nothing new is kept while the rest is removed.
         for purpose in PURPOSES:
@@ -138,6 +147,7 @@ class DataSubjectService:
 
     async def rectify(self, ctx: Context, dsr_id: DsrId, changes: Mapping[str, object]) -> int:
         """Correct what is kept; the old value stays in the fact's history."""
+        self._allowed(ctx)
         record = await self._verified(ctx, dsr_id)
         changed = 0
         for eraser in self._erasers:
@@ -150,6 +160,7 @@ class DataSubjectService:
 
     async def restrict(self, ctx: Context, dsr_id: DsrId, *, restricted: bool = True) -> int:
         """Keep the data but stop every other use of it."""
+        self._allowed(ctx)
         record = await self._verified(ctx, dsr_id)
         changed = 0
         for eraser in self._erasers:
@@ -162,6 +173,7 @@ class DataSubjectService:
 
     async def object_to_processing(self, ctx: Context, dsr_id: DsrId) -> int:
         """Stop processing based on legitimate interests, and stop engaging the person."""
+        self._allowed(ctx)
         record = await self._verified(ctx, dsr_id)
         for purpose in PURPOSES:
             await self._store.record_consent(ctx, ConsentRecord(

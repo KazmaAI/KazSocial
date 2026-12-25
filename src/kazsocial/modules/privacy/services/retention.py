@@ -6,7 +6,7 @@ import logging
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
-from kazsocial.kernel.context import Context
+from kazsocial.kernel.context import ActorKind, Context
 from kazsocial.kernel.errors import NotWired
 from kazsocial.modules.privacy.ports import (
     DataClass,
@@ -36,6 +36,8 @@ class RetentionService:
         self, ctx: Context, *, now: datetime, data_class: DataClass | None = None
     ) -> list[ErasureReport]:
         """Act on everything past its retention, skipping held data; write ``retention.applied``."""
+        if ctx.actor.kind is not ActorKind.SYSTEM:
+            ctx.require("retention.manage")
         done: list[ErasureReport] = []
         for rule in await self._store.retention_rules(ctx):
             if data_class is not None and rule.data_class is not data_class:

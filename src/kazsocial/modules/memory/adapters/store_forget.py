@@ -153,7 +153,8 @@ async def append_forget(adapter, ctx, entry: ForgetEntry) -> int:
             "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
             "on conflict (tenant_id, subject_kind, subject_hash, scope) do update set "
             "keys = array(select distinct k from unnest(forget_ledger.keys || excluded.keys) k), "
-            "forms = excluded.forms, reason = excluded.reason, applied_at = null, created_at = now() returning seq",
+            "forms = excluded.forms, reason = excluded.reason, applied_at = null, "
+             "created_at = now() returning seq",
             (new_id(), ctx.tenant_id, _SUBJECTS[entry.scope], subject, keys + extra,
              sorted(form.value for form in entry.forms), entry.scope.value, entry.person_id,
              entry.reason.value, ctx.actor.kind.value,
@@ -385,7 +386,8 @@ async def apply_forget(adapter, ctx, entry: ForgetEntry) -> ErasureCounts:
         key = await phrase_key(adapter, ctx)
         if key is None:
             raise ConfigError(
-                "The key for forgetting words is not configured. مفتاح نسيان الكلمات غير مهيأ.")
+                "The key for forgetting words is not configured. "
+                 "مفتاح نسيان الكلمات غير مهيأ.")
 
     async def work(session):
         await erase_lock(session, ctx)

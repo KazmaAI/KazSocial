@@ -1,8 +1,8 @@
 """What conversations keeps about one person, for their requests, and the digest they are known by.
 
 ``config`` holds ``database`` (a DatabasePort) and ``cipher`` (a CipherPort).
-A request erases the words and the names; the row with the network's id and the
-opt-out stays, so an opt-out is still honoured.
+An erasure takes the words, the names and what was made from them; the row with the network's id
+and the opt-out stays, so an opt-out is still honoured and the person may write again.
 """
 
 from __future__ import annotations
@@ -122,27 +122,32 @@ class ConversationSubjects(Adapter, ErasurePort):
     async def erase(
         self, ctx: Context, subject: DataSubject, *, held: frozenset[DataClass] = frozenset()
     ) -> list[ErasureReport]:
-        keep = bool(held & {DataClass.NETWORK_CONTENT, DataClass.PRIVATE_MESSAGES})
+        """The path of a network's deletion, with its own cause (migration 0055).
+
+        *held* is not read: the database asks ``kazsocial_legal_hold_keeps`` for each message
+        and each thing made from it, so a hold on one class keeps that class only.
+        """
+        if subject.kind is not SubjectKind.AUDIENCE_PERSON:
+            return []
+        # Also marks the person's rows, by which a hold on this one person is found.
+        found = await self.digest(ctx, subject)
 
         async def work(session):
             people = await self._people(session, ctx, subject)
-            params = (ctx.tenant_id, people)
-            messages = await session.fetch_value(
-                "select count(*) from conv_interactions where tenant_id = %s "
-                "and person_id = any (%s)", params) or 0
-            if keep:
-                return [ErasureReport(DataClass.NETWORK_CONTENT, "conv_interactions", 0, messages)]
-            await session.execute(
-                "update conv_interactions set text = '', "
-                "source_erased_at = coalesce(source_erased_at, now()) "
-                "where tenant_id = %s and person_id = any (%s)", params)
-            await session.execute(
-                "delete from conv_handles where tenant_id = %s and person_id = any (%s)", params)
-            await session.execute(
-                "update conv_people set handle = '', display_name = '', language = null, "
-                "followers = null where tenant_id = %s and id = any (%s)", params)
+            done = kept = 0
+            for person in people:
+                # A row left unmarked would slip past a hold on this person.
+                await session.execute(
+                    "update conv_people set subject_key_hash = %s where tenant_id = %s "
+                    "and id = %s and subject_key_hash is distinct from %s",
+                    (found, ctx.tenant_id, person, found))
+                row = await session.fetch_one(
+                    "select done, kept from kazsocial_erase_on_request(%s, %s)",
+                    (ctx.tenant_id, person))
+                done += row["done"]
+                kept += row["kept"]
             return [
-                ErasureReport(DataClass.NETWORK_CONTENT, "conv_interactions", messages),
+                ErasureReport(DataClass.NETWORK_CONTENT, "conv_interactions", done, kept),
                 ErasureReport(DataClass.NETWORK_CONTENT, "conv_people", len(people)),
             ]
 

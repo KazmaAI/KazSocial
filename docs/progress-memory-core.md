@@ -96,3 +96,30 @@ Open:
   holds, rules and consents is for the API to decide.
 - `tests/test_profiles.py`: the government profile has no stub left, so its
   table of unwired options is empty.
+
+## Repairs to the privacy work
+
+What was built:
+
+- Erasing a person on request (conversations 0055, `kazsocial_erase_on_request`) writes the same
+  tombstone of each message that a network's deletion and an account's erasing write, with the cause
+  `requested`. Drafts, versions, waiting replies, cards, agent and escalation text, reply tokens, work,
+  runs and kept copies go with it. The person is not deleted: they may write again; the opt-out stays.
+- Legal holds are asked class by class through `kazsocial_legal_hold_keeps`. A message a hold keeps is
+  marked `erase_requested_at` and goes on the next expiry run after the release.
+- `DataSubjectService` asks `dsr.manage` of a member on every request. Consent reads and hold decisions
+  ask `privacy.view`, a retention sweep asks `retention.manage`. The runtime (SYSTEM) needs none.
+- Erasers: flows, governor, moderation and channel cards. Knowledge answers an honest zero; its export
+  now has the shape the service awaits.
+
+What holds: a table that names a person has an eraser or a written reason (tests/test_privacy_core.py).
+
+Still open:
+
+- Nothing was run against a database; the new SQL is checked by reading only.
+- `channel_outbox.payload` of a card still waiting to be sent keeps its words (a gap already recorded in
+  tests/text_columns.toml; the path for account erasure has it too).
+- A member handling a request may be refused by one eraser's own right (memory asks `memory.forget`);
+  the request then ends as partly completed.
+- `composition.py` must give the four erasers the database and put them, with memory and conversations,
+  in `DataSubjectService`.

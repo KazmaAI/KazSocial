@@ -76,6 +76,8 @@ class ConsentService:
 
     async def has_consent(self, ctx: Context, subject: DataSubject, purpose: str) -> bool:
         """Whether the latest record for *purpose* is a grant."""
+        if ctx.actor.kind is not ActorKind.SYSTEM:
+            ctx.require("privacy.view")
         for record in await self._store.consents(ctx, subject):
             if record.purpose == purpose:
                 return record.granted

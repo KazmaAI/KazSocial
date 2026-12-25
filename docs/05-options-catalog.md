@@ -20,8 +20,8 @@ calling it raises `NotWired`.
 | knowledge | 98 | 41 | 57 |
 | models | 98 | 17 | 81 |
 | tools | 43 | 0 | 43 |
-| moderation | 85 | 15 | 70 |
-| channels | 103 | 22 | 81 |
+| moderation | 86 | 16 | 70 |
+| channels | 104 | 23 | 81 |
 | notifications | 30 | 9 | 21 |
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
@@ -43,14 +43,14 @@ calling it raises `NotWired`.
 | conversations | 75 | 9 | 66 |
 | evals | 41 | 0 | 41 |
 | flows | 22 | 7 | 15 |
-| governor | 162 | 16 | 146 |
+| governor | 163 | 17 | 146 |
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 24 | 20 | 4 |
 | networks.x | 605 | 16 | 589 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2763** | **396** | **2367** |
+| **all** | **2766** | **399** | **2367** |
 
 ## core
 
@@ -923,6 +923,7 @@ calling it raises `NotWired`.
 | `moderation.data.blocklists` | Blocklists | قوائم الحظر | stub | `table:blocklists` |
 | `moderation.data.policies` | Moderation policies | سياسات الإشراف | stub | `table:moderation_policies` |
 | `moderation.data.results` | Moderation verdicts | أحكام الإشراف | stub | `table:moderation_results` |
+| `moderation.erasure.subjects` | Verdicts on a person's words, for their requests | أحكام على كلام الشخص لطلباته | wired | `py:kazsocial.modules.moderation.adapters.subjects:ModerationSubjects` |
 | `moderation.incoming` | Incoming triage | فرز الوارد | wired | `py:kazsocial.modules.moderation.services.incoming:TriageService.triage` |
 | `moderation.incoming.account` | Sender account checks | فحص حساب المرسل | stub | `py:kazsocial.modules.moderation.services.incoming:TriageService.triage_account` |
 | `moderation.incoming.escalation` | Signals to escalation | تحويل المؤشرات إلى التصعيد | wired | `py:kazsocial.modules.moderation.services.incoming:TriageService.escalation_triggers` |
@@ -1005,6 +1006,7 @@ calling it raises `NotWired`.
 | `channel.email.graph` | Email (Microsoft Graph) | البريد الإلكتروني (مايكروسوفت جراف) | stub | `py:kazsocial.modules.channels.email.adapters.email_graph:EmailGraphChannel` |
 | `channel.email.ses` | Email (Amazon SES) | البريد الإلكتروني (أمازون SES) | stub | `py:kazsocial.modules.channels.email.adapters.email_ses:EmailSesChannel` |
 | `channel.email.smtp_imap` | Email (SMTP and IMAP) | البريد الإلكتروني (SMTP وIMAP) | stub | `py:kazsocial.modules.channels.email.adapters.email_imap:EmailImapChannel` |
+| `channel.erasure.subjects` | Chat cards about a person, for their requests | بطاقات المحادثة عن الشخص لطلباته | wired | `py:kazsocial.modules.channels.adapters.subjects:ChannelSubjects` |
 | `channel.feature.acknowledge` | Button presses acknowledged in time | الإقرار بضغطات الأزرار في وقتها | stub | `py:kazsocial.modules.channels.ports:ChannelPort.acknowledge` |
 | `channel.feature.chat_info` | Know what kind of chat a message came from | معرفة نوع المحادثة التي وردت منها الرسالة | stub | `py:kazsocial.modules.channels.ports:ChannelPort.chat_info` |
 | `channel.feature.delete` | Delete sent messages | حذف الرسائل المرسلة | stub | `py:kazsocial.modules.channels.ports:ChannelPort.delete_message` |
@@ -2247,6 +2249,7 @@ calling it raises `NotWired`.
 | `governor.engagement.reply_rate` | Replies per person per day | عدد الردود لكل شخص يوميًا | stub | `py:kazsocial.modules.governor.services.engagement:EngagementService.within_reply_rate` |
 | `governor.engagement.thresholds` | Follower and account-age thresholds | حدود عدد المتابعين وعمر الحساب | stub | `py:kazsocial.modules.governor.services.engagement:EngagementService.passes_thresholds` |
 | `governor.engagement.verified_only` | Verified accounts only | الحسابات الموثقة فقط | stub | `py:kazsocial.modules.governor.services.engagement:EngagementService.passes_verification` |
+| `governor.erasure.subjects` | A person's escalations and decisions, for their requests | تصعيدات الشخص وقراراته لطلباته | wired | `py:kazsocial.modules.governor.adapters.subjects:GovernorSubjects` |
 | `governor.escalation.acknowledge` | Escalation acknowledgement | استلام التصعيد | stub | `py:kazsocial.modules.governor.services.escalation:EscalationService.acknowledge` |
 | `governor.escalation.evaluate` | Escalation rules | قواعد التصعيد | stub | `py:kazsocial.modules.governor.services.escalation:EscalationService.evaluate` |
 | `governor.escalation.raise` | Hand to a person | الإحالة إلى شخص | stub | `py:kazsocial.modules.governor.services.escalation:EscalationService.raise_escalation` |

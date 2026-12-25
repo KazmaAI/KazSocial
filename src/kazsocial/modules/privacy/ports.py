@@ -315,6 +315,14 @@ class PrivacyStorePort(Port):
         """Every recorded breach of the tenant."""
 
 
+def network_key(subject: DataSubject) -> tuple[str, str] | None:
+    """The network and the id in an audience person's key, or None for anyone else."""
+    network, _, external = subject.key.partition(":")
+    if subject.kind is not SubjectKind.AUDIENCE_PERSON or not network or not external:
+        return None
+    return network, external
+
+
 class ErasurePort(Port):
     """What one area keeps about a person, and how it is exported, corrected or erased."""
 

@@ -11,6 +11,10 @@ from kazsocial.kernel.options import Option, Status
 _M = "governor"
 
 OPTIONS: tuple[Option, ...] = (
+    Option("governor.erasure.subjects", _M,
+           B("A person's escalations and decisions, for their requests",
+             "تصعيدات الشخص وقراراته لطلباته"),
+           "py:kazsocial.modules.governor.adapters.subjects:GovernorSubjects", status=Status.WIRED),
     Option(
         'approvals.table.approval_policies',
         _M,

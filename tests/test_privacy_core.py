@@ -225,7 +225,7 @@ def test_an_erasure_on_request_uses_the_deletion_path_with_its_own_cause() -> No
     assert "'person', 'deleted'" not in sql
     assert "kazsocial_requested_held" in _sql("memory/migrations/0006_requested_holds.sql")
     assert "kazsocial_requested_held" in _sql("flows/migrations/0020_requested_holds.sql")
-    assert "kazsocial.erasure_cause" in _sql("channels/migrations/0015_requested_holds.sql")
+    assert "kazsocial.erasure_cause" in _sql("channels/migrations/0016_requested_holds.sql")
 
 
 #: A table that names a person and has no eraser, with the reason.

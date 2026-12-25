@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from kazsocial.kernel.context import Context
+from kazsocial.kernel.context import ActorKind, Context
 from kazsocial.modules.privacy.ports import (
     DataClass,
     DataSubject,
@@ -35,6 +35,8 @@ class LegalHoldService:
         self, ctx: Context, data_class: DataClass, subject: DataSubject | None
     ) -> HoldPrecedence:
         """Whether a hold keeps this data from a deletion, by the tenant's rule; the decision is audited."""
+        if ctx.actor.kind is not ActorKind.SYSTEM:
+            ctx.require("privacy.view")
         holds = await self._store.active_holds(ctx, subject=subject)
         covering = [
             hold for hold in holds
