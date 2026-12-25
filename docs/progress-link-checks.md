@@ -82,12 +82,12 @@ keys page and the Google Cloud Service Specific Terms, section 44.
 `_moderation` still passes `UrlhausLinks({})`, so every link asks a person.
 It must pass instead:
 
-    web_risk = GoogleWebRiskLinks({"http": http, "secrets": vault, "keys": store})
+    web_risk = GoogleWebRiskLinks({"http": http, "secrets": vault, "settings": settings, "database": database})
     links = BuiltInLinks({"store": store, "documents": knowledge_store, "outside": web_risk})
     DraftModeration((model,), PatternPiiDetector({}), links, store, rules)
-    parts["web_risk"] = WebRiskService(store, vault)
 
-`knowledge_store` is the `PostgresKnowledgeStore`. Without `documents` every
+`knowledge_store` is the `PostgresKnowledgeStore`; `settings` is the
+`profiles.settings.read` reader made with `module_id="moderation"`. Without `documents` every
 link the agent writes asks; without `outside` Google is never asked.
 
 ## Second task (25 December 2026): what was added
