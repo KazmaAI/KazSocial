@@ -1189,3 +1189,42 @@ def test_the_limiter_is_asked_before_the_call_and_told_the_headers_after() -> No
     with pytest.raises(RefusedBeforeEffect):
         asyncio.run(blocked.get_user(_ctx(), account, XUserRef("42")))
     assert http.sent == [] and order == ["before"]
+
+
+def test_media_is_marked_and_a_bare_media_link_cannot_be_read() -> None:
+    """A picture keeps its caption. A post or DM that is only the media link does not."""
+    from kazsocial.modules.networks.x.ports import XMediaKey
+
+    account = _connected("100")
+    when = datetime(2026, 6, 1, tzinfo=timezone.utc)
+    caption = XPost(
+        id=XPostRef("40"), text="A caption https://t.co/madeup", author=XUserRef("7"),
+        created_at=when, media_keys=(XMediaKey("3_1"),),
+    )
+    bare = XPost(
+        id=XPostRef("41"), text="https://t.co/onlymedia", author=XUserRef("7"),
+        created_at=when, media_keys=(XMediaKey("3_2"),),
+    )
+    words = _post("42", "7", "just words")
+    api = _Api()
+    api.mention_pages = [XPage(items=(caption, bare, words))]
+    api.dm_pages = [XPage(items=(
+        XDmEvent(
+            id=XDmEventRef("80"), kind="MessageCreate", sender=XUserRef("7"),
+            text="see this", created_at=when, media_keys=(XMediaKey("3_3"),),
+        ),
+        XDmEvent(
+            id=XDmEventRef("81"), kind="MessageCreate", sender=XUserRef("7"),
+            text="https://t.co/dmmedia", created_at=when, media_keys=(XMediaKey("3_4"),),
+        ),
+    ))]
+    found = {
+        item.external_id: item
+        for item in asyncio.run(_network(account, api).fetch_new(_ctx(), account.id, None)).interactions
+    }
+    assert found["40"].has_attachment and not found["40"].unreadable
+    assert "caption" in found["40"].text
+    assert found["41"].has_attachment and found["41"].unreadable and found["41"].text == ""
+    assert not found["42"].has_attachment and not found["42"].unreadable
+    assert found["80"].has_attachment and not found["80"].unreadable and found["80"].text == "see this"
+    assert found["81"].has_attachment and found["81"].unreadable and found["81"].text == ""
