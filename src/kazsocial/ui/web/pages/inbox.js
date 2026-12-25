@@ -144,6 +144,20 @@ function later(hours) {
   return when.toISOString();
 }
 
+// After many answers to one sender a person is asked. This lets the conversation go on.
+function goOn(conversation, again) {
+  return card(h("p", { class: "muted" }, t("item.go_on_help")), button(t("item.go_on"), async () => {
+    try {
+      await request("POST", `/v1/dm-conversations/${conversation}/go-on`);
+      notice(t("item.went_on"));
+    } catch (failure) {
+      notice(failure.words, "danger");
+      return;
+    }
+    again();
+  }));
+}
+
 function actions(item, etag, again) {
   const change = async (method, path, body) => {
     try {
@@ -256,6 +270,7 @@ export function conversation({ id }) {
         done: again,
       })),
       actions(item, etag, again),
+      entry.conversation_id ? goOn(entry.conversation_id, again) : null,
       h("p", null, link("/inbox", t("inbox.back")))];
   });
 }

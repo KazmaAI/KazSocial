@@ -734,6 +734,7 @@ class Host:
                 network=NetworkId(str(account.network)), external_user_id=item.external_user_id,
                 handle=item.handle or item.external_user_id, first_seen=item.occurred_at,
                 last_seen=item.occurred_at, display_name=item.display_name, language=item.language,
+                suspected_bot=item.automated,
             ))
             conversation_id = None
             if item.conversation_external_id:

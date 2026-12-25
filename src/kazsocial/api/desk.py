@@ -185,6 +185,13 @@ async def archive_conversation(deps, r):
     return reply()
 
 
+@route("POST", "dm-conversations/{id}/go-on")
+async def let_go_on(deps, r):
+    """A person lets one conversation, public or private, pass the bound of answers again."""
+    await _need(deps, r, "threads").allow_turns(r.ctx, r.id())
+    return reply()
+
+
 # --- drafts ------------------------------------------------------------------
 
 

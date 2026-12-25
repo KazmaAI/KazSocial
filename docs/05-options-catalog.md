@@ -20,7 +20,7 @@ calling it raises `NotWired`.
 | knowledge | 102 | 45 | 57 |
 | models | 107 | 27 | 80 |
 | tools | 43 | 4 | 39 |
-| moderation | 90 | 21 | 69 |
+| moderation | 91 | 21 | 70 |
 | channels | 104 | 23 | 81 |
 | notifications | 31 | 10 | 21 |
 | scheduling | 20 | 0 | 20 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 23 | 582 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2839** | **682** | **2157** |
+| **all** | **2840** | **682** | **2158** |
 
 ## core
 
@@ -964,6 +964,7 @@ calling it raises `NotWired`.
 | `moderation.checks.try` | Try a text against the checks | تجربة نص على الفحوص | wired | `py:kazsocial.modules.moderation.services.outgoing:DraftModeration.try_text` |
 | `moderation.data.blocklist_entries` | Blocklist entries | عناصر قوائم الحظر | stub | `table:blocklist_entries` |
 | `moderation.data.blocklists` | Blocklists | قوائم الحظر | stub | `table:blocklists` |
+| `moderation.data.link_keys` | Keys of outside link checks | مفاتيح خدمات فحص الروابط | stub | `table:moderation_link_keys` |
 | `moderation.data.policies` | Moderation policies | سياسات الإشراف | stub | `table:moderation_policies` |
 | `moderation.data.results` | Moderation verdicts | أحكام الإشراف | stub | `table:moderation_results` |
 | `moderation.erasure.subjects` | Verdicts on a person's words, for their requests | أحكام على كلام الشخص لطلباته | wired | `py:kazsocial.modules.moderation.adapters.subjects:ModerationSubjects` |

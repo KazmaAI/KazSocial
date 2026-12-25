@@ -184,6 +184,7 @@ model_providers = "name=org option_id=id kind=code base_url=org region=org resid
 model_routes = "role=code model=org fallback_route_ids=id reasoning=org"
 model_spend_reservations = "role=org budget_ids=org status=code"
 model_usage = "model=code role=code fallback_from=code currency=code outcome=code"
+moderation_link_keys = "service=code"
 moderation_policies = "name=org stage=code rules=org languages=org action_on_flag=org"
 moderation_results = "subject_type=org stage=code verdict=code categories=org scores=org engine=code override=org"
 notification_preferences = "preferences=member"

@@ -426,6 +426,7 @@ what intake returns, `OutgoingContent` is what a send is given, and
 | `edit_external_id` | `str \| None` | `None` |
 | `unreadable` | `bool` | `False` |
 | `withdrawals_only` | `bool` | `False` |
+| `automated` | `bool` | `False` |
 <!-- /contract:received -->
 
 `OutgoingContent`

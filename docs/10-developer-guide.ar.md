@@ -392,6 +392,7 @@ deletions(ctx, account_id, since)
 | `edit_external_id` | `str \| None` | `None` |
 | `unreadable` | `bool` | `False` |
 | `withdrawals_only` | `bool` | `False` |
+| `automated` | `bool` | `False` |
 <!-- /contract:received -->
 
 `OutgoingContent`

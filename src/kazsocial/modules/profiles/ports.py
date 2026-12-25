@@ -338,19 +338,17 @@ async def operation_open_in(
     return True
 
 
-async def option_off(database: object, ctx: object, option_id: str) -> bool:
-    """True when the profile or the organisation switched *option_id* off.
+async def option_off_in(session: object, ctx: object, option_id: str) -> bool:
+    """True when the profile or the organisation switched *option_id* off, in *session*.
 
     For an option that works unless it was switched off: an option no row
-    names is not off. A read error raises.
+    names is not off.
     """
-    async def work(session):
-        return await session.fetch_value(  # type: ignore[attr-defined]
-            "select exists (select 1 from profile_options "
-            "where tenant_id = %s and option_id = %s and not enabled)",
-            (ctx.tenant_id, option_id))  # type: ignore[attr-defined]
-
-    return await database.transaction(ctx, work) is True  # type: ignore[attr-defined]
+    return await session.fetch_value(  # type: ignore[attr-defined]
+        "select exists (select 1 from profile_options "
+        "where tenant_id = %s and option_id = %s and not enabled)",
+        (ctx.tenant_id, option_id),  # type: ignore[attr-defined]
+    ) is True
 
 
 async def option_on(database: object, ctx: object, option_id: str) -> bool:
