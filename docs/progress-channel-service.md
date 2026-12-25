@@ -1,41 +1,32 @@
-# Channel service and editing from chat (branch telegram-desk)
+# Channel service, editing from chat and notifications (branch telegram-desk)
 
 Nothing here has been run: tests are forbidden on this PC. Done: `--collect-only`, imports,
-`gen_catalog.py` and `gen_guide_contracts.py` checks. The SQL and both migrations were read, not loaded.
+`gen_catalog.py` and `gen_guide_contracts.py` checks. SQL and migrations were read, not loaded.
 
 ## Built
-- Edit from chat. An Edit button on apps with buttons and a way to reply. A press opens one pending
-  edit (channels 0013, 10 minutes, used once, no words stored). The member's next plain text in that
-  direct chat becomes the next draft version, written by them. Old cards of this connection are
-  rewritten; the flow loop opens a new request and new cards.
-- Governor 0033: under a second approver, anyone who wrote a version of the draft cannot approve it,
-  and their vote (or one lent by them) does not count.
-- `ChannelService`: connect, disconnect, check_health, register_commands, issue_link_code,
-  redeem_link_code, unlink, mention_gate are wired.
-- `RuntimeNeeds.objects`, lent as `get` to a channel that declares it (Telegram).
-
-## What holds
-- An edit decides nothing; an approval of the old version cannot send the new one (existing triggers).
-- Editing needs the right to decide the request plus `draft.edit` and `approval.edit_and_approve`.
-- A connection is stored off and turned on only after the app accepts it.
+- Edit from chat (channels 0013, governor 0033). Over the network's limit is refused with the limit
+  named, and the edit stays open. Old cards are rewritten on every connection that is on.
+- `ChannelService`: connect, disconnect, health, menu, links, mention gate, send to a member, cards
+  to a member or group, update cards, `/link` and `/help`, the outbox (channels 0014), receipts and
+  unknown outcomes. `channel.manage` or the member's own link is checked in the service.
+- Notifications (channels 0015, the port being the contract): rules, bell, preferences, push
+  subscriptions, quiet hours, digests, escalation, once for each member and event.
+- `RuntimeNeeds.objects`, lent to Telegram for `send_file`. `Runtime.notifications`.
 
 ## Choices
-- The edit uses the conversation store's `add_version`; `DraftService.edit` stays a stub.
-- The command menu publishes `/link` only: the desk reads no other slash command.
-- A failed health check stores `last_error_code` and leaves the status.
-- A webhook secret is made only for Telegram; other apps issue their own.
-- A link code is made only by its own member, and only with one active bot of that kind.
+- Migration 0015 drops the rule and notification columns the port has no use for.
+- X declares 280 characters, counted in UTF-16 units. Premium limits and X's weighting are not counted.
+- A queued send's words are emptied when it ends. An unknown send is never sent again.
+- A time zone that cannot be read holds the notice. Windows needs the `tzdata` package.
+- Digests use the zone of the member's quiet hours, else UTC.
 
 ## Still open
-- Notifications, not built. The port and the tables disagree: `NotificationRule` (recipients,
-  media, urgency, digest, escalation) against `notification_rules` (one target, min_severity), and
-  states `held` and `in_digest` are refused by `notifications.status`. Which one changes is a
-  decision, then a migration and the store.
-- Stubs left: incoming, sender rule, groups, send, both cards, card update, buttons, run command,
-  voice, files, threads, edits, outbox, receipts, unknown outcomes.
-- Cards of the old version on other connections are voided but not rewritten. A rewrite that
-  fails is not retried. An app without edits keeps the old card.
-- connect, disconnect, health and unlink do not check `channel.manage`: the caller (API) must.
-- No object store adapter is wired, so `send_file` still needs one from the caller.
-- A text too long for the network is saved as a version; the governor judges it when the new
-  request opens.
+- Nothing schedules `deliver_due`, `send_digests` or `escalate_unread`, and no event calls
+  `on_event`. The runtime worker has to.
+- Recipient kinds `account_owners` and `webhook` name nobody. No notifier is wired, so only the
+  bell and chat reach a member.
+- The wording of a notice is kept until the member is deleted (text_columns.toml says `gap`).
+- A card posted to a group keeps its words; no cleanup follows it.
+- Cards rewritten after an edit or `update_cards` are not retried when that fails.
+- Stubs left: incoming, sender rule, groups, button handling in the service, voice, files,
+  threads, sent-message edits.

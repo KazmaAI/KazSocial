@@ -276,3 +276,21 @@ class NotificationStore(Port):
     @abstractmethod
     async def subscriptions_of(self, ctx: Context, member_id: MemberId) -> tuple[PushSubscription, ...]:
         """A member's push subscriptions."""
+
+    async def recipients(
+        self, ctx: Context, ref: RecipientRef, *, request_id, workspace_id, account_id,
+    ) -> tuple[MemberId, ...]:
+        """The active members one recipient names."""
+        self._not_wired()
+
+    async def hold(self, ctx: Context, notification_id: NotificationId, until: datetime) -> None:
+        """Keep a notice until *until*."""
+        self._not_wired()
+
+    async def held_due(self, ctx: Context, now: datetime) -> tuple[Notification, ...]:
+        """Held notices whose time has come."""
+        self._not_wired()
+
+    async def digest_members(self, ctx: Context, cadence: DigestCadence) -> tuple[MemberId, ...]:
+        """Who has notices waiting for a digest of this cadence."""
+        self._not_wired()

@@ -21,7 +21,7 @@ from kazsocial.modules.channels.services.notifications import NotificationServic
 run = asyncio.run
 CTX = Context(tenant_id=uuid4(), actor=Actor(ActorKind.MEMBER, uuid4()), trace_id="t")
 CHAT = frozenset({NotifyMedium.CHAT})
-NIGHT = NotificationPreferences(quiet_hours=QuietHours(time(0, 0), time(23, 59), "UTC"))
+NIGHT = NotificationPreferences(quiet_hours=QuietHours(time(0, 0), time.max, "UTC"))
 
 
 class _Store:

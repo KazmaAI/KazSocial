@@ -223,6 +223,7 @@ TABLES: dict[str, TableInfo] = {
     "channel_pending_edits": _t("channels", D.APPROVALS, True),
     "notification_rules": _t("notifications", D.NOTIFICATIONS),
     "notifications": _t("notifications", D.NOTIFICATIONS, True),
+    "notification_preferences": _t("notifications", D.MEMBERS, True),
     "push_subscriptions": _t("notifications", D.MEMBERS, True),
     "retention_policies": _t("privacy", D.PRIVACY_RECORDS),
     "legal_holds": _t("privacy", D.PRIVACY_RECORDS),

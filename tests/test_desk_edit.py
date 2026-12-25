@@ -56,3 +56,26 @@ def test_a_command_a_file_and_a_group_message_are_never_the_draft() -> None:
 def test_without_a_reviser_no_words_are_taken() -> None:
     desk = ApprovalDesk(_Untouched(), None, None, None, effects=object())
     run(desk._take_edit(None, SimpleNamespace(id=uuid4()), _message("new words")))
+
+
+def test_words_over_the_limit_are_refused_with_the_limit_named() -> None:
+    class _Open:
+        async def transaction(self, ctx, work):
+            return uuid4()
+
+    async def limit(ctx, draft_id):
+        return 5
+
+    said = []
+
+    async def say(ctx, connection, chat, words, key):
+        said.append(words)
+
+    desk = ApprovalDesk(_Open(), None, None, None, limit=limit)
+    desk._say = say
+    bot = SimpleNamespace(id=uuid4())
+    ctx = SimpleNamespace(tenant_id=uuid4())
+    message = _message("abcdef", external_id="1")
+    assert run(desk._fits(ctx, bot, message, "abcdef")) is False
+    assert "5" in said[0]
+    assert run(desk._fits(ctx, bot, message, "abcde")) is True and len(said) == 1
