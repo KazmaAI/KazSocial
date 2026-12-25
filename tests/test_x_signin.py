@@ -45,12 +45,12 @@ CALLBACK = "https://example.test/x/callback"
 
 
 @pytest.fixture(autouse=True)
-def _no_socket(monkeypatch: pytest.MonkeyPatch) -> None:
+def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Not socket.connect: the event loop on Windows connects a pipe to itself.
     def refuse(*_args: object, **_kwargs: object) -> None:
-        raise AssertionError("the sign-in test opened a socket")
+        raise AssertionError("the sign-in test looked up a host")
 
-    monkeypatch.setattr(socket.socket, "connect", refuse)
-    monkeypatch.setattr(socket, "create_connection", refuse)
+    monkeypatch.setattr(socket, "getaddrinfo", refuse)
 
 
 def _xdk():
@@ -106,6 +106,8 @@ class _Session:
             for column, item in zip(columns.split(", "), given.split(", ")):
                 row[column] = values.pop(0) if item == "%s" else _literal(item)
             row["created_at"] = _now()
+            if table == "x_apps":
+                row.setdefault("status", "active")
             rows = self.db.tables.setdefault(table, [])
             conflict = re.search(r"on conflict \((.*?)\) do update set (.*)", sql)
             if conflict:

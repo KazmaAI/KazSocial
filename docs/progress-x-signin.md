@@ -1,8 +1,8 @@
 # x-signin: signing in with X
 
 Nothing here has been run: no tests, no database, no call to X. The tests in
-`tests/test_x_signin.py` collect (18); their database is a stand-in, so the SQL
-was checked by reading it against the migrations.
+`tests/test_x_signin.py` collect (28); their database is a stand-in, so the SQL
+was checked by reading it against the migrations. `round9` is merged in.
 
 ## Built
 
@@ -10,12 +10,14 @@ was checked by reading it against the migrations.
   the request header and the identity check. The OAuth 1.0a and app-only methods
   of that class raise `NotWired`.
 - `x.auth.app_bearer` (wired): fetch, keep, invalidate and the request header.
+- `x.account.records.postgres` (wired): every method of `XAccountRecordsPort`.
+  The sign-in adapters write the `x_*` tables only through it.
 - `x.api.webhooks.account_activity` (wired for receiving): the CRC answer, the
   signature check and the parsing of Account Activity and X Activity deliveries.
   Its 14 other methods are declared one by one as stubs.
 - Capability options now wired: `x.auth.callback`, `x.auth.revoke`,
   `x.api.webhooks.crc`, `x.api.webhooks.signature`.
-- `tests/test_platform_catalogues.py`: the three adapters are added to the list
+- `tests/test_platform_catalogues.py`: the four adapters are added to the list
   of wired ones.
 
 ## Why the webhooks option is wired
@@ -23,50 +25,92 @@ was checked by reading it against the migrations.
 The task wires three of its methods. `tests/test_x_adapters.py` refuses any body
 but `self._not_wired()` in an adapter whose class option is a stub, so the class
 option had to be wired, as `x.network` is, with a stub option for each method
-that is not. To keep the option a stub instead, the test would have to change.
+that is not.
+
+## X's SDK
+
+- The sign-in address: `OAuth2PKCEAuth.set_pkce_parameters` and
+  `get_authorization_url`.
+- The code exchange and the refresh: the SDK's `exchange_code` and
+  `refresh_token`, unchanged, run through `types.FunctionType` with only the name
+  `requests` in their globals replaced for that call. The replacement posts over
+  an `xdk.Client`'s own session, with a timeout and no redirects. No global is
+  patched and nothing is kept between calls. The SDK's error text holds X's
+  answer, so only the status is kept. A test pins 0.19.0 and fails when either
+  function stops calling `requests.post` exactly once.
+- `GET /2/users/me`: `xdk.Client(...).users.get_me`.
+- **The SDK has none** for two calls, each one POST over the same client's
+  session: revoke (`/2/oauth2/revoke`) and the app-only bearer token
+  (`/oauth2/token`, `/oauth2/invalidate_token`).
+
+## The transport seam, for composition and `client_xdk`
+
+`config["xdk_client"](ctx, *, access_token="", delivers_nothing=False)` returns a
+new `xdk.Client` with `max_retries=0`, a timeout and KazSocial's pinned
+transport mounted on its session. It is called on the event loop; the client is
+used for one call in a worker thread (`asyncio.to_thread`, so the call guard's
+context goes with it) and its session is then closed. The transport raises
+`DeliveryNotStarted`, `DeliveryUnknown` or `RefusedBeforeEffect` as the pinned
+client does. `delivers_nothing` is true for token and revoke requests. No
+factory with this shape is written yet: `x-client` owns it.
 
 ## What holds
 
-- State: 256 random bits, stored as a SHA-256 digest, ten minutes, claimed by
-  one update. A tenant route (`network_auth_state`) names its organisation.
-- Verifier and tokens are only in the secret store.
-- Refresh: an in-process lock, and across processes one update that marks the
-  refresh token row `in_flight`. An answer that is lost or cannot be read, or a
-  mark older than five minutes, sets the account to sign in again. The request
-  is not sent twice.
-- Signing in again: pass `account_id` to `oauth2_authorize` (an added keyword,
-  the port is unchanged). Another X account is then refused.
+- State: 256 random bits, stored as a SHA-256 digest, ten minutes, claimed once
+  under the row's lock. A tenant route (`network_auth_state`) names its
+  organisation while it is pending.
+- Only the member who began can finish; another member's try does not spend the
+  state. A system actor can neither begin nor finish.
+- Verifier and tokens are only in the secret store. A closed or expired attempt
+  loses its verifier and its route.
+- Refresh: an in-process lock; across processes the refresh token's row is taken
+  out of `x_tokens`, under an advisory lock, before it is sent. It goes back only
+  when nothing was spent. Lost, unreadable, the same token returned, or out for
+  more than five minutes: sign in again. It is not sent twice.
+- A refusal of the app (401, 403) keeps the token. A 400 `invalid_client` is now
+  read as a refused token, because only the status is kept.
+- The CRC is answered only when the question's own signature, over
+  `crc_token=<token>&nonce=<nonce>`, is good.
+- One X user routes to one organisation (`network_user_id`, `x.network:<id>`).
+  A second one's sign-in is refused.
 - Tokens are given out only for addresses under `https://api.x.com/`.
 
-## XDK and the transport
+## The web routes must
 
-Every call leaves through `config["http"]`, an `HttpClientPort` (the pinned
-client). XDK 0.19.0 is not used here: `xdk/oauth2_auth.py` calls `requests.post`
-directly, so there is no session to mount the pinned transport on, it sets no
-timeout and its error carries X's answer body. It has no app-only token call.
-This departs from "every X call goes through XDK": the owner decides.
+- Callback: require the member's own signed-in session; name the organisation
+  with `attempt_tenant(state)`; check the session belongs to it and may connect
+  accounts; build `ctx` with that session's member, never from the address or
+  the stored attempt; send no `code` or `state` to logs or referrers.
+- CRC: pass the GET's headers and `nonce` to
+  `answer_crc(app_id, crc_token, headers=..., nonce=...)`; answer 400 when
+  refused. These two keywords are the adapter's: the port does not name them, so
+  a caller through `XWebhookPort` alone is refused.
 
-How it joins `client_xdk`: the client asks `XAuthPort.authorization_header` for
-each request's header. Nothing here imports it. The one call that could move to
-XDK is `GET /2/users/me` (`OAuth2PkceAuth._me`), which runs before the account
-exists, so `XApiPort.call` (keyed by account) cannot make it yet.
+## Choices in the records
+
+- `get_app` answers only an active app. `list_apps` answers all of the
+  organisation's own; no shared app is stored here.
+- `save_app` refuses what `x_apps` has no column for: a shared app, an unknown
+  plan, `x_app_ref`, a webhook.
+- `save_token` makes the account's tokens of that kind exactly the record.
+- Workspace and shared status are read from the conversation store, one read per
+  account. `set_account_status` writes `conv_accounts.status`, as the port says;
+  its `detail` has no column.
 
 ## Open
 
-- Composition must give these adapters `database`, `secrets`, `http`, `store`
-  (conversations' accounts) and `routes` (tenant routes). It does not give
-  `routes` or `store` to them today.
+- Composition must give these adapters `database`, `secrets`, `records`,
+  `store`, `routes` and `xdk_client`. It gives none of the last three today.
+- `pyproject.toml` is not changed here: `x-client` adds the `x` group
+  (`xdk==0.19.0`). Without xdk the tests that need it skip.
 - Nothing adds the webhook's route. `register_webhook` must call
   `routes.add(ctx, "network_webhook", app_route_key(app_id))`.
-- `PostgresXAccountRecords` is still a stub, so these adapters write `x_apps`,
-  `x_account_details`, `x_tokens` and `x_auth_attempts` themselves.
-- Expired attempts keep their route and verifier until
-  `expire_auth_attempts` is built.
-- The callback route must tie the browser to the member who started, or a link
-  sent to someone else connects their account to the sender's organisation.
-- The CRC route must call `verify_signature` with
-  `crc_token=<token>&nonce=<nonce>` as the body before `answer_crc`, and answer
-  400 when refused.
+- Nothing schedules `expire_auth_attempts`.
+- Disconnecting through the conversation store leaves the user's route, so
+  another organisation cannot connect that X user until the account is deleted
+  or set `disconnected` through these records.
+- A process that dies with a refresh out leaves the spent token's secret in the
+  vault with no row naming it.
 - X says Account Activity ends on 31 March 2027. X Activity is parsed already;
   its subscription methods are stubs.
 - The X Activity event types are those on the page as read; an unlisted
