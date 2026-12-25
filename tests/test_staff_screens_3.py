@@ -94,3 +94,17 @@ def test_a_file_is_downloaded_once_and_nothing_is_kept() -> None:
     for address in used:
         path = re.sub(r"\$\{[^}]+\}", "x", address)
         assert any(m == "POST" and pattern.match(path) for m, pattern in known), address
+
+
+def test_settings_go_out_and_come_back_as_a_file() -> None:
+    text = source("organisation")
+    assert '"/v1/settings/export"' in text and '"/v1/settings/import"' in text
+    # The organisation's own export has no handler yet, so its button waits.
+    assert '"POST /v1/tenant/export"' in source("more")
+
+
+def test_a_sign_in_return_while_signed_out_is_said() -> None:
+    assert "cameBack" in (WEB / "state.js").read_text(encoding="utf-8")
+    assert "cameBack" in (WEB / "app.js").read_text(encoding="utf-8")
+    for language in ("en", "ar"):
+        assert words(language)["net.waiting_sign_in"] and words(language)["net.waiting"]
