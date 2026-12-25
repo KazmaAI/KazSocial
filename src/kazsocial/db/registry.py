@@ -191,6 +191,10 @@ TABLES: dict[str, TableInfo] = {
     "campaigns": _t("scheduling", D.SCHEDULING),
     "campaign_items": _t("scheduling", D.SCHEDULING),
     "approval_policies": _t("governor", D.APPROVALS),
+    "approval_policy_steps": _t("governor", D.APPROVALS),
+    "approval_policy_changes": _t("governor", D.APPROVALS),
+    "approval_step_claims": _t("governor", D.APPROVALS),
+    "approval_closure_notices": _t("governor", D.APPROVALS),
     "approval_requests": _t("governor", D.APPROVALS),
     "draft_comments": _t("governor", D.APPROVALS, True),
     "approval_decisions": _t("governor", D.APPROVALS, True),
@@ -267,9 +271,7 @@ TABLES: dict[str, TableInfo] = {
 }
 
 #: Tables added beyond the data model in docs/06-architecture.md, and why.
-ADDED_TABLES: dict[str, str] = {
-    "conv_connect_attempts": "A platform sign-in bound to the member and the browser session.",
-}
+ADDED_TABLES: dict[str, str] = {}
 
 #: Append-heavy tables to partition by month in a later migration; retention then detaches whole
 #: partitions instead of deleting rows.

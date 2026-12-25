@@ -155,6 +155,21 @@ _CARD_APPROVED = "This request was approved. This card is closed. اعتُمد �
 _CARD_REJECTED = "This request was rejected. This card is closed. رُفض هذا الطلب. أُغلقت هذه البطاقة."
 _CARD_DECIDED = "Your decision is recorded. This card is closed. سُجّل قرارك. أُغلقت هذه البطاقة."
 _CARD_CLOSED = "This request is closed. This card is closed. أُغلق هذا الطلب وهذه البطاقة."
+_CARD_PASSED = (
+    "This request was passed to the next person. This card is closed. "
+    "أُحيل هذا الطلب إلى الشخص التالي. أُغلقت هذه البطاقة."
+)
+
+
+def closing_words(status: str) -> str:
+    """What an earlier card says once the request has moved or closed."""
+    return {
+        "approved": _CARD_APPROVED,
+        "rejected": _CARD_REJECTED,
+        "superseded": _EDIT_REPLACED,
+        "pending": _CARD_DECIDED,
+        "passed_on": _CARD_PASSED,
+    }.get(status, _CARD_CLOSED)
 #: Open cards of one connection whose request was closed, or whose member
 #: decided on the web. Parameters: the organisation and the connection.
 _CARDS_TO_CLOSE = (
@@ -872,10 +887,7 @@ class ApprovalDesk:
             )
 
         for card in await self._database.transaction(ctx, read):
-            words = {
-                "approved": _CARD_APPROVED, "rejected": _CARD_REJECTED,
-                "superseded": _EDIT_REPLACED, "pending": _CARD_DECIDED,
-            }.get(card["status"], _CARD_CLOSED)
+            words = closing_words(card["status"])
             await self._close_card(ctx, connection, card, words)
 
             async def shown(session, card_id=card["id"]):

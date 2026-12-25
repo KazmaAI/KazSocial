@@ -24,6 +24,7 @@ from kazsocial.kernel.errors import (
     PolicyRefused,
     RefusedBeforeEffect,
 )
+from kazsocial.kernel.i18n import Locale
 from kazsocial.kernel.ids import MemberId, new_id
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.modules.channels.notifications import (
@@ -336,6 +337,40 @@ class NotificationService:
                         _, new = await self._notify(ctx, member, message, rule.media, rule.id)
                         count += new
         return count
+
+    async def tell_approval(self, ctx: Context, rows) -> None:
+        """Tell the people a chain move or a closure names, once each.
+
+        The words are the reason, in the member's language. They are not the
+        request's message. Chat cards are the desk's; this is the bell.
+        """
+        for row in rows:
+            member = row.get("member_id")
+            if member is None:
+                continue
+            kind = str(row.get("kind") or "")
+            locale = Locale.AR if row.get("locale") == "ar" else Locale.EN
+            if kind == "ask":
+                title_en, title_ar = "A request is waiting for you", "طلب ينتظرك"
+                body_en, body_ar = title_en, title_ar
+                event = "approvals.requested"
+                dedupe = f"approval-ask:{row['request_id']}:{row['step_index']}:{member}"
+            else:
+                title_en, title_ar = "A request was not approved", "لم يُعتمد طلب"
+                body_en = str(row.get("reason_en") or "")
+                body_ar = str(row.get("reason_ar") or "")
+                event = "approvals.expired" if kind == "expired" else "approvals.decided"
+                dedupe = f"approval-closed:{row['request_id']}:{kind}"
+            title = title_ar if locale is Locale.AR else title_en
+            body = body_ar if locale is Locale.AR else body_en
+            await self.notify(ctx, MemberId(member), NotificationMessage(
+                title=title, body=body, locale=locale, event_type=event,
+                data={
+                    "title_en": title_en, "title_ar": title_ar,
+                    "body_en": body_en, "body_ar": body_ar,
+                    "dedupe_key": dedupe, "request_id": str(row["request_id"]),
+                },
+            ))
 
     async def in_quiet_hours(self, ctx: Context, member_id: MemberId, at: datetime) -> bool:
         """Whether a member is in their quiet hours at *at*."""

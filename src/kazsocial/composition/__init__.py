@@ -403,6 +403,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         flow_store, store, needs.registries, governor, effects, None, drafting,
         directory, registry, modules=needs.modules, triage=checks["incoming"],
     )
+    flow.on_approval_move = notifications.tell_approval
     host = Host(
         registry, store, flow, effects, clock=needs.clock, wake=wake, routes=tenant_routes,
         webhook_url=needs.network_webhook_url,

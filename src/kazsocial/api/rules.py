@@ -78,6 +78,13 @@ async def approval_policy(deps, r):
     return common.shown(await _policy(deps, r))
 
 
+@route("GET", "approval-policies/{id}/history", asks=("approval.view",))
+async def approval_policy_history(deps, r):
+    """Who changed this policy, and what they saved. The right is approval.view."""
+    changes = await _need(deps, r, "approval_policies").history(r.ctx, r.id())
+    return reply({"items": changes, "next_cursor": None})
+
+
 @route("POST", "approval-policies", asks=("approval_policy.manage",))
 async def add_policy(deps, r):
     service = _need(deps, r, "approval_policies")

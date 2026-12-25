@@ -107,7 +107,9 @@ _LEASE = "loop._lease_completion<loop._complete_leased|kazsocial_lease_completio
 _LOOKS = frozenset({
     "flow_sql.due_completions<loop.look|kazsocial_due_approval_completions",
     "flow_sql.waiting_runs_without_cards<loop.look|flow_runs",
-    "loop.expire<loop.look|kazsocial_expire_due_approvals",
+    "loop.advance_approvals<loop.look|kazsocial_advance_approval_chain",
+    "loop.advance_approvals<loop.look|kazsocial_claim_approval_closures",
+    "loop.advance_approvals<loop.look|kazsocial_expire_due_approvals",
 })
 
 
@@ -631,7 +633,9 @@ loop._next_resume_at<host.next_work_at|kazsocial_next_approval_completion_at
 loop._next_resume_at<host.next_work_at|kazsocial_next_approval_expiry
 loop._private_problem<loop._execute_route|kazsocial_private_open
 loop._private_problem<loop._final_gate|kazsocial_private_open
-loop.expire<loop.look|kazsocial_expire_due_approvals
+loop.advance_approvals<loop.look|kazsocial_advance_approval_chain
+loop.advance_approvals<loop.look|kazsocial_claim_approval_closures
+loop.advance_approvals<loop.look|kazsocial_expire_due_approvals
 network._label<network._check|x_account_details
 rule_sql.blackout_periods<decide.check_quota|blackout_periods
 rule_sql.circuits<decide._effective_circuit|governor_circuits
@@ -786,7 +790,9 @@ flow_sql.due_completions<loop.look|kazsocial_due_approval_completions
 loop._next_resume_at<host.next_work_at|kazsocial_next_approval_completion_at
 loop._next_resume_at<host.next_work_at|kazsocial_next_approval_expiry
 loop._record_due_executions<loop.look|kazsocial_record_due_executions
-loop.expire<loop.look|kazsocial_expire_due_approvals
+loop.advance_approvals<loop.look|kazsocial_advance_approval_chain
+loop.advance_approvals<loop.look|kazsocial_claim_approval_closures
+loop.advance_approvals<loop.look|kazsocial_expire_due_approvals
 network._label<network._check|x_account_details
 rule_sql.blackout_periods<decide.check_quota|blackout_periods
 rule_sql.circuits<decide._effective_circuit|governor_circuits
@@ -939,7 +945,9 @@ loop._lease_completion<loop._complete_leased|kazsocial_lease_completion_of
 loop._next_resume_at<host.next_work_at|kazsocial_next_approval_completion_at
 loop._next_resume_at<host.next_work_at|kazsocial_next_approval_expiry
 loop._request_state<loop._adopt_request|kazsocial_request_state
-loop.expire<loop.look|kazsocial_expire_due_approvals
+loop.advance_approvals<loop.look|kazsocial_advance_approval_chain
+loop.advance_approvals<loop.look|kazsocial_claim_approval_closures
+loop.advance_approvals<loop.look|kazsocial_expire_due_approvals
 network._label<network._check|x_account_details
 rule_sql.blackout_periods<decide.check_quota|blackout_periods
 rule_sql.circuits<decide._effective_circuit|governor_circuits

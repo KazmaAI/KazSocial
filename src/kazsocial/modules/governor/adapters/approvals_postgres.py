@@ -57,6 +57,10 @@ class PostgresApprovalStore(Adapter, ApprovalStore):
     async def delete_policy(self, ctx: Context, policy_id: ApprovalPolicyId) -> None:
         await policy_sql.delete_policy(self, ctx, policy_id)
 
+    async def policy_history(self, ctx: Context, policy_id: ApprovalPolicyId) -> tuple[dict, ...]:
+        """Who changed this policy and what they saved, oldest first."""
+        return await policy_sql.history(self, ctx, policy_id)
+
     async def matching_policies(
         self, ctx: Context, action: str, *, account_id: ConnectedAccountId | None, risk: RiskLevel
     ) -> tuple[ApprovalPolicy, ...]:
