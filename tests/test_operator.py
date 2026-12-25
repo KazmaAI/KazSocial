@@ -319,3 +319,10 @@ def test_a_due_organisation_is_purged_by_a_command_of_the_operator(monkeypatch) 
     with pytest.raises(ConfigError, match="--organisation"):
         run(commands._purge({}, {"organisation": "not-an-id"}, None, None, None))
     assert opened == []
+
+
+def test_a_restore_erases_the_forgotten_again_as_the_owner() -> None:
+    assert deployment._COMMANDS["restore-forgets"] == ()
+    root = Path(composition.__file__).parents[3]
+    script = (root / "deploy" / "backup" / "restore.sh").read_text(encoding="utf-8")
+    assert "operator restore-forgets" in script.replace("\\\n    ", "")
