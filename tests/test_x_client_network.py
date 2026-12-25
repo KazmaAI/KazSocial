@@ -1058,6 +1058,77 @@ def test_a_post_with_no_time_is_dated_when_it_was_read() -> None:
         assert before <= item.occurred_at <= after
 
 
+def test_the_web_disconnect_ends_activity_subscriptions_before_revoke() -> None:
+    """Unknown is not_removed. Disconnecting goes on. The delete is not tried again."""
+    from kazsocial.kernel.errors import DeliveryUnknown
+    from kazsocial.modules.networks.x.ports import (
+        XAccountStatus, XActivitySubscription, XActivitySubscriptionRef,
+    )
+    from kazsocial.modules.networks.x.services.accounts import XAccountService
+
+    order: list[str] = []
+
+    class _Records:
+        def __init__(self) -> None:
+            self.states: list[object] = []
+
+        async def get_account(self, ctx: object, account_id: object):
+            del ctx, account_id
+            return object()
+
+        async def set_account_status(self, ctx: object, account_id: object, status: object, detail: str = ""):
+            del ctx, account_id, detail
+            self.states.append(status)
+
+        async def current_token(self, ctx: object, account_id: object, kind: object):
+            del ctx, account_id, kind
+            return object()
+
+    class _Auth:
+        async def oauth2_revoke(self, ctx: object, account_id: object) -> None:
+            del ctx, account_id
+            order.append("revoke")
+
+    class _Activity:
+        def __init__(self, fail: bool) -> None:
+            self.fail = fail
+
+        async def activity_subscriptions(self, ctx: object, account_id: object):
+            del ctx, account_id
+            order.append("list")
+            return (XActivitySubscription(
+                "post.delete", {"user_id": "100"}, id=XActivitySubscriptionRef("501"),
+            ),)
+
+        async def delete_activity_subscriptions(self, ctx: object, account_id: object, refs: object):
+            del ctx, account_id
+            order.append("delete")
+            assert [str(item) for item in refs] == ["501"]
+            if self.fail:
+                raise DeliveryUnknown("X did not say. لم يقل X.")
+
+        async def unsubscribe_account(self, ctx: object, account_id: object, webhook: object, user: object):
+            del ctx, account_id, webhook, user
+            order.append("old")
+
+    records = _Records()
+    activity = _Activity(True)
+    service = XAccountService(_Auth(), None, records, None, None, None, None, webhooks=activity)
+    found = asyncio.run(service.disconnect(_ctx(), uuid4()))
+    assert found == {"revocation": "revoked", "subscription": "not_removed"}
+    assert order == ["list", "delete", "revoke"]
+    assert records.states[0] is XAccountStatus.DISCONNECTED
+    assert "old" not in order
+
+    order.clear()
+    records.states.clear()
+    done = XAccountService(
+        _Auth(), None, records, None, None, None, None, webhooks=_Activity(False),
+    )
+    assert asyncio.run(done.disconnect(_ctx(), uuid4()))["subscription"] == "removed"
+    assert order.index("delete") < order.index("revoke")
+
+
 def test_disconnect_closes_here_and_says_when_x_does_not() -> None:
     from kazsocial.modules.networks.x.ports import XActivitySubscription, XActivitySubscriptionRef
 
@@ -1540,3 +1611,109 @@ def test_a_reply_or_a_quote_is_one_read_and_its_posts_are_counted() -> None:
     quiet = _Api()
     assert asyncio.run(_network(closed, quiet, _Quota()).answered(_ctx(), closed.id, "20")) == ()
     assert quiet.calls == []
+
+
+def test_composition_does_not_build_a_second_ledger() -> None:
+    """The network's quota is the ledger. The service keeps the arguments it stores."""
+    import inspect
+    from types import SimpleNamespace
+
+    from kazsocial.composition.parts import _x_network, _x_parts
+    from kazsocial.modules.networks.x.services.accounts import XAccountService
+
+    names = inspect.signature(XAccountService.__init__).parameters
+    for name in ("api", "capabilities", "secrets", "outbox", "alerts", "webhooks", "conversations"):
+        assert name in names
+    needs = SimpleNamespace(
+        database=object(),
+        modules=(SimpleNamespace(package="kazsocial.modules.networks.x"),),
+    )
+    parts = _x_parts(needs, object(), object(), object(), lambda *args, **kwargs: None, object())
+    assert "ledger" not in parts and "accounts" in parts and "records" in parts
+    given = _x_network(parts, object(), {"database": object()})
+    assert given["quota"] is not None
+
+
+def test_each_billed_read_is_counted_once_and_a_failure_is_not() -> None:
+    """Mentions, messages, a conversation, reconcile and a person. Not a failed read."""
+    from kazsocial.modules.networks.x.ports import XApiResponse, XUser
+
+    account = _connected("100")
+    ctx = _ctx()
+    quota = _Quota()
+    api = _Api()
+    api.mention_pages = [XPage(items=(_post("30", "7", "hello"), _post("31", "8", "there")))]
+    api.dm_pages = [XPage(items=(
+        _dm("77", "7", "a"), _dm("78", "8", "b"), _dm("79", "9", "c"),
+    ))]
+    found = asyncio.run(_network(account, api, quota).fetch_new(ctx, account.id, None))
+    assert ("getUsersMentions", 2) in quota.reads
+    assert ("getDirectMessagesEvents", 3) in quota.reads
+    assert found.interactions
+
+    missed = _Api()
+    missed.fail_mention_page = 0
+    silent = _Quota()
+    with pytest.raises(DeliveryUnknown):
+        asyncio.run(_network(account, missed, silent).fetch_new(ctx, account.id, None))
+    assert silent.reads == []
+
+    talk = _Api()
+    talk.found = _post("8000", "7", "the root")
+    talk.by_operation["searchPostsRecent"] = XApiResponse(status=200, data=[
+        {"id": "8001", "text": "one", "author_id": "7"},
+        {"id": "8002", "text": "two", "author_id": "8"},
+    ])
+    thread = _Quota()
+    asyncio.run(_network(account, talk, thread).conversation(ctx, account.id, "8000"))
+    assert thread.reads == [("getPostsById", 1), ("searchPostsRecent", 2)]
+
+    talk.fail_operations.add("searchPostsRecent")
+    partial = _Quota()
+    with pytest.raises(DeliveryUnknown):
+        asyncio.run(_network(account, talk, partial).conversation(ctx, account.id, "8000"))
+    assert partial.reads == [("getPostsById", 1)]
+
+    effect = _effect()
+    when = datetime(2026, 6, 2, tzinfo=timezone.utc)
+    record = EffectRecord(
+        id=effect, kind="conversations.reply", target=str(account.id),
+        status=EffectStatus.UNKNOWN, idempotency_key="made-up-key", attempt=1,
+        created_at=when, external_id="9001",
+    )
+    proof = _Api()
+    proof.found = _post("9001", "100", "A made-up harbour note", at=when)
+    proved = _Quota()
+    done = asyncio.run(_network(
+        account, proof, proved, journal=_Journal(record),
+    ).reconcile(ctx, account.id, effect))
+    assert done.outcome is Outcome.DONE and proved.reads == [("getPostsById", 1)]
+
+    wide = EffectRecord(
+        id=effect, kind="conversations.publish", target=str(account.id),
+        status=EffectStatus.UNKNOWN, idempotency_key="conversations.publish:made-up:1",
+        attempt=1, created_at=when,
+    )
+    proof.found = None
+    proof.timeline = [
+        {"id": "9002", "text": "other", "author_id": "100", "created_at": "2026-06-02T00:00:01Z"},
+        {"id": "9003", "text": "else", "author_id": "100", "created_at": "2026-06-02T00:00:02Z"},
+    ]
+    scanned = _Quota()
+    asyncio.run(_network(
+        account, proof, scanned, journal=_Journal(wide), rows=_Rows("A made-up harbour note"),
+    ).reconcile(ctx, account.id, effect))
+    assert scanned.reads == [("getUsersPosts", 2)]
+
+    proof.user = XUser(id=XUserRef("7"), username="sam", name="Sam")
+    people = _Quota()
+    assert asyncio.run(_network(account, proof, people).lookup_person(ctx, account.id, "7")) is not None
+    assert people.reads == [("getUsersById", 1)]
+    proof.user = None
+    missing = _Quota()
+    assert asyncio.run(_network(account, proof, missing).lookup_person(ctx, account.id, "7")) is None
+    assert missing.reads == []
+
+    loud = _Quota()
+    loud.fail_read = True
+    assert asyncio.run(_network(account, api, loud).fetch_new(ctx, account.id, None)).interactions

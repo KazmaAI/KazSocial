@@ -153,9 +153,8 @@ With no quota port, the old `x_quota_ledger` row is still the number.
 
 ## What the composition must change
 
-- `runtime.x["ledger"]` is a second `PostgresXQuotaLedger`. Nothing reads it.
-  The network's `quota` is the one that counts. Pass that instance, or drop
-  the unused key.
+- `runtime.x["ledger"]` is gone. Nothing read it, tests included. The
+  network's `quota` is the ledger that counts.
 - `XAccountService` is given the client, `DeclaredXPlan`, the vault, a
   `PostgresOutbox` and `PostgresAlerts`. No wired method reads them.
   `DeclaredXPlan` and the outbox are stubs. The service's `disconnect` calls
@@ -164,6 +163,22 @@ With no quota port, the old `x_quota_ledger` row is still the number.
   `delete_activity_subscriptions`, which run. Do not pass the unused objects
   until a wired method reads them.
 - `PostgresXContentRecords` is not built. The network reads `x_posts` itself.
+
+## Disconnect
+
+`end_activity_subscriptions` lists Activity subscriptions and deletes them
+once. The web path (`XAccountService.disconnect`) and the network's
+`disconnect` both call it, before the token is revoked. The word is
+`removed` or `not_removed`. An unknown answer is `not_removed`. The web
+path goes on and revokes. The network still says when X's answer was
+unknown, after the local close. `unsubscribe_account` is not called.
+
+A read X bills is `record_read` once, for the posts or the user the
+response returned: mentions, direct messages, the conversation's post and
+its search, reconcile's post or timeline, a person lookup, a deletion
+batch, and `answered`. A failed read adds nothing. A ledger fault does
+not stop the read. The count stays on the network, which holds the
+ledger. The client does not count, so `answered` is not counted twice.
 
 ## A reading of the three adapters
 
