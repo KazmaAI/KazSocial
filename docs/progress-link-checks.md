@@ -16,7 +16,7 @@ the two generators and the structure rules.
   setting `moderation.links.web_risk_key` holds the vault reference (32 hex
   characters) of the organisation's own key.
 - `HeuristicBotDetector` (`moderation.bots.heuristic`), with the counts from
-  `conversations/0056_bot_counts` through `ModerationStorePort.bot_signals`.
+  `conversations/0059_bot_counts` through `ModerationStorePort.bot_signals`.
   Triage now runs it for every message to an account.
 - `PostgresKnowledgeStore.holds_address`, `ModerationInput.by_agent` (the
   governor gives it), and `links_of` also finds addresses without a scheme.

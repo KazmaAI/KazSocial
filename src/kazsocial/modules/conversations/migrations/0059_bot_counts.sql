@@ -1,4 +1,4 @@
--- 0056_bot_counts: what the bot check counts about one sender to one account.
+-- 0059_bot_counts: what the bot check counts about one sender to one account.
 -- Read only, row security applies, and nothing is stored about the person.
 
 -- A published answer "reaches" a sender when its draft answers one of their
