@@ -76,6 +76,7 @@ def test_every_draft_and_flow_method_raises_not_wired() -> None:
     _each_method_raises_its_option(InboxService(None), InboxService, {  # type: ignore[arg-type]
         "items": "conversations.inbox.list",
         "item": "conversations.inbox.get",
+        "message": "conversations.inbox.message",
         "add": "conversations.inbox.add",
         "assign": "conversations.inbox.assign",
         "set_status": "conversations.inbox.status",

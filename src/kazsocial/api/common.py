@@ -18,6 +18,11 @@ def shown(record: object):
     return reply(record, headers=[("etag", tag(record))])
 
 
+def dated(record: object, when):
+    """One record with the time of its last change as its version."""
+    return reply(record, headers=[("etag", f'"{when.isoformat()}"')])
+
+
 def paged(r: Request, items):
     """One page of a list the store gives whole; the cursor is the next position."""
     page = r.page()

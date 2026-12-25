@@ -156,3 +156,38 @@ Composition must also give `Deps`: `session_service` (`SessionService(..., membe
 Seen in joined code, not changed: `MachineAccessService.list_api_keys` and
 `change_api_key` run without a wired option; `rules.py` lists
 `identity/services/access.py` importing a tenancy service.
+
+## The desk, the screens' gaps and the bounds (fourth round)
+
+Nothing run: compile, import, collect-only (`tests/test_web_api_4.py`), the two generators, `rules.py`.
+
+Routes with a handler now:
+
+- Desk: `inbox` (filters `state`, `mine`, `private`, `account_id`, `label`), item read, assign,
+  state, snooze, close, labels; `mentions/{id}`, dismiss, reply, reply-now;
+  `dm-conversations`; `drafts` (list, make, edit, delete, versions, submit, check).
+- Numbers: `analytics`, `health/ready`, `health/checks`, `alerts`; `me/organisations`.
+- Accounts: `network-accounts`, `networks/{id}/accounts/*`, `x-apps` (read), X refresh;
+  the X callback answers a page.
+- Set up: `setup`, `settings/definitions`, `settings/export` and `import`, `permissions`,
+  `workspaces/{id}/contents`, `PATCH` of a workspace, a role and an API key.
+- Administration: model providers, routes and budgets, document delete, brand voices,
+  subject policies, block-list words, `channel-links`, `moderation/try`,
+  `privacy/consents/lookup` (`GET privacy/consents` is gone: it put a person in the address).
+
+How they hold: a write to the inbox, a provider, route, budget, role, workspace or subject
+names the version read in `If-Match`. A draft is read only through `DraftService`; without the
+right it is "not stored" (404). A body that is slow gets 408, a read that is slow 503, a query
+over 8 KB 413. A write is never cut off.
+
+Composition (telegram-desk) does not give these `Deps` yet, so their routes answer 501:
+`"flows": runtime.flow`, `"alerts": PostgresAlerts(base)`,
+`"draft_moderation": runtime.moderation["outgoing"]`, `"subject_policies":
+SubjectPolicyService(runtime.policy_store, runtime.models)`, `"x_records":
+runtime.x.get("records")`. `threads` and `drafts` are taken from `inbox` as handed over.
+
+Stays 501, no working service: resending an invitation, changing a member, join requests,
+refusing a privacy request, x-apps writes, private network events (`POST`), deleting a
+moderation policy or a block list, and a second-step rule for the organisation (the setting
+does not exist, so nothing enforces it). No reading gives the field names a correction takes.
+
