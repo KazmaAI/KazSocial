@@ -21,7 +21,7 @@ calling it raises `NotWired`.
 | models | 93 | 1 | 92 |
 | tools | 43 | 0 | 43 |
 | moderation | 80 | 1 | 79 |
-| channels | 101 | 5 | 96 |
+| channels | 102 | 5 | 97 |
 | notifications | 30 | 0 | 30 |
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 588 | 5 | 583 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2713** | **143** | **2570** |
+| **all** | **2714** | **143** | **2571** |
 
 ## core
 
@@ -1034,6 +1034,7 @@ calling it raises `NotWired`.
 | `channel.table.channel_links` | Table: members' chat identities | جدول: هويات المحادثة للأعضاء | stub | `table:channel_links` |
 | `channel.table.channel_messages` | Table: chat messages | جدول: رسائل المحادثات | stub | `table:channel_messages` |
 | `channel.table.channel_outbox` | Table: chat outbox | جدول: صندوق صادر المحادثات | stub | `table:channel_outbox` |
+| `channel.table.channel_pending_edits` | Table: pending draft edits | جدول: تعديلات المسودات المنتظرة | stub | `table:channel_pending_edits` |
 | `channel.teams` | Microsoft Teams | مايكروسوفت تيمز | stub | `py:kazsocial.modules.channels.teams.adapters.teams:TeamsChannel` |
 | `channel.telegram` | Telegram | تيليجرام | wired | `py:kazsocial.modules.channels.telegram.adapters.telegram:TelegramChannel` |
 | `channel.threads` | Replies in threads | الردود داخل السلاسل | stub | `py:kazsocial.modules.channels.services.service:ChannelService.reply_in_thread` |

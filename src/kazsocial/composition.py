@@ -67,10 +67,11 @@ import logging
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 
 from kazsocial.kernel.webhooks import check_address_template
 from kazsocial.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused
+from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.registry import RegistryKind
 from kazsocial.modules.agent.services.drafting import DraftingService
 from kazsocial.modules.channels.adapters.store_postgres import (
@@ -82,6 +83,7 @@ from kazsocial.modules.channels.ports import ChannelConnection
 from kazsocial.modules.channels.services.desk import ApprovalDesk
 from kazsocial.modules.channels.services.service import ChannelService
 from kazsocial.modules.conversations.adapters.postgres import PostgresConversationStore
+from kazsocial.modules.conversations.ports import DraftVersion
 from kazsocial.modules.conversations.services.private import PrivateTextService
 from kazsocial.modules.effects.adapters.effects import PostgresEffectJournal
 from kazsocial.modules.effects.services.service import EffectService
@@ -448,6 +450,25 @@ class DeskDirectory:
         for desk in self._desks.values():
             desk._cards_changed = callback
 
+    async def _revise(self, ctx, draft_id, expected: int, text: str, member_id) -> int | None:
+        """A member's words as the draft's next version; None when it has moved on.
+
+        ``(draft_id, number)`` is unique, so of two edits of one version only one is stored.
+        """
+        draft = await self._conversations.get_draft(ctx, draft_id)
+        if draft.current_version != expected:
+            return None
+        old = next(
+            item for item in await self._conversations.versions(ctx, draft_id)
+            if item.number == expected
+        )
+        await self._conversations.add_version(ctx, DraftVersion(
+            id=new_id(), draft_id=draft_id, number=expected + 1, text=text,
+            language=old.language, written_at=datetime.now(timezone.utc),
+            written_by=member_id, by_agent=False, extras=old.extras,
+        ))
+        return expected + 1
+
     def _bind(self, connection: ChannelConnection, owner: str | None) -> ApprovalDesk:
         key = str(connection.id)
         desk = self._desks.get(key)
@@ -458,7 +479,7 @@ class DeskDirectory:
                 self._database, None,
                 self._opener, self._executed,
                 adapters=self._adapters, registries=self._registries,
-                effects=self._effects, wake=self._wake,
+                effects=self._effects, wake=self._wake, revise=self._revise,
             )
             desk._cards_changed = self._cards_changed
             self._desks[key] = desk
