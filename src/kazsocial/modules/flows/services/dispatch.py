@@ -51,14 +51,15 @@ async def network_target(role: str, ctx, interaction, audience, conversations) -
 
 async def perform_network(
     adapter, method: str, role: str, ctx, permit, interaction, audience, content, conversations,
-    *, target: tuple | None = None,
+    *, target: tuple | None = None, still_allowed,
 ):
     """Call the adapter method the network declared for this action.
 
     This is the one place a permit goes to an adapter, so the call runs under
     ``kernel.callguard``. What the guard saw overrides what the adapter
     reports: a refused request is never recorded as sent, and a write with no
-    answer is never recorded as "nothing was done".
+    answer is never recorded as "nothing was done". ``still_allowed`` is the
+    question asked before a delivery write leaves (``callguard.during``).
     """
     fn = getattr(adapter, method, None)
     if fn is None:
@@ -70,7 +71,7 @@ async def perform_network(
         target = await network_target(role, ctx, interaction, audience, conversations)
     account_id = interaction.account_id
     said = () if role == "external" else (content,)
-    with callguard.during(permit) as guard:
+    with callguard.during(permit, still_allowed) as guard:
         try:
             result = await fn(ctx, permit, account_id, *target, *said)
         except (RefusedBeforeEffect, DeliveryNotStarted) as exc:

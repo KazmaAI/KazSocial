@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from typing import ClassVar, NewType, NoReturn
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
@@ -192,16 +193,41 @@ _BOT_TOKEN = re.compile(r"/bot[^/?#\s\"']+")
 _PATH = re.compile(r"((?:^(?=/))|://[^/?#\s\"<>]*)(/[^?#\s\"<>]*)")
 #: A path segment that may be a token: 16 characters or more with a digit, or 32
 #: of any kind. A long id is masked with it, and nothing is lost by that.
-_TOKEN_LIKE = re.compile(r"/(?:(?=[^/]*\d)[^/]{16,}|[^/]{32,})")
+_TOKEN_LIKE = re.compile(r"(?=[^/]*\d)[^/]{16,}|[^/]{32,}")
+
+
+def redact_path(path: str) -> str:
+    """Mask what may be a token in a URL's path, one component at a time.
+
+    Whatever characters a component holds. A bot token becomes ``bot***``,
+    any other long component ``***``. No length hint remains.
+    """
+    return "/".join(
+        "bot***" if part.startswith("bot") and len(part) > 3
+        else "***" if _TOKEN_LIKE.fullmatch(part)
+        else part
+        for part in path.split("/")
+    )
+
+
+def safe_url(url: str) -> str:
+    """*url* as a log, a metric or a repr shows it: scheme, host and masked path.
+
+    A URL that cannot be taken apart shows nothing of itself.
+    """
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return "***"
+    host = parts.netloc.rpartition("@")[2]
+    lead = f"{parts.scheme}://{host}" if parts.scheme or host else ""
+    return lead + redact_path(parts.path)
 
 
 def redact_secrets(text: str) -> str:
-    """Mask what may be a token in a URL's path. No length hint remains.
-
-    A bot token becomes ``/bot***``, any other long segment ``/***``.
-    """
+    """:func:`redact_path` over every path in a line of text."""
     text = _BOT_TOKEN.sub("/bot***", text)
-    return _PATH.sub(lambda found: found[1] + _TOKEN_LIKE.sub("/***", found[2]), text)
+    return _PATH.sub(lambda found: found[1] + redact_path(found[2]), text)
 
 
 #: A URL in a line of text: its scheme, any user info, host and path, then query and fragment.
@@ -239,7 +265,7 @@ class OutboundRequest:
     delivers_nothing: bool = False
 
     def __repr__(self) -> str:
-        url = without_query(redact_secrets(self.url))
+        url = safe_url(self.url)
         return (
             f"OutboundRequest(method={self.method!r}, url={url!r}, timeout_s={self.timeout_s!r}, "
             f"max_bytes={self.max_bytes!r}, allow_http={self.allow_http!r}, "

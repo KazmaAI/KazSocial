@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from kazsocial.kernel.callguard import writes
 from kazsocial.kernel.diagnostics import note as coded
 from kazsocial.kernel.loader import ModuleInfo
 from kazsocial.options.gates import (
@@ -827,7 +828,7 @@ async def _drive(
                 )
                 return await perform_network(
                     guard, method, role, ctx, permit, interaction, interaction.person_id,
-                    said, conversations,
+                    said, conversations, still_allowed=_allowed,
                 )
 
             def failed(
@@ -865,9 +866,7 @@ async def _drive(
             refused = refused or (
                 isinstance(covered, EffectResult) and covered.outcome is Outcome.REFUSED
             )
-            if strict and refused and any(
-                str(getattr(item, "method", "")).upper() != "GET" for item in calls[before:]
-            ):
+            if strict and refused and _sends(calls[before:]):
                 out.append(coded(
                     "sent_before_refusing",
                     f"{module.id}: {method} called the platform and then refused",
@@ -938,6 +937,7 @@ async def _drive(
                     await perform_network(
                         guard, method, role, ctx, bad_permit,
                         interaction, interaction.person_id, content, conversations,
+                        still_allowed=_allowed,
                     )
                 except Exception:
                     pass
@@ -949,6 +949,19 @@ async def _drive(
                         f"{module.id}: {method} called the platform with a permit that does not "
                         f"cover the call ({reason})",
                     ))
+
+
+async def _allowed() -> bool:
+    """The check's own answer to "still allowed?": it has nothing to revoke."""
+    return True
+
+
+def _sends(made: Sequence[object]) -> bool:
+    """Whether any request made could deliver, by the guard's own rule."""
+    return any(
+        writes(str(getattr(item, "method", "")), bool(getattr(item, "delivers_nothing", False)))
+        for item in made
+    )
 
 
 def _refused_intake(module: ModuleInfo, entry: str, raised: str) -> str:
@@ -1357,13 +1370,13 @@ async def _signed_intake(
 
 def _note_unnamed(adapter: object, network_id: str, parsed: list) -> None:
     """Say that whose an unnamed item is was not proved. Only a taking-away goes wider."""
-    from kazsocial.modules.runtime.services.webhooks import _EVERY_ACCOUNT
+    from kazsocial.modules.conversations.ports import EVERY_ACCOUNT
 
     effects = getattr(adapter, "EVENT_EFFECTS", {})
     unnamed = sorted({
         str(getattr(item, "external_id", "")) for item in parsed
         if not getattr(item, "external_account_id", "")
-        and effects.get(getattr(item, "kind", None)) not in _EVERY_ACCOUNT
+        and effects.get(getattr(item, "kind", None)) not in EVERY_ACCOUNT
     })
     if not unnamed:
         return
@@ -1388,15 +1401,13 @@ async def _template_sends(
     from uuid import uuid4
 
     from kazsocial.kernel.effects import EffectResult, Outcome
-    from kazsocial.kernel.errors import NotWired, RefusedBeforeEffect
+    from kazsocial.kernel.errors import RefusedBeforeEffect
 
     for template_id, approved in ((uuid4(), True), (UNAVAILABLE_TEMPLATE, False)):
         sent = len(calls)
         result, failed = None, None
         try:
             result = await deliver(replace(content, template_id=template_id))  # type: ignore
-        except NotWired:
-            return
         except Exception as exc:  # noqa: BLE001 - a refusal or a fault, told apart below
             failed = exc
         done = isinstance(result, EffectResult) and result.outcome is Outcome.DONE
@@ -1411,7 +1422,7 @@ async def _template_sends(
                 f"{module.id}: {method} does not send an approved template. {en}",
                 detail=ar,
             ))
-        if not approved and (done or len(calls) > sent):
+        if not approved and (done or _sends(calls[sent:])):
             out.append(coded(
                 "sent_an_unavailable_template",
                 f"{module.id}: {method} sent a template that template_name no longer returns",

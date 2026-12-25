@@ -25,6 +25,7 @@ from kazsocial.kernel.errors import ConfigError, PolicyRefused, RefusedBeforeEff
 from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.webhooks import BodyChallenge, DeliveryAnswer, address_of
 from kazsocial.modules.conversations.ports import (
+    EVERY_ACCOUNT,
     AccountStatus, EventEffect, answering_with, is_opt_out_request, verifying_with,
     without_leading_mentions,
 )
@@ -39,11 +40,7 @@ logger = logging.getLogger(__name__)
 _REFUSED = NetworkWebhookReply(status=401, body=b"refused")
 _AGAIN = NetworkWebhookReply(status=503, body=b"try again")
 
-#: What a report that names no account does on every account whose own secret
-#: signed it: a deletion only takes away, and a block only stops sending. A
-#: message, an unblock and a failed send are never guessed.
-_EVERY_ACCOUNT = frozenset(
-    {EventEffect.DELETES, EventEffect.DELETES_PERSON, EventEffect.BLOCKS})
+_EVERY_ACCOUNT = EVERY_ACCOUNT
 
 #: The longest answer a network may make for one delivery.
 _MAX_ANSWER = 4_096

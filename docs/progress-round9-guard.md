@@ -118,3 +118,28 @@ now marked `delivers_nothing`, a left-behind task is refused instead of let
 through, and the database tests store their messages first. The note tests of
 `test_schema_postgres.py` store message 42, and `apply_sql` there has a time
 limit.
+
+## The joined review (both halves)
+
+- Before a delivery write leaves, the HTTP client awaits the question the flow
+  service gave the guard (`callguard.during(permit, still_allowed)`): the
+  hand-off's own reads (organisation, approval lapsed or expired, the governor's
+  recheck, the dispatch check). No answer, an error or five seconds refuses.
+  A guard without a question allows no delivery write. The module check answers
+  yes.
+- A credential is no part of a delivery's identity. A status that is no 4xx,
+  success or redirect leaves the write unknown.
+- `security.ports.safe_url` is what logs, the metric and repr show. Discord
+  encodes its path components.
+- The module check counts a send with `callguard.writes`. A `NotWired` approved
+  template is reported and the unavailable one still tried.
+- The check writes a probe row and its stored message from one set of values, on
+  the module's account, and its role holds on `conv_accounts` what the runtime
+  role holds.
+- `EVERY_ACCOUNT` is in `conversations.ports`.
+
+Open: a write through anything but `PinnedHttpClient` is not asked about (X's
+client, when wired, must await `Departure.ask`). Between the answer and the
+headers leaving something can still change. A module whose `external_id` is not
+text, or whose CHECK constraint refuses the check's made-up ids, is not placed
+without `fixtures.ROWS`.
