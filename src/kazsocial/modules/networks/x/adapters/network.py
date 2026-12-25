@@ -314,6 +314,7 @@ class XNetwork(Adapter, NetworkPort):
         }
         if remaining is not None:
             extras["posts_remaining"] = remaining
+        # Create Post allows more for Premium and names no account field.
         return NetworkCapabilities(
             network=NetworkId("x.network"), public_replies=True, private_messages=True,
             public_posts=True, extras=extras, max_text_length=280,
