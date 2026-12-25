@@ -174,6 +174,13 @@ once. The web path (`XAccountService.disconnect`) and the network's
 path goes on and revokes. The network still says when X's answer was
 unknown, after the local close. `unsubscribe_account` is not called.
 
+A read X bills is `record_read` once, for the posts or the user the
+response returned: mentions, direct messages, the conversation's post and
+its search, reconcile's post or timeline, a person lookup, a deletion
+batch, and `answered`. A failed read adds nothing. A ledger fault does
+not stop the read. The count stays on the network, which holds the
+ledger. The client does not count, so `answered` is not counted twice.
+
 ## A reading of the three adapters
 
 `network.py`, `client_xdk.py` and `webhooks.py` were read through. Every

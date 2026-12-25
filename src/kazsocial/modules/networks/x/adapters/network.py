@@ -473,6 +473,7 @@ class XNetwork(Adapter, NetworkPort, AnsweredWordsPort):
         post = await self.config["api"].get_post(ctx, account_id, XPostRef(external_id))
         if post is None:
             return ()
+        await _count_read(self, ctx, account_id, "getPostsById", 1)
         root = str(post.conversation_id or post.id)
         response = await self.config["api"].call(
             ctx, XAccountId(account_id), "searchPostsRecent", {
@@ -482,6 +483,7 @@ class XNetwork(Adapter, NetworkPort, AnsweredWordsPort):
             },
         )
         read_at = datetime.now(timezone.utc)
+        await _count_read(self, ctx, account_id, "searchPostsRecent", _listed(response))
         data = response.data if isinstance(getattr(response, "data", None), list) else []
         found: list[ReceivedInteraction] = []
         seen: set[str] = set()
@@ -518,7 +520,7 @@ class XNetwork(Adapter, NetworkPort, AnsweredWordsPort):
         included = _included_posts(getattr(response, "includes", None))
         if not isinstance(status, int) or status < 200 or status >= 300:
             return ()
-        await _count_read(self, ctx, account_id, _read_units(data, included))
+        await _count_read(self, ctx, account_id, "getPostsById", _read_units(data, included))
         return _answered_of(data, included, account.external_id)
 
     async def publish(
@@ -604,6 +606,8 @@ class XNetwork(Adapter, NetworkPort, AnsweredWordsPort):
                 post = await self.config["api"].get_post(ctx, account_id, XPostRef(external))
             except (DeliveryNotStarted, DeliveryUnknown, RefusedBeforeEffect):
                 return EffectResult(Outcome.UNKNOWN, effect_id, detail=_CANNOT)
+            if post is not None:
+                await _count_read(self, ctx, account_id, "getPostsById", 1)
             ours = post is not None and (post.author is None or str(post.author) == account.external_id)
             if ours:
                 if "delete" in record.kind:
@@ -640,6 +644,7 @@ class XNetwork(Adapter, NetworkPort, AnsweredWordsPort):
         user = await self.config["api"].get_user(ctx, XAccountId(account_id), XUserRef(external_user_id))
         if user is None:
             return None
+        await _count_read(self, ctx, account_id, "getUsersById", 1)
         kind = str(getattr(user, "verified_type", "") or "")
         return PersonProfile(
             external_user_id=str(user.id), handle=str(user.username or ""),
@@ -689,6 +694,7 @@ class XNetwork(Adapter, NetworkPort, AnsweredWordsPort):
                 continue
             if getattr(response, "status", 0) != 200:
                 continue
+            await _count_read(self, ctx, account_id, "getPostsByIds", _listed(response))
             for error in getattr(response, "errors", ()) or ():
                 if not isinstance(error, Mapping):
                     continue
@@ -868,6 +874,7 @@ async def _read_mentions(adapter, ctx, account, stream: dict[str, str]):
                 return items, {"since": since, "page": page, "high": high}, False
             raise
         names = _names(getattr(found, "includes", None))
+        await _count_read(adapter, ctx, account.id, "getUsersMentions", len(found.items or ()))
         for post in found.items or ():
             post_id = str(post.id)
             if _newer(post_id, high):
@@ -896,6 +903,9 @@ async def _read_messages(adapter, ctx, account, stream: dict[str, str]):
         opts = XReadOptions(max_results=100, page_token=page or None)
         found = await adapter.config["api"].dm_events(ctx, XAccountId(account.id), opts=opts)
         names = _names(getattr(found, "includes", None))
+        await _count_read(
+            adapter, ctx, account.id, "getDirectMessagesEvents", len(found.items or ()),
+        )
         passed = False
         for event in found.items or ():
             event_id = str(event.id)
@@ -974,6 +984,7 @@ async def _our_post(adapter, ctx, account, record) -> tuple[str, str] | None:
         )
     except (DeliveryNotStarted, DeliveryUnknown, RefusedBeforeEffect, ConfigError):
         return None
+    await _count_read(adapter, ctx, account.id, "getUsersPosts", _listed(response))
     data = response.data if isinstance(getattr(response, "data", None), list) else []
     matches: list[str] = []
     for item in data:
@@ -1126,13 +1137,24 @@ def _answered_of(
     return tuple(found)
 
 
-async def _count_read(adapter, ctx, account_id, units: int) -> None:
-    """Count the posts this lookup returned. A fault here stops nothing."""
+def _listed(response: object) -> int:
+    """Posts a successful response returned. A failed read counts as nothing."""
+    status = getattr(response, "status", 0)
+    if not isinstance(status, int) or status < 200 or status >= 300:
+        return 0
+    data = getattr(response, "data", None)
+    if not isinstance(data, list):
+        return 0
+    return sum(1 for item in data if isinstance(item, Mapping) and item.get("id"))
+
+
+async def _count_read(adapter, ctx, account_id, operation: str, units: int) -> None:
+    """Count what this read returned. A fault here stops nothing."""
     quota = adapter.config.get("quota")
     if quota is None or units <= 0:
         return
     try:
-        await quota.record_read(ctx, XAccountId(account_id), "getPostsById", units)
+        await quota.record_read(ctx, XAccountId(account_id), operation, units)
     except Exception:
         return
 
