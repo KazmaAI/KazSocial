@@ -25,8 +25,9 @@ class AccessPolicyService:
         self.sessions = sessions
 
     async def set_mfa_policy(self, ctx: Context, policy: MfaPolicy) -> None:
-        """Require a second factor, for everyone or some roles, and step-up for sensitive actions."""
-        not_wired("identity.policy.mfa")
+        """Require a second step of every member. Some roles only, and asking again before
+        a sensitive action, are refused: neither is built."""
+        await self.policies.set_mfa_policy(ctx, policy)
 
     async def set_session_policy(self, ctx: Context, policy: SessionPolicy) -> None:
         """Set idle and absolute session timeouts and the session limit."""

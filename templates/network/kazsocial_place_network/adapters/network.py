@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from kazsocial.kernel.base import Adapter
 from kazsocial.kernel.errors import RefusedBeforeEffect
 from kazsocial.modules.conversations.ports import (
-    FloorVerdict, NetworkCapabilities, NetworkFloor, NetworkId, NetworkPort,
+    ConnectForm, FloorVerdict, NetworkCapabilities, NetworkFloor, NetworkId, NetworkPort,
 )
 from kazsocial_place_network.checks import empty_secret_refused, outward_action
 from kazsocial_place_network.kinds import FLOORS, INTAKE
@@ -18,6 +18,9 @@ class PlaceNetwork(Adapter, NetworkPort, PlacePort):
     """A stub network. Replace NotWired in one method when you wire that call."""
 
     option_id = "place.network"
+    #: What the staff screen asks for. Name each value ``connect_with_keys`` reads, or set
+    #: ``sign_in=True`` once ``start_connect`` works. Empty: nothing is offered.
+    CONNECT = ConnectForm()
 
     async def verify_webhook(self, headers, body):
         """An empty or unproved signature is false. This does not call the network."""

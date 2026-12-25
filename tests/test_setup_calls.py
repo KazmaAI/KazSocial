@@ -22,6 +22,7 @@ from kazsocial.kernel.errors import (
 from kazsocial.kernel.i18n import Bilingual, Locale
 from kazsocial.kernel.ids import MemberId, new_id
 from kazsocial.kernel.paging import PageRequest
+from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
 from kazsocial.modules.channels.ports import ChannelConnection, ChannelConnectionId
 from kazsocial.modules.effects.ports import EffectId, EffectIntent
 from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
@@ -68,6 +69,8 @@ def _stores(ready):
         members = PostgresMemberStore(app)
         roles = PostgresRoleStore(app)
         users = PostgresUserStore(app)
+        database = ready.app
+        switches = PostgresKillSwitch(app)
 
     return Stores
 
@@ -90,7 +93,15 @@ async def _organisation(s, email: str | None = None):
     ctx = _system(tenant.id)
     user = await s.users.find_by_email(email.upper())
     first = await s.members.member_for_user(ctx, user.id)
-    return tenant, ctx, _as(ctx, first.id)
+    admin = _as(ctx, first.id)
+
+    async def held(session):
+        return await session.fetch_value(
+            "select id from kill_switches where tenant_id = %s and scope = 'tenant'", (tenant.id,))
+
+    # A new organisation starts held. Its first member starts it.
+    await s.switches.release(admin, await s.database.transaction(admin, held), "Start")
+    return tenant, ctx, admin
 
 
 async def _member(s, admin: Context, *role_keys: str):

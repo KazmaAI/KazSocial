@@ -220,3 +220,11 @@ Open:
   X's callback is a `GET` of the API, so signed out it answers 401 with no page.
 - No handler: change a member, send an invitation again, join requests, refuse a privacy
   request, remove a word list or a check policy.
+
+## Old tests (test_j* to test_z*) read against the code after round 9
+
+Compared by script, without running anything: imports and attribute names, call signatures,
+patched names, wired option and profile option lists, removed strings and SQL fragments,
+registry items added since main. No mismatch found, so no code or test changed. Return shapes,
+call order inside a fake and numbers that depend on data were not checked.
+The Arabic phone view of twelve staff pages had nothing to repair.

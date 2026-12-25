@@ -1,26 +1,17 @@
-// Accounts on every network but X, through the one set of routes under networks/{id}:
-// what is typed, the webhook address and word shown once, then renew and disconnect.
-// The server lists the accounts but not yet the networks: KINDS says what each asks.
+// Accounts on the networks that are connected through networks/{id}: what is typed,
+// the webhook address and word shown once, then renew and disconnect. The server says
+// which networks there are and what each asks, so this page names none.
 
 import { request } from "../api.js";
 import { h } from "../dom.js";
-import { has, t } from "../i18n.js";
+import { language, t } from "../i18n.js";
 import { badge, card, date, form, name, notice, secret } from "../parts.js";
 import { act, choice, facts, records, row, section } from "./more.js";
 
-// A network with keys is connected by typing them; the others by their own sign-in page.
-const KINDS = {
-  whatsapp: {
-    keys: [
-      { name: "external_id" },
-      { name: "messaging_account_id" },
-      { name: "access_token", secret: true },
-      { name: "app_secret", secret: true },
-    ],
-  },
-  instagram: { keys: null },
-  messenger: { keys: null },
-};
+// Only those this page can connect; a network with a page of its own declares no way here.
+const usable = (networks) => networks.filter((n) => n.sign_in || n.keys.length);
+
+const titled = (entry) => entry.title[language()] || entry.title.en;
 
 // The platform sends the person back here with a code. It is read once, when the page
 // loads, and taken out of the address bar.
@@ -30,8 +21,6 @@ if (returned.has("code")) history.replaceState(null, "", location.pathname);
 
 const backHere = () => `${location.origin}/network-accounts`;
 
-const called = (network) => (has(`net.${network}`) ? t(`net.${network}`) : network);
-
 async function workspaces() {
   const { data } = await request("GET", "/v1/workspaces", { quiet: true });
   return data.items.map((space) => [space.id, space.name]);
@@ -40,22 +29,29 @@ async function workspaces() {
 export function networks() {
   const box = h("div", { class: "stack" });
   const draw = () => box.replaceChildren(
-    section(t("net.yours"), "/v1/network-accounts", (data) => records(
-      data.items.filter((a) => a.network !== "x"), (a) => one(a, draw), t("net.none"))),
-    returned.has("code") ? finish(draw) : connect(draw));
+    section(t("net.yours"), "/v1/networks", async (data) => {
+      const known = new Map(usable(data.items).map((n) => [n.id, n]));
+      const { data: accounts } = await request("GET", "/v1/network-accounts", { quiet: true });
+      return [
+        records(accounts.items.filter((a) => known.has(a.network)),
+          (a) => one(a, known.get(a.network), draw), t("net.none")),
+        returned.has("code") ? finish([...known.values()], draw)
+          : connect([...known.values()], draw),
+      ];
+    }));
   draw();
   return box;
 }
 
-function one(account, reload) {
+function one(account, network, reload) {
   const on = account.status === "connected";
   return [
-    row(h("h3", null, called(account.network), " ",
+    row(h("h3", null, titled(network), " ",
       name(account.handle || account.display_name || account.external_id)),
     badge(choice("acc.status", account.status), on ? "good" : "warning")),
     facts([[t("net.name"), account.display_name ? name(account.display_name) : ""],
       [t("net.since"), date(account.connected_at)]]),
-    row(renew(account, reload), act(t("acc.disconnect"), {
+    row(renew(account, network, reload), act(t("acc.disconnect"), {
       body: t("net.disconnect_body"), danger: true,
       run: () => request("POST", `/v1/network-accounts/${account.id}/disconnect`),
       done: reload,
@@ -63,8 +59,8 @@ function one(account, reload) {
   ];
 }
 
-function renew(account, reload) {
-  const signIn = KINDS[account.network] && !KINDS[account.network].keys;
+function renew(account, network, reload) {
+  const signIn = network.sign_in;
   return act(t("net.renew"), {
     body: t(signIn ? "net.renew_sign_in" : "net.renew_token"),
     fields: signIn ? [] : [{ name: "token", label: t("net.key.access_token"), type: "password",
@@ -99,14 +95,15 @@ function webhook(data) {
     secret([data.webhook_address, data.verify_word].filter(Boolean)));
 }
 
-function connect(reload) {
+function connect(known, reload) {
+  if (!known.length) return h("p", { class: "muted" }, t("net.nothing"));
   const out = h("div", { class: "stack", id: "net-sign-in" });
   const fields = h("div", { class: "stack" });
   const choose = h("select", { id: "net-network" },
-    Object.keys(KINDS).map((id) => h("option", { value: id }, called(id))));
+    known.map((n) => h("option", { value: n.id }, titled(n))));
   const show = async () => {
-    const network = choose.value;
-    const { keys } = KINDS[network];
+    const network = known.find((n) => n.id === choose.value);
+    const typed = network.keys.length > 0;
     let spaces;
     try {
       spaces = await workspaces();
@@ -114,28 +111,35 @@ function connect(reload) {
       fields.replaceChildren(h("p", { class: "muted" }, failure.words));
       return;
     }
-    fields.replaceChildren(h("p", null, t(keys ? "net.with_keys" : "net.with_sign_in")),
-      form({
-        label: t(keys ? "net.connect" : "acc.start"),
-        fields: [
-          { name: "workspace_id", label: t("more.workspace"), type: "select", options: spaces },
-          ...(keys || []).map((key) => ({
-            name: key.name, label: t(`net.key.${key.name}`), dir: "ltr", maxlength: 4096,
-            type: key.secret ? "password" : "text",
-          })),
-        ],
-        submit: async ({ workspace_id: space, ...typed }) => {
-          if (keys) {
-            const { data } = await request("POST", `/v1/networks/${network}/accounts/keys`,
-              { body: { workspace_id: space, keys: typed } });
-            out.replaceChildren(webhook(data));
-            return;
-          }
-          const { data } = await request("POST", `/v1/networks/${network}/accounts/start`,
-            { body: { workspace_id: space, redirect_uri: backHere() } });
-          signInAddress(data.url);
+    const where = { name: "workspace_id", label: t("more.workspace"), type: "select",
+      options: spaces };
+    const signIn = async (space) => {
+      const { data } = await request("POST", `/v1/networks/${network.id}/accounts/start`,
+        { body: { workspace_id: space, redirect_uri: backHere() } });
+      signInAddress(data.url);
+    };
+    fields.replaceChildren(...[
+      network.sign_in && h("p", null, t("net.with_sign_in")),
+      network.sign_in && form({
+        label: t("acc.start"),
+        fields: [where],
+        submit: ({ workspace_id: space }) => signIn(space),
+      }),
+      typed && h("p", null, t("net.with_keys")),
+      typed && form({
+        label: t("net.connect"),
+        fields: [where, ...network.keys.map((key) => ({
+          name: key.name, label: titled(key), dir: "ltr", maxlength: 4096,
+          type: key.secret ? "password" : "text", required: key.required,
+        }))],
+        submit: async ({ workspace_id: space, ...values }) => {
+          const keys = Object.fromEntries(Object.entries(values).filter(([, v]) => v));
+          const { data } = await request("POST", `/v1/networks/${network.id}/accounts/keys`,
+            { body: { workspace_id: space, keys } });
+          out.replaceChildren(webhook(data));
         },
-      }));
+      }),
+    ].filter(Boolean));
   };
   choose.addEventListener("change", show);
   show();
@@ -145,7 +149,7 @@ function connect(reload) {
 }
 
 // Back from a platform's sign-in: say which account it was for, and finish.
-function finish(reload) {
+function finish(known, reload) {
   const out = h("div", { class: "stack" });
   const box = card(h("h2", null, t("net.finish")), h("p", null, t("net.finish_body")), out);
   const code = returned.get("code");
@@ -154,7 +158,7 @@ function finish(reload) {
     label: t("net.finish"),
     fields: [
       { name: "network", label: t("net.which"), type: "select",
-        options: Object.keys(KINDS).filter((id) => !KINDS[id].keys).map((id) => [id, called(id)]) },
+        options: known.filter((n) => n.sign_in).map((n) => [n.id, titled(n)]) },
       { name: "workspace_id", label: t("more.workspace"), type: "select", options: spaces },
     ],
     submit: async ({ network, workspace_id: space }) => {

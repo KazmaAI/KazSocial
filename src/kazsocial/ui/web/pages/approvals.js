@@ -82,7 +82,7 @@ function draw(found, again) {
 
   // After a refusal or an unknown outcome: read again, say what changed, and
   // leave the decision to the person.
-  async function send(work, done) {
+  async function send(work, done, stay = false) {
     try {
       await work();
     } catch (failure) {
@@ -95,8 +95,32 @@ function draw(found, again) {
       throw failure;
     }
     notice(done, "good");
-    state.go("/approvals");
+    if (stay) again();
+    else state.go("/approvals");
   }
+
+  // Offered after a yes, when a person changed the words that were approved.
+  const keepable = ["approved", "executed"].includes(asked.status) && shown && !shown.by_agent
+    && found.message?.text && found.draft?.in_reply_to;
+  const keep = () => dialog({
+    title: t("approval.keep"),
+    body: t("approval.keep_body"),
+    label: t("approval.keep"),
+    fields: [
+      { name: "question", label: t("answers.question"), type: "textarea",
+        value: found.message.text, maxlength: 8000 },
+      { name: "answer_en", label: t("answers.answer_en"), type: "textarea", dir: "ltr",
+        value: shown.language === "ar" ? "" : shown.text, maxlength: 8000 },
+      { name: "answer_ar", label: t("answers.answer_ar"), type: "textarea", dir: "rtl",
+        value: shown.language === "ar" ? shown.text : "", maxlength: 8000 },
+    ],
+    submit: async (values) => {
+      await request("POST", "/v1/knowledge/approved-answers/from-correction",
+        { body: { ...values, interaction_id: found.draft.in_reply_to } });
+      notice(t("approval.kept"), "good");
+      state.go("/knowledge/approved-answers");
+    },
+  });
 
   const approve = () => dialog({
     title: t("approval.approve_title"),
@@ -104,7 +128,7 @@ function draw(found, again) {
     label: t("approval.approve"),
     submit: () => send(() => request("POST", `/v1/approval-requests/${asked.id}/approve`, {
       body: {}, ifMatch: tag,
-    }), t("approval.approved")),
+    }), t("approval.approved"), !shown.by_agent),
   });
 
   const reject = () => dialog({
@@ -170,6 +194,7 @@ function draw(found, again) {
       pending && view.can_decide && shown && !moved
         ? button(t("approval.approve"), approve, { class: "primary" }) : null,
       pending && editable ? button(t("approval.edit"), edit) : null,
+      keepable ? button(t("approval.keep"), keep) : null,
       pending && view.can_decide && shown && !moved
         ? button(t("approval.reject"), reject, { class: "danger" }) : null));
 

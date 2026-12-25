@@ -25,6 +25,7 @@ from kazsocial.modules.conversations.ports import (
     ConnectStart,
     ConversationStorePort,
     NetworkId,
+    NetworkOffer,
     require_open,
 )
 
@@ -57,6 +58,14 @@ class AccountConnectService:
         self.networks = networks
         self.store = store
         self.open_webhook = open_webhook
+
+    async def offered(self, ctx: Context) -> tuple[NetworkOffer, ...]:
+        """The networks the organisation can use, from what each module declares."""
+        return tuple([
+            NetworkOffer(network, title, form)
+            for network, module, title, form in self.networks.offered()
+            if await self.store.network_open(ctx, module)
+        ])
 
     async def start(
         self, ctx: Context, network_id: NetworkId, workspace_id: WorkspaceId, redirect_uri: str

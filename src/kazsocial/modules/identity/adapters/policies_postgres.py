@@ -44,12 +44,26 @@ class PostgresAccessPolicies(Adapter, AccessPolicyStore):
         rows = await value(
             self, "select kazsocial_tenant_settings_json(%s)", (ctx.tenant_id,), ctx=ctx)
         rows = json.loads(rows) if isinstance(rows, str) else rows
-        found = next(
-            (item["value"] for item in rows or () if item["key"] == "identity.policy.session"), None)
-        return AccessPolicies() if found is None else AccessPolicies(session=SessionPolicy(**found))
+        found = {item["key"]: item["value"] for item in rows or ()}
+        session = found.get("identity.policy.session")
+        mfa = found.get("identity.policy.mfa") or {}
+        return AccessPolicies(
+            session=SessionPolicy() if session is None else SessionPolicy(**session),
+            mfa=MfaPolicy(required=mfa.get("required") is True))
 
     async def set_mfa_policy(self, ctx: Context, policy: MfaPolicy) -> None:
-        self._not_wired()
+        """Whether every member must use a second step. By ``settings.manage``, audited."""
+        actor = acting_member(ctx, "settings.manage")
+        if policy != MfaPolicy(required=policy.required):
+            raise ConfigError(
+                "Only requiring a second step of everyone is built. "
+                "المبني هو اشتراط الخطوة الثانية على الجميع فقط.")
+        await run(
+            self, "select kazsocial_change_tenant_setting(%s, %s, %s, %s::jsonb, %s)",
+            (ctx.tenant_id, actor, "identity.policy.mfa",
+             json.dumps({"required": policy.required}), ctx.trace_id),
+            ctx=ctx,
+        )
 
     async def set_session_policy(self, ctx: Context, policy: SessionPolicy) -> None:
         """By a member with ``settings.manage``, audited. It counts for sessions

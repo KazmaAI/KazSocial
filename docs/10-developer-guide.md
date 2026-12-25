@@ -701,6 +701,15 @@ stop switch does not hold polling, a write from intake passes neither the
 journal nor the switch, and your module cannot read the switch. `receive` writes
 nothing.
 
+**What to return.** Only what is addressed to the account: what names it,
+answers it or is written to it, plus deletions, blocks and requests to stop. In
+a group chat or a channel, leave every other message out: what you return is
+stored. Leave out what the account itself wrote; the core does not answer it,
+and would keep it as a person's message. A draft is not given the post a comment
+hangs under: there is no field for it, and the core does not call
+`conversation`. The cursor is yours and may be any text, such as one position
+for each of your posts as JSON.
+
 **The first poll, and a cursor the platform refuses.** Everything you return is
 stored, however old it is, and handed to the flows unless the platform dates it
 before this organisation first connected the account. So on the first poll
@@ -1164,9 +1173,6 @@ webhook leaves `deletions` unwired. One item is a `NetworkDeletion`
 | `external_id` | `str` | `-` |
 | `deleted_at` | `datetime` | `-` |
 <!-- /contract:deletion -->
-
-*`build_runtime` does not yet give the job
-its part (`host`); until it does, nothing is asked.*
 
 **A reply refused before anybody was asked.** A floor, a closed reply window, a
 governor rule or a missing approval desk can end a matched flow before anyone is
@@ -2647,6 +2653,24 @@ restriction, and a save with an older `last_seen` does not rename the person.
 A connection closed by withdrawn consent is never saved again: connect with a
 new id.
 
+**How the screens draw your platform.** Declare `CONNECT` on your adapter and
+the staff screen shows the platform by itself: its title is your module's
+`title_en` and `title_ar`. Without it the screen offers no way to connect.
+
+```python
+CONNECT = ConnectForm(
+    sign_in=False,  # True: start_connect and finish_connect work
+    keys=(
+        ConnectField("external_id", Bilingual("Box number", "رقم الصندوق")),
+        ConnectField("token", Bilingual("Token", "الرمز"), secret=True),
+    ),
+)
+```
+
+`keys` names what `connect_with_keys` reads. A field marked `secret` is typed as
+a password; you put it in the vault. Do not ask for `verify_token`: the core
+adds it.
+
 **A platform with no sign-in page** (a token from its console, a bot
 password). Leave `start_connect` and `finish_connect` unwired and wire
 `connect_with_keys` and `renew_token`. They are not abstract, so the generated
@@ -3337,10 +3361,16 @@ A card lasts as long as its approval request, and the core fills
 
 **The parsed message.** `parse_webhook` returns `IncomingMessage` items; it
 does not return a record of your own. `button_payload` is what the button
-carried, and `callback_ref` is what `acknowledge` takes. `thread_ref` is kept
-with the message, but the core does not yet answer inside a thread: a typed
-command is answered in the chat, and `start_thread` is never called. For a network,
-`receive` returns `ReceivedInteraction` items instead.
+carried, and `callback_ref` is what `acknowledge` takes. **Threads.** Where a thread hangs under one message (Slack, Teams,
+Discord), set `THREADS_UNDER_MESSAGES = True` on the class and wire
+`start_thread`: it returns the thread under that message, the existing one if
+there is one. `send_message` and `send_card` send into `thread_ref`, and
+`parse_webhook` reports a message inside a thread with the parent chat as
+`chat_id` and the thread as `thread_ref`. The desk then keeps one approval, its
+edit and its new card in one thread, and answers a command where it was typed.
+A thread that cannot be opened keeps no message back. Without the flag, as
+Telegram, nothing changes. `runtime.channels.reply_in_thread(ctx,
+connection_id, chat_id, thread_ref, message)` sends into a thread.
 
 <!-- contract:parsed-message -->
 | Field | Type | Default |

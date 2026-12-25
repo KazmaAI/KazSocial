@@ -30,6 +30,7 @@ from kazsocial.kernel.i18n import Bilingual as B
 from kazsocial.kernel.ids import WorkspaceId, new_id
 from kazsocial.kernel.permit import Permit
 from kazsocial.modules.conversations.ports import (
+    ConnectForm,
     AccountStatus,
     ConnectedAccount,
     ConnectedAccountId,
@@ -294,6 +295,7 @@ class InstagramNetwork(Adapter, NetworkPort):
     """Instagram, behind NetworkPort."""
 
     option_id = _NETWORK
+    CONNECT = ConnectForm(sign_in=True)
     runtime_needs = {"store": ("get_account", "save_account")}
     EVENT_EFFECTS = EVENT_EFFECTS
 
