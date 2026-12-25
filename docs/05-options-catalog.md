@@ -13,7 +13,7 @@ calling it raises `NotWired`.
 |---|---:|---:|---:|
 | core | 19 | 17 | 2 |
 | tenancy | 139 | 26 | 113 |
-| identity | 149 | 19 | 130 |
+| identity | 152 | 25 | 127 |
 | agent | 74 | 4 | 70 |
 | behaviour | 54 | 25 | 29 |
 | memory | 102 | 50 | 52 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 21 | 584 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2779** | **447** | **2332** |
+| **all** | **2782** | **453** | **2329** |
 
 ## core
 
@@ -230,10 +230,12 @@ calling it raises `NotWired`.
 | `identity.account.linked_identities` | Linked sign-ins | حسابات الدخول المرتبطة | stub | `py:kazsocial.modules.identity.services.accounts:AccountService.linked_identities` |
 | `identity.account.passkeys` | Manage your passkeys | إدارة مفاتيح المرور | stub | `py:kazsocial.modules.identity.services.accounts:AccountService.add_passkey` |
 | `identity.account.password` | Change your password | تغيير كلمة المرور | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.change_password` |
-| `identity.account.profile` | Edit your own profile | تعديل ملفك الشخصي | stub | `py:kazsocial.modules.identity.services.accounts:AccountService.update_profile` |
+| `identity.account.profile` | Edit your own profile | تعديل ملفك الشخصي | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.update_profile` |
 | `identity.account.recovery_codes` | Make new recovery codes | إنشاء رموز استرداد جديدة | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.new_recovery_codes` |
 | `identity.account.totp` | Add an authenticator app | إضافة تطبيق مصادقة | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.enrol_totp` |
 | `identity.account.totp.confirm` | Confirm an authenticator app | تأكيد تطبيق المصادقة | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.confirm_totp` |
+| `identity.account.totp.remove` | Turn the second step off | إيقاف خطوة التحقق الثانية | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.remove_totp` |
+| `identity.account.view` | See your own profile | عرض ملفك الشخصي | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.profile` |
 | `identity.api_keys` | API keys with scopes | مفاتيح الواجهة البرمجية مع النطاقات | stub | `py:kazsocial.modules.identity.services.machine:MachineAccessService.create_api_key` |
 | `identity.api_keys.expiry` | API key expiry | انتهاء صلاحية مفاتيح الواجهة البرمجية | stub | `py:kazsocial.modules.identity.services.machine:MachineAccessService.expire_due_keys` |
 | `identity.api_keys.personal` | Personal API keys | مفاتيح واجهة برمجية شخصية | stub | `py:kazsocial.modules.identity.services.machine:MachineAccessService.create_personal_key` |
@@ -325,11 +327,12 @@ calling it raises `NotWired`.
 | `identity.session.idle_timeout` | Idle session timeout | مهلة الجلسة عند الخمول | stub | `py:kazsocial.modules.identity.ports:SessionPolicy.idle_minutes` |
 | `identity.session.ip_binding` | Sessions bound to their network | ربط الجلسات بشبكتها | stub | `py:kazsocial.modules.identity.ports:SessionPolicy.bind_to_ip` |
 | `identity.session.limit` | Session limit per person | حد الجلسات لكل شخص | stub | `py:kazsocial.modules.identity.ports:SessionPolicy.max_sessions` |
-| `identity.sessions.list` | See your sessions | عرض جلساتك | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.my_sessions` |
+| `identity.sessions.list` | See your sessions | عرض جلساتك | wired | `py:kazsocial.modules.identity.services.sessions:SessionService.my_sessions` |
 | `identity.sessions.postgres` | Sessions in Postgres | الجلسات في Postgres | wired | `py:kazsocial.modules.identity.adapters.sessions_postgres:PostgresSessionStore` |
 | `identity.sessions.redis` | Sessions in Redis | الجلسات في Redis | stub | `py:kazsocial.modules.identity.adapters.sessions_redis:RedisSessionStore` |
-| `identity.sessions.revoke` | End a session | إنهاء جلسة | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.revoke_session` |
+| `identity.sessions.revoke` | End a session | إنهاء جلسة | wired | `py:kazsocial.modules.identity.services.sessions:SessionService.revoke_session` |
 | `identity.sessions.revoke_all` | Sign a member out everywhere | إخراج عضو من جميع الجلسات | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.revoke_member_sessions` |
+| `identity.sessions.revoke_others` | Sign out everywhere else | الخروج من كل مكان آخر | wired | `py:kazsocial.modules.identity.services.sessions:SessionService.revoke_other_sessions` |
 | `identity.sessions.timeout` | Idle and absolute session timeouts | مهلة الخمول والمهلة القصوى للجلسات | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.enforce_policy` |
 | `identity.sign_in.code` | Sign in with a one-time code | الدخول برمز لمرة واحدة | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.send_sign_in_code` |
 | `identity.sign_in.directory` | Sign in with a directory account | الدخول بحساب الدليل | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.sign_in_directory` |

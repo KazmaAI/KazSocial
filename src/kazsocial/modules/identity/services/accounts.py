@@ -57,11 +57,17 @@ class AccountService:
 
     async def profile(self, ctx: Context) -> User:
         """The signed-in person's account."""
-        not_wired("identity.account.profile")
+        return await self._me(ctx)
 
     async def update_profile(self, ctx: Context, changes: Mapping[str, object]) -> User:
         """Change one's display name and language."""
-        not_wired("identity.account.profile")
+        if set(changes) - {"display_name", "locale"}:
+            raise PolicyRefused(
+                "Only the name and the language change here. يتغير الاسم واللغة فقط هنا.",
+                policy_id="identity.profile",
+            )
+        user = await self._me(ctx)
+        return await self.users.update_user(user.id, changes)
 
     async def change_password(self, ctx: Context, current: str, new: str) -> None:
         """Change one's password; every session ends, this one too."""
@@ -107,9 +113,26 @@ class AccountService:
         await self._counted(ctx, user)
         return await self.totp.confirm_enrolment(user.id, code)
 
-    async def remove_totp(self, ctx: Context) -> None:
-        """Remove the authenticator app, unless policy requires a second factor and it is the last."""
-        not_wired("identity.account.totp")
+    async def remove_totp(self, ctx: Context, password: str, code: str) -> None:
+        """Turn the second step off: the password and a current code, both.
+
+        No organisation policy that requires a second step is enforced yet
+        (the access policies are stubs), so none is asked here.
+        """
+        user = await self._me(ctx)
+        await self._counted(ctx, user)
+        if not await self.totp.enrolled(user.id):
+            raise PolicyRefused(
+                "No authenticator app is set up. لا يوجد تطبيق مصادقة مضبوط.",
+                policy_id="identity.not_found",
+            )
+        if not (await self.passwords.verify_password(user.id, password)
+                and await self.totp.verify(user.id, code)):
+            raise PolicyRefused(
+                "The password or the code is wrong. كلمة المرور أو الرمز خطأ.",
+                policy_id="identity.password_wrong",
+            )
+        await self.totp.remove(user.id)
 
     async def passkey_options(self, ctx: Context) -> Mapping[str, object]:
         """Options for registering a new passkey."""

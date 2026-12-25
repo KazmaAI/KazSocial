@@ -384,7 +384,12 @@ class Application:
         name = route.rate.value
         self._note_rate(extra, name, await deps.limiter.hit_anonymous(
             RateRule(f"api.{name}.address", limit * 2, 60), ip), 60)
-        body = await self._body(receive, headers, WEBHOOK_LIMIT if webhook else BODY_LIMIT)
+        handler = self.handlers.get((method, route.path))
+        # A large upload is read only once its sender is known and allowed.
+        signed_in = route.auth in (RouteAuth.MEMBER, RouteAuth.USER)
+        large = handler.body_limit if handler and signed_in else 0
+        usual = WEBHOOK_LIMIT if webhook else BODY_LIMIT
+        body = b"" if large else await self._body(receive, headers, usual)
         request = Request(
             route=route, method=method, path=scope["path"], params=params,
             query=dict(parse_qsl(scope.get("query_string", b"").decode("latin-1"),
@@ -396,13 +401,14 @@ class Application:
             origin = headers.get("origin")
             if origin is not None and origin != deps.public_origin:
                 raise ApiError(403, "csrf.origin")
-            if body and headers.get("content-type", "").split(";")[0].strip().lower() != (
+            if (body or large) and headers.get("content-type", "").split(";")[0].strip().lower() != (
                     "application/json"):
                 raise ApiError(415, "not_json")
         credential = ""
         if route.auth in (RouteAuth.MEMBER, RouteAuth.USER):
             credential = await self._authenticate(request, changes)
-        handler = self.handlers.get((method, route.path))
+        if large:
+            request.body = await self._body(receive, headers, large)
         if handler is None:
             raise errors.NotWired(route.option_id)
         if credential and request.ctx is not None:

@@ -209,6 +209,28 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Edit your own profile', 'تعديل ملفك الشخصي'),
         'py:kazsocial.modules.identity.services.accounts:AccountService.update_profile',
+        status=Status.WIRED,
+    ),
+    Option(
+        'identity.account.view',
+        _M,
+        B('See your own profile', 'عرض ملفك الشخصي'),
+        'py:kazsocial.modules.identity.services.accounts:AccountService.profile',
+        status=Status.WIRED,
+    ),
+    Option(
+        'identity.account.totp.remove',
+        _M,
+        B('Turn the second step off', 'إيقاف خطوة التحقق الثانية'),
+        'py:kazsocial.modules.identity.services.accounts:AccountService.remove_totp',
+        status=Status.WIRED,
+    ),
+    Option(
+        'identity.sessions.revoke_others',
+        _M,
+        B('Sign out everywhere else', 'الخروج من كل مكان آخر'),
+        'py:kazsocial.modules.identity.services.sessions:SessionService.revoke_other_sessions',
+        status=Status.WIRED,
     ),
     Option(
         'identity.account.password',
@@ -436,12 +458,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('See your sessions', 'عرض جلساتك'),
         'py:kazsocial.modules.identity.services.sessions:SessionService.my_sessions',
+        status=Status.WIRED,
     ),
     Option(
         'identity.sessions.revoke',
         _M,
         B('End a session', 'إنهاء جلسة'),
         'py:kazsocial.modules.identity.services.sessions:SessionService.revoke_session',
+        status=Status.WIRED,
     ),
     Option(
         'identity.sessions.revoke_all',

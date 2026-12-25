@@ -4,9 +4,12 @@ its own right check (``api/reads.py``); no rule is decided here."""
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+import inspect
+import logging
 from dataclasses import dataclass, replace
 from uuid import UUID
 
+from kazsocial.api.common import shown, tag
 from kazsocial.api.http import (
     CLEAR_COOKIE, ApiError, Request, Response, reply, session_cookie,
 )
@@ -44,6 +47,32 @@ class Deps:
     notifications: object = None
     conversations: object = None
     x_accounts: object = None
+    session_service: object = None
+    #: ``(ctx)``, may be a coroutine: look for new work now. None is fine.
+    wake: Callable[..., object] | None = None
+    knowledge_store: object = None
+    collections: object = None
+    ingest: object = None
+    search: object = None
+    answers: object = None
+    objects: object = None
+    memory_store: object = None
+    writer: object = None
+    forget: object = None
+    privacy_store: object = None
+    subjects: object = None
+    consent: object = None
+    holds: object = None
+    retention: object = None
+    behaviour_store: object = None
+    behaviour: object = None
+    stances: object = None
+    audit: object = None
+    model_store: object = None
+    gateway: object = None
+    moderation_store: object = None
+    moderation_policies: object = None
+    blocklists: object = None
     approvals: object = None
     x_auth: object = None
     kill_switch: object = None
@@ -58,14 +87,17 @@ class Handler:
     #: The resource's ETag, when changing it needs ``If-Match``.
     version: Callable[[Deps, Request], Awaitable[str]] | None = None
     secret_body: bool = False
+    #: A larger body than usual, read only after the caller is known and allowed.
+    body_limit: int = 0
 
 
 HANDLERS: dict[tuple[str, str], Handler] = {}
+logger = logging.getLogger(__name__)
 
 
-def route(method: str, path: str, *, secret_body: bool = False, version=None):
+def route(method: str, path: str, *, secret_body: bool = False, version=None, body_limit: int = 0):
     def register(run):
-        HANDLERS[(method, f"/v1/{path}")] = Handler(run, version=version, secret_body=secret_body)
+        HANDLERS[(method, f"/v1/{path}")] = Handler(run, version, secret_body, body_limit)
         return run
 
     return register
@@ -175,10 +207,49 @@ async def accept(deps, r):
 # --- my account -------------------------------------------------------------
 
 
+async def _me(deps, r) -> dict:
+    """The member, and their own name, address and language."""
+    member = await deps.members.get_member(r.ctx, r.ctx.actor.id)
+    found = {name: getattr(member, name) for name in member.__dataclass_fields__}
+    if deps.accounts is not None:
+        user = await deps.accounts.profile(r.ctx)
+        found.update(email=user.email, display_name=user.display_name, locale=user.locale)
+    return found
+
+
 @route("GET", "me")
 async def me(deps, r):
-    member = await deps.members.get_member(r.ctx, r.ctx.actor.id)
-    return reply(member)
+    return shown(await _me(deps, r))
+
+
+async def _me_version(deps, r) -> str:
+    return tag(await _me(deps, r))
+
+
+@route("PATCH", "me", version=_me_version)
+async def change_me(deps, r):
+    service = _need(deps, r, "accounts")
+    given = r.json()
+    if not given or set(given) - {"display_name", "locale"}:
+        raise ApiError(400, "field.unknown")
+    changes = {}
+    if "display_name" in given:
+        changes["display_name"] = r.text("display_name", 200).strip()
+        if not changes["display_name"]:
+            raise ApiError(400, "field.display_name")
+    if "locale" in given:
+        if given["locale"] not in {item.value for item in Locale}:
+            raise ApiError(400, "field.locale")
+        changes["locale"] = given["locale"]
+    await service.update_profile(r.ctx, changes)
+    return reply()
+
+
+@route("DELETE", "me/totp", secret_body=True)
+async def remove_totp(deps, r):
+    service = _need(deps, r, "accounts")
+    await service.remove_totp(r.ctx, r.text("password", 1024), r.text("code", 10))
+    return reply()
 
 
 def _own_session(r: Request):
@@ -215,36 +286,28 @@ async def recovery(deps, r):
     return reply({"codes": await service.new_recovery_codes(r.ctx)}, secret=True)
 
 
-async def _sessions(deps, r):
-    return await deps.sessions.list_sessions(r.ctx, _own_session(r).user_id)
-
-
 @route("GET", "me/sessions")
 async def sessions(deps, r):
+    service = _need(deps, r, "session_service")
     current = _own_session(r).id
     return reply({"items": [
         {"id": s.id, "created_at": s.created_at, "last_seen_at": s.last_seen_at,
          "expires_at": s.expires_at, "ip": s.ip, "user_agent": s.user_agent,
          "current": s.id == current}
-        for s in await _sessions(deps, r)
+        for s in await service.my_sessions(r.ctx)
     ], "next_cursor": None})
 
 
 @route("DELETE", "me/sessions/{id}")
 async def end_session(deps, r):
-    wanted = r.id()
-    # Only one's own: the store would also let a manager end another's.
-    if not any(s.id == wanted for s in await _sessions(deps, r)):
-        raise ApiError(404, "not_found")
-    await deps.sessions.revoke(r.ctx, wanted)
+    await _need(deps, r, "session_service").revoke_session(r.ctx, r.id())
     return reply()
 
 
 @route("POST", "me/sessions/revoke-all")
 async def end_others(deps, r):
-    session = _own_session(r)
-    count = await deps.sessions.revoke_all(r.ctx, session.user_id, session.id)
-    return reply({"ended": count})
+    service = _need(deps, r, "session_service")
+    return reply({"ended": await service.revoke_other_sessions(r.ctx, _own_session(r).id)})
 
 
 @route("GET", "me/notifications")
@@ -268,7 +331,8 @@ async def read_all(deps, r):
 @route("GET", "me/channel-links")
 async def links(deps, r):
     store = _need(deps, r, "channel_links")
-    return reply({"items": await store.links_of(r.ctx, r.ctx.actor.id), "next_cursor": None})
+    found = await _reads(deps, r).of(r.ctx, "profile.self", store.links_of, r.ctx.actor.id)
+    return reply({"items": found, "next_cursor": None})
 
 
 @route("POST", "me/channel-links/code")
@@ -526,6 +590,18 @@ async def _approval_version(deps, r) -> str:
     return f'"{(await service.read(r.ctx, r.id())).current_version}"'
 
 
+async def _wake(deps, r) -> None:
+    """After the commit. Missing or failing, the worker's own round finds the work."""
+    if deps.wake is None:
+        return
+    try:
+        result = deps.wake(r.ctx)
+        if inspect.isawaitable(result):
+            await result
+    except Exception as exc:  # the decision stands
+        logger.warning("The worker was not woken: %s", type(exc).__name__)
+
+
 async def _decide(deps, r, kind: DecisionKind):
     service = _need(deps, r, "approvals")
     # If-Match was compared with the draft's version before this ran; the
@@ -535,6 +611,7 @@ async def _decide(deps, r, kind: DecisionKind):
         r.text("comment", 1000, required=False),
         seen_version=int(r.headers["if-match"].strip('"')),
     )
+    await _wake(deps, r)
     return reply(_request(found))
 
 
@@ -574,6 +651,7 @@ async def edit_draft(deps, r):
         r.ctx, r.id(), r.text("text", 25000),
         expected_version=int(r.headers["if-match"].strip('"').split("-")[0]),
     )
+    await _wake(deps, r)
     return reply({"version": number})
 
 
@@ -626,3 +704,7 @@ def _hook(found) -> Response:
     headers = {str(k).lower(): str(v) for k, v in found.headers.items()}
     kind = headers.pop("content-type", "text/plain; charset=utf-8")
     return Response(found.status, found.body, kind, list(headers.items()))
+
+
+# Each registers its handlers with ``route`` above.
+from kazsocial.api import governance, library  # noqa: E402,F401
