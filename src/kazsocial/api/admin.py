@@ -48,6 +48,31 @@ def _switch(r, name: str) -> bool | None:
     return value
 
 
+# --- the Web Risk key ---------------------------------------------------------
+
+
+@route("GET", "moderation/web-risk", asks=("moderation.view",))
+async def web_risk(deps, r):
+    """Whether a key is stored and used. The key itself is never read back."""
+    state = await _need(deps, r, "web_risk").state(r.ctx)
+    tagged = [("etag", f'"{state.version.isoformat()}"')] if state.version else []
+    return reply(state, headers=tagged)
+
+
+@route("POST", "moderation/web-risk", secret_body=True, asks=("moderation.manage",))
+async def set_web_risk_key(deps, r):
+    """``If-Match`` when a key is stored already: without it, or with an old one, nothing changes."""
+    version = _seen(r) if "if-match" in r.headers else None
+    await _need(deps, r, "web_risk").set_key(r.ctx, r.text("key", 200), version)
+    return reply()
+
+
+@route("DELETE", "moderation/web-risk", seen=True, asks=("moderation.manage",))
+async def turn_web_risk_off(deps, r):
+    await _need(deps, r, "web_risk").turn_off(r.ctx, _seen(r))
+    return reply()
+
+
 # --- model providers, routes and budgets -------------------------------------
 
 

@@ -355,6 +355,7 @@ def _screen_parts(
         "moderation_store": PostgresModerationStore(base),
         "moderation_policies": runtime.moderation["policies"],
         "blocklists": runtime.moderation["blocklists"],
+        "web_risk": runtime.moderation["web_risk"],
         "approval_policies": runtime.rules.get("approvals"), "governor": runtime.governor,
         "policy_store": runtime.policy_store, "timing": runtime.rules.get("timing"),
         "engagement": runtime.rules.get("engagement"),
@@ -575,6 +576,10 @@ async def _command(command, config, args, ask, show, secret, database, vault, ru
             show(ref.uri())
         elif command == "add-model":
             await _add_model(args, secret, show, database, vault, ctx)
+        elif command == "set-web-risk-key":
+            await _set_web_risk_key(secret, show, runtime, ctx)
+        elif command == "web-risk-off":
+            await _web_risk_off(show, runtime, ctx)
         elif command == "add-bot":
             await _add_bot(args, secret, show, vault, runtime, ctx)
         elif command == "add-account":
@@ -734,6 +739,24 @@ async def _set_password(args, ask, show, database) -> None:
             "That link cannot be used. It works once, for an hour.",
             "لا يمكن استخدام هذا الرابط. يعمل مرة واحدة ولمدة ساعة."))
     show(_say("The password is set.", "ضُبطت كلمة المرور."))
+
+
+async def _set_web_risk_key(secret, show, runtime, ctx) -> None:
+    """Turn Web Risk on, or replace its key."""
+    service = runtime.moderation["web_risk"]
+    ctx = replace(ctx, permissions=ctx.permissions | {"moderation.view", "moderation.manage"})
+    state = await service.state(ctx)
+    await service.set_key(ctx, secret("Web Risk API key / مفتاح Web Risk: "), state.version)
+    show(_say("Web Risk is on.", "‏Web Risk مفعّل."))
+
+
+async def _web_risk_off(show, runtime, ctx) -> None:
+    service = runtime.moderation["web_risk"]
+    ctx = replace(ctx, permissions=ctx.permissions | {"moderation.view", "moderation.manage"})
+    state = await service.state(ctx)
+    if state.version is not None:
+        await service.turn_off(ctx, state.version)
+    show(_say("Web Risk is off.", "‏Web Risk متوقف."))
 
 
 async def _add_model(args, secret, show, database, vault, ctx) -> None:

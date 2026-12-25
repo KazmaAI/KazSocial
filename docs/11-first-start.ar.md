@@ -122,7 +122,7 @@ docker compose run --rm operator add-account --network instagram
 ## من دون Docker
 
 يقبل `kazsocial-deployment` الأوامر نفسها مع `--config FILE`: `migrate` و`check`
-و`first-org` و`set-password` و`add-secret` و`add-model` و`add-bot` و`add-account` و`worker`
+و`first-org` و`set-password` و`add-secret` و`add-model` و`add-bot` و`add-account` و`set-web-risk-key` و`web-risk-off` و`worker`
 و`api` و`all` (خدمة الويب والعامل معا). و`purge-organisation --organisation ID` يزيل جهة حان
 موعد حذفها، و`restore-forgets` هو ما يشغّله سكربت الاستعادة. لويندوز انظر `deploy/windows`،
 ولـ systemd انظر `deploy/systemd`، ولـ Kubernetes انظر `deploy/helm`.

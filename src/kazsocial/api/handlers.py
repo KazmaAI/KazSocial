@@ -83,6 +83,7 @@ class Deps:
     moderation_store: object = None
     moderation_policies: object = None
     blocklists: object = None
+    web_risk: object = None
     approval_policies: object = None
     governor: object = None
     policy_store: object = None

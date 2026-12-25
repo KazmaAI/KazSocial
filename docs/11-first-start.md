@@ -124,7 +124,7 @@ If no card arrives, `docker compose logs api worker` says why. No secret is writ
 ## Without Docker
 
 `kazsocial-deployment` takes the same commands with `--config FILE`: `migrate`, `check`,
-`first-org`, `set-password`, `add-secret`, `add-model`, `add-bot`, `add-account`, `worker`,
+`first-org`, `set-password`, `add-secret`, `add-model`, `add-bot`, `add-account`, `set-web-risk-key`, `web-risk-off`, `worker`,
 `api`, and `all` (web service and worker together). `purge-organisation --organisation ID`
 removes an organisation whose deletion is due, and `restore-forgets` is what the restore script
 runs. For Windows see `deploy/windows`, for systemd `deploy/systemd`, for Kubernetes

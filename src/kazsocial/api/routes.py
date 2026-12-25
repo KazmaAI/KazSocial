@@ -586,6 +586,12 @@ EXTRA_ROUTES: tuple[Route, ...] = (
     # --- accounts on any network, and what the screens of an organisation still ask ---
     _x(GET, "network-accounts", "network_account.view", "conversations",
        "The connected accounts", "الحسابات المتصلة"),
+    _x(GET, "moderation/web-risk", "moderation.view", "moderation",
+       "Whether Web Risk is on", "هل Web Risk مفعّل"),
+    _x(POST, "moderation/web-risk", "moderation.manage", "moderation",
+       "Set the Web Risk key", "ضبط مفتاح Web Risk"),
+    _x(DELETE, "moderation/web-risk", "moderation.manage", "moderation",
+       "Turn Web Risk off", "إيقاف Web Risk"),
     _x(GET, "organisation/second-step", "settings.view", "identity",
        "Whether a second step is asked", "هل تُطلب خطوة ثانية"),
     _x(POST, "organisation/second-step", "settings.manage", "identity",

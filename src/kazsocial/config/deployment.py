@@ -220,6 +220,8 @@ _COMMANDS: dict[str, tuple[str, ...]] = {
     "add-model": (
         "type", "name", "model", "embedding-model", "url", "region", "local", "secret-file"),
     "add-bot": ("name", "secret-file"),
+    "set-web-risk-key": ("secret-file",),
+    "web-risk-off": (),
     "add-account": (
         "network", "phone-id", "messaging-id", "handle", "secret-file", "app-secret-file",
         "verify-token-file",
