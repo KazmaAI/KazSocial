@@ -102,3 +102,30 @@ def test_a_long_query_is_refused() -> None:
         assert sent[0]["status"] == 413
 
     run(scenario())
+
+
+def test_a_sign_in_returns_only_to_this_site() -> None:
+    started: list = []
+
+    class Connect:
+        async def start(self, ctx, network_id, workspace_id, redirect_uri):
+            started.append(redirect_uri)
+
+    async def scenario() -> None:
+        status, _, body = await _call(
+            _app(account_connect=Connect()), "POST", "/v1/networks/made-up/accounts/start",
+            {"workspace_id": str(uuid4()), "redirect_uri": "https://elsewhere.example.test/x"},
+            headers=_key(3))
+        assert (status, body["code"]) == (400, "field.redirect_uri") and started == []
+
+    run(scenario())
+
+
+def test_x_keys_are_never_taken_by_the_generic_route() -> None:
+    async def scenario() -> None:
+        status, _, body = await _call(
+            _app(account_connect=object()), "POST", "/v1/networks/x/accounts/keys",
+            {"workspace_id": str(uuid4()), "keys": {"token": "made up"}}, headers=_key(4))
+        assert (status, body["code"]) == (409, "use_sign_in")
+
+    run(scenario())

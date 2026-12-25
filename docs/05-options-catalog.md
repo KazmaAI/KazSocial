@@ -47,10 +47,10 @@ calling it raises `NotWired`.
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 26 | 22 | 4 |
-| networks.x | 605 | 22 | 583 |
+| networks.x | 605 | 23 | 582 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2816** | **634** | **2182** |
+| **all** | **2816** | **635** | **2181** |
 
 ## core
 
@@ -2451,7 +2451,7 @@ calling it raises `NotWired`.
 | `x.account.policy.connection` | Account connection policy | سياسة ربط الحسابات | stub | `py:kazsocial.modules.networks.x.ports:XConnectionPolicy` |
 | `x.account.probe` | Measure what the account may do | قياس ما يُسمح للحساب بفعله | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.probe_capabilities` |
 | `x.account.records.postgres` | Store of X apps, accounts and tokens | مخزن تطبيقات X وحساباتها ورموز وصولها | wired | `py:kazsocial.modules.networks.x.adapters.records:PostgresXAccountRecords` |
-| `x.account.refresh` | Refresh an account's tokens | تجديد رموز وصول الحساب | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.refresh_tokens` |
+| `x.account.refresh` | Refresh an account's tokens | تجديد رموز وصول الحساب | wired | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.refresh_tokens` |
 | `x.account.refresh_due` | Refresh tokens before they expire | تجديد الرموز قبل انتهاء صلاحيتها | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.refresh_due` |
 | `x.account.restriction_detection` | Notice a suspended, locked or limited account | اكتشاف الحساب المعلَّق أو المقفل أو المقيَّد | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.detect_restrictions` |
 | `x.account.revoked_by_user` | Handle access revoked on X | معالجة إلغاء الوصول من جهة X | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.on_access_revoked` |

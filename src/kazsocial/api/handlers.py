@@ -90,6 +90,7 @@ class Deps:
     access: object = None
     role_store: object = None
     machine_access: object = None
+    account_connect: object = None
     inbox: object = None
     threads: object = None
     drafts: object = None
@@ -546,11 +547,10 @@ async def x_connect(deps, r):
     return reply({"url": start.authorize_url, "expires_at": start.expires_at}, secret=True)
 
 
-@route("GET", "x-accounts/callback")
-async def x_callback(deps, r):
+async def _x_complete(deps, r, query) -> None:
     """The member's own session, the attempt's organisation, their right to connect."""
     auth, service = _need(deps, r, "x_auth", "x_accounts")
-    callback = await auth.parse_callback(r.query)
+    callback = await auth.parse_callback(query)
     if callback.error or not callback.state or not callback.code:
         raise ApiError(400, "x.refused")
     tenant = await auth.attempt_tenant(callback.state)
@@ -565,7 +565,19 @@ async def x_callback(deps, r):
     if not await deps.may(ctx, member.id, "network_account.connect", None):
         raise NotPermitted("network_account.connect")
     await service.complete_connection(ctx, callback)
+
+
+@route("GET", "x-accounts/callback")
+async def x_callback(deps, r):
+    await _x_complete(deps, r, r.query)
     return reply({"status": "connected"})
+
+
+@route("POST", "x-accounts/{id}/refresh-token")
+async def x_refresh(deps, r):
+    """An unknown outcome is not retried: the service then asks to sign in again."""
+    token = await _need(deps, r, "x_accounts").refresh_tokens(r.ctx, r.id())
+    return reply({"expires_at": token.expires_at, "refreshed_at": token.refreshed_at})
 
 
 @route("DELETE", "x-accounts/{id}")
@@ -751,4 +763,6 @@ def _hook(found) -> Response:
 
 
 # Each registers its handlers with ``route`` above.
-from kazsocial.api import desk, governance, library, organisation, rules, watch  # noqa: E402,F401
+from kazsocial.api import (  # noqa: E402,F401
+    connect, desk, governance, library, organisation, rules, watch,
+)
