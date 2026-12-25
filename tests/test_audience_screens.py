@@ -41,7 +41,7 @@ class _Audit:
     def __init__(self) -> None:
         self.lines: list = []
 
-    async def append(self, ctx, entry) -> None:
+    async def record(self, ctx, entry) -> None:
         self.lines.append(entry)
 
 
