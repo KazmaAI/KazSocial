@@ -46,10 +46,10 @@ calling it raises `NotWired`.
 | governor | 162 | 16 | 146 |
 | networks.instagram | 27 | 0 | 27 |
 | networks.messenger | 12 | 0 | 12 |
-| networks.whatsapp | 17 | 0 | 17 |
+| networks.whatsapp | 24 | 20 | 4 |
 | networks.x | 588 | 5 | 583 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2713** | **143** | **2570** |
+| **all** | **2720** | **163** | **2557** |
 
 ## core
 
@@ -2320,23 +2320,30 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
+| `whatsapp.account.token` | Save an account's token reference | حفظ مرجع رمز الحساب | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.save_account_details` |
 | `whatsapp.approval.send_template` | Approval: Send an approved template | اعتماد: إرسال قالب معتمد | stub | `py:kazsocial.modules.networks.whatsapp.kinds:ACTION_KINDS` |
 | `whatsapp.deletion` | Clear a deletion on WhatsApp | مسح حذف على واتساب | stub | `py:kazsocial.modules.networks.whatsapp.kinds:on_network_deletion` |
-| `whatsapp.floor.customer_window` | A free-form reply only inside the reply window | رد حر فقط داخل نافذة الرد | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.data_for_messaging` | Use WhatsApp data only to message that person | بيانات واتساب للمراسلة مع ذلك الشخص فقط | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.government_use` | Political and security use is refused | الاستخدام السياسي والأمني مرفوض | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.human_escalation` | Automation has a way to reach a person | للأتمتة طريق إلى شخص | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.no_forward_chat` | Do not forward one customer's chat to another | لا إعادة توجيه محادثة عميل إلى عميل آخر | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.no_general_assistant` | No general-purpose assistant | لا مساعد عام | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.no_health` | No health information where the law forbids it | لا معلومات صحية حيث يمنعها النظام | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.no_impersonation` | Do not impersonate another business | لا انتحال لعمل آخر | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.no_sensitive_identifiers` | Do not ask for a full card, account or identity number | لا طلب لرقم بطاقة أو حساب أو هوية كامل | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.opt_in` | No send without opt-in | لا إرسال دون موافقة | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.opt_out` | A stop request ends further sends | طلب الإيقاف ينهي الإرسال | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.prohibited_use` | No prohibited organisation, activity or good | لا جهة أو نشاط أو سلعة محظورة | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.template_approved` | Outside the window, only an approved template | خارج النافذة، قالب معتمد فقط | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.disconnect` | Disconnect an account | فصل حساب | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.disconnect` |
+| `whatsapp.floor.customer_window` | A free-form reply only inside the reply window | رد حر فقط داخل نافذة الرد | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.data_for_messaging` | Use WhatsApp data only to message that person | بيانات واتساب للمراسلة مع ذلك الشخص فقط | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.government_use` | Political and security use is refused | الاستخدام السياسي والأمني مرفوض | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.human_escalation` | Automation has a way to reach a person | للأتمتة طريق إلى شخص | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.no_forward_chat` | Do not forward one customer's chat to another | لا إعادة توجيه محادثة عميل إلى عميل آخر | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.no_general_assistant` | No general-purpose assistant | لا مساعد عام | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.no_health` | No health information where the law forbids it | لا معلومات صحية حيث يمنعها النظام | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.no_impersonation` | Do not impersonate another business | لا انتحال لعمل آخر | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.no_sensitive_identifiers` | Do not ask for a full card, account or identity number | لا طلب لرقم بطاقة أو حساب أو هوية كامل | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.opt_in` | No send without opt-in | لا إرسال دون موافقة | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.opt_out` | A stop request ends further sends | طلب الإيقاف ينهي الإرسال | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.prohibited_use` | No prohibited organisation, activity or good | لا جهة أو نشاط أو سلعة محظورة | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.template_approved` | Outside the window, only an approved template | خارج النافذة، قالب معتمد فقط | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
 | `whatsapp.network` | WhatsApp | واتساب | stub | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork` |
+| `whatsapp.reconcile` | Check an unsettled send | فحص إرسال لم يُحسم | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.reconcile` |
+| `whatsapp.send_private` | Send a private message or an approved template | إرسال رسالة خاصة أو قالب معتمد | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.send_private` |
 | `whatsapp.table.account_details` | WhatsApp account details | تفاصيل حساب واتساب | stub | `table:whatsapp_account_details` |
+| `whatsapp.webhook.challenge` | Answer the subscription challenge | الرد على تحدي الاشتراك | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.accept_challenge` |
+| `whatsapp.webhook.receive` | Receive messages and delivery failures | استقبال الرسائل وإخفاقات التسليم | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.receive` |
+| `whatsapp.webhook.verify` | Verify a webhook | التحقق من الويب هوك | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.verify_webhook` |
 
 ## networks.x
 
