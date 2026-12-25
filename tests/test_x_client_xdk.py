@@ -205,7 +205,7 @@ def test_xdk_is_optional_and_pinned() -> None:
 
 def test_ci_installs_the_x_group_and_nothing_else_was_required_here() -> None:
     text = (_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    assert text.count('-e ".[test,x]"') == 3
+    assert text.count('-e ".[test,x,documents]"') == 3
     assert '-e ".[test]"' not in text
 
 
