@@ -81,7 +81,9 @@ from kazsocial.modules.channels.adapters.store_postgres import (
     PostgresChannelStore,
 )
 from kazsocial.modules.channels.ports import ChannelConnection
+from kazsocial.modules.channels.notifiers.store_postgres import PostgresNotificationStore
 from kazsocial.modules.channels.services.desk import ApprovalDesk
+from kazsocial.modules.channels.services.notifications import NotificationService
 from kazsocial.modules.channels.services.service import ChannelService
 from kazsocial.modules.conversations.adapters.postgres import PostgresConversationStore
 from kazsocial.modules.conversations.ports import DraftVersion
@@ -154,6 +156,23 @@ class _ChannelAdapters(Mapping):
 
     def __len__(self) -> int:
         return 0
+
+
+def _member_may(database):
+    """Whether a member holds a permission, as the database answers it."""
+
+    async def may(ctx, member_id, permission: str, workspace_id) -> bool:
+        async def work(session):
+            return await session.fetch_value(
+                "select kazsocial_member_may(%s, %s, %s, %s, null, "
+                "kazsocial_workspace_org_unit(%s, %s))",
+                (ctx.tenant_id, member_id, permission, workspace_id,
+                 ctx.tenant_id, workspace_id),
+            )
+
+        return await database.transaction(ctx, work) is True
+
+    return may
 
 
 def _lend(registry, registries, services: Mapping[str, object]) -> None:
@@ -481,6 +500,13 @@ class DeskDirectory:
         for desk in self._desks.values():
             desk._cards_changed = callback
 
+    async def _limit(self, ctx, draft_id) -> int | None:
+        """The longest text the draft's network says it takes."""
+        draft = await self._conversations.get_draft(ctx, draft_id)
+        account = await self._conversations.get_account(ctx, draft.account_id)
+        network = self._adapters.network(str(account.network))
+        return (await network.capabilities(ctx, account.id)).max_text_length
+
     async def _revise(self, ctx, draft_id, expected: int, text: str, member_id) -> int | None:
         """A member's words as the draft's next version; None when it has moved on.
 
@@ -511,6 +537,7 @@ class DeskDirectory:
                 self._opener, self._executed,
                 adapters=self._adapters, registries=self._registries,
                 effects=self._effects, wake=self._wake, revise=self._revise,
+                limit=self._limit,
             )
             desk._cards_changed = self._cards_changed
             self._desks[key] = desk
@@ -687,6 +714,8 @@ class Runtime:
     channels: object
     #: Chat connections, read and written the one way.
     connections: object
+    #: Notices to members. Its scheduler is not wired: see on_event and send_digests.
+    notifications: object = None
     started: bool = False
 
     @property
@@ -826,7 +855,11 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     channel_service = ChannelService(
         channel_store, PostgresChannelLinks(config), PostgresChannelOutbox(config),
         _ChannelAdapters(registry), desks=directory, webhook_url=needs.channel_webhook_url,
-        secrets=secrets, effects=effects,
+        secrets=secrets, effects=effects, may=_member_may(needs.database),
+        registries=needs.registries,
+    )
+    notifications = NotificationService(
+        PostgresNotificationStore(config), {}, channel_service, effects,
     )
     flow = FlowService(
         flow_store, store, needs.registries, governor, effects, None, drafting,
@@ -861,6 +894,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         flows=flow_store, governor=governor, effects=effects, drafting=drafting,
         flow=flow, host=host, worker=worker, directory=directory,
         maintenance=maintenance, channels=channel_service, connections=channel_store,
+        notifications=notifications,
     )
 
 

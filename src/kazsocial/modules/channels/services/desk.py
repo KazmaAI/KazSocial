@@ -21,7 +21,11 @@ from kazsocial.kernel.ids import new_id
 from kazsocial.modules.effects.ports import EffectIntent, refusal_is_retryable
 from kazsocial.modules.storage.ports import tenant_active
 from kazsocial.modules.security.ports import parse_secret_uri
-from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
+from kazsocial.modules.channels.adapters.store_postgres import (
+    CONNECTION_COLUMNS,
+    PostgresChannelLinks,
+    connection_from_row,
+)
 from kazsocial.modules.channels.ports import (
     Button, Capability, ChannelConnection, ChatType, MessageKind, OutgoingCard, RefusedByApp,
     OutgoingMessage,
@@ -129,6 +133,12 @@ _EDIT_SAVED = (
 _EDIT_REPLACED = (
     "This draft was edited. This card is closed. "
     "عُدّلت هذه المسودة. أُغلقت هذه البطاقة."
+)
+
+
+_HELP = (
+    "/link CODE: link this chat with the code from your account page. /help: this list.\n"
+    "/link CODE: اربط هذه المحادثة بالرمز من صفحة حسابك. /help: هذه القائمة."
 )
 
 
@@ -279,7 +289,7 @@ class ApprovalDesk:
 
     def __init__(
         self, database, channel, opener, executed, links=None, adapters=None, registries=None,
-        effects=None, wake=None, revise=None,
+        effects=None, wake=None, revise=None, limit=None,
     ) -> None:
         self._database = database
         self._channel = channel
@@ -296,6 +306,8 @@ class ApprovalDesk:
         #: ``(ctx, draft_id, expected_version, text, member_id)``: the new
         #: version's number, or None when the draft has moved on. No reviser, no editing.
         self._revise = revise
+        #: ``(ctx, draft_id)``: the longest text the draft's network takes, or None.
+        self._limit = limit
 
     @property
     def connection(self) -> ChannelConnection | None:
@@ -405,6 +417,8 @@ class ApprovalDesk:
                     decision = decision_command(message.text)
                     if decision is not None:
                         await self._decide(ctx, connection, message.sender_id, *decision)
+                    elif getattr(message, "command", None) == "help":
+                        await self.help(ctx, message)
                     elif is_link_request(message):
                         await self._link(ctx, connection, message)
                     else:
@@ -845,6 +859,20 @@ class ApprovalDesk:
             raise ConfigError("No channel adapter is configured. لا محول قناة.")
         return self._channel
 
+    async def may_send(self, ctx: Context) -> bool:
+        """The organisation is active and this connection, its module and option are on."""
+        return await tenant_active(self._database, ctx) and await self._open(ctx)
+
+    async def help(self, ctx: Context, message) -> None:
+        """What can be typed to the bot, in both languages, once for each message."""
+        if self._effects is None or not await self.may_send(ctx):
+            return
+        connection = self._connection()
+        await self._say(
+            ctx, connection, str(message.chat_id), _HELP,
+            f"help:{connection.id}:{message.external_id}",
+        )
+
     async def redeem(self, ctx: Context, message) -> bool:
         """Link the sender from the code their message carries. True when it linked."""
         await self._require_open(ctx)
@@ -983,7 +1011,7 @@ class ApprovalDesk:
             or message.chat_type != ChatType.DIRECT
         ):
             return
-        if not await tenant_active(self._database, ctx) or not await self._open(ctx):
+        if not await self.may_send(ctx) or not await self._fits(ctx, connection, message, text):
             return
 
         async def work(session):
@@ -1007,17 +1035,17 @@ class ApprovalDesk:
                 session, ctx, edit["member_id"], edit["approval_request_id"], edit["draft_id"],
             ):
                 return edit, False, ()
-            # Read before the new version voids them: the cards to close here.
+            # Read before the new version voids them: the cards to close, on every connection.
             old = await session.fetch_all(
-                "select distinct c.id, m.external_chat_id, m.external_message_id "
-                "from channel_approval_cards c join channel_messages m "
+                "select distinct c.id, m.connection_id, m.external_chat_id, "
+                "m.external_message_id from channel_approval_cards c join channel_messages m "
                 "on m.tenant_id = c.tenant_id "
                 "and m.approval_request_id = c.approval_request_id "
                 "and m.member_id = c.member_id and m.kind = 'card' "
                 "and m.direction = 'outbound' "
-                "where c.tenant_id = %s and m.connection_id = %s and c.draft_id = %s "
+                "where c.tenant_id = %s and c.draft_id = %s "
                 "and c.status = 'pending' and m.external_message_id is not null",
-                (ctx.tenant_id, connection.id, edit["draft_id"]),
+                (ctx.tenant_id, edit["draft_id"]),
             )
             return edit, True, tuple(old)
 
@@ -1030,7 +1058,7 @@ class ApprovalDesk:
         ) is not None:
             told = _EDIT_SAVED
             for card in old:
-                await self._close_edited(ctx, connection, card)
+                await self._close_edited(ctx, card)
             # A new request and new cards for the new version, by the flow loop.
             await self.reviewers_changed(ctx)
         await self._say(ctx, connection, chat, told, f"edit-end:{edit['id']}")
@@ -1058,6 +1086,21 @@ class ApprovalDesk:
         except Exception as exc:  # the edit itself stands
             logger.warning("A message about an edit was not sent: %s", type(exc).__name__)
 
+    async def _connection_of(self, ctx, connection_id) -> ChannelConnection | None:
+        """This connection or another of the organisation's, when it is on."""
+        if str(connection_id) == str(self._connection().id):
+            return self._connection()
+
+        async def work(session):
+            return await session.fetch_one(
+                f"select {CONNECTION_COLUMNS} from channel_connections "
+                "where tenant_id = %s and id = %s and status = 'active'",
+                (ctx.tenant_id, connection_id),
+            )
+
+        row = await self._database.transaction(ctx, work)
+        return None if row is None else connection_from_row(row)
+
     async def _say(self, ctx, connection, chat: str, words: str, key: str) -> None:
         await self._journal(
             ctx, connection, "channel.send", key,
@@ -1066,9 +1109,41 @@ class ApprovalDesk:
             )),
         )
 
-    async def _close_edited(self, ctx, connection, card) -> None:
+    async def _fits(self, ctx, connection, message, text: str) -> bool:
+        """Whether the words fit the network. Too long: the limit is named, the edit stays open.
+
+        Counted in UTF-16 units. A limit that cannot be read takes no words.
+        """
+        if self._limit is None:
+            return True
+
+        async def work(session):
+            return await session.fetch_value(
+                "select draft_id from channel_pending_edits where tenant_id = %s "
+                "and link_id = (select id from channel_links where connection_id = %s "
+                "and external_user_id = %s and verified_at is not null and revoked_at is null) "
+                "and chat_id = %s and used_at is null and expires_at > now()",
+                (ctx.tenant_id, connection.id, message.sender_id, str(message.chat_id)),
+            )
+
+        draft_id = await self._database.transaction(ctx, work)
+        if draft_id is None:
+            return True  # nothing is open, so the claim finds nothing either
+        limit = await self._limit(ctx, draft_id)
+        if limit is None or len(text.encode("utf-16-le", "surrogatepass")) // 2 <= limit:
+            return True
+        await self._say(
+            ctx, connection, str(message.chat_id),
+            f"Too long: this network takes at most {limit} characters. Send a shorter text. "
+            f"النص طويل: أقصى ما تقبله هذه الشبكة {limit} حرفا. أرسل نصا أقصر.",
+            f"edit-long:{connection.id}:{message.external_id}",
+        )
+        return False
+
+    async def _close_edited(self, ctx, card) -> None:
         """The old card says it was replaced, where the app can change a sent message."""
-        if Capability.EDITS not in channel_capabilities(
+        connection = await self._connection_of(ctx, card["connection_id"])
+        if connection is None or Capability.EDITS not in channel_capabilities(
             connection.kind, self._registries, str(connection.adapter),
         ):
             return

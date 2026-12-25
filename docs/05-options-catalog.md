@@ -21,8 +21,8 @@ calling it raises `NotWired`.
 | models | 98 | 17 | 81 |
 | tools | 43 | 0 | 43 |
 | moderation | 80 | 1 | 79 |
-| channels | 102 | 13 | 89 |
-| notifications | 30 | 0 | 30 |
+| channels | 103 | 22 | 81 |
+| notifications | 30 | 9 | 21 |
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
 | effects | 9 | 4 | 5 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 24 | 20 | 4 |
 | networks.x | 588 | 5 | 583 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2733** | **213** | **2520** |
+| **all** | **2734** | **231** | **2503** |
 
 ## core
 
@@ -952,10 +952,10 @@ calling it raises `NotWired`.
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
 | `channel.capabilities` | What each chat app supports | ما يدعمه كل تطبيق محادثة | wired | `py:kazsocial.modules.channels.ports:CAPABILITIES` |
-| `channel.cards` | Approval cards with buttons | بطاقات الاعتماد بالأزرار | stub | `py:kazsocial.modules.channels.services.service:ChannelService.send_card_to_member` |
+| `channel.cards` | Approval cards with buttons | بطاقات الاعتماد بالأزرار | wired | `py:kazsocial.modules.channels.services.service:ChannelService.send_card_to_member` |
 | `channel.cards.buttons` | Signed button presses | ضغطات أزرار موقّعة | stub | `py:kazsocial.modules.channels.services.service:ChannelService.handle_button` |
-| `channel.cards.shared_chat` | Approval cards in team chats | بطاقات الاعتماد في محادثات الفرق | stub | `py:kazsocial.modules.channels.services.service:ChannelService.send_card_to_chat` |
-| `channel.cards.update` | Update cards after a decision | تحديث البطاقات بعد البتّ | stub | `py:kazsocial.modules.channels.services.service:ChannelService.update_cards` |
+| `channel.cards.shared_chat` | Approval cards in team chats | بطاقات الاعتماد في محادثات الفرق | wired | `py:kazsocial.modules.channels.services.service:ChannelService.send_card_to_chat` |
+| `channel.cards.update` | Update cards after a decision | تحديث البطاقات بعد البتّ | wired | `py:kazsocial.modules.channels.services.service:ChannelService.update_cards` |
 | `channel.chat.broadcast` | Broadcast and server channels | قنوات البث والخوادم | stub | `py:kazsocial.modules.channels.ports:ChatType.CHANNEL` |
 | `channel.chat.direct` | Direct chats | المحادثات الخاصة | stub | `py:kazsocial.modules.channels.ports:ChatType.DIRECT` |
 | `channel.cli` | Command line | سطر الأوامر | stub | `py:kazsocial.modules.channels.adapters.cli:CliChannel` |
@@ -982,7 +982,7 @@ calling it raises `NotWired`.
 | `channel.command.unlink` | Unlink this chat account | إلغاء ربط حساب المحادثة هذا | stub | `py:kazsocial.modules.channels.services.commands:Commands.unlink` |
 | `channel.command.whoami` | Show who you are linked as | عرض الحساب المرتبط بك | stub | `py:kazsocial.modules.channels.services.commands:Commands.whoami` |
 | `channel.commands.register` | Command menu in both languages | قائمة الأوامر باللغتين | wired | `py:kazsocial.modules.channels.services.service:ChannelService.register_commands` |
-| `channel.commands.run` | Run chat commands | تنفيذ أوامر المحادثة | stub | `py:kazsocial.modules.channels.services.service:ChannelService.run_command` |
+| `channel.commands.run` | Run chat commands | تنفيذ أوامر المحادثة | wired | `py:kazsocial.modules.channels.services.service:ChannelService.run_command` |
 | `channel.connections.connect` | Connect a bot | ربط بوت | wired | `py:kazsocial.modules.channels.services.service:ChannelService.connect` |
 | `channel.connections.disconnect` | Disconnect a bot | فصل بوت | wired | `py:kazsocial.modules.channels.services.service:ChannelService.disconnect` |
 | `channel.connections.health` | Connection health | سلامة الاتصال | wired | `py:kazsocial.modules.channels.services.service:ChannelService.check_health` |
@@ -1020,12 +1020,12 @@ calling it raises `NotWired`.
 | `channel.matrix` | Matrix (Element) | ماتريكس (إليمنت) | stub | `py:kazsocial.modules.channels.adapters.matrix:MatrixChannel` |
 | `channel.mattermost` | Mattermost | ماترموست | stub | `py:kazsocial.modules.channels.adapters.mattermost:MattermostChannel` |
 | `channel.mention_gating` | In groups, answer only when mentioned | في المجموعات، الرد عند الإشارة فقط | wired | `py:kazsocial.modules.channels.services.service:ChannelService.mention_gate` |
-| `channel.outbox.deliver` | Outbox delivery | التسليم من صندوق الصادر | stub | `py:kazsocial.modules.channels.services.service:ChannelService.deliver_due` |
-| `channel.outbox.postgres` | Chat outbox in Postgres | صندوق صادر المحادثات في Postgres | stub | `py:kazsocial.modules.channels.adapters.store_postgres:PostgresChannelOutbox` |
-| `channel.outbox.unknown` | Resolve unknown deliveries | حسم عمليات التسليم غير المعروفة | stub | `py:kazsocial.modules.channels.services.service:ChannelService.resolve_unknown` |
-| `channel.receipts` | Delivery receipts | إيصالات التسليم | stub | `py:kazsocial.modules.channels.services.service:ChannelService.record_receipt` |
+| `channel.outbox.deliver` | Outbox delivery | التسليم من صندوق الصادر | wired | `py:kazsocial.modules.channels.services.service:ChannelService.deliver_due` |
+| `channel.outbox.postgres` | Chat outbox in Postgres | صندوق صادر المحادثات في Postgres | wired | `py:kazsocial.modules.channels.adapters.store_postgres:PostgresChannelOutbox` |
+| `channel.outbox.unknown` | Resolve unknown deliveries | حسم عمليات التسليم غير المعروفة | wired | `py:kazsocial.modules.channels.services.service:ChannelService.resolve_unknown` |
+| `channel.receipts` | Delivery receipts | إيصالات التسليم | wired | `py:kazsocial.modules.channels.services.service:ChannelService.record_receipt` |
 | `channel.rocket_chat` | Rocket.Chat | روكيت شات | stub | `py:kazsocial.modules.channels.adapters.rocket_chat:RocketChatChannel` |
-| `channel.send` | Send to a member | الإرسال إلى عضو | stub | `py:kazsocial.modules.channels.services.service:ChannelService.send_to_member` |
+| `channel.send` | Send to a member | الإرسال إلى عضو | wired | `py:kazsocial.modules.channels.services.service:ChannelService.send_to_member` |
 | `channel.sender_rule` | Answer linked members only | الرد على الأعضاء المرتبطين فقط | stub | `py:kazsocial.modules.channels.services.service:ChannelService.sender_allowed` |
 | `channel.signal` | Signal | سيجنال | stub | `py:kazsocial.modules.channels.adapters.signal:SignalChannel` |
 | `channel.slack` | Slack | سلاك | stub | `py:kazsocial.modules.channels.slack.adapters.slack:SlackChannel` |
@@ -1040,6 +1040,7 @@ calling it raises `NotWired`.
 | `channel.table.channel_messages` | Table: chat messages | جدول: رسائل المحادثات | stub | `table:channel_messages` |
 | `channel.table.channel_outbox` | Table: chat outbox | جدول: صندوق صادر المحادثات | stub | `table:channel_outbox` |
 | `channel.table.channel_pending_edits` | Table: pending draft edits | جدول: تعديلات المسودات المنتظرة | stub | `table:channel_pending_edits` |
+| `channel.table.notification_preferences` | Table: notification preferences | جدول: تفضيلات الإشعارات | stub | `table:notification_preferences` |
 | `channel.teams` | Microsoft Teams | مايكروسوفت تيمز | stub | `py:kazsocial.modules.channels.teams.adapters.teams:TeamsChannel` |
 | `channel.telegram` | Telegram | تيليجرام | wired | `py:kazsocial.modules.channels.telegram.adapters.telegram:TelegramChannel` |
 | `channel.threads` | Replies in threads | الردود داخل السلاسل | stub | `py:kazsocial.modules.channels.services.service:ChannelService.reply_in_thread` |
@@ -1058,13 +1059,13 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `notify.digest` | Digests | الملخّصات الدورية | stub | `py:kazsocial.modules.channels.services.notifications:NotificationService.send_digests` |
+| `notify.digest` | Digests | الملخّصات الدورية | wired | `py:kazsocial.modules.channels.services.notifications:NotificationService.send_digests` |
 | `notify.digest.daily` | Daily digest | ملخّص يومي | stub | `py:kazsocial.modules.channels.notifications:DigestCadence.DAILY` |
 | `notify.digest.hourly` | Hourly digest | ملخّص كل ساعة | stub | `py:kazsocial.modules.channels.notifications:DigestCadence.HOURLY` |
 | `notify.digest.weekly` | Weekly digest | ملخّص أسبوعي | stub | `py:kazsocial.modules.channels.notifications:DigestCadence.WEEKLY` |
-| `notify.escalation` | Escalate unread notifications | تصعيد الإشعارات غير المقروءة | stub | `py:kazsocial.modules.channels.services.notifications:NotificationService.escalate_unread` |
+| `notify.escalation` | Escalate unread notifications | تصعيد الإشعارات غير المقروءة | wired | `py:kazsocial.modules.channels.services.notifications:NotificationService.escalate_unread` |
 | `notify.in_app` | In-app bell | جرس الإشعارات داخل التطبيق | stub | `py:kazsocial.modules.channels.notifiers.in_app:InAppNotifier` |
-| `notify.inbox` | Notification inbox | صندوق الإشعارات | stub | `py:kazsocial.modules.channels.services.notifications:NotificationService.inbox` |
+| `notify.inbox` | Notification inbox | صندوق الإشعارات | wired | `py:kazsocial.modules.channels.services.notifications:NotificationService.inbox` |
 | `notify.medium.chat` | Notifications by chat app | الإشعارات عبر تطبيق المحادثة | stub | `py:kazsocial.modules.channels.notifications:NotifyMedium.CHAT` |
 | `notify.medium.email` | Notifications by email | الإشعارات عبر البريد الإلكتروني | stub | `py:kazsocial.modules.channels.notifications:NotifyMedium.EMAIL` |
 | `notify.medium.sms` | Notifications by SMS | الإشعارات عبر الرسائل النصية | stub | `py:kazsocial.modules.channels.notifications:NotifyMedium.SMS` |
@@ -1073,14 +1074,14 @@ calling it raises `NotWired`.
 | `notify.mobile.hms` | Mobile push (Huawei) | إشعارات الجوال (هواوي) | stub | `py:kazsocial.modules.channels.notifiers.hms:HmsNotifier` |
 | `notify.on_call.opsgenie` | On-call (Opsgenie) | المناوبة (أوبس جيني) | stub | `py:kazsocial.modules.channels.notifiers.opsgenie:OpsgenieNotifier` |
 | `notify.on_call.pagerduty` | On-call (PagerDuty) | المناوبة (باجر ديوتي) | stub | `py:kazsocial.modules.channels.notifiers.pagerduty:PagerDutyNotifier` |
-| `notify.preferences` | Notification preferences | تفضيلات الإشعارات | stub | `py:kazsocial.modules.channels.services.notifications:NotificationService.set_preferences` |
-| `notify.push_subscriptions` | Push subscriptions | اشتراكات الإشعارات الفورية | stub | `py:kazsocial.modules.channels.services.notifications:NotificationService.subscribe_push` |
-| `notify.quiet_hours` | Quiet hours per member | فترات الهدوء لكل عضو | stub | `py:kazsocial.modules.channels.services.notifications:NotificationService.in_quiet_hours` |
+| `notify.preferences` | Notification preferences | تفضيلات الإشعارات | wired | `py:kazsocial.modules.channels.services.notifications:NotificationService.set_preferences` |
+| `notify.push_subscriptions` | Push subscriptions | اشتراكات الإشعارات الفورية | wired | `py:kazsocial.modules.channels.services.notifications:NotificationService.subscribe_push` |
+| `notify.quiet_hours` | Quiet hours per member | فترات الهدوء لكل عضو | wired | `py:kazsocial.modules.channels.services.notifications:NotificationService.in_quiet_hours` |
 | `notify.recipients.approvers` | Notify whoever may decide | إشعار من يحق له البتّ | stub | `py:kazsocial.modules.channels.notifications:RecipientKind.APPROVERS` |
 | `notify.recipients.roles` | Notify by role | الإشعار حسب الدور | stub | `py:kazsocial.modules.channels.notifications:RecipientKind.ROLE` |
-| `notify.rules` | Notification rules per event type | قواعد الإشعارات حسب نوع الحدث | stub | `py:kazsocial.modules.channels.services.notifications:NotificationService.on_event` |
-| `notify.send` | Notify a member | إشعار عضو | stub | `py:kazsocial.modules.channels.services.notifications:NotificationService.notify` |
-| `notify.store.postgres` | Notification rules and inbox in Postgres | قواعد الإشعارات وصندوقها في Postgres | stub | `py:kazsocial.modules.channels.notifiers.store_postgres:PostgresNotificationStore` |
+| `notify.rules` | Notification rules per event type | قواعد الإشعارات حسب نوع الحدث | wired | `py:kazsocial.modules.channels.services.notifications:NotificationService.on_event` |
+| `notify.send` | Notify a member | إشعار عضو | wired | `py:kazsocial.modules.channels.services.notifications:NotificationService.notify` |
+| `notify.store.postgres` | Notification rules and inbox in Postgres | قواعد الإشعارات وصندوقها في Postgres | wired | `py:kazsocial.modules.channels.notifiers.store_postgres:PostgresNotificationStore` |
 | `notify.table.notification_rules` | Table: notification rules | جدول: قواعد الإشعارات | stub | `table:notification_rules` |
 | `notify.table.notifications` | Table: notifications | جدول: الإشعارات | stub | `table:notifications` |
 | `notify.table.push_subscriptions` | Table: push subscriptions | جدول: اشتراكات الإشعارات الفورية | stub | `table:push_subscriptions` |

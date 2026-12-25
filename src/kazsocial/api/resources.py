@@ -2753,6 +2753,7 @@ INTERNAL_TABLES: dict[str, str] = {
     "channel_approval_cards": "An approval card shown to one linked member. Not exposed.",
     "channel_card_cleanups": "Staff cards still to be replaced, without their words. Not exposed.",
     "channel_pending_edits": "A member's open request to edit a draft from chat. Not exposed.",
+    "notification_preferences": "A member's own choices, served as notification-preferences.",
     "channel_link_attempts": "How many link codes one sender tried. Not exposed.",
     "conv_private_kinds": "Registered private interaction kinds. Not an organisation's rows.",
     "x_chat_state": "Encryption flag of one thread. The conversation is conv_threads.",

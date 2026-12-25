@@ -81,6 +81,8 @@ class XNetwork(Adapter, NetworkPort):
         return NetworkCapabilities(
             network=NetworkId("x.network"), public_replies=True, private_messages=True,
             public_posts=True, extras=extras,
+            # A standard account's limit. X weighs some characters double; that is not counted.
+            max_text_length=280,
         )
 
     async def floors(self, ctx: Context) -> tuple[NetworkFloor, ...]:
