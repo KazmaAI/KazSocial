@@ -195,3 +195,27 @@ What the routes lack:
 - A privacy export and an audit export are files; `api.js` reads JSON only, so neither
   is offered. A correction needs its field names. Consents and deletion receipts are
   not shown (a consent lookup puts the person's identifier in the address).
+
+## The staff screens, third part (screens-6)
+
+No test run. Compile, collect-only, the catalogue check and `rules.py` only.
+
+Built: the first-use page (`/onboarding`, menu entry until all is done and nothing is held,
+reachable from Settings); accounts of the other networks on the accounts screen; model
+provider, route and limit forms. Also written and not looked at in a browser: roles,
+workspaces, settings by name, a new way of writing, word-list entries, subjects, consents,
+correction, the export files (`download.js`).
+
+Holds: opening the first-use page sends nothing; "hold" and "start" use the stop switch of
+the whole organisation; the sign-in code leaves the address bar as soon as it is read.
+
+Open:
+
+- No route lists the installed networks and what each asks: `pages/networks.js` holds the
+  three in `KINDS`. Wanted: `GET networks` with id, sign-in or keys, and the fields.
+- A new organisation does not start held; the person presses "Hold everything" first.
+- Coming back from a sign-in page while signed out loses the code.
+- No handler: change a member, send an invitation again, join requests, refuse a privacy
+  request, remove a word list or a check policy.
+- No screen: settings file export and import, organisation export, "a member changed".
+- No pictures were saved to `ui-preview/staff-screens`.
