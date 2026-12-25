@@ -54,12 +54,11 @@ from kazsocial.modules.conversations.ports import (
     is_opt_out,
 )
 from kazsocial.modules.networks.x.ports import (
-    XAccountId, XAuthCallback, XDmMessage, XPage, XPostRef, XPostRequest, XPublicationKind,
-    XReadOptions, XUserRef, end_activity_subscriptions,
+    EVENT_EFFECTS, XAccountId, XAuthCallback, XDmMessage, XPage, XPostRef, XPostRequest,
+    XPublicationKind, XReadOptions, XUserRef, end_activity_subscriptions,
 )
 from kazsocial.modules.effects.ports import EffectId
 from kazsocial.modules.storage.ports import could_not_tell
-from kazsocial.modules.networks.x.adapters.webhooks import EVENT_EFFECTS
 
 #: X's standard post, in weighted characters. Premium is longer; this module
 #: does not guess a plan. ``text_length`` counts in these units, so

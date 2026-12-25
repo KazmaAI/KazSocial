@@ -368,7 +368,6 @@ def _screen_parts(
         "flows": runtime.flow, "alerts": PostgresAlerts(base),
         "draft_moderation": runtime.moderation["outgoing"],
         "subject_policies": SubjectPolicyService(runtime.policy_store, runtime.models),
-        "x_records": runtime.x.get("records"),
         "account_connect": AccountConnectService(
             runtime.registry, runtime.store, webhook_address, connected=on_connect(runtime),
             attempts=PostgresConnectAttempts(database)),
@@ -426,6 +425,31 @@ async def start_logging(config: Mapping):
     return handler
 
 
+def network_services(runtime) -> dict[str, dict[str, object]]:
+    """Services each network declares for the web, keyed by that network's id."""
+    found: dict[str, dict[str, object]] = {}
+    for module in loader.find_modules():
+        try:
+            kinds = importlib.import_module(module.package + ".kinds")
+        except ImportError:
+            continue
+        if getattr(kinds, "DEDICATED_ACCOUNTS", False) is not True:
+            continue
+        declared = getattr(kinds, "NETWORKS", ())
+        part_name = getattr(kinds, "RUNTIME_PARTS", None)
+        if len(declared) != 1 or not isinstance(part_name, str):
+            continue
+        parts = getattr(runtime, part_name, None)
+        if not isinstance(parts, Mapping):
+            parts = {}
+        found[str(declared[0].id)] = {
+            "accounts": parts.get("accounts"),
+            "sign_in": parts.get("sign_in"),
+            "records": parts.get("records"),
+        }
+    return found
+
+
 def web_parts(config: Mapping) -> dict[str, object]:
     """What ``api.handlers.Deps`` is built from."""
     public = urlsplit(str(config.get("public_url", "")))
@@ -467,7 +491,7 @@ def web_parts(config: Mapping) -> dict[str, object]:
         "channel_service": runtime.channels, "channel_store": runtime.connections,
         "channel_links": PostgresChannelLinks(base), "secrets": vault,
         "notifications": runtime.notifications, "conversations": runtime.store,
-        "x_accounts": runtime.x.get("accounts"), "x_auth": runtime.x.get("sign_in"),
+        "network_services": network_services(runtime),
         "approvals": _WakingApprovals(ApprovalService(
             PostgresApprovalStore(base), PostgresRoleStore(base), None, {}, database=database,
             drafts=runtime.store, revise=runtime.directory._revise,

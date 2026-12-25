@@ -133,6 +133,8 @@ def test_an_allowed_site_passes_a_blocked_one_is_refused_and_the_rest_is_unknown
     ("https://xn--exmple-cua.org/", "lookalike_letters"),
     ("https://exampleا.org/", "lookalike_letters"),  # an Arabic letter in a Latin name
     ("https://bit.ly/abc", "short_link"),
+    ("https://t.co/madeup", "short_link"),
+    ("https://x.co/madeup", "short_link"),
     ("https://example.org/go?next=https%3A%2F%2Fother.example", "hidden_target"),
     ("https://example.org](https://other.example", "hidden_target"),
     ("https://exam%70le.org/", "hidden_target"),

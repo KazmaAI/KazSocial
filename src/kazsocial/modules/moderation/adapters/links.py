@@ -27,15 +27,38 @@ _log = logging.getLogger(__name__)
 _MOST_URL: Final = 2048
 #: Services whose address hides where it leads.
 _SHORT_LINKS: Final = frozenset({
-    "bit.ly", "j.mp", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "buff.ly", "is.gd", "v.gd",
+    "bit.ly", "j.mp", "tinyurl.com", "goo.gl", "ow.ly", "buff.ly", "is.gd", "v.gd",
     "cutt.ly", "rb.gy", "rebrand.ly", "shorturl.at", "t.ly", "tiny.cc", "s.id", "bl.ink",
     "lnkd.in", "dlvr.it", "ift.tt", "trib.al", "qr.ae", "soo.gd", "clck.ru", "shorte.st",
-    "adf.ly", "wa.link", "x.co", "fb.me", "youtu.be",
+    "adf.ly", "wa.link", "fb.me", "youtu.be",
 })
+_DECLARED_HOSTS: frozenset[str] | None = None
 #: A last label like this is read by a browser as part of an IP address.
 _NUMBER = re.compile(r"0x[0-9a-f]*|[0-9]+")
 _WEB_RISK_URL: Final = "https://webrisk.googleapis.com/v1/uris:search"
 _WEB_RISK_TYPES: Final = ("MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE")
+
+
+def _short_hosts() -> frozenset[str]:
+    """Shared shorteners, plus the hosts each network module declares."""
+    global _DECLARED_HOSTS
+    if _DECLARED_HOSTS is not None:
+        return _DECLARED_HOSTS
+    hosts = set(_SHORT_LINKS)
+    import importlib
+
+    from kazsocial.kernel.loader import find_builtin
+
+    for module in find_builtin():
+        try:
+            kinds = importlib.import_module(f"{module.package}.kinds")
+        except ImportError:
+            continue
+        declared = getattr(kinds, "LINK_HOSTS", ())
+        if isinstance(declared, tuple):
+            hosts.update(declared)
+    _DECLARED_HOSTS = frozenset(hosts)
+    return _DECLARED_HOSTS
 
 
 def _script(char: str) -> str:
@@ -98,7 +121,8 @@ def address_signals(url: str) -> tuple[str, ...]:
         found.append("ip_address")
     elif _lookalike(host):
         found.append("lookalike_letters")
-    if host in _SHORT_LINKS or host.removeprefix("www.") in _SHORT_LINKS:
+    short = _short_hosts()
+    if host in short or host.removeprefix("www.") in short:
         found.append("short_link")
     rest = unquote(f"{parts.path}?{parts.query}#{parts.fragment}").casefold()
     if wrapped or "%" in parts.netloc or "://" in rest or "=//" in rest or "=www." in rest:

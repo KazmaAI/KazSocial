@@ -7,7 +7,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from kazsocial.api.handlers import _need, _reads, route
+from kazsocial.api.handlers import _need, _reads, network_desk, route
 from kazsocial.api.http import ApiError, reply
 from kazsocial.api.library import _ask, _subject
 from kazsocial.api.setting_words import ABOUT
@@ -114,7 +114,11 @@ def _app(app) -> dict:
 
 
 async def _apps(deps, r):
-    found = await _ask(deps, r, "network_app.view", "x_records", "list_apps")
+    _network, services = network_desk(deps, r)
+    records = services.get("records")
+    if records is None:
+        raise NotWired(r.route.option_id)
+    found = await _reads(deps, r).of(r.ctx, "network_app.view", records.list_apps)
     return [_app(app) for app in found]
 
 
@@ -135,7 +139,8 @@ async def x_app(deps, r):
 @route("POST", "x-apps", secret_body=True)
 async def add_x_app(deps, r):
     """The organisation's own developer app, as ``add-x-app`` records it."""
-    service, vault = _need(deps, r, "x_accounts", "secrets")
+    _network, services = network_desk(deps, r)
+    service, vault = services["accounts"], _need(deps, r, "secrets")
     name, client = r.text("name", 100), r.text("client_id", 200)
     secret = r.text("client_secret", 4096)
     plans = {str(plan) for plan in XApiPlan if plan is not XApiPlan.UNKNOWN}

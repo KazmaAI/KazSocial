@@ -205,7 +205,7 @@ def test_an_x_app_is_registered_on_the_web_with_its_secret_in_the_vault() -> Non
             return app.id
 
     async def scenario() -> None:
-        app = _app(x_accounts=Accounts(), secrets=Vault())
+        app = _app(network_services={"x.network": {"accounts": Accounts()}}, secrets=Vault())
         status, _, body = await _call(app, "POST", "/v1/x-apps", {
             "name": "Ours", "client_id": "made-up-client", "client_secret": "made-up-secret",
             "plan": "basic"}, headers=_key(6))

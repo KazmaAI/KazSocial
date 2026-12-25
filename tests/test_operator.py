@@ -584,7 +584,7 @@ def test_each_composed_part_reaches_the_object_that_uses_it(monkeypatch) -> None
         commands.network_hook("https://a.example"))
     assert parts["flows"] is runtime.flow
     assert parts["draft_moderation"] is runtime.moderation["outgoing"]
-    assert parts["x_records"] is runtime.x.get("records")
+    assert commands.network_services(runtime)["x.network"]["records"] is runtime.x.get("records")
     assert parts["alerts"] is not None and parts["subject_policies"] is not None
 
 

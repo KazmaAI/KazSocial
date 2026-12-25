@@ -47,8 +47,12 @@ from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.kernel.text import fold
 from kazsocial.kernel.base import Port, tenantless
 from kazsocial.modules.conversations.ports import (
-    PRIVATE_OPT_OUT_WORDS, ConversationId, DraftId, InteractionId,
+    PRIVATE_OPT_OUT_WORDS, ConversationId, DraftId, EventEffect, InteractionId,
 )
+
+#: A post deleted on the network. The adapter declares this as its event effect.
+DELETED_POST = "x.post_deleted"
+EVENT_EFFECTS = {DELETED_POST: EventEffect.DELETES}
 
 #: What X alone stores for a connected account. The API names this constant.
 ACCOUNT_DETAILS_TABLE = "x_account_details"
@@ -1447,6 +1451,11 @@ class XAccountRecord:
     protected: bool = False
     connected_by: MemberId | None = None
     disconnected_at: datetime | None = None
+
+    @property
+    def restriction(self) -> XRestriction:
+        """What the web shows for this account. The column stays ``x_status``."""
+        return self.x_status
 
 
 @dataclass(frozen=True, slots=True)

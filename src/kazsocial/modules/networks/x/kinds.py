@@ -123,6 +123,13 @@ HELD = (
         "مسودة من منشور يُفتح برابطه تبقى متوقفة حتى يجيب X.")),
 )
 
+#: The web reaches this network's own account service by the network id.
+DEDICATED_ACCOUNTS = True
+#: The attribute on the runtime that holds this network's services.
+RUNTIME_PARTS = "x"
+#: Short addresses this network owns. Link checks read them from here.
+LINK_HOSTS = ("t.co", "x.co")
+
 #: The port path polls. ``fetch_new`` reads mentions and direct messages.
 #: A module that declares ``stream`` is not opened by the runtime.
 INTAKE = "polling"

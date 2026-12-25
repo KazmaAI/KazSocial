@@ -7,7 +7,7 @@ import html
 import inspect
 import logging
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -49,7 +49,8 @@ class Deps:
     secrets: object = None
     notifications: object = None
     conversations: object = None
-    x_accounts: object = None
+    #: Network id to the services that network declares: accounts, sign_in, records.
+    network_services: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
     session_service: object = None
     #: Connects a network account: sign-in with the network, or keys.
     account_connect: object = None
@@ -105,10 +106,8 @@ class Deps:
     account_connect: object = None
     model_admin: object = None
     knowledge_admin: object = None
-    x_records: object = None
     subject_policies: object = None
     draft_moderation: object = None
-    inbox: object = None
     audience: object = None
     threads: object = None
     drafts: object = None
@@ -130,7 +129,6 @@ class Deps:
     flow_store: object = None
     agent_records: object = None
     agent_reasons: object = None
-    x_auth: object = None
     kill_switch: object = None
     host: object = None
     #: ``(key, method, query, headers, body)``: a delivery signed for an app, or
@@ -172,6 +170,44 @@ def _need(deps: Deps, r: Request, *names: str):
     if any(item is None for item in found):
         raise NotWired(r.route.option_id)
     return found[0] if len(found) == 1 else found
+
+
+_DEDICATED: str | None = None
+_DEDICATED_READ = False
+
+
+def dedicated_network_id() -> str | None:
+    """The network that declares its own account service, from that module."""
+    global _DEDICATED, _DEDICATED_READ
+    if _DEDICATED_READ:
+        return _DEDICATED
+    import importlib
+
+    from kazsocial.kernel.loader import find_builtin
+
+    found = None
+    for module in find_builtin():
+        try:
+            kinds = importlib.import_module(f"{module.package}.kinds")
+        except ImportError:
+            continue
+        if getattr(kinds, "DEDICATED_ACCOUNTS", False) is not True:
+            continue
+        declared = getattr(kinds, "NETWORKS", ())
+        if len(declared) == 1:
+            found = declared[0].id
+            break
+    _DEDICATED, _DEDICATED_READ = found, True
+    return found
+
+
+def network_desk(deps: Deps, r: Request) -> tuple[str, Mapping[str, object]]:
+    """That network's services. A missing account service is not wired."""
+    network_id = dedicated_network_id()
+    services = deps.network_services.get(network_id) if network_id else None
+    if network_id is None or not services or services.get("accounts") is None:
+        raise NotWired(r.route.option_id)
+    return network_id, services
 
 
 def _reads(deps: Deps, r: Request, *names: str) -> Reads:
@@ -575,26 +611,29 @@ async def _account(deps, r, record) -> dict:
         shared = await _reads(deps, r).account(r.ctx, record.id)
     return {"id": record.id, "status": shared and shared.status,
             "handle": shared and shared.handle, "display_name": shared and shared.display_name,
-            "restriction": record.x_status, "scopes": record.scopes,
+            "restriction": record.restriction, "scopes": record.scopes,
             "disconnected_at": record.disconnected_at}
 
 
 @route("GET", "x-accounts")
 async def x_accounts(deps, r):
-    service = _need(deps, r, "x_accounts")
+    _network, services = network_desk(deps, r)
+    service = services["accounts"]
     found = await service.accounts(r.ctx)
     return reply({"items": [await _account(deps, r, a) for a in found], "next_cursor": None})
 
 
 @route("GET", "x-accounts/{id}")
 async def x_account(deps, r):
-    service = _need(deps, r, "x_accounts")
+    _network, services = network_desk(deps, r)
+    service = services["accounts"]
     return reply(await _account(deps, r, await service.account(r.ctx, r.id())))
 
 
 @route("POST", "x-accounts/connect")
 async def x_connect(deps, r):
-    service = _need(deps, r, "x_accounts")
+    _network, services = network_desk(deps, r)
+    service = services["accounts"]
     scopes = frozenset(r.texts("scopes")) if "scopes" in r.json() else frozenset()
     start = await service.start_connection(
         r.ctx, r.uuid_field("workspace_id"), app_id=r.uuid_field("app_id"), scopes=scopes,
@@ -602,9 +641,12 @@ async def x_connect(deps, r):
     return reply({"url": start.authorize_url, "expires_at": start.expires_at}, secret=True)
 
 
-async def _x_complete(deps, r, query) -> None:
+async def _complete_sign_in(deps, r, query) -> None:
     """The member's own session, the attempt's organisation, their right to connect."""
-    auth, service = _need(deps, r, "x_auth", "x_accounts")
+    _network, services = network_desk(deps, r)
+    auth, service = services.get("sign_in"), services["accounts"]
+    if auth is None:
+        raise NotWired(r.route.option_id)
     callback = await auth.parse_callback(query)
     if callback.error or not callback.state or not callback.code:
         raise ApiError(400, "x.refused")
@@ -625,7 +667,7 @@ async def _x_complete(deps, r, query) -> None:
 @route("GET", "x-accounts/callback")
 async def x_callback(deps, r):
     """The browser arrives here from X: a page that leads back to the accounts."""
-    await _x_complete(deps, r, r.query)
+    await _complete_sign_in(deps, r, r.query)
     back = html.escape(deps.public_origin + "/network-accounts", quote=True)
     page = (
         "<!doctype html><html><head><meta charset=utf-8>"
@@ -640,15 +682,16 @@ async def x_callback(deps, r):
 @route("POST", "x-accounts/{id}/refresh-token")
 async def x_refresh(deps, r):
     """An unknown outcome is not retried: the service then asks to sign in again."""
-    token = await _need(deps, r, "x_accounts").refresh_tokens(r.ctx, r.id())
+    _network, services = network_desk(deps, r)
+    token = await services["accounts"].refresh_tokens(r.ctx, r.id())
     return reply({"expires_at": token.expires_at, "refreshed_at": token.refreshed_at})
 
 
 @route("DELETE", "x-accounts/{id}")
 @route("POST", "x-accounts/{id}/disconnect")
 async def x_disconnect(deps, r):
-    service = _need(deps, r, "x_accounts")
-    return reply(await service.disconnect(r.ctx, r.id()))
+    _network, services = network_desk(deps, r)
+    return reply(await services["accounts"].disconnect(r.ctx, r.id()))
 
 
 # --- approvals --------------------------------------------------------------

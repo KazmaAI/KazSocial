@@ -34,9 +34,10 @@ from kazsocial.kernel.errors import (
 from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.base import Adapter, tenantless
 from kazsocial.modules.conversations.ports import (
-    AccountStatus, ConnectedAccountId, EventEffect, NetworkId, ReceivedInteraction, Visibility,
+    AccountStatus, ConnectedAccountId, NetworkId, ReceivedInteraction, Visibility,
 )
 from kazsocial.modules.networks.x.ports import (
+    DELETED_POST,
     XAccountId, XAccountStatus, XActivityEventKind, XActivitySubscription,
     XActivitySubscriptionRef, XAppId, XIntakeMode, XUserRef, XWebhookEvent, XWebhookInfo,
     XWebhookPort, XWebhookRef, XWebhookSubscriptionId, XWebhookSubscriptionRecord,
@@ -65,9 +66,7 @@ _POSTS = {
     "post.mention.create": "conversations.mention",
     "post.reply.create": "conversations.public_reply",
 }
-_DELETED = "x.post_deleted"
-#: What the network adapter declares as its ``EVENT_EFFECTS`` for these items.
-EVENT_EFFECTS = {_DELETED: EventEffect.DELETES}
+_DELETED = DELETED_POST
 
 _NO_ACCOUNT = "The X account or its app is not ready. حساب X أو تطبيقه غير جاهز."
 _NOT_OURS = (
