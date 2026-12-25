@@ -37,7 +37,8 @@ _BARE = re.compile(
 _ENDING = ".,;:!?)]،؛؟"
 
 #: Checks answered by their own detector, never by a classifier.
-OWN_CHECKERS = frozenset({Check.PII_LEAK, Check.LINK_SAFETY, Check.PROMPT_INJECTION, Check.BOT})
+OWN_CHECKERS = frozenset({Check.PII_LEAK, Check.LINK_SAFETY, Check.PROMPT_INJECTION, Check.BOT,
+                          Check.TURN_LIMIT})
 
 
 def links_of(item_links: tuple[str, ...], text: str) -> tuple[str, ...]:

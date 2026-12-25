@@ -118,6 +118,7 @@ def test_every_draft_and_flow_method_raises_not_wired() -> None:
         "mark_read": "conversations.thread.mark_read",
         "archive": "conversations.thread.archive",
         "block": "conversations.thread.block",
+        "allow_turns": "conversations.thread.allow_turns",
         "draft_reply": "conversations.thread.draft_reply",
         "opt_out": "conversations.private.opt_out",
     })

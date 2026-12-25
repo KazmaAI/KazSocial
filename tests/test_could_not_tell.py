@@ -634,6 +634,8 @@ rule_sql.get_decision<postgres.get|governor_decisions
 rule_sql.posting_caps<decide.check_quota|posting_caps
 rule_sql.quiet_hours<decide.check_quota|quiet_hours
 rule_sql.subject_policies<decide.check_subject|subject_policies
+store.bot_signals<incoming._automated|kazsocial_bot_counts
+store.bot_signals<incoming._automated|kazsocial_bot_texts
 store.match_blocklists<decide._blocked|blocklists
 store.policies<decide.check_moderation|moderation_policies
 store_sql._hold_ids<store_sql.advance_intake|kazsocial_hold_ids
@@ -767,6 +769,8 @@ rule_sql.engaged_for<service.perform|kazsocial_stop_covering
 rule_sql.posting_caps<decide.check_quota|posting_caps
 rule_sql.quiet_hours<decide.check_quota|quiet_hours
 rule_sql.subject_policies<decide.check_subject|subject_policies
+store.bot_signals<incoming._automated|kazsocial_bot_counts
+store.bot_signals<incoming._automated|kazsocial_bot_texts
 store.match_blocklists<decide._blocked|blocklists
 store.policies<decide.check_moderation|moderation_policies
 store_postgres.card_recipients<desk._links|channel_links

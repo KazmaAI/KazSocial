@@ -390,7 +390,8 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
         return _hits(rows, folded_text or "", external_user_id, domains)
 
     async def bot_signals(
-        self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str
+        self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str,
+        interaction_id: UUID | None = None,
     ) -> BotSignals:
         since = datetime.now(timezone.utc) - _BOT_PERIOD
         asked = (ctx.tenant_id, account_id, external_user_id)
@@ -398,7 +399,8 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
         async def work(session):
             counts = await session.fetch_one(
                 "select labelled, own_account, fast_answers, turns "
-                "from kazsocial_bot_counts(%s, %s, %s, %s)", (*asked, since))
+                "from kazsocial_bot_counts(%s, %s, %s, %s, %s)",
+                (*asked, since, interaction_id))
             said = await session.fetch_all(
                 "select kazsocial_bot_texts(%s, %s, %s, %s) as text", (*asked, since))
             return counts, said

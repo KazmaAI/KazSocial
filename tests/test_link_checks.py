@@ -8,14 +8,13 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
-from datetime import datetime, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 
 from kazsocial.kernel.context import Actor, ActorKind, Context
-from kazsocial.kernel.errors import ConfigError, NotPermitted, RefusedBeforeEffect
+from kazsocial.kernel.errors import ConfigError
 from kazsocial.kernel.ids import TenantId
 from kazsocial.kernel.options import Status
 from kazsocial.modules.conversations.options import OPTIONS as CONVERSATION_OPTIONS
@@ -29,14 +28,12 @@ from kazsocial.modules.moderation.adapters.store import _hits
 from kazsocial.modules.moderation.options import OPTIONS
 from kazsocial.modules.moderation.ports import (
     AccountSignals, Blocklist, BlocklistKind, BotSignals, Check, CheckRule, ModerationAction,
-    ENUM_TITLES, LinkKey, ModerationInput, ModerationPolicy, ModerationStage,
+    ENUM_TITLES, ModerationInput, ModerationPolicy, ModerationStage,
 )
 from kazsocial.modules.moderation.services._judge import links_of
 from kazsocial.modules.moderation.services.incoming import TriageService
 from kazsocial.modules.moderation.services.outgoing import DraftModeration
 from kazsocial.modules.moderation.services.policies import ModerationPolicyService
-from kazsocial.modules.moderation.services.web_risk import WebRiskService
-from kazsocial.modules.security.ports import SecretRef, SecretRefId
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "kazsocial" / "modules"
 
@@ -219,29 +216,27 @@ class _Http:
         return SimpleNamespace(status=self.status, body=self.body, headers={})
 
 
-class _Keys:
-    """The stored Web Risk key reference; ``off`` is a profile that switched the option off."""
+class _Settings:
+    def __init__(self, value):
+        self.stored = value
 
-    def __init__(self, ref=None, *, off=False, version=None):
-        self.ref, self.off, self.version, self.destroyed = ref, off, version, []
+    async def value(self, ctx, setting_id):
+        assert setting_id == "moderation.links.web_risk_key"
+        return self.stored
 
-    async def web_risk_key(self, ctx):
-        return None if self.ref is None else LinkKey(self.ref, self.version)
 
-    async def web_risk_in_use(self, ctx):
-        return None if self.off else self.ref
+class _Profile:
+    """The one read of the profile: whether the option was switched off."""
 
-    async def save_web_risk_key(self, ctx, ref, version):
-        if version != self.version:
-            raise RefusedBeforeEffect("changed", reason="changed")
-        self.ref, self.version = ref, datetime.now(timezone.utc)
-        return self.version
+    def __init__(self, off=False):
+        self.off = off
 
-    async def remove_web_risk_key(self, ctx, version):
-        if self.ref is None or version != self.version:
-            raise RefusedBeforeEffect("changed", reason="changed")
-        ref, self.ref, self.version = self.ref, None, None
-        return ref
+    async def transaction(self, ctx, work):
+        return await work(self)
+
+    async def fetch_value(self, sql, args=()):
+        assert "not enabled" in sql and args[1] == "moderation.links.google_web_risk"
+        return self.off
 
 
 class _Vault:
@@ -251,7 +246,8 @@ class _Vault:
 
 def _web_risk(http, *, on=True, off=False):
     return GoogleWebRiskLinks({
-        "http": http, "secrets": _Vault(), "keys": _Keys(uuid4() if on else None, off=off)})
+        "http": http, "secrets": _Vault(), "database": _Profile(off),
+        "settings": _Settings(uuid4().hex if on else "")})
 
 
 def test_web_risk_sends_the_address_alone_and_the_key_in_a_header() -> None:
@@ -289,69 +285,6 @@ def test_a_profile_that_switches_web_risk_off_is_respected() -> None:
     http = _Http()
     assert _safe("https://example.org/", outside=_web_risk(http, off=True)) is True
     assert http.sent == []
-
-
-# -- the way in for the key ------------------------------------------------------------
-
-class _KeyVault:
-    def __init__(self):
-        self.kept, self.deleted = {}, []
-
-    async def put(self, ctx, name, value, *, purpose):
-        ref = SecretRef(SecretRefId(uuid4()))
-        self.kept[ref.id] = (value.reveal(), purpose)
-        return ref
-
-    async def delete(self, ctx, ref):
-        self.deleted.append(ref.id)
-
-
-def test_the_key_goes_to_the_vault_once_and_only_its_reference_is_stored() -> None:
-    keys, vault = _Keys(), _KeyVault()
-    service = WebRiskService(keys, vault)
-    version = run(service.set_key(_ctx(), f"  {_SECRET} "))
-    assert vault.kept[keys.ref] == (_SECRET, "moderation.api_key")
-    state = run(service.state(_ctx()))
-    assert state.key_set and state.in_use and state.version == version
-    assert _SECRET not in repr(state) and vault.deleted == []
-
-
-def test_a_new_key_destroys_the_old_one_and_names_the_version() -> None:
-    keys, vault = _Keys(), _KeyVault()
-    service = WebRiskService(keys, vault)
-    version = run(service.set_key(_ctx(), _SECRET))
-    old = keys.ref
-    with pytest.raises(RefusedBeforeEffect):
-        run(service.set_key(_ctx(), _SECRET))
-    # The refused key does not stay in the vault.
-    assert keys.ref == old and len(vault.deleted) == 1 and vault.deleted[0] != old
-    run(service.set_key(_ctx(), _SECRET, version))
-    assert keys.ref != old and vault.deleted[-1] == old
-
-
-def test_turning_it_off_destroys_the_key() -> None:
-    keys, vault = _Keys(), _KeyVault()
-    service = WebRiskService(keys, vault)
-    version = run(service.set_key(_ctx(), _SECRET))
-    ref = keys.ref
-    run(service.turn_off(_ctx(), version))
-    assert keys.ref is None and vault.deleted == [ref]
-    assert not run(service.state(_ctx())).key_set
-
-
-@pytest.mark.parametrize("key", ["", "   ", "two words", "x" * 201])
-def test_a_key_that_cannot_be_one_is_refused_without_echoing_it(key) -> None:
-    vault = _KeyVault()
-    with pytest.raises(RefusedBeforeEffect) as refused:
-        run(WebRiskService(_Keys(), vault).set_key(_ctx(), key))
-    assert not key.strip() or key not in str(refused.value)
-    assert vault.kept == {}
-
-
-def test_a_member_needs_the_permission() -> None:
-    ctx = Context(tenant_id=TenantId(uuid4()), actor=Actor(ActorKind.MEMBER, uuid4()), trace_id="t")
-    with pytest.raises(NotPermitted):
-        run(WebRiskService(_Keys(), _KeyVault()).set_key(ctx, _SECRET))
 
 
 # -- bots -----------------------------------------------------------------------------

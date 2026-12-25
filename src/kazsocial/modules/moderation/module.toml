@@ -4,7 +4,7 @@ title_en = "Moderation"
 title_ar = "الإشراف على المحتوى"
 layer = 4
 kernel = ">=0.1,<1"
-requires = ["storage", "tenancy", "privacy", "models", "conversations", "security"]
+requires = ["storage", "tenancy", "privacy", "models", "conversations", "security", "profiles"]
 prefixes = ["moderation."]
 table_prefixes = ["moderation_", "blocklist_"]
 table_names = ["blocklists"]

@@ -14,7 +14,9 @@ the two generators and the structure rules.
   `allow`. It is written with the existing `BlocklistService`.
 - `GoogleWebRiskLinks` (`moderation.links.google_web_risk`), off until the
   setting `moderation.links.web_risk_key` holds the vault reference (32 hex
-  characters) of the organisation's own key.
+  characters) of the organisation's own key, and off while the profile or the
+  organisation switches the option off. It also needs `"database"` in its
+  config.
 - `HeuristicBotDetector` (`moderation.bots.heuristic`), with the counts from
   `conversations/0059_bot_counts` through `ModerationStorePort.bot_signals`.
   Triage now runs it for every message to an account.
@@ -80,23 +82,80 @@ keys page and the Google Cloud Service Specific Terms, section 44.
 `_moderation` still passes `UrlhausLinks({})`, so every link asks a person.
 It must pass instead:
 
-    web_risk = GoogleWebRiskLinks({"http": http, "secrets": vault, "settings": settings})
+    web_risk = GoogleWebRiskLinks({"http": http, "secrets": vault, "keys": store})
     links = BuiltInLinks({"store": store, "documents": knowledge_store, "outside": web_risk})
     DraftModeration((model,), PatternPiiDetector({}), links, store, rules)
+    parts["web_risk"] = WebRiskService(store, vault)
 
-`knowledge_store` is the `PostgresKnowledgeStore`; `settings` is the
-`profiles.settings.read` reader made with `module_id="moderation"`. Without
-`documents` every link the agent writes asks; without `outside` Google is never
-asked. The bot check needs no change.
+`knowledge_store` is the `PostgresKnowledgeStore`. Without `documents` every
+link the agent writes asks; without `outside` Google is never asked.
+
+## Second task (25 December 2026): what was added
+
+- **The bound of turns** has its own check, `turn_limit` ("Many answers to one
+  sender" / "ردود كثيرة على مرسل واحد"), apart from "Automated account".
+  Messages still waiting for an answer count too, all but the next one.
+  `ThreadService.allow_turns` (`conversations.thread.allow_turns`,
+  `mention.manage`, audited) lets one conversation go on: the count starts
+  again from now for it, so after ten more it asks again. A message already
+  held stays with the person. Migration `conversations/0060_turns`.
+- A bot-count **read that fails now keeps the message for later**; before, it
+  held the message for a person for good. A detector that fails still asks.
+- **Web Risk:** the setting is gone. `WebRiskService` (`state`, `set_key`,
+  `turn_off`) is the one way in; the key goes to the vault once, the reference
+  to `moderation_link_keys` (`moderation/0003_link_keys`). A profile or
+  organisation that switches the option off is respected.
+- **Automated:** `ReceivedInteraction.automated` is the platform's own
+  statement and fills `conv_people.suspected_bot`, which a later message never
+  takes back. Nothing is guessed.
+- **Pictures and files:** `ReceivedInteraction.unseen_attachment`, stored in
+  `conversations/0061_unseen`. Nothing of the attachment is kept or fetched.
+  With no words the message is stored as unreadable (no flow, no model) and its
+  inbox item is escalated to a person. WhatsApp (caption read), Instagram and
+  Messenger set it; an attachment alone on the last two was dropped before.
+
+## What other owners must pass
+
+- **agent-core (`modules/flows`)**, both places in `services/loop.py` that
+  build `AgentRequest` for an interaction:
+  `instructions=UNSEEN_ATTACHMENT_FACT if interaction.unseen_attachment else ""`
+  (`conversations.ports`). **Until then a captioned picture is drafted from the
+  caption with the agent not told.**
+- **x-client (`networks/x`)**: `unseen_attachment=bool(media_keys)` for posts,
+  direct messages and webhooks, keeping a direct message with no words; ask for
+  the user field `org_only` and pass `automated=user.get("org_only") is True`.
+- **Web and command line owners:** routes and commands for `WebRiskService` and
+  `allow_turns`.
+
+## What X states about automation (read 25 December 2026)
+
+The XDK 0.19.0 `User` model and https://docs.x.com/x-api/fundamentals/data-dictionary
+have no "automated" label field. The only statement about bots is `org_only`
+("this User is an org-only bot"), left out when X cannot tell. `parody` is not
+automation. https://docs.x.com/x-api/users/get-user-by-id was read in part.
+
+## Second task (25 December 2026): point 1 only
+
+- The bound of turns has its own check, `turn_limit` ("Many answers to one
+  sender"). Messages still waiting for an answer count too, all but the next
+  one.
+- `ThreadService.allow_turns` (`conversations.thread.allow_turns`,
+  `mention.manage`, audited) lets one conversation go on: the count starts
+  again from now for it. A message already held stays with the person.
+  Migration `conversations/0060_turns`. The web still needs a route for it.
+- A bot-count read that fails now keeps the message for later. A detector that
+  fails still asks a person.
+- A profile that switches the Web Risk option off is respected.
 
 ## Still open
 
-- Run the tests and `tests/test_schema_postgres.py` in January: two new
-  migrations, and two new SQL functions never run.
-- Nothing sets `conv_people.suspected_bot` yet: the network adapters must, from
-  the platform's own label.
-- No page or command helps a person store the Web Risk key and set the setting.
-- Turns are counted from what was published: messages that arrive together,
-  before any answer is sent, do not count against each other.
-- A profile's `options_off` for Web Risk is not read; the setting alone turns
-  it on.
+- Points 2 to 4 of the second task were not built: the platform's "automated"
+  statement into `conv_people.suspected_bot`, a service for the Web Risk key and
+  switch, and pictures and files that people send. **A message with an
+  attachment is still read without it.** For point 2: the XDK `User` model and
+  X's data dictionary have no "automated" field; the only bot statement is
+  `org_only`.
+- Run the tests and `tests/test_schema_postgres.py` in January: the new
+  migrations and SQL functions never ran.
+- `tests/test_could_not_tell.py` got the two bot-count reads. By reading, its
+  tables also lack triage's other reads.
