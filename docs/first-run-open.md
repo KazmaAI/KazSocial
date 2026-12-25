@@ -177,3 +177,30 @@ Critical and high: none found open.
   Claims are still checked. Repair: re-raise when `could_not_tell(exc)` and it is not a ConnectionError.
 - low: the sweep is slow, about 5 minutes a part and over an hour for 12 parts one after another.
   Run the 24 parts side by side, each with its own database (`-k "approved-reply and part2of8"`).
+
+## Settled by later-4
+
+- `test_an_approval_that_expired_while_suspended_stays_expired`: the test was out of date.
+  Starting the organisation again closes the request and the card, so the presser is told the card
+  is not open. The request stays expired and nothing is sent. The test requires that refusal.
+- `test_a_reviewer_suspended_after_the_card_cannot_approve`: the test was out of date.
+  `tenant_ids` includes the platform tenant, which has no owner, so the lookup raised KeyError
+  before the reviewer was suspended. The test suspends the reviewer only where both roles exist.
+  A suspended reviewer still cannot approve, and is told their membership is not active.
+- `test_a_stale_delivery_is_reconciled_and_not_sent`: the test was out of date. It sent a version
+  the store did not hold. The test stores that version first, and a stale delivery is still not sent.
+- `test_an_approval_card_is_not_sent_twice_and_a_stop_sends_none`: the test was out of date. The
+  stand-in version lacked `needs_person` and `person_reason`. With both, one card is sent, and a
+  stop sends none.
+- `test_the_desk_does_not_disclose_a_draft_to_unrelated_staff`: the test was out of date. The same
+  stand-in lacked `needs_person` and `person_reason`. Unrelated staff still receive no draft.
+- `test_the_composition_example_in_both_guides_runs`: the test was out of date. Its registry lacked
+  `streaming_channels`. Both guides already print the same example, and the test still runs it.
+- `test_every_table_has_a_resource_or_a_reason`: the code was wrong. Six tables had no resource and
+  no reason: `approval_closure_notices`, `approval_policy_changes`, `approval_policy_steps`,
+  `approval_step_claims`, `channel_streams`, `conv_connect_attempts`. Each now has a reason in
+  `INTERNAL_TABLES`.
+- `test_a_sign_in_is_finished_only_by_who_began_it_in_that_session`: the test was out of date. Its
+  clock was fixed when the file was imported, so a sign-in expired later in the day. Expiry is
+  measured from the moment the test runs. A late finish is still refused, and only the person who
+  began it in that session can finish it.

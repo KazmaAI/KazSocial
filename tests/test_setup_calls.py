@@ -760,10 +760,11 @@ def test_an_approval_that_expired_while_suspended_stays_expired(ready, tmp_path)
             assert await world.request_status() == "pending"  # not even marked yet
             await _suspend(world.s, world.ctx, TenantStatus.ACTIVE)
             await world.turn()
-            # The delivery is taken and the presser is told it was not counted.
+            # The request is closed first, so the card is no longer open.
+            # The press is taken and the presser is told it was not counted.
             assert await world.press()
             assert any(
-                "you may not decide this request" in str(sent.get("text", ""))
+                "this card is not open for you" in str(sent.get("text", ""))
                 for sent in world.script.Stand.cards if "callback_query_id" in sent
             )
             await world.turn()
@@ -1011,13 +1012,20 @@ def test_a_reviewer_suspended_after_the_card_cannot_approve(ready, tmp_path, mon
                 "select m.tenant_id, m.id, r.key from members m join member_roles g "
                 "on g.member_id = m.id join roles r on r.id = g.role_id")
 
+        # tenant_ids also lists the platform tenant, which has no members.
+        # Suspend the reviewer only in the organisation that has both roles.
+        suspended = False
         for tenant in await seen["database"].tenant_ids():
             ctx = _system(tenant)
             rows = await seen["database"].transaction(ctx, ids)
             held = {row["key"]: row["id"] for row in rows}
+            if "owner" not in held or "reviewer" not in held:
+                continue
             await PostgresMemberStore({"database": seen["database"]}).set_member_status(
                 _as(ctx, held["owner"]), held["reviewer"], MemberStatus.SUSPENDED, "made up")
             seen["ctx"] = ctx
+            suspended = True
+        assert suspended
         return press
 
     monkeypatch.setattr(script, "build_runtime", build)
