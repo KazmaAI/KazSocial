@@ -43,14 +43,14 @@ calling it raises `NotWired`.
 | conversations | 77 | 36 | 41 |
 | evals | 41 | 0 | 41 |
 | flows | 25 | 14 | 11 |
-| governor | 175 | 52 | 123 |
+| governor | 175 | 53 | 122 |
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 26 | 22 | 4 |
 | networks.x | 605 | 22 | 583 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2823** | **656** | **2167** |
+| **all** | **2823** | **657** | **2166** |
 
 ## core
 
@@ -2233,7 +2233,7 @@ calling it raises `NotWired`.
 | `approvals.policy.templates` | Ready-made approval policies | سياسات اعتماد جاهزة | wired | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.templates` |
 | `approvals.queue` | Approvals queue | قائمة الاعتمادات | wired | `py:kazsocial.modules.governor.services.service:ApprovalService.queue` |
 | `approvals.read` | Read a waiting request | قراءة طلب ينتظر الاعتماد | wired | `py:kazsocial.modules.governor.services.service:ApprovalService.read` |
-| `approvals.request` | Ask for approval | طلب الاعتماد | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.request` |
+| `approvals.request` | Ask for approval | طلب الاعتماد | wired | `py:kazsocial.modules.governor.services.service:ApprovalService.request` |
 | `approvals.request_changes` | Ask for changes | طلب تعديلات | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.request_changes` |
 | `approvals.risk` | Risk level from moderation | مستوى المخاطر من نتيجة الإشراف | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.assess_risk` |
 | `approvals.sla_alerts` | Approval SLA alerts | تنبيهات مهلة الاعتماد | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.sla_alerts` |
