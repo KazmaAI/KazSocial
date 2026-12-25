@@ -218,6 +218,7 @@ _COMMANDS: dict[str, tuple[str, ...]] = {
         "verify-token-file",
     ),
     "purge-organisation": ("organisation",),
+    "restore-forgets": (),
     "worker": (),
     "api": (),
     "all": (),

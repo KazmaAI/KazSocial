@@ -37,7 +37,7 @@ dc exec -T postgres rm -rf /tmp/kazsocial-erasures
 
 pending=$(pg "$db" -At -c "select count(*) from forget_ledger where applied_at is null")
 if [ "$pending" != 0 ]; then
-    dc run --rm --no-deps -e KAZSOCIAL_DATABASE__NAME="$db" worker restore-forgets \
+    dc run --rm --no-deps -e KAZSOCIAL_DATABASE__NAME="$db" operator restore-forgets \
         || fail "forgotten data is not erased again; the database stays closed" \
             "لم يُعد محو البيانات المنسية؛ تبقى قاعدة البيانات مغلقة"
 fi

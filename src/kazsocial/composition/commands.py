@@ -9,6 +9,7 @@ import asyncio
 import importlib
 import json
 import logging
+import os
 import signal
 import threading
 from collections.abc import Mapping
@@ -416,6 +417,9 @@ async def operate(command: str, config: Mapping, args: Mapping[str, str], ask, s
     ``ask(prompt)`` reads a secret without echo and ``show(text)`` prints to the
     terminal only: a one-time link or code is never logged.
     """
+    if command == "restore-forgets":
+        await _restore_forgets(config, show)
+        return
     database, vault, runtime = _open_parts(config)
 
     def secret(prompt: str) -> str:
@@ -480,6 +484,39 @@ async def _purge(config, args, show, vault, runtime) -> None:
     finally:
         await owner.close()
     show(_say("The organisation is removed.", "أُزيلت الجهة."))
+
+
+async def _restore_forgets(config, show) -> None:
+    """Erase again, in a restored database, what the forget ledger lists.
+
+    The restored database is closed to the app's role, so this connects as the
+    owner. ``KAZSOCIAL_DATABASE__NAME`` names it, as the restore script does.
+    """
+    named = os.environ.get("KAZSOCIAL_DATABASE__NAME")
+    if named:
+        config = {**config, "database": {**config.get("database", {}), "name": named}}
+    modules = tuple(loader.find_modules())
+    registries = registries_at_start(modules)
+    owner = PostgresDatabase(_dsn_config(config, owner=True))
+    try:
+        vault = BuiltinVault({
+            "database": owner,
+            "master_key_path": config.get("secrets", {}).get("master_key_file")})
+        runtime = build_runtime(_runtime_needs(config, owner, modules, registries, vault))
+        forget = runtime.privacy.get("forget")
+        if forget is None:
+            raise ConfigError(_say(
+                "secrets.master_key_file is needed to erase again.",
+                "يلزم secrets.master_key_file لإعادة المحو."))
+        for tenant in await owner.tenant_ids():
+            ctx = Context(
+                tenant_id=tenant, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="restore")
+            after = await forget.converge(ctx)
+            while after:
+                after = await forget.converge(ctx, after=after)
+    finally:
+        await owner.close()
+    show(_say("What was forgotten is erased again.", "أُعيد محو ما نُسي."))
 
 
 async def _check(config, database, show) -> None:
