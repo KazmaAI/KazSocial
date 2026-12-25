@@ -26,7 +26,8 @@ from kazsocial.modules.networks.x.ports import (
     XCommunityRef, XCountGranularity, XCounts, XDeveloperAccount, XDmConversationRef, XDmEvent, XDmEventRef,
     XDmMessage, XFieldSet, XListInfo, XListRef, XListSpec, XMediaCategory, XMediaInfo, XMediaKey,
     XMediaMetadata, XMediaRef, XNativeDraft, XNativeDraftRef, XNewsRef, XNewsStory, XNoteInfo, XNoteRef,
-    XNoteRequest, XPage, XPollInfo, XPollSpec, XPost, XPostAnalytics, XPostRef, XPostRequest, XRateLimitState,
+    XNoteRequest, XPage, XPollInfo, XPollSpec, XPost, XPostAnalytics, XPostRef, XPostRequest,
+    XRateLimitKey, XRateLimitState,
     XReadOptions, XReferencedPost, XReplySettings, XSpaceInfo, XSpaceRef, XTokenGrant, XTrend,
     XTrendLocation, XUploadSession, XUsage, XUsageCredits, XUser, XUserRef, XWoeid,
 )
@@ -211,9 +212,12 @@ def _post(value: object) -> XPost | None:
     return XPost(
         id=XPostRef(post_id), text=str(raw.get("text") or ""),
         author=XUserRef(str(raw["author_id"])) if raw.get("author_id") else None,
-        created_at=_time(raw.get("created_at")), lang=raw.get("lang") if isinstance(raw.get("lang"), str) else None,
+        created_at=_time(raw.get("created_at")),
+        lang=raw.get("lang") if isinstance(raw.get("lang"), str) else None,
         conversation_id=XPostRef(str(raw["conversation_id"])) if raw.get("conversation_id") else None,
-        in_reply_to_user=XUserRef(str(raw["in_reply_to_user_id"])) if raw.get("in_reply_to_user_id") else None,
+        in_reply_to_user=(
+            XUserRef(str(raw["in_reply_to_user_id"])) if raw.get("in_reply_to_user_id") else None
+        ),
         referenced=tuple(referenced),
         media_keys=tuple(XMediaKey(str(item)) for item in keys or () if item),
         community=XCommunityRef(str(raw["community_id"])) if raw.get("community_id") else None,
@@ -248,11 +252,14 @@ def _event(value: object) -> XDmEvent | None:
     keys = attachments.get("media_keys") if isinstance(attachments, Mapping) else ()
     referenced = raw.get("referenced_posts") or ()
     post = None
-    if isinstance(referenced, list) and referenced and isinstance(referenced[0], Mapping) and referenced[0].get("id"):
-        post = XPostRef(str(referenced[0]["id"]))
+    first = referenced[0] if isinstance(referenced, list) and referenced else None
+    if isinstance(first, Mapping) and first.get("id"):
+        post = XPostRef(str(first["id"]))
     return XDmEvent(
         id=XDmEventRef(event_id), kind=str(raw.get("event_type") or ""),
-        conversation=XDmConversationRef(str(raw["dm_conversation_id"])) if raw.get("dm_conversation_id") else None,
+        conversation=(
+            XDmConversationRef(str(raw["dm_conversation_id"])) if raw.get("dm_conversation_id") else None
+        ),
         sender=XUserRef(str(raw["sender_id"])) if raw.get("sender_id") else None,
         text=str(raw.get("text") or ""), created_at=_time(raw.get("created_at")),
         media_keys=tuple(XMediaKey(str(item)) for item in keys or () if item),
@@ -567,7 +574,9 @@ def _create_body(post: XPostRequest, reply_to: XPostRef | None) -> object:
                                           tagged_user_ids=tagged or None)
     poll = None
     if post.poll is not None:
-        poll = schemas.CreatePostsPoll(options=list(post.poll.options), duration_minutes=post.poll.duration_minutes)
+        poll = schemas.CreatePostsPoll(
+            options=list(post.poll.options), duration_minutes=post.poll.duration_minutes,
+        )
     geo = schemas.CreatePostsGeo(place_id=post.place_id) if post.place_id else None
     return schemas.CreatePostsRequest(
         text=post.text or None, reply=reply,
@@ -588,9 +597,12 @@ def _dm_body(message: XDmMessage) -> object:
     attachments = None
     if message.media:
         attachments = [
-            schemas.CreateDirectMessagesByParticipantIdAttachments(media_id=str(item)) for item in message.media
+            schemas.CreateDirectMessagesByParticipantIdAttachments(media_id=str(item))
+            for item in message.media
         ]
-    return schemas.CreateDirectMessagesByParticipantIdRequest(text=message.text or None, attachments=attachments)
+    return schemas.CreateDirectMessagesByParticipantIdRequest(
+        text=message.text or None, attachments=attachments,
+    )
 
 
 def _refused_text(status: int) -> str:
@@ -695,7 +707,9 @@ class XdkApiClient(Adapter, XApiPort):
 
     option_id = "x.api.client.xdk"
 
-    def __init__(self, config: Mapping[str, object] | None = None, *, registries: object | None = None) -> None:
+    def __init__(
+        self, config: Mapping[str, object] | None = None, *, registries: object | None = None,
+    ) -> None:
         super().__init__(config, registries=registries)
         self._workers = ThreadPoolExecutor(max_workers=_SDK_WORKERS, thread_name_prefix="kazsocial-xdk")
         self._closed = False
@@ -792,7 +806,59 @@ class XdkApiClient(Adapter, XApiPort):
             raise DeliveryNotStarted(_NO_TOKEN, reason="no_token")
         return text
 
+    async def _app_id(self, ctx: Context, account_id: XAccountId):
+        accounts = self.config.get("accounts")
+        getter = None if accounts is None else getattr(accounts, "get_account", None)
+        if getter is None:
+            return None
+        try:
+            found = await getter(ctx, account_id)
+        except NotWired:
+            return None
+        return None if found is None else getattr(found, "x_app_id", None)
+
+    async def _before_limit(self, ctx: Context, account_id: XAccountId, operation_id: str):
+        """Ask the limiter before the request leaves. None: there is no limiter."""
+        limiter = self.config.get("rate_limit")
+        if limiter is None:
+            return None
+        app_id = await self._app_id(ctx, account_id)
+        if app_id is None:
+            raise RefusedBeforeEffect(_LIMITED, reason="rate_limited")
+        key = XRateLimitKey(app_id, operation_id, account_id)
+        backoff = await limiter.before_call(ctx, key)
+        if getattr(backoff, "refuse", False) or getattr(backoff, "wait_seconds", 0) > 0:
+            raise RefusedBeforeEffect(_LIMITED, reason="rate_limited")
+        return key
+
+    async def _after_limit(self, ctx: Context, key: object, hit: _Hit | None) -> None:
+        """Tell the limiter the answer, including when the call failed."""
+        limiter = self.config.get("rate_limit")
+        if limiter is None or key is None:
+            return
+        status = 0 if hit is None else hit.status
+        headers = {} if hit is None else hit.headers
+        try:
+            await limiter.observe(ctx, key, status, headers)
+        except Exception:
+            return
+
     async def _invoke(
+        self, ctx: Context, account_id: XAccountId, operation_id: str, path: Mapping[str, object] | None,
+        auth: XAuthKind | None, work: object, *, write: bool,
+    ) -> _Hit:
+        self._ready()
+        if self._closed:
+            raise DeliveryNotStarted(_CLOSED, reason="closed")
+        key = await self._before_limit(ctx, account_id, operation_id)
+        hit: _Hit | None = None
+        try:
+            hit = await self._call_sdk(ctx, account_id, operation_id, path, auth, work, write=write)
+            return hit
+        finally:
+            await self._after_limit(ctx, key, hit)
+
+    async def _call_sdk(
         self, ctx: Context, account_id: XAccountId, operation_id: str, path: Mapping[str, object] | None,
         auth: XAuthKind | None, work: object, *, write: bool,
     ) -> _Hit:
@@ -896,7 +962,10 @@ class XdkApiClient(Adapter, XApiPort):
             return EffectResult(Outcome.UNKNOWN, effect_id, detail=_UNKNOWN)
         if deleted_id is not None and 200 <= hit.status < 300:
             deleted = _data_of(hit.model)
-            flag = deleted.get("deleted") if isinstance(deleted, Mapping) else getattr(deleted, "deleted", None)
+            if isinstance(deleted, Mapping):
+                flag = deleted.get("deleted")
+            else:
+                flag = getattr(deleted, "deleted", None)
             if flag is True:
                 return EffectResult(Outcome.DONE, effect_id, deleted_id)
             if flag is False:
@@ -967,7 +1036,10 @@ class XdkApiClient(Adapter, XApiPort):
         return XApiResponse(
             status=hit.status, data=payload.get("data") if isinstance(payload, Mapping) else None,
             includes=dict(includes) if isinstance(includes, Mapping) else {},
-            errors=tuple(item for item in errors if isinstance(item, Mapping)) if isinstance(errors, list) else (),
+            errors=(
+                tuple(item for item in errors if isinstance(item, Mapping))
+                if isinstance(errors, list) else ()
+            ),
             meta=dict(meta) if isinstance(meta, Mapping) else {},
             rate_limit=_limits(operation_id, hit.headers),
             transaction_id=hit.headers.get("x-transaction-id", ""),
@@ -1078,7 +1150,9 @@ class XdkApiClient(Adapter, XApiPort):
         kwargs = _post_kwargs(fields)
 
         def work(client: object) -> object:
-            return client.posts.get_by_ids([str(item) for item in refs], **kwargs)  # type: ignore[attr-defined]
+            return client.posts.get_by_ids(  # type: ignore[attr-defined]
+                [str(item) for item in refs], **kwargs,
+            )
 
         hit = await self._invoke(ctx, account_id, "getPostsByIds", None, None, work, write=False)
         model = self._raise_read(hit, missing_is_none=True)

@@ -457,6 +457,12 @@ follow_checked_redirects و client_certificate و delivers_nothing. `headers` و
 edits و deletes و polls و quotes و public_posts و reply_window و
 approved_templates و max_text_length و media_kinds و extras.
 
+`text_length(ctx, text)` هو طول النص بوحدات `max_text_length` نفسها. طريقة
+المنفذ نفسها تعد وحدات UTF-16، وهكذا يعد مكتب الاعتماد حين لا تضبط المنصة
+شيئا. لا تقارن مسودة بـ `max_text_length` إلا عبر `text_length`. منصة يختلف
+عدّها، كالطول المرجّح لدى X، تتجاوز الطريقة وتضبط `max_text_length` بتلك
+الوحدات.
+
 `reply_window` في `NetworkCapabilities` له ثلاث قيم. `True`: للمنصة نافذة
 رد. `False`: صفحة المنصة نفسها تذكر أنه لا نافذة. `None`، وهي الأصل: لم
 يُذكر. `False` الصريحة وحدها تعني لا نافذة؛ ومع `None` أو `True` لا يرسل
@@ -2887,6 +2893,7 @@ set_direct_chat(ctx: Context, link_id: ChannelLinkId, direct_chat_id: str) -> No
 
 ```text
 capabilities(ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities
+text_length(ctx: Context, text: str) -> int
 floors(ctx: Context) -> tuple[NetworkFloor, ...]
 check(ctx: Context, proposed: ProposedAction) -> tuple[FloorVerdict, ...]
 start_connect(ctx: Context, workspace_id: WorkspaceId, redirect_uri: str) -> ConnectStart

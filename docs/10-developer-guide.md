@@ -495,6 +495,13 @@ refused. After a release, the next expiry run updates
 edits, deletes, polls, quotes, public_posts, reply_window,
 approved_templates, max_text_length, media_kinds, extras.
 
+`text_length(ctx, text)` is how long a text is, in the same units as
+`max_text_length`. The port's own method counts UTF-16 code units, which is
+how the approval desk counts when a platform sets nothing. Compare a draft
+with `max_text_length` only through `text_length`. A platform whose count is
+different, such as X's weighted length, overrides the method and sets
+`max_text_length` in those units.
+
 `reply_window` on `NetworkCapabilities` has three values. `True`: the
 platform has a reply window. `False`: the platform's own page states there is
 none. `None`, the default: not stated. Only an explicit `False` means none;
@@ -3194,6 +3201,7 @@ set_direct_chat(ctx: Context, link_id: ChannelLinkId, direct_chat_id: str) -> No
 
 ```text
 capabilities(ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities
+text_length(ctx: Context, text: str) -> int
 floors(ctx: Context) -> tuple[NetworkFloor, ...]
 check(ctx: Context, proposed: ProposedAction) -> tuple[FloorVerdict, ...]
 start_connect(ctx: Context, workspace_id: WorkspaceId, redirect_uri: str) -> ConnectStart
