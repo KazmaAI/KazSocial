@@ -18,7 +18,7 @@ calling it raises `NotWired`.
 | behaviour | 49 | 0 | 49 |
 | memory | 102 | 0 | 102 |
 | knowledge | 96 | 0 | 96 |
-| models | 93 | 1 | 92 |
+| models | 98 | 17 | 81 |
 | tools | 43 | 0 | 43 |
 | moderation | 80 | 1 | 79 |
 | channels | 101 | 5 | 96 |
@@ -46,10 +46,10 @@ calling it raises `NotWired`.
 | governor | 162 | 16 | 146 |
 | networks.instagram | 27 | 0 | 27 |
 | networks.messenger | 12 | 0 | 12 |
-| networks.whatsapp | 17 | 0 | 17 |
+| networks.whatsapp | 24 | 20 | 4 |
 | networks.x | 602 | 12 | 590 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2727** | **150** | **2577** |
+| **all** | **2739** | **186** | **2553** |
 
 ## core
 
@@ -715,16 +715,16 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `model.accounting` | Token accounting | محاسبة الرموز | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.settle` |
-| `model.budgets` | Model budgets per tenant | ميزانيات النماذج لكل جهة | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.reserve_budget` |
+| `model.accounting` | Token accounting | محاسبة الرموز | wired | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.settle` |
+| `model.budgets` | Model budgets per tenant | ميزانيات النماذج لكل جهة | wired | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.reserve_budget` |
 | `model.capabilities` | Model capabilities | قدرات النماذج | stub | `py:kazsocial.modules.models.ports:ModelCapability` |
 | `model.circuit_breaker` | Circuit breaker for failing providers | قاطع الدائرة للمزوّدين المتعثرين | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.breaker_open` |
 | `model.data.budgets` | Model budgets | ميزانيات النماذج | stub | `table:model_budgets` |
 | `model.data.providers` | Model providers | مزوّدو النماذج | stub | `table:model_providers` |
 | `model.data.routes` | Model routes | مسارات النماذج | stub | `table:model_routes` |
 | `model.data.usage` | Model usage | استهلاك النماذج | stub | `table:model_usage` |
-| `model.gateway.complete` | Routed chat completions | إكمال المحادثة الموجَّه | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.complete` |
-| `model.gateway.embed` | Routed embeddings | التمثيلات المتجهية الموجَّهة | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.embed` |
+| `model.gateway.complete` | Routed chat completions | إكمال المحادثة الموجَّه | wired | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.complete` |
+| `model.gateway.embed` | Routed embeddings | التمثيلات المتجهية الموجَّهة | wired | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.embed` |
 | `model.gateway.images` | Routed image generation | توليد الصور الموجَّه | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.generate_image` |
 | `model.gateway.rerank` | Routed reranking | إعادة الترتيب الموجَّهة | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.rerank` |
 | `model.gateway.speech` | Routed text to speech | تحويل النص إلى كلام الموجَّه | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.synthesise` |
@@ -738,9 +738,10 @@ calling it raises `NotWired`.
 | `model.policy.local_only` | Local-only mode | وضع النماذج المحلية فقط | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.local_only` |
 | `model.policy.pii_redaction` | Personal data hidden from outside models | إخفاء البيانات الشخصية عن النماذج الخارجية | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.redact_for_outside` |
 | `model.policy.residency` | Processing region | منطقة المعالجة | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.enforce_residency` |
-| `model.pricing` | Model prices | أسعار النماذج | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.price` |
+| `model.pricing` | Model prices | أسعار النماذج | wired | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.price` |
 | `model.prompt_caching` | Prompt caching | التخزين المؤقت للتعليمات | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.apply_cache_hints` |
 | `model.provider.anthropic` | Anthropic Claude | نماذج Claude من Anthropic | stub | `py:kazsocial.modules.models.adapters.anthropic:AnthropicProvider` |
+| `model.provider.anthropic.complete` | Anthropic Claude chat | المحادثة مع Claude | wired | `py:kazsocial.modules.models.adapters.anthropic:AnthropicProvider.complete` |
 | `model.provider.aws_bedrock` | Amazon Bedrock | منصة Amazon Bedrock | stub | `py:kazsocial.modules.models.adapters.aws_bedrock:BedrockProvider` |
 | `model.provider.aws_speech` | Amazon Transcribe and Polly | خدمتا Amazon Transcribe وPolly | stub | `py:kazsocial.modules.models.adapters.aws_speech:AwsSpeechProvider` |
 | `model.provider.azure_ai_foundry` | Azure AI Foundry models | نماذج Azure AI Foundry | stub | `py:kazsocial.modules.models.adapters.azure_ai_foundry:AzureAIFoundryProvider` |
@@ -754,6 +755,8 @@ calling it raises `NotWired`.
 | `model.provider.faster_whisper` | Local speech to text (faster-whisper) | تحويل الكلام إلى نص محليًا (faster-whisper) | stub | `py:kazsocial.modules.models.adapters.faster_whisper:FasterWhisperProvider` |
 | `model.provider.fireworks` | Fireworks AI | منصة Fireworks AI | stub | `py:kazsocial.modules.models.adapters.fireworks:FireworksProvider` |
 | `model.provider.google_gemini` | Google Gemini API | واجهة Gemini من Google | stub | `py:kazsocial.modules.models.adapters.google_gemini:GeminiProvider` |
+| `model.provider.google_gemini.complete` | Gemini chat | المحادثة مع Gemini | wired | `py:kazsocial.modules.models.adapters.google_gemini:GeminiProvider.complete` |
+| `model.provider.google_gemini.embed` | Gemini embeddings | التمثيلات المتجهية من Gemini | wired | `py:kazsocial.modules.models.adapters.google_gemini:GeminiProvider.embed` |
 | `model.provider.google_speech` | Google Cloud speech | خدمات الكلام في Google Cloud | stub | `py:kazsocial.modules.models.adapters.google_speech:GoogleSpeechProvider` |
 | `model.provider.google_vertex` | Google Vertex AI | منصة Vertex AI من Google | stub | `py:kazsocial.modules.models.adapters.google_vertex:VertexAIProvider` |
 | `model.provider.groq` | Groq | منصة Groq | stub | `py:kazsocial.modules.models.adapters.groq:GroqProvider` |
@@ -770,6 +773,8 @@ calling it raises `NotWired`.
 | `model.provider.ollama` | Ollama (local) | Ollama (محلي) | wired | `py:kazsocial.modules.models.adapters.ollama:OllamaProvider` |
 | `model.provider.openai` | OpenAI | نماذج OpenAI | stub | `py:kazsocial.modules.models.adapters.openai:OpenAIProvider` |
 | `model.provider.openai_compatible` | Any OpenAI-compatible endpoint | أي خدمة متوافقة مع واجهة OpenAI | stub | `py:kazsocial.modules.models.adapters.openai_compatible:OpenAICompatibleProvider` |
+| `model.provider.openai_compatible.complete` | OpenAI-compatible chat | المحادثة عبر خدمة متوافقة مع OpenAI | wired | `py:kazsocial.modules.models.adapters.openai_compatible:OpenAICompatibleProvider.complete` |
+| `model.provider.openai_compatible.embed` | OpenAI-compatible embeddings | التمثيلات المتجهية عبر خدمة متوافقة مع OpenAI | wired | `py:kazsocial.modules.models.adapters.openai_compatible:OpenAICompatibleProvider.embed` |
 | `model.provider.openrouter` | OpenRouter | منصة OpenRouter | stub | `py:kazsocial.modules.models.adapters.openrouter:OpenRouterProvider` |
 | `model.provider.perplexity` | Perplexity Sonar | نماذج Sonar من Perplexity | stub | `py:kazsocial.modules.models.adapters.perplexity:PerplexityProvider` |
 | `model.provider.piper` | Local text to speech (Piper) | تحويل النص إلى كلام محليًا (Piper) | stub | `py:kazsocial.modules.models.adapters.piper:PiperProvider` |
@@ -781,7 +786,7 @@ calling it raises `NotWired`.
 | `model.provider.voyage` | Voyage AI | نماذج Voyage AI | stub | `py:kazsocial.modules.models.adapters.voyage:VoyageProvider` |
 | `model.provider.xai` | xAI Grok | نماذج Grok من xAI | stub | `py:kazsocial.modules.models.adapters.xai:XAIProvider` |
 | `model.residency` | Processing region choices | خيارات منطقة المعالجة | stub | `py:kazsocial.modules.models.ports:Residency` |
-| `model.retry_policy` | Retry policy | سياسة إعادة المحاولة | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.retry_policy` |
+| `model.retry_policy` | Retry policy | سياسة إعادة المحاولة | wired | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.retry_policy` |
 | `model.role.agent` | Model role: Planning and tool use | دور النموذج: التخطيط واستخدام الأدوات | stub | `py:kazsocial.modules.models.ports:ModelRole.AGENT` |
 | `model.role.classification` | Model role: Classification | دور النموذج: التصنيف | stub | `py:kazsocial.modules.models.ports:ModelRole.CLASSIFICATION` |
 | `model.role.drafting` | Model role: Drafting posts | دور النموذج: صياغة المنشورات | stub | `py:kazsocial.modules.models.ports:ModelRole.DRAFTING` |
@@ -799,15 +804,15 @@ calling it raises `NotWired`.
 | `model.role.text_to_speech` | Model role: Text to speech | دور النموذج: تحويل النص إلى كلام | stub | `py:kazsocial.modules.models.ports:ModelRole.TEXT_TO_SPEECH` |
 | `model.role.translation` | Model role: Translation | دور النموذج: الترجمة | stub | `py:kazsocial.modules.models.ports:ModelRole.TRANSLATION` |
 | `model.role.vision` | Model role: Image understanding | دور النموذج: فهم الصور | stub | `py:kazsocial.modules.models.ports:ModelRole.VISION` |
-| `model.routing` | Model routing per tenant | توجيه النماذج لكل جهة | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.resolve_route` |
-| `model.routing.fallback_notice` | Fallback notice | التنبيه عند استخدام البديل | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.notify_fallback` |
-| `model.routing.fallbacks` | Model fallbacks | النماذج البديلة | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.call_with_fallbacks` |
+| `model.routing` | Model routing per tenant | توجيه النماذج لكل جهة | wired | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.resolve_route` |
+| `model.routing.fallback_notice` | Fallback notice | التنبيه عند استخدام البديل | wired | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.notify_fallback` |
+| `model.routing.fallbacks` | Model fallbacks | النماذج البديلة | wired | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.call_with_fallbacks` |
 | `model.routing.test` | Route test | اختبار المسار | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.test_route` |
-| `model.store.postgres` | Model settings and usage in Postgres | إعدادات النماذج واستهلاكها في Postgres | stub | `py:kazsocial.modules.models.adapters.store:PostgresModelStore` |
+| `model.store.postgres` | Model settings and usage in Postgres | إعدادات النماذج واستهلاكها في Postgres | wired | `py:kazsocial.modules.models.adapters.store:PostgresModelStore` |
 | `model.streaming` | Streaming answers | الإجابات المتدفقة | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.stream` |
 | `model.structured_output` | Structured output | المخرجات المنظَّمة | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.validate_structured` |
 | `model.token_counting` | Token counting | عدّ الرموز | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.count_tokens` |
-| `model.usage_report` | Model usage report | تقرير استهلاك النماذج | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.usage_report` |
+| `model.usage_report` | Model usage report | تقرير استهلاك النماذج | wired | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.usage_report` |
 
 ## tools
 
@@ -2320,23 +2325,30 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
+| `whatsapp.account.token` | Save an account's token reference | حفظ مرجع رمز الحساب | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.save_account_details` |
 | `whatsapp.approval.send_template` | Approval: Send an approved template | اعتماد: إرسال قالب معتمد | stub | `py:kazsocial.modules.networks.whatsapp.kinds:ACTION_KINDS` |
 | `whatsapp.deletion` | Clear a deletion on WhatsApp | مسح حذف على واتساب | stub | `py:kazsocial.modules.networks.whatsapp.kinds:on_network_deletion` |
-| `whatsapp.floor.customer_window` | A free-form reply only inside the reply window | رد حر فقط داخل نافذة الرد | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.data_for_messaging` | Use WhatsApp data only to message that person | بيانات واتساب للمراسلة مع ذلك الشخص فقط | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.government_use` | Political and security use is refused | الاستخدام السياسي والأمني مرفوض | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.human_escalation` | Automation has a way to reach a person | للأتمتة طريق إلى شخص | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.no_forward_chat` | Do not forward one customer's chat to another | لا إعادة توجيه محادثة عميل إلى عميل آخر | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.no_general_assistant` | No general-purpose assistant | لا مساعد عام | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.no_health` | No health information where the law forbids it | لا معلومات صحية حيث يمنعها النظام | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.no_impersonation` | Do not impersonate another business | لا انتحال لعمل آخر | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.no_sensitive_identifiers` | Do not ask for a full card, account or identity number | لا طلب لرقم بطاقة أو حساب أو هوية كامل | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.opt_in` | No send without opt-in | لا إرسال دون موافقة | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.opt_out` | A stop request ends further sends | طلب الإيقاف ينهي الإرسال | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.prohibited_use` | No prohibited organisation, activity or good | لا جهة أو نشاط أو سلعة محظورة | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
-| `whatsapp.floor.template_approved` | Outside the window, only an approved template | خارج النافذة، قالب معتمد فقط | stub | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.disconnect` | Disconnect an account | فصل حساب | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.disconnect` |
+| `whatsapp.floor.customer_window` | A free-form reply only inside the reply window | رد حر فقط داخل نافذة الرد | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.data_for_messaging` | Use WhatsApp data only to message that person | بيانات واتساب للمراسلة مع ذلك الشخص فقط | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.government_use` | Political and security use is refused | الاستخدام السياسي والأمني مرفوض | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.human_escalation` | Automation has a way to reach a person | للأتمتة طريق إلى شخص | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.no_forward_chat` | Do not forward one customer's chat to another | لا إعادة توجيه محادثة عميل إلى عميل آخر | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.no_general_assistant` | No general-purpose assistant | لا مساعد عام | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.no_health` | No health information where the law forbids it | لا معلومات صحية حيث يمنعها النظام | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.no_impersonation` | Do not impersonate another business | لا انتحال لعمل آخر | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.no_sensitive_identifiers` | Do not ask for a full card, account or identity number | لا طلب لرقم بطاقة أو حساب أو هوية كامل | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.opt_in` | No send without opt-in | لا إرسال دون موافقة | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.opt_out` | A stop request ends further sends | طلب الإيقاف ينهي الإرسال | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.prohibited_use` | No prohibited organisation, activity or good | لا جهة أو نشاط أو سلعة محظورة | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
+| `whatsapp.floor.template_approved` | Outside the window, only an approved template | خارج النافذة، قالب معتمد فقط | wired | `py:kazsocial.modules.networks.whatsapp.kinds:FLOORS` |
 | `whatsapp.network` | WhatsApp | واتساب | stub | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork` |
+| `whatsapp.reconcile` | Check an unsettled send | فحص إرسال لم يُحسم | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.reconcile` |
+| `whatsapp.send_private` | Send a private message or an approved template | إرسال رسالة خاصة أو قالب معتمد | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.send_private` |
 | `whatsapp.table.account_details` | WhatsApp account details | تفاصيل حساب واتساب | stub | `table:whatsapp_account_details` |
+| `whatsapp.webhook.challenge` | Answer the subscription challenge | الرد على تحدي الاشتراك | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.accept_challenge` |
+| `whatsapp.webhook.receive` | Receive messages and delivery failures | استقبال الرسائل وإخفاقات التسليم | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.receive` |
+| `whatsapp.webhook.verify` | Verify a webhook | التحقق من الويب هوك | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.verify_webhook` |
 
 ## networks.x
 

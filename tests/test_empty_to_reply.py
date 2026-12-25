@@ -100,9 +100,8 @@ def test_telegram_reads_its_secrets_from_a_secret_store() -> None:
     from types import SimpleNamespace
 
     from kazsocial.kernel.context import Actor, ActorKind, Context
-    from kazsocial.kernel.errors import NotWired
     from kazsocial.kernel.ids import TenantId
-    from kazsocial.modules.channels.ports import ChannelConnection
+    from kazsocial.modules.channels.ports import ChannelConnection, OutgoingMessage
     from kazsocial.modules.channels.telegram.adapters.telegram import TelegramChannel
     from kazsocial.modules.security.ports import SecretValue
 
@@ -119,7 +118,8 @@ def test_telegram_reads_its_secrets_from_a_secret_store() -> None:
         async def request(self, ctx, request):
             del ctx
             sent.append(request.url)
-            return SimpleNamespace(status=200, body=b'{"ok": true, "result": {"message_id": 7}}')
+            return SimpleNamespace(
+                status=200, body=b'{"ok": true, "result": {"message_id": 7, "id": 1}}')
 
     adapter = TelegramChannel(
         {"secrets": Store(), "http": Http(), "base_url": "http://127.0.0.1:1"})
@@ -128,9 +128,8 @@ def test_telegram_reads_its_secrets_from_a_secret_store() -> None:
         secret_refs={"bot_token": bot, "webhook_secret": hook},
     )
     ctx = Context(tenant_id=TenantId(uuid4()), actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="t")
-    message = SimpleNamespace(text="made up")
-    with pytest.raises(NotWired):  # the secret was found; the call itself is unwired
-        asyncio.run(adapter.connect(ctx, connection, "http://127.0.0.1/hook"))
+    message = OutgoingMessage(text="made up")
+    assert asyncio.run(adapter.connect(ctx, connection, "http://127.0.0.1/hook")).ok is True
     done = asyncio.run(adapter.send_message(ctx, connection, "4242", message))
     assert done.external_id == "7"
     assert sent[-1].endswith("/botmade-up-bot-token/sendMessage")
