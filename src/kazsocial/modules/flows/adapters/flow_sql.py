@@ -668,6 +668,24 @@ async def lease_reconciliations(adapter, ctx, *, limit: int = 10) -> list[dict]:
     return await _db(adapter).transaction(ctx, work)
 
 
+async def platform_said(adapter, ctx) -> list[dict]:
+    """What the journal still has to apply of what a platform said (effects 0015)."""
+
+    async def work(session):
+        return await session.fetch_all(
+            "select * from kazsocial_effects_said(%s)", (ctx.tenant_id,))
+
+    return await _db(adapter).transaction(ctx, work)
+
+
+async def platform_said_applied(adapter, ctx, effect_id) -> None:
+    async def work(session):
+        await session.execute(
+            "select kazsocial_effect_said_applied(%s, %s)", (ctx.tenant_id, effect_id))
+
+    await _db(adapter).transaction(ctx, work)
+
+
 async def return_reconciliation(adapter, ctx, effect_id) -> None:
     """Give back the attempt a lease counted, when nothing could be asked."""
 

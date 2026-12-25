@@ -695,6 +695,7 @@ flow_sql.restore_slot<loop._deliver|flow_answers
 store_sql._unsettled<store_sql.settle_publications|conv_publications
 loop._record_due_executions<loop.look|kazsocial_record_due_executions
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
+flow_sql.platform_said<loop._apply_platform_said|kazsocial_effects_said
 """.split())
 _ASK_GATE = frozenset("""
 loop._send_key<loop._record|kazsocial_effect_never_left
@@ -728,6 +729,7 @@ flow_sql.get_flow<loop.run|flows
 flow_sql.held_since<loop._execute_route|flow_holds
 flow_sql.get_run<loop._wait|flow_runs
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
+flow_sql.platform_said<loop._apply_platform_said|kazsocial_effects_said
 flow_sql.list_flows<loop.match|flows
 flow_sql.next_card_attempt_at<loop._next_resume_at|flow_runs
 flow_sql.next_reconciliation_at<loop._next_resume_at|kazsocial_unresolved_effects
@@ -937,6 +939,7 @@ store_sql.advance_intake<host._keep|profile_modules
 store_sql.get_account<host.poll|conv_accounts
 store_sql.intake_cursor<host.poll|conv_intake_cursors
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
+flow_sql.platform_said<loop._apply_platform_said|kazsocial_effects_said
 """.split())
 
 _TABLES = {

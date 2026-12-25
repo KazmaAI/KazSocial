@@ -67,7 +67,35 @@ conversations 0049 and docs/06, and reached through `kazsocial_connections`.
 - The separate time of the content limits job is left to r9-inlet, which gives
   each clearing its own.
 
+## The review of the joined version (attack9-join-a and -b)
+
+Repaired here; nothing was run.
+
+- A reservation lives exactly as long as something may still be, or was,
+  delivered (flows 0018; effects 0015 says which sends may). Intake locks the
+  reservation it cancels work for, so its release waits and requeues.
+- What a platform said of a send whose record could not take it is kept in the
+  journal (`effect_journal.platform_said`) and applied at once and then by the
+  scheduled reconciliation until done.
+- One write each, strictest or latest, for deletions and edit times
+  (conversations 0049). Edits of stored messages are recorded and carried. A
+  record with a stored message on any connection is kept; others expire after 30
+  days. A person who returns keeps a restriction.
+- An older copy changes no reply window. One form of a platform id. Handle
+  history before an erasing's cutoff goes by its own time. The edit ids' unique
+  key is made of digests.
+
 ## Still open
+
+From the review of the joined version, not repaired: the five medium findings
+of the receiving half (lock order of addresses, of sibling deletion deliveries,
+of returning messages, of retention against erasing: deadlocks Postgres ends,
+and what was cut off is delivered or run again; and a reconnect that inherits an
+address while its route is being removed), and the low one (a closed connection
+can keep a route alive). Its test
+of joins and closes at once tolerates that deadlock and no other database error.
+The content limit of 0042 still keeps the earlier handles of a person who wrote
+again.
 
 - An edit with no author that arrives before its original loses the mapping of
   the edit's id to the message.

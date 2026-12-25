@@ -18,6 +18,11 @@
 --
 --   Of one connection: words, people's names, cursors, credentials, work.
 --
+-- Each of the platform account's facts that can be told twice has ONE write,
+-- which keeps the strictest or latest: a deletion (kazsocial_note_deletion),
+-- an edit's time (kazsocial_keep_edit), a stop, block or restriction
+-- (kazsocial_carry_stops). Storing, carrying and following all use it.
+--
 -- A tombstone this core wrote only to erase an account has no platform_at: it
 -- is of the connection, and the same message delivered to a new one may be
 -- stored. platform_at is when the platform said the deletion, and only that
@@ -247,6 +252,72 @@ create function kazsocial_carry_stops(
         block_changed_at = greatest(conv_people.block_changed_at, excluded.block_changed_at)
 $$;
 
+create function kazsocial_account_closed(p_tenant uuid, p_account uuid)
+    returns boolean
+    language sql
+    stable
+    as $$
+    select exists (
+        select 1 from conv_accounts
+        where tenant_id = p_tenant and id = p_account and withdrawn_at is not null)
+$$;
+
+-- A platform id in the one form it is stored and compared in (as the intake's
+-- own cleaning: one too long for an index is its digest). The journal keeps the
+-- id as the platform gave it.
+create function kazsocial_platform_id(p_id text)
+    returns text
+    language sql
+    immutable
+    as $$
+    select case when octet_length(p_id) <= 1024 then p_id
+        else 'unreadable:' || encode(sha256(convert_to(p_id, 'UTF8')), 'hex') end
+$$;
+
+-- THE ONE WRITE OF A DELETION: from a report, an erasing, a carry or a follow.
+-- Each fact keeps its strictest or latest value: deleted content stays deleted,
+-- the cutoff only moves later, and the platform's own time (null: only an
+-- erasing of ours) advances on its own, whatever the cutoff. A later cutoff
+-- ends an earlier return. Looked up first: the table's trigger erases on an
+-- insert that would only conflict.
+create function kazsocial_note_deletion(
+    p_tenant uuid, p_account uuid, p_external text, p_subject text, p_kind text,
+    p_at timestamptz, p_platform timestamptz)
+    returns void
+    language plpgsql
+    as $$
+declare
+    held uuid;
+begin
+    select id into held from conv_network_deletions
+        where tenant_id = p_tenant and account_id = p_account
+          and external_id = p_external and subject = p_subject
+        for update;
+    if held is null then
+        insert into conv_network_deletions
+            (id, tenant_id, account_id, external_id, subject, kind, network_at, platform_at)
+            values (gen_random_uuid(), p_tenant, p_account, p_external, p_subject, p_kind,
+                    p_at, p_platform)
+            on conflict (tenant_id, account_id, external_id, subject) do nothing
+            returning id into held;
+        if held is not null then
+            return;
+        end if;
+    end if;
+    update conv_network_deletions d set
+        kind = case when d.kind = 'deleted' then d.kind else p_kind end,
+        lifted_at = case when p_at > d.network_at then null else d.lifted_at end,
+        network_at = greatest(d.network_at, p_at),
+        platform_at = greatest(d.platform_at, p_platform)
+        where d.tenant_id = p_tenant and d.account_id = p_account
+          and d.external_id = p_external and d.subject = p_subject
+          and ((d.kind <> 'deleted' and d.kind <> p_kind)
+               or p_at > d.network_at
+               or (p_platform is not null
+                   and (d.platform_at is null or p_platform > d.platform_at)));
+end;
+$$;
+
 -- Copies what the platform said is deleted from one row of a platform account to
 -- another. Ids only. The other row's triggers clear what it holds of them.
 create function kazsocial_carry_deletions(
@@ -267,20 +338,9 @@ begin
         perform pg_advisory_xact_lock(hashtextextended(
             case when said.subject = 'person' then 'kazsocial-person:' else 'kazsocial-intake:' end
             || p_tenant || ':' || p_to || ':' || said.external_id, 0));
-        insert into conv_network_deletions as held (
-            id, tenant_id, account_id, external_id, subject, kind, network_at, platform_at)
-            values (gen_random_uuid(), p_tenant, p_to, said.external_id, said.subject,
-                    said.kind, said.platform_at, said.platform_at)
-            on conflict (tenant_id, account_id, external_id, subject) do update set
-                kind = case when held.subject = 'content' and held.kind = 'deleted'
-                    then held.kind else excluded.kind end,
-                network_at = greatest(held.network_at, excluded.network_at),
-                platform_at = greatest(held.platform_at, excluded.platform_at),
-                lifted_at = case when excluded.network_at > held.network_at then null
-                    else held.lifted_at end
-            where held.platform_at is null or excluded.platform_at > held.platform_at
-                or (held.kind <> excluded.kind
-                    and not (held.subject = 'content' and held.kind = 'deleted'));
+        perform kazsocial_note_deletion(
+            p_tenant, p_to, said.external_id, said.subject, said.kind,
+            said.platform_at, said.platform_at);
         if said.lifted_at is not null then
             update conv_network_deletions set lifted_at = greatest(said.lifted_at, network_at)
                 where tenant_id = p_tenant and account_id = p_to
@@ -313,6 +373,104 @@ create trigger conv_network_deletions_follow
     after insert or update of kind, lifted_at, platform_at on conv_network_deletions
     for each row when (NEW.platform_at is not null)
     execute function kazsocial_deletion_follows();
+
+-- THE ONE WRITE OF AN EDIT'S RECORD: ids, the author and the time of the latest
+-- edit, no word. From a report, a carry or a follow. The later time wins. It
+-- expires after 30 days, except while the message is stored on a connection of
+-- the platform account: how long a platform can deliver an original again is
+-- not known.
+-- Three ids of 1,000 bytes each are more than an index entry holds, so the key
+-- is made of their digests.
+alter table conv_edit_ids drop constraint conv_edit_ids_one;
+create unique index conv_edit_ids_one on conv_edit_ids (
+    tenant_id, account_id, md5(edit_external_id), md5(external_id), md5(external_user_id));
+
+create function kazsocial_keep_edit(
+    p_tenant uuid, p_account uuid, p_edit text, p_external text, p_author text,
+    p_edited_at timestamptz, p_seen timestamptz)
+    returns void
+    language sql
+    as $$
+    insert into conv_edit_ids as held
+        (tenant_id, account_id, edit_external_id, external_id, external_user_id,
+         edited_at, created_at)
+        values (p_tenant, p_account, p_edit, p_external, p_author, p_edited_at, p_seen)
+        on conflict (tenant_id, account_id, md5(edit_external_id), md5(external_id),
+                     md5(external_user_id))
+        do update set
+            edited_at = greatest(held.edited_at, excluded.edited_at),
+            created_at = greatest(held.created_at, excluded.created_at)
+        where held.edited_at is distinct from greatest(held.edited_at, excluded.edited_at)
+           or held.created_at < excluded.created_at
+$$;
+
+-- Whether a record is still kept (the rule above).
+create function kazsocial_edit_kept(
+    p_tenant uuid, p_account uuid, p_external text, p_seen timestamptz)
+    returns boolean
+    language sql
+    stable
+    as $$
+    select p_seen >= now() - interval '30 days' or exists (
+        select 1 from conv_interactions i
+        where i.tenant_id = p_tenant and i.external_id = p_external
+          and i.account_id in (select kazsocial_connections(p_tenant, p_account)))
+$$;
+
+-- As 0048, by that rule.
+create or replace function kazsocial_withdrawn_before_stored()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    v_at timestamptz;
+begin
+    select max(e.edited_at) into v_at from conv_edit_ids e
+        join conv_people p on p.tenant_id = e.tenant_id and p.id = NEW.person_id
+        where e.tenant_id = NEW.tenant_id and e.account_id = NEW.account_id
+          and e.external_id = NEW.external_id
+          and e.external_user_id = p.external_user_id
+          and kazsocial_edit_kept(e.tenant_id, e.account_id, e.external_id, e.created_at);
+    if v_at is not null and (NEW.edited_at is null or NEW.edited_at < v_at) then
+        NEW.text := '';
+        NEW.text_digest := null;
+        NEW.text_expires_at := null;
+        NEW.edited_at := v_at;
+    end if;
+    return NEW;
+end;
+$$;
+
+-- One learned on a closed row follows to the open one, as a deletion does.
+create function kazsocial_edit_follows()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    other uuid;
+begin
+    if not kazsocial_account_closed(NEW.tenant_id, NEW.account_id) then
+        return NEW;
+    end if;
+    for other in
+        select sibling from kazsocial_connections(NEW.tenant_id, NEW.account_id) as sibling
+        where sibling <> NEW.account_id
+          and not kazsocial_account_closed(NEW.tenant_id, sibling)
+    loop
+        perform pg_advisory_xact_lock(hashtextextended(
+            'kazsocial-intake:' || NEW.tenant_id || ':' || other || ':' || NEW.external_id, 0));
+        perform kazsocial_keep_edit(
+            NEW.tenant_id, other, NEW.edit_external_id, NEW.external_id,
+            NEW.external_user_id, NEW.edited_at, NEW.created_at);
+    end loop;
+    return NEW;
+end;
+$$;
+
+create trigger conv_edit_ids_follow
+    after insert or update of edited_at on conv_edit_ids
+    for each row when (NEW.edited_at is not null)
+    execute function kazsocial_edit_follows();
 
 create function kazsocial_new_connection()
     returns trigger
@@ -369,17 +527,13 @@ begin
         -- The deletions first: a person carried next is guarded by them.
         perform kazsocial_carry_deletions(NEW.tenant_id, earlier, NEW.id, null, null);
         perform kazsocial_carry_stops(NEW.tenant_id, earlier, NEW.id, null);
-        insert into conv_edit_ids
-            (tenant_id, account_id, edit_external_id, external_id, external_user_id,
-             edited_at, created_at)
-            -- An edit still waiting for its message too, with its author and time
-            -- (0048): the words it took back are not stored by the new connection.
-            select tenant_id, NEW.id, edit_external_id, external_id, external_user_id,
-                edited_at, created_at
-            from conv_edit_ids
-            where tenant_id = NEW.tenant_id and account_id = earlier
-            on conflict (tenant_id, account_id, edit_external_id, external_id, external_user_id)
-            do nothing;
+        -- An edit still waiting for its message too, with its author and time
+        -- (0048): the words it took back are not stored by the new connection.
+        perform kazsocial_keep_edit(
+            NEW.tenant_id, NEW.id, e.edit_external_id, e.external_id, e.external_user_id,
+            e.edited_at, e.created_at)
+            from conv_edit_ids e
+            where e.tenant_id = NEW.tenant_id and e.account_id = earlier;
     end loop;
     return NEW;
 end;
@@ -529,13 +683,14 @@ language plpgsql
 as $$
 declare
     v_target uuid;
-    v_external text := p_external;
+    v_id text := kazsocial_platform_id(p_external);
+    v_external text := kazsocial_platform_id(p_external);
 begin
     select id into v_target from conv_publications
         where tenant_id = p_tenant and effect_id = p_effect and account_id = p_account
           and state <> 'deleted'
           and kazsocial_hold_publication(
-              p_tenant, p_account, p_external, p_state = 'published')
+              p_tenant, p_account, v_id, p_state = 'published')
         order by created_at desc, id desc
         limit 1
         for update;
@@ -549,7 +704,7 @@ begin
     if exists (
         select 1 from conv_publications
             where tenant_id = p_tenant and account_id = p_account
-              and external_id = p_external and id <> v_target
+              and external_id = v_id and id <> v_target
     ) then
         v_external := null;
     end if;

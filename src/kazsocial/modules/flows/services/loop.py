@@ -566,8 +566,47 @@ class FlowService:
                     await self._release_inbound(ctx, interaction_id)
         return record
 
+    async def _apply_platform_said(self, ctx, only=None) -> None:
+        """Apply what a platform said of a send whose record could not take it.
+
+        The journal holds it until this has done so. It never raises: what is
+        left is applied by the next scheduled run.
+        """
+        try:
+            waiting = await flow_sql.platform_said(self._store, ctx)
+        except Exception as exc:
+            logger.warning("What a platform said was not read: %s", type(exc).__name__)
+            return
+        for row in waiting:
+            if only is not None and str(row["effect_id"]) != str(only):
+                continue
+            try:
+                account_id = UUID(str(row["account_id"]))
+                if row["said"] == "withdrawn":
+                    account = await self._conversations.get_account(ctx, account_id)
+                    await self._conversations.require_sign_in(
+                        ctx, account_id, account.connected_at, withdrawn=True,
+                    )
+                else:
+                    interaction = await self._conversations.get_interaction(
+                        ctx, UUID(str(row["interaction_id"])))
+                    await self._conversations.mark_content_deleted(
+                        ctx, account_id, interaction.external_id, datetime.now(timezone.utc),
+                    )
+            except ConfigError:
+                # The account or the message is stored no more: nothing is left.
+                pass
+            except Exception as exc:  # one never stops the rest
+                logger.warning("What a platform said was not applied: %s", type(exc).__name__)
+                continue
+            try:
+                await flow_sql.platform_said_applied(self._store, ctx, row["effect_id"])
+            except Exception as exc:
+                logger.warning("What a platform said was not applied: %s", type(exc).__name__)
+
     async def _lease_reconciliations(self, ctx) -> list:
         """The unsettled sends due to be asked about, leased for their next wait."""
+        await self._apply_platform_said(ctx)
         await self._conversations.settle_publications(ctx, self._effects.get)
         return await flow_sql.lease_reconciliations(self._store, ctx)
 
@@ -2675,6 +2714,8 @@ class FlowService:
         suspended = {"value": False}
         stopped: list[str] = []
         signed_out: list[CredentialsRefused | None] = []
+        #: What the platform said is kept in the journal, to be applied from it.
+        in_journal: list[str] = []
 
         def nothing_left():
             unread["value"] = True
@@ -2716,8 +2757,14 @@ class FlowService:
             if await note(PublicationState.FAILED, None, detail, **told):
                 return None
             unwritten.clear()
-            await note(PublicationState.OUTCOME_UNKNOWN, None, _NOT_STORED, **told)
-            return EffectResult(Outcome.UNKNOWN, journal.id, detail=_NOT_STORED)
+            if await note(PublicationState.OUTCOME_UNKNOWN, None, _NOT_STORED, **told):
+                said = ""
+            else:
+                # The journal keeps it, and it is applied from there.
+                said = "withdrawn" if told.get("withdrawn") else "gone"
+                in_journal.append(said)
+            return EffectResult(
+                Outcome.UNKNOWN, journal.id, detail=_NOT_STORED, platform_said=said)
 
         async def record_attempt(journal) -> None:
             await self._conversations.record_publication(ctx, Publication(
@@ -2940,13 +2987,19 @@ class FlowService:
                     told["gone_id"] = interaction.external_id
                 if isinstance(said, CredentialsRefused):
                     signed_out.append(said)
+                kept = ""
                 if not await note(
                     PublicationState.OUTCOME_UNKNOWN, None, detail, **told,
                 ) and told:
-                    # As note_said: tried twice more.
+                    # As note_said: tried once more, then the journal keeps it.
                     unwritten.clear()
-                    await note(PublicationState.OUTCOME_UNKNOWN, None, detail, **told)
-                return EffectResult(Outcome.UNKNOWN, journal.id, detail=detail)
+                    if not await note(
+                        PublicationState.OUTCOME_UNKNOWN, None, detail, **told,
+                    ):
+                        kept = "withdrawn" if "withdrawn" in told else "gone"
+                        in_journal.append(kept)
+                return EffectResult(
+                    Outcome.UNKNOWN, journal.id, detail=detail, platform_said=kept)
             if result.outcome is Outcome.DONE:
                 state = PublicationState.PUBLISHED
             elif result.outcome is Outcome.UNKNOWN:
@@ -2968,6 +3021,9 @@ class FlowService:
             if exc.policy_id == "effects.permit" and datetime.now(timezone.utc) >= permit.expires_at:
                 raise CouldNotTell("the permit in time") from exc
             raise
+        if in_journal:
+            # Stored there by now: had it not been, ``perform`` would have raised.
+            await self._apply_platform_said(ctx, only=result.effect_id)
         if unwritten:
             state, external_id, detail, told = unwritten[0]
             # once more, now that the journal has the outcome
