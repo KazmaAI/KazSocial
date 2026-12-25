@@ -189,3 +189,34 @@ def test_x_is_x_under_the_id_its_accounts_carry() -> None:
         assert (status, body["code"]) == (409, "use_sign_in")
 
     run(scenario())
+
+
+def test_an_x_app_is_registered_on_the_web_with_its_secret_in_the_vault() -> None:
+    kept, registered = [], []
+
+    class Vault:
+        async def put(self, ctx, name, value, *, purpose=""):
+            kept.append((name, purpose))
+            return SimpleNamespace(uri=lambda: "vault://made-up")
+
+    class Accounts:
+        async def register_own_app(self, ctx, app):
+            registered.append(app)
+            return app.id
+
+    async def scenario() -> None:
+        app = _app(x_accounts=Accounts(), secrets=Vault())
+        status, _, body = await _call(app, "POST", "/v1/x-apps", {
+            "name": "Ours", "client_id": "made-up-client", "client_secret": "made-up-secret",
+            "plan": "basic"}, headers=_key(6))
+        assert status == 201 and "made-up-secret" not in str(body)
+        [record] = registered
+        assert record.client_secret_ref == "vault://made-up" and record.client_id == "made-up-client"
+        assert record.callback_urls == (body["callback_url"],)
+        assert kept == [(f"x.app.{record.id}", "x.app.client_secret")]
+        status, _, body = await _call(app, "POST", "/v1/x-apps", {
+            "name": "Ours", "client_id": "made-up-client", "client_secret": "s",
+            "plan": "unknown"}, headers=_key(7))
+        assert (status, body["code"]) == (400, "field.plan") and len(registered) == 1
+
+    run(scenario())
