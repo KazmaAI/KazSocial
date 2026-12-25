@@ -278,6 +278,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Ask for approval', 'طلب الاعتماد'),
         'py:kazsocial.modules.governor.services.service:ApprovalService.request',
+        status=Status.WIRED,
     ),
     Option(
         'approvals.approvers',

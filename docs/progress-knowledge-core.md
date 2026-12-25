@@ -148,12 +148,50 @@ Still open:
 
 - Composition builds none of these services: `database`, `send`
   (`FlowService.reply_now`), `approvals`, `registries`, `inbox_upkeep`.
-- `draft.submit` stays a stub: `ApprovalService.request` is not wired.
 - No `restore-forgets` role. Until it exists, a restore whose ledger has
   unapplied entries stays closed.
-- The erasure list carries the forget ledger and network deletions only. An
-  account erasure or a privacy request after the backup is not in either.
-- Uploaded files are not backed up.
 - `api/reads.py` (staff-accounts) reads a draft with `draft.view` alone, also a
   private one, with no audit line. It should use `DraftService.versions`.
 - Migration number: memory-core has `0055`; renumber in the join if needed.
+
+## Erasures after a restore, and asking for approval
+
+Built. No test was run and no database was used.
+
+- `deploy/backup/erasures.sql` writes, from the catalogue of the database in use,
+  every row that exists (digest of its primary key) and its empty or closed
+  columns. `replay.sql` removes and empties the rest, then adds the network
+  deletions, forgets and consent withdrawals the backup did not have. A table
+  added later is covered. `gates.primary_key_problems` refuses a table with no
+  primary key, and the export refuses it too. A snapshot, not an append-only log:
+  no module has to remember to write to it.
+- The dump and the object folder are encrypted with `secrets/kazsocial_backup_key`
+  (`openssl rand -hex 32`; `KAZSOCIAL_BACKUP_KEY_FILE`). A file is put back only
+  when it is missing and the list names it with the same content.
+- `ApprovalService.request` is wired: a member's request for a draft, with the
+  flow's policy, closing time and one-pending rule; at least one approval.
+
+What the operator should know:
+
+- The restore removes whatever the list no longer names, also what was deleted by
+  mistake. To undo a mistake, restore with a list taken before it (the backup's
+  own `erasures/` at the latest), and erase again by hand what was erased since.
+- A list older than the latest erasure lets that erasure come back: the list is
+  as fresh as its last run.
+- A migration that drops a table or changes a primary key after the backup makes
+  the restore stay closed; restore with that version's list, or upgrade steps
+  must say what to do.
+- Not covered: files in MinIO or S3, and a folder other than
+  `/var/lib/kazsocial/objects`. Encryption is AES-256-CBC without a signature;
+  the checksums find damage, not tampering.
+
+Still open:
+
+- A member's request sends no chat card and nothing publishes the approved draft:
+  both live in `modules/flows` (agent-core). The web queue shows the request.
+- Composition builds no `DraftService`; it needs `database` and `approvals`.
+- `api/handlers.py` and `api/reads.py` (staff-accounts): give `Reads` a `drafts`
+  field holding `DraftService`, and make `Reads.draft` return
+  `await self.drafts.get(ctx, draft_id)` and
+  `await self.drafts.versions(ctx, draft_id)`; drop its own `_require`.
+
