@@ -63,14 +63,15 @@ does this).
 
 **How the platform proves a webhook.** Check this before you start. The core
 verifies a signature over the body, with a time, a message id and the public
-address where the platform signs them (HMAC-SHA256, SHA-1 or SHA-512, and
-Ed25519), and a shared token. It answers a challenge in the query, or in a
-JSON body that a field or a request header marks. It cannot yet verify RSA signatures or a bearer token checked
-against a key set, a signature over re-ordered form fields, or answer a body
-challenge whose answer you must compute (a signed echo) or that differs by
-account. A platform that needs one of these needs a change to KazSocial, not
-to your module. A signature carried inside the body can be verified (see "A
-signature inside the body").
+address where the platform signs them (HMAC, Ed25519, RSA and ECDSA P-256), a
+shared token, and a signed token (JWT) checked against the platform's key set
+(see "Signatures"). It answers a challenge in the query, or in a JSON body that
+a field or a request header marks. It cannot verify a key fetched from a
+certificate address named in the request, or a signature over re-ordered form
+fields, and it cannot answer a body challenge whose answer you must compute (a
+signed echo) or that differs by account. A platform that needs one of these
+needs a change to KazSocial. A signature carried inside the body can be
+verified (see "A signature inside the body").
 
 Your module records its own floors the same way, in `kinds.py`, with the
 page and the date in the notes. A staff channel declares no floors (section 5).
@@ -1136,14 +1137,16 @@ for a person who blocked the account, and never for a permission error. The run
 ends refused, staff are told, and the message's stored words and drafts are
 cleared as by a reported deletion. Your message is not kept.
 
-**Who calls `deletions`.** The core never does. A platform that reports no
-deletion by webhook needs your own schedule (an operator's job, not the
-adapter's): for each account, call `adapter.deletions(ctx, account.id, since)`,
-then for each `DeletionKind.CONTENT` call
-`runtime.store.mark_content_deleted(ctx, account.id, external_id, deleted_at)`
-and for each `DeletionKind.PERSON` call `runtime.host.erase_person(ctx,
-account.id, external_id)`. Keep `since` yourself, and catch
-`CredentialsRefused` as above.
+**Who calls `deletions`.** The job `runtime.deletions`, every 15 minutes, for
+each account that can be used of a network whose `deletions` is wired. `since`
+is where the last whole read started, less five minutes (the first time, when
+the account was connected), so answer the same deletion twice without harm.
+What you return is applied as a deletion by webhook: `DeletionKind.CONTENT`
+names a message, `PERSON` the person's platform id. Raise on any failure: it
+deletes nothing and moves no mark. `CredentialsRefused` asks for a new sign-in,
+and one account's read has 15 seconds. A network that reports deletions by
+webhook leaves `deletions` unwired. *`build_runtime` does not yet give the job
+its part (`host`); until it does, nothing is asked.*
 
 **A reply refused before anybody was asked.** A floor, a closed reply window, a
 governor rule or a missing approval desk can end a matched flow before anyone is
@@ -1550,7 +1553,7 @@ core does the erasing and the holding.
 
 | The platform's rule | What you do as the author | What the core does |
 |---|---|---|
-| A message was deleted | Report a kind declared `EventEffect.DELETES`, or raise `ContentGone(message)` from a send. With no webhook, an operator's job calls `adapter.deletions` and `runtime.store.mark_content_deleted`. | Clears its words, the drafts made from them and the staff cards, and ends a reply that waits on it. |
+| A message was deleted | Report a kind declared `EventEffect.DELETES`, or raise `ContentGone(message)` from a send. With no webhook, wire `deletions` (the core asks). | Clears its words, the drafts made from them and the staff cards, and ends a reply that waits on it. |
 | A person's account was deleted, or the person asked to be erased | Report a kind declared `EventEffect.DELETES_PERSON`. An operator calls `runtime.host.erase_person(ctx, account_id, external_user_id)`. | The same for all of that person's messages, and their name and handle. A request to stop and a block stay. |
 | The owner withdrew consent | Raise `kazsocial.kernel.errors.ConsentWithdrawn(message)` from `fetch_new`, a send or `reconcile`. An operator calls `runtime.host.erase_account(ctx, account_id)`. | For `ConsentWithdrawn`: the connection is closed for good, staff are told, and what was stored is erased as above. Connecting again makes a new account. |
 | Content may be kept only so long | Set `CONTENT_MAX_AGE = timedelta(days=30)` on your adapter class. | Clears the words of older messages and what was made from them by itself. |
@@ -1627,14 +1630,14 @@ template, a poll) or a waiting floor with no `check`: a person decides.
 ### Work of your own on a schedule
 
 Put `JOBS` in `jobs.py` beside your manifest; the runtime finds it, with no
-change to the core. The check does not read this file.
+change to the core.
 
 ```text
 from kazsocial.kernel.jobs import Job, JobRun
 
 async def _tidy(ctx, run: JobRun) -> None:
-    database = run.parts.get("database")
-    if database is None:
+    adapter = run.parts.get("adapters", {}).get("place.network")
+    if adapter is None:
         return
     ...                      # one bounded piece of work for this organisation
     run.bookmark = "..."     # given back at the next step
@@ -1642,16 +1645,21 @@ async def _tidy(ctx, run: JobRun) -> None:
 JOBS = (Job("place.tidy", 3600, _tidy, option_id="place.network"),)
 ```
 
-- One step runs for one organisation at a time, and one worker holds it. It has
-  60 seconds. A failed step waits longer each time, to an hour. Make it safe to
-  run again.
-- With `option_id`, it runs only for organisations that have that option on.
-  With `""` it runs for every active organisation, yours or not: name one.
-- A job name is unique in the installation; a second one stops the start.
-- `run.parts` holds only the services the composition chose to give. Of use to
-  you is `database`. Your adapter, `secrets`, `http` and the runtime are not
-  there, so a job cannot call your platform. Work that must, such as asking for
-  deletions, is still the operator's to schedule.
+- The check holds you to: a name and an `option_id` under your prefix, `every_s`
+  of 60 or more, and an async `step(ctx, run)`.
+- One step runs for one organisation at a time, on one worker, with 60 seconds.
+  A failed step waits longer each time, to an hour, and stops no other job. Make
+  it safe to run again. It runs for organisations that have the option on.
+- `run.parts` holds `database`, and for your module: `adapters` (by network id,
+  configured as the runtime's), `http` (the pinned client) and `secrets`
+  (`put`, `resolve`, `delete`, only where the purpose starts with your prefix).
+  No store of another module is there.
+- **A job asks and never sends.** A request that can write is refused; say
+  `delivers_nothing=True` on a token renewal or a query sent by POST. Sending is
+  the governor's. This holds for the core's client only (see "What the core
+  cannot stop").
+- *`build_runtime` does not yet lend `adapters`, `http` and `secrets`; until it
+  does, a job has `database`.*
 
 ### The effect journal, the permit, and the governor
 
@@ -3379,11 +3387,35 @@ reference, it is still not echoed anywhere, and an empty or unproved value is
 **Signatures.** Nobody writes cryptography in a module. In `verify_webhook`,
 declare the platform's `SignatureScheme` and return
 `verify_signed_request(scheme, secret, headers, body, now=…, tolerance_s=…)`
-from `kazsocial.modules.security.ports`; it covers HMAC (SHA-256, or SHA-1 or SHA-512 with `digest=SignatureDigest...`) and Ed25519 and
-answers `False` for every failure. `verify_signed_request` compares in
+from `kazsocial.modules.security.ports`; it covers HMAC (SHA-256, or SHA-1 or SHA-512 with `digest=SignatureDigest...`), Ed25519, and
+with `algorithm=PublicKeyAlgorithm...` RSA (`RSA_PKCS1V15`, `RSA_PSS`) and
+`ECDSA_P256` (DER, or 64 raw bytes with `ecdsa_raw=True`). For those three the
+account's webhook secret is the platform's public key, as PEM with
+`secret_encoding=SignatureEncoding.TEXT`, and the fixture names a `wrong_secret`.
+It answers `False` for every failure. `verify_signed_request` compares in
 constant time; do not compare a signature yourself. `RequestSignerPort`
 (`security.signing.ed25519`, `security.signing.hmac_sha256`) is for code that
 holds a `Context` and a `SecretRef`.
+
+**A signed token.** A platform that sends a JWT instead of signing the body:
+declare `WEBHOOK_KEYS` on your adapter class and pass the same object to
+`verify_signed_request` in `verify_webhook`.
+
+```text
+WEBHOOK_KEYS = TokenScheme(
+    algorithm=TokenAlgorithm.RS256, keys_url="https://place.example/.well-known/jwks.json",
+    issuer="https://place.example", body_claim="")
+```
+
+The algorithm is yours (`RS256`, `PS256`, `ES256`, `EdDSA`), never the token's.
+The account's webhook secret is the audience the token must name (your app's id
+there). The core reads the key set through the pinned client, keeps it an hour,
+and reads it again, at most once in five minutes, when a token does not verify.
+A token needs `exp`; `tolerance_s` is the clock's leeway. Without `body_claim`
+(a claim holding the body's SHA-256 in hex) it proves who sent the request and
+not what it says: the fixture then names `no_body_binding` with the platform's
+page. The fixture's `keys` is the key set the check uses. A staff channel has no
+such reading yet.
 
 A signature does not refuse a replay. The same signed request inside the
 tolerance window verifies again, because the verifier keeps no state. The
