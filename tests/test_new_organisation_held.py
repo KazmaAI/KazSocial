@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 RULE = (Path(__file__).resolve().parents[1] / "src/kazsocial/modules/governor/migrations"
-        / "0039_new_organisation_held.sql").read_text(encoding="utf-8")
+        / "0041_new_organisation_held.sql").read_text(encoding="utf-8")
 
 
 def test_creating_an_organisation_engages_its_stop() -> None:
