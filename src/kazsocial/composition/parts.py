@@ -323,12 +323,11 @@ def _x_network(x: Mapping, client, config) -> dict[str, object]:
 def _x_parts(
     needs: RuntimeNeeds, secrets, store, routes, factory, client=None,
 ) -> dict[str, object]:
-    """X's records, sign-in, app access and quota ledger, when X is installed."""
+    """X's records, sign-in and app access, when X is installed."""
     if not _has_x(needs.modules):
         return {}
     from kazsocial.modules.networks.x.adapters.app_bearer import AppBearerAuth
     from kazsocial.modules.networks.x.adapters.oauth2_pkce import OAuth2PkceAuth
-    from kazsocial.modules.networks.x.adapters.quota_ledger import PostgresXQuotaLedger
     from kazsocial.modules.networks.x.adapters.records import (
         PostgresXAccountRecords, PostgresXIntegrationRecords,
     )
@@ -350,7 +349,6 @@ def _x_parts(
     })
     parts = {
         "records": records, "sign_in": sign_in, "app_bearer": app_bearer, "webhooks": events,
-        "ledger": PostgresXQuotaLedger({"database": needs.database}),
     }
     if client is not None:
         base = {**shared, "database": needs.database}

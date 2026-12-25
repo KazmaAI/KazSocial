@@ -153,9 +153,8 @@ With no quota port, the old `x_quota_ledger` row is still the number.
 
 ## What the composition must change
 
-- `runtime.x["ledger"]` is a second `PostgresXQuotaLedger`. Nothing reads it.
-  The network's `quota` is the one that counts. Pass that instance, or drop
-  the unused key.
+- `runtime.x["ledger"]` is gone. Nothing read it, tests included. The
+  network's `quota` is the ledger that counts.
 - `XAccountService` is given the client, `DeclaredXPlan`, the vault, a
   `PostgresOutbox` and `PostgresAlerts`. No wired method reads them.
   `DeclaredXPlan` and the outbox are stubs. The service's `disconnect` calls
