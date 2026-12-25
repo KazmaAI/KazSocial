@@ -9,7 +9,8 @@ import {
 } from "./more.js";
 
 const ROLES = ["drafting", "replying", "classification", "embeddings", "reranking", "moderation",
-  "translation", "vision", "speech_to_text", "text_to_speech", "image_generation", "summarisation"];
+  "translation", "vision", "speech_to_text", "text_to_speech", "image_generation", "summarisation",
+  "extraction", "reviewing", "judging", "agent", "ocr"];
 
 // The providers read last, so that a route can say which one it uses.
 let known = [];

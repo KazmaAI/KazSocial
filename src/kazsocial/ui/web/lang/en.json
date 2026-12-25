@@ -807,5 +807,10 @@
   "priv.data.plugins": "Plugins",
   "priv.data.evals": "Evaluations",
   "priv.data.backups": "Backups",
-  "rules.answers_all": "Every person is answered."
+  "rules.answers_all": "Every person is answered.",
+  "models.role.extraction": "Pulling out facts",
+  "models.role.reviewing": "Reviewing drafts",
+  "models.role.judging": "Judging quality",
+  "models.role.agent": "Running the agent",
+  "models.role.ocr": "Reading text in images"
 }

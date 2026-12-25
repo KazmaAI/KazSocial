@@ -807,5 +807,10 @@
   "priv.data.plugins": "الإضافات",
   "priv.data.evals": "التقييمات",
   "priv.data.backups": "النسخ الاحتياطية",
-  "rules.answers_all": "يُرد على الجميع."
+  "rules.answers_all": "يُرد على الجميع.",
+  "models.role.extraction": "استخلاص المعلومات",
+  "models.role.reviewing": "مراجعة المسودات",
+  "models.role.judging": "تقييم الجودة",
+  "models.role.agent": "تشغيل الوكيل",
+  "models.role.ocr": "قراءة النص في الصور"
 }
