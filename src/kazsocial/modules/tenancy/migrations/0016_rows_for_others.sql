@@ -1,4 +1,4 @@
--- 0015_rows_for_others: what higher modules ask of people, members and roles.
+-- 0016_rows_for_others: what higher modules ask of people, members and roles.
 -- Each runs as its caller, so row security applies as it did.
 
 create function kazsocial_user_row(p_user uuid)

@@ -1,4 +1,4 @@
--- 0018_queued_words: a send or a notice about a draft keeps no words once the
+-- 0019_queued_words: a send or a notice about a draft keeps no words once the
 -- draft's words are gone. Each names its approval request, and the change to the
 -- draft that clears cards clears these too, in the same transaction.
 

@@ -1,4 +1,4 @@
--- 0056_draft_wrote: whether a member wrote words into a draft. Asked by the
+-- 0058_draft_wrote: whether a member wrote words into a draft. Asked by the
 -- governor, which counts such a member as an author.
 
 create function kazsocial_draft_wrote(p_tenant uuid, p_draft uuid, p_member uuid)
