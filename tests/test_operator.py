@@ -487,3 +487,20 @@ def test_each_composed_part_reaches_the_object_that_uses_it(monkeypatch) -> None
     assert parts["draft_moderation"] is runtime.moderation["outgoing"]
     assert parts["x_records"] is runtime.x.get("records")
     assert parts["alerts"] is not None and parts["subject_policies"] is not None
+
+
+def test_work_binds_the_logs_organisation_and_trace_where_it_starts() -> None:
+    from kazsocial.kernel.context import log_fields
+    from kazsocial.modules.runtime.services.jobs import JobRunner
+
+    ctx = _ctx()
+
+    async def closed(_):
+        return False
+
+    async def scenario():
+        await JobRunner._job(SimpleNamespace(_active=closed), ctx, None)
+        return log_fields()
+
+    found = run(scenario())
+    assert found["tenant_id"] == str(ctx.tenant_id) and found["trace_id"] == ctx.trace_id
