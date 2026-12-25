@@ -6,8 +6,11 @@ Design from Kazma (same author): ``kazma-core/kazma_core/memory/entity_resolutio
 from __future__ import annotations
 
 from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import not_wired
+from kazsocial.kernel.errors import RefusedBeforeEffect, not_wired
+from kazsocial.kernel.ids import new_id
+from kazsocial.kernel.text import fold
 from kazsocial.modules.memory.ports import (
+    Entity,
     EntityGraph,
     EntityGraphPort,
     EntityId,
@@ -29,15 +32,23 @@ class EntityService:
 
     async def resolve(self, ctx: Context, name: str, kind: EntityKind) -> EntityId:
         """The entity *name* means: exact folded match, then nearest by meaning, then a model."""
-        not_wired("memory.entities.resolve")
+        found = await self._graph.find_entities(ctx, fold(name), kind)
+        if len(found) == 1 or (found and kind is not EntityKind.PERSON):
+            return found[0].id
+        if kind is EntityKind.PERSON:
+            # A name alone never says which person, and people are never made or joined by name.
+            raise RefusedBeforeEffect(
+                "A name alone does not say which person. الاسم وحده لا يحدد الشخص.",
+                reason="ambiguous_person")
+        return await self._graph.upsert_entity(ctx, Entity(EntityId(new_id()), kind, name))
 
     async def link(self, ctx: Context, link: EntityLink) -> None:
         """Add a link, with its provenance."""
-        not_wired("memory.entities.link")
+        await self._graph.link_entities(ctx, link)
 
     async def graph(self, ctx: Context, entity_id: EntityId, depth: int) -> EntityGraph:
         """The graph around an entity."""
-        not_wired("memory.entities.graph")
+        return await self._graph.neighbours(ctx, entity_id, depth)
 
     async def pending_merges(self, ctx: Context) -> tuple[MergeProposal, ...]:
         """Possible duplicates waiting for a person."""
