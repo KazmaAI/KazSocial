@@ -74,8 +74,8 @@ needs a change to KazSocial. A signature carried inside the body can be
 verified (see "A signature inside the body").
 
 Your module records its own floors the same way, in `kinds.py`, with the
-page and the date in the notes. A staff channel declares no floors (section 5).
-A staff channel declares no network id, no interaction kind and no floor.
+page and the date in the notes. A staff channel declares no network id, no
+interaction kind and no floor (section 5).
 
 ## 3. Start from the template
 
@@ -4191,8 +4191,7 @@ knowledge, the HTTP API, and the UI.
    modules whose ports you import, and `storage` when a migration references
    `tenants`.
 4. For a network, declare the network id, kinds, public actions and floors.
-   For a channel, declare no network id. A staff channel declares no network id,
-   no interaction kind and no floor.
+   A staff channel declares no network id, no interaction kind and no floor.
    Declare held ids. Titles are English and Arabic.
 5. Add one option per capability. Point each anchor at real code or a
    real table.
