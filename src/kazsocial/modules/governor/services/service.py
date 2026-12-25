@@ -11,15 +11,17 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from kazsocial.kernel.context import ActorKind, Context
-from kazsocial.kernel.errors import ConfigError, NotWired, PolicyRefused, not_wired
+from kazsocial.kernel.errors import (
+    ConfigError, NotPermitted, NotWired, PolicyRefused, not_wired,
+)
 from kazsocial.kernel.ids import MemberId, WorkspaceId, new_id
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.modules.conversations.ports import (
-    ConnectedAccountId, ConversationStorePort, DraftId, DraftVersion,
+    ConnectedAccountId, ConversationStorePort, DraftId, DraftVersion, Visibility, content_digest,
 )
 from kazsocial.modules.governor.ports import (
     ApprovalBridgePort,
@@ -37,6 +39,7 @@ from kazsocial.modules.governor.ports import (
     RequestStatus,
     RiskLevel,
 )
+from kazsocial.modules.governor.services.decide import _policy_scope_refused
 from kazsocial.modules.tenancy.ports import PolicyEnginePort, RoleStore
 
 
@@ -58,6 +61,7 @@ _CHANGED = (
     "These words changed since you saw them. Read the request again. "
     "تغيّر هذا النص منذ قرأته. اقرأ الطلب من جديد."
 )
+_GONE = "The words of this draft were erased. مُحيت كلمات هذه المسودة."
 _TOO_LONG = "The text is longer than the network takes. النص أطول مما تقبله الشبكة."
 _REQUEST = (
     "r.id, r.action, r.subject_type, r.subject_id, r.summary, r.status, r.created_at, "
@@ -157,8 +161,119 @@ class ApprovalService:
         risk: RiskLevel,
         account_id: ConnectedAccountId | None = None,
     ) -> ApprovalRequest:
-        """Open a request and send its card to every approver of the first step, in their own channel."""
-        not_wired("approvals.request")
+        """A member asks for approval of a draft; the flow's own kind of request.
+
+        The policy, the closing time, the one-pending rule and who may decide
+        are the ones a flow's request has, and the member who asked never
+        decides it. At least one person must agree, whatever the policy says.
+        It waits in the approvers' web queue: no chat card is sent from here,
+        and *summary* and *risk* are not stored, so no words are copied.
+        A second ask for the same words returns the request already waiting.
+        """
+        if ctx.actor.kind is not ActorKind.MEMBER:
+            raise PolicyRefused(
+                "Only a signed-in member asks here. لا يطلب هنا إلا عضو مسجَّل الدخول.",
+                policy_id="approval.member",
+            )
+        member = MemberId(ctx.actor.id)
+        database = self._store_of("approvals.request")
+        if subject_kind != "draft":
+            raise PolicyRefused(
+                "Only a draft is asked about here. لا يُطلب هنا الاعتماد إلا لمسودة.",
+                policy_id="approval.subject",
+            )
+        draft = await self.drafts.get_draft(ctx, DraftId(subject_id))
+        account = await self.drafts.get_account(ctx, draft.account_id)
+        workspace = account.workspace_id
+        if (
+            (account_id is not None and account_id != draft.account_id)
+            or action != draft.action
+            or (ctx.workspace_id is not None and ctx.workspace_id != workspace)
+        ):
+            raise PolicyRefused(_NOT_FOUND, policy_id="approval.not_found")
+        interaction = None
+        if draft.in_reply_to is not None:
+            interaction = await self.drafts.get_interaction(ctx, draft.in_reply_to)
+
+        async def rights(session):
+            private = getattr(interaction, "visibility", None) is Visibility.PRIVATE or (
+                await session.fetch_value("select kazsocial_action_visibility(%s)", (action,))
+                != "public"
+            )
+            for permission in ("draft.edit", "dm.view") if private else ("draft.edit",):
+                if await session.fetch_value(
+                    "select kazsocial_member_may(%s, %s, %s, %s, %s, "
+                    "kazsocial_workspace_org_unit(%s, %s))",
+                    (ctx.tenant_id, member, permission, workspace, draft.account_id,
+                     ctx.tenant_id, workspace),
+                ) is not True:
+                    raise NotPermitted(permission)
+            return private
+
+        private = await database.transaction(ctx, rights)
+        versions = await self.drafts.versions(ctx, draft.id)
+        text = next((v.text for v in versions if v.number == draft.current_version), "")
+        if not text.strip() or getattr(interaction, "deleted_on_network_at", None) is not None:
+            raise PolicyRefused(_GONE, policy_id="approval.source_erased")
+        # A reply is about its message, as the flow's request is: the two never both wait.
+        kind, about = (
+            ("draft", draft.id) if draft.in_reply_to is None else ("thread", draft.in_reply_to)
+        )
+        binding = (draft.id, draft.current_version, about, draft.account_id, action)
+
+        async def work(session):
+            try:
+                policy = await session.fetch_one(
+                    "select policy_id as id, required_approvals, expires_after_s "
+                    "from kazsocial_resolve_approval_policy(%s, %s, %s, %s, %s)",
+                    (ctx.tenant_id, action, draft.account_id, workspace, None),
+                )
+            except Exception as exc:
+                if not _policy_scope_refused(exc):
+                    raise
+                raise PolicyRefused(
+                    "The approval policy does not apply to this account. "
+                    "سياسة الاعتماد لا تنطبق على هذا الحساب.",
+                    policy_id="governor.approval",
+                ) from exc
+            found = await session.fetch_one(
+                "insert into approval_requests (id, tenant_id, policy_id, workspace_id, "
+                "subject_type, subject_id, draft_id, draft_version, requested_by_kind, "
+                "requested_by, required_approvals, expires_at, summary, action, "
+                "subject_digest, account_id) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "on conflict (tenant_id, draft_id, draft_version, subject_id, account_id, action) "
+                "where status = 'pending' and executed_at is null "
+                "do nothing returning id",
+                (
+                    new_id(), ctx.tenant_id, None if policy is None else policy["id"],
+                    workspace, kind, about, draft.id, draft.current_version, "member", member,
+                    1 if policy is None else max(1, int(policy["required_approvals"])),
+                    datetime.now(timezone.utc) + timedelta(
+                        seconds=86400 if policy is None else int(policy["expires_after_s"])),
+                    "A private reply is waiting." if private else "A public reply is waiting.",
+                    action, content_digest(text), draft.account_id,
+                ),
+            )
+            if found is None:
+                found = await session.fetch_one(
+                    "select id from approval_requests where draft_id = %s and draft_version = %s "
+                    "and subject_id = %s and account_id = %s and action = %s "
+                    "and status = 'pending' and executed_at is null "
+                    "order by created_at, id limit 1",
+                    binding,
+                )
+                if found is None:
+                    raise ConfigError("The approval request was not stored. لم يُحفظ طلب الاعتماد.")
+            else:
+                await session.execute(
+                    "select kazsocial_audit_append(%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s)",
+                    (ctx.tenant_id, "member", member, workspace, "approval.request",
+                     "approval_request", str(found["id"]), "{}", ctx.trace_id),
+                )
+            return _request(await self._locked(session, ctx, found["id"], lock=False))
+
+        return await database.transaction(ctx, work)
 
     async def approvers(self, ctx: Context, request_id: ApprovalRequestId) -> tuple[MemberId, ...]:
         """Who may decide a request now: the one answer every surface asks."""

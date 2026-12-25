@@ -18,7 +18,7 @@ calling it raises `NotWired`.
 | behaviour | 54 | 25 | 29 |
 | memory | 102 | 50 | 52 |
 | knowledge | 102 | 45 | 57 |
-| models | 107 | 26 | 81 |
+| models | 107 | 27 | 80 |
 | tools | 43 | 4 | 39 |
 | moderation | 89 | 21 | 68 |
 | channels | 104 | 23 | 81 |
@@ -31,7 +31,7 @@ calling it raises `NotWired`.
 | audit | 22 | 10 | 12 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
-| ui | 191 | 28 | 163 |
+| ui | 191 | 32 | 159 |
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 87 | 4 | 83 |
@@ -43,14 +43,14 @@ calling it raises `NotWired`.
 | conversations | 77 | 36 | 41 |
 | evals | 41 | 0 | 41 |
 | flows | 25 | 14 | 11 |
-| governor | 175 | 52 | 123 |
+| governor | 175 | 54 | 121 |
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 26 | 22 | 4 |
 | networks.x | 605 | 22 | 583 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2823** | **657** | **2166** |
+| **all** | **2823** | **664** | **2159** |
 
 ## core
 
@@ -767,7 +767,7 @@ calling it raises `NotWired`.
 | `model.language.fasttext` | fastText language identification | تحديد اللغة بنموذج fastText | stub | `py:kazsocial.modules.models.adapters.language:FastTextLanguageDetector` |
 | `model.language.lingua` | Lingua language detection | تحديد اللغة بمكتبة Lingua | stub | `py:kazsocial.modules.models.adapters.language:LinguaLanguageDetector` |
 | `model.language.model` | Language and dialect by a model | تحديد اللغة واللهجة بنموذج | stub | `py:kazsocial.modules.models.adapters.language:ModelLanguageDetector` |
-| `model.language.script` | Language by script | تحديد اللغة من نوع الحروف | stub | `py:kazsocial.modules.models.adapters.language:ScriptLanguageDetector` |
+| `model.language.script` | Language by script | تحديد اللغة من نوع الحروف | wired | `py:kazsocial.modules.models.adapters.language:ScriptLanguageDetector` |
 | `model.policy.local_only` | Local-only mode | وضع النماذج المحلية فقط | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.local_only` |
 | `model.policy.pii_redaction` | Personal data hidden from outside models | إخفاء البيانات الشخصية عن النماذج الخارجية | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.redact_for_outside` |
 | `model.policy.residency` | Processing region | منطقة المعالجة | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.enforce_residency` |
@@ -1528,10 +1528,10 @@ calling it raises `NotWired`.
 | `ui.page.alerts` | Alerts | التنبيهات | stub | `py:kazsocial.ui.pages:Pages.alerts` |
 | `ui.page.analytics` | Analytics | التحليلات | stub | `py:kazsocial.ui.pages:Pages.analytics` |
 | `ui.page.api_keys` | API keys | مفاتيح الواجهة البرمجية | wired | `py:kazsocial.ui.pages:Pages.api_keys` |
-| `ui.page.approval` | Approval request | طلب الاعتماد | stub | `py:kazsocial.ui.pages:Pages.approval` |
+| `ui.page.approval` | Approval request | طلب الاعتماد | wired | `py:kazsocial.ui.pages:Pages.approval` |
 | `ui.page.approval_link` | Decide from email | البتّ من البريد | stub | `py:kazsocial.ui.pages:Pages.approval_link` |
 | `ui.page.approval_policies` | Approval policies | سياسات الاعتماد | stub | `py:kazsocial.ui.pages:Pages.approval_policies` |
-| `ui.page.approvals` | Approvals queue | قائمة الاعتمادات | stub | `py:kazsocial.ui.pages:Pages.approvals` |
+| `ui.page.approvals` | Approvals queue | قائمة الاعتمادات | wired | `py:kazsocial.ui.pages:Pages.approvals` |
 | `ui.page.approved_answers` | Approved answers | الإجابات المعتمدة | stub | `py:kazsocial.ui.pages:Pages.approved_answers` |
 | `ui.page.audience` | Audience | الجمهور | stub | `py:kazsocial.ui.pages:Pages.audience` |
 | `ui.page.audit_log` | Audit log | سجل التدقيق | wired | `py:kazsocial.ui.pages:Pages.audit_log` |
@@ -1552,7 +1552,7 @@ calling it raises `NotWired`.
 | `ui.page.consents` | Consent records | سجلات الموافقة | stub | `py:kazsocial.ui.pages:Pages.consents` |
 | `ui.page.conversation` | Conversation | المحادثة | stub | `py:kazsocial.ui.pages:Pages.conversation` |
 | `ui.page.crisis_modes` | Crisis modes | أوضاع الأزمات | stub | `py:kazsocial.ui.pages:Pages.crisis_modes` |
-| `ui.page.dashboard` | Dashboard | لوحة المتابعة | stub | `py:kazsocial.ui.pages:Pages.dashboard` |
+| `ui.page.dashboard` | Dashboard | لوحة المتابعة | wired | `py:kazsocial.ui.pages:Pages.dashboard` |
 | `ui.page.data_transfer` | Import and export | الاستيراد والتصدير | stub | `py:kazsocial.ui.pages:Pages.data_transfer` |
 | `ui.page.device_code` | Sign in a device | تسجيل دخول جهاز | stub | `py:kazsocial.ui.pages:Pages.device_code` |
 | `ui.page.domains` | Verified domains | النطاقات الموثّقة | stub | `py:kazsocial.ui.pages:Pages.domains` |
@@ -1634,7 +1634,7 @@ calling it raises `NotWired`.
 | `ui.page.sign_up` | Sign up | إنشاء حساب | stub | `py:kazsocial.ui.pages:Pages.sign_up` |
 | `ui.page.sso` | Single sign-on and directories | الدخول الموحّد والأدلة | stub | `py:kazsocial.ui.pages:Pages.sso` |
 | `ui.page.stances` | Stances and subjects | المواقف والمواضيع | stub | `py:kazsocial.ui.pages:Pages.stances` |
-| `ui.page.stop_all` | Stop-all panel | لوحة الإيقاف الشامل | stub | `py:kazsocial.ui.pages:Pages.stop_all` |
+| `ui.page.stop_all` | Stop-all panel | لوحة الإيقاف الشامل | wired | `py:kazsocial.ui.pages:Pages.stop_all` |
 | `ui.page.templates` | Response templates | قوالب الردود | stub | `py:kazsocial.ui.pages:Pages.templates` |
 | `ui.page.tool_policies` | Tool policies | سياسات الأدوات | stub | `py:kazsocial.ui.pages:Pages.tool_policies` |
 | `ui.page.two_step` | Two-step sign-in | التحقق بخطوتين | wired | `py:kazsocial.ui.pages:Pages.two_step` |
@@ -2233,7 +2233,7 @@ calling it raises `NotWired`.
 | `approvals.policy.templates` | Ready-made approval policies | سياسات اعتماد جاهزة | wired | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.templates` |
 | `approvals.queue` | Approvals queue | قائمة الاعتمادات | wired | `py:kazsocial.modules.governor.services.service:ApprovalService.queue` |
 | `approvals.read` | Read a waiting request | قراءة طلب ينتظر الاعتماد | wired | `py:kazsocial.modules.governor.services.service:ApprovalService.read` |
-| `approvals.request` | Ask for approval | طلب الاعتماد | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.request` |
+| `approvals.request` | Ask for approval | طلب الاعتماد | wired | `py:kazsocial.modules.governor.services.service:ApprovalService.request` |
 | `approvals.request_changes` | Ask for changes | طلب تعديلات | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.request_changes` |
 | `approvals.risk` | Risk level from moderation | مستوى المخاطر من نتيجة الإشراف | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.assess_risk` |
 | `approvals.sla_alerts` | Approval SLA alerts | تنبيهات مهلة الاعتماد | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.sla_alerts` |
@@ -2336,7 +2336,7 @@ calling it raises `NotWired`.
 | `governor.subjects.versions` | Subject policy versions | إصدارات سياسات الموضوعات | wired | `py:kazsocial.modules.governor.services.subjects:SubjectPolicyService.policy_versions` |
 | `governor.timing` | Posting time decision | قرار وقت النشر | wired | `py:kazsocial.modules.governor.services.timing:TimingService.may_post` |
 | `governor.timing.next_allowed` | Next allowed posting time | أقرب وقت مسموح للنشر | wired | `py:kazsocial.modules.governor.services.timing:TimingService.next_allowed` |
-| `governor.tool_policies.postgres` | Tool policies in Postgres | سياسات الأدوات في Postgres | stub | `py:kazsocial.modules.governor.adapters.tool_policies:PostgresToolPolicyStore` |
+| `governor.tool_policies.postgres` | Tool policies in Postgres | سياسات الأدوات في Postgres | wired | `py:kazsocial.modules.governor.adapters.tool_policies:PostgresToolPolicyStore` |
 | `governor.tools.tier.danger` | Tool tier: Dangerous: approval every time | فئة الأداة: خطرة: موافقة في كل مرة | stub | `py:kazsocial.modules.governor.ports:ToolTier.DANGER` |
 | `governor.tools.tier.gated` | Tool tier: Needs approval | فئة الأداة: تحتاج إلى موافقة | stub | `py:kazsocial.modules.governor.ports:ToolTier.GATED` |
 | `governor.tools.tier.safe` | Tool tier: Safe | فئة الأداة: آمنة | stub | `py:kazsocial.modules.governor.ports:ToolTier.SAFE` |

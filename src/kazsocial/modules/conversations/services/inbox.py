@@ -10,7 +10,7 @@ draft that goes to the flow's own reply, with its governor and approvals.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import datetime, timezone
 
 from kazsocial.kernel.context import Context
@@ -41,8 +41,41 @@ _REASON_LENGTH = 500
 #: The statuses a member sets by hand. The others have their own methods.
 _BY_HAND = (InboxStatus.OPEN, InboxStatus.HANDLED, InboxStatus.IGNORED)
 
+#: How much of the first message a row of the list carries.
+_WORDS = 160
+#: What a row joins so that one read says who wrote, what and who has it.
+_ABOUT = (
+    "left join conv_people p on p.tenant_id = n.tenant_id and p.id = i.person_id "
+    "left join members m on m.tenant_id = n.tenant_id and m.id = n.assignee_id "
+)
+#: Words only for a public message that was neither deleted nor erased.
+_SHOWN = (
+    "n.*, i.visibility, i.deleted_on_network_at, i.source_erased_at, a.network, "
+    "a.handle as account_handle, coalesce(nullif(p.display_name, ''), p.handle) as person_name, "
+    "p.handle as person_handle, p.deleted_on_network_at as person_deleted, "
+    "m.display_name as assignee_name, "
+    "case when i.visibility = 'public' and i.deleted_on_network_at is null "
+    f"and i.source_erased_at is null then left(i.text, {_WORDS}) else '' end as words"
+)
+
 #: ``(ctx, interaction_id, draft_id)``: the flow's reply, with every check it has.
 Send = Callable[[Context, InteractionId, DraftId], Awaitable[object]]
+
+
+@dataclass(frozen=True, slots=True)
+class InboxRow(InboxItem):
+    """An item as a person chooses it from the list. A private one carries no words."""
+
+    private: bool = False
+    network: str = ""
+    account_handle: str = ""
+    person_name: str = ""
+    person_handle: str = ""
+    #: The first words of a public message.
+    words: str = ""
+    #: Why a row has no words: deleted_on_network, erased or removed.
+    taken: str = ""
+    assignee_name: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +100,30 @@ def _item(row) -> InboxItem:
     )
 
 
+def _about(row) -> InboxRow:
+    item = _item(row)
+    private = row["visibility"] == "private"
+    words = row.get("words") or ""
+    if row.get("deleted_on_network_at") is not None:
+        taken = "deleted_on_network"
+    elif row.get("source_erased_at") is not None:
+        taken = "erased"
+    else:
+        taken = "" if private or words else "removed"
+    named = row.get("person_deleted") is None
+    return InboxRow(
+        **{f.name: getattr(item, f.name) for f in fields(InboxItem)},
+        private=private,
+        network=row.get("network") or "",
+        account_handle=row.get("account_handle") or "",
+        person_name=(row.get("person_name") or "") if named else "",
+        person_handle=(row.get("person_handle") or "") if named else "",
+        words="" if private or taken else words,
+        taken=taken,
+        assignee_name=row.get("assignee_name") or "",
+    )
+
+
 def _see(private: bool) -> tuple[str, ...]:
     return ("mention.view", "dm.view") if private else ("mention.view",)
 
@@ -87,8 +144,12 @@ class InboxService:
 
     async def items(
         self, ctx: Context, workspace_id: WorkspaceId, query: InboxFilter, page: PageRequest,
-    ) -> PageOf[InboxItem]:
-        """Inbox items of one workspace, newest first. No words are returned."""
+    ) -> PageOf[InboxRow]:
+        """Inbox items of one workspace, newest first, in one read.
+
+        A row says the network, who wrote, who has it and, for a public message
+        still there, its first words. A private row carries none.
+        """
         database = access.database_of(self._database, "conversations.inbox.list")
         where, params = self._where(ctx, workspace_id, query)
         if page.cursor:
@@ -99,7 +160,8 @@ class InboxService:
 
         async def work(session):
             return await session.fetch_all(
-                "select n.* from conv_inbox_items n " + where
+                f"select {_SHOWN} from conv_inbox_items n "
+                + where.replace(" where ", f" {_ABOUT}where ", 1)
                 + " order by n.received_at desc, n.id desc limit %s",
                 (*params, limit + 1),
             )
@@ -109,7 +171,7 @@ class InboxService:
         after = None
         if len(rows) > limit:
             after = f"{kept[-1]['received_at'].isoformat()}|{kept[-1]['id']}"
-        return PageOf(tuple(_item(row) for row in kept), after)
+        return PageOf(tuple(_about(row) for row in kept), after)
 
     async def counts(
         self, ctx: Context, workspace_id: WorkspaceId, query: InboxFilter,
@@ -155,6 +217,9 @@ class InboxService:
         if query.label is not None:
             where += " and %s = any(n.labels)"
             params.append(query.label)
+        if query.private is not None:
+            where += " and i.visibility = %s"
+            params.append("private" if query.private else "public")
         return where, params
 
     async def item(self, ctx: Context, item_id: InboxItemId) -> InboxEntry:
@@ -191,7 +256,7 @@ class InboxService:
                     session, ctx, workspace, "private.read", "inbox_item", item_id,
                 )
             return InboxEntry(
-                _item(row), private, tuple(sorted(messages, key=lambda m: (m.at, str(m.id)))),
+                _about(row), private, tuple(sorted(messages, key=lambda m: (m.at, str(m.id)))),
                 drafts, publications,
             )
 
@@ -199,9 +264,10 @@ class InboxService:
 
     async def _row(self, session, ctx: Context, item_id, *, lock: bool = False):
         row = await session.fetch_one(
-            "select n.*, i.visibility from conv_inbox_items n "
+            f"select {_SHOWN} from conv_inbox_items n "
+            "join conv_accounts a on a.tenant_id = n.tenant_id and a.id = n.account_id "
             "join conv_interactions i on i.tenant_id = n.tenant_id and i.id = n.interaction_id "
-            "where n.tenant_id = %s and n.id = %s" + (" for update of n" if lock else ""),
+            f"{_ABOUT}where n.tenant_id = %s and n.id = %s" + (" for update of n" if lock else ""),
             (ctx.tenant_id, item_id),
         )
         if row is None:
@@ -279,7 +345,7 @@ class InboxService:
                 (*params, ctx.tenant_id, item_id),
             )
             await access.audit(session, ctx, workspace, action, "inbox_item", item_id)
-            return _item(await self._row(session, ctx, item_id))
+            return _about(await self._row(session, ctx, item_id))
 
         return await database.transaction(ctx, work)
 
@@ -393,7 +459,7 @@ class InboxService:
                 (ctx.tenant_id, interaction_id),
             )
             await access.audit(session, ctx, workspace, "inbox.dismiss", "inbox_item", item_id)
-            return _item(await self._row(session, ctx, item_id))
+            return _about(await self._row(session, ctx, item_id))
 
         return await database.transaction(ctx, work)
 

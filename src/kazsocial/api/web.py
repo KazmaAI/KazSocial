@@ -38,12 +38,14 @@ PAGE_PATHS = frozenset({
     # Inbox, approvals, stop all, my account.
     "/inbox", "/approvals", "/stop-all", "/me", "/me/security", "/me/chat-apps",
     "/me/notifications",
+    # Drafts, numbers, health and alerts.
+    "/drafts", "/analytics", "/operations/health", "/operations/alerts",
     # Home and signing in.
     "/", "/sign-in", "/sign-in/two-step", "/sign-in/forgot", "/reset-password",
     "/accept-invitation", "/organisations",
 })
 #: The screens of one item, named by its id.
-_ITEM = re.compile(r"/(?:inbox|approvals)/[0-9a-fA-F-]{36}\Z")
+_ITEM = re.compile(r"/(?:inbox|approvals|drafts)/[0-9a-fA-F-]{36}\Z")
 _HEADERS = (
     ("content-security-policy",
      "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "

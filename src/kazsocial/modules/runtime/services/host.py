@@ -22,8 +22,10 @@ from kazsocial.kernel.errors import (
 from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.registry import RegistryKind, require
 from kazsocial.modules.runtime.ports import NetworkWebhookReply
-from kazsocial.modules.runtime.services import webhooks
-from kazsocial.modules.security.ports import SecretRef, SecretRefId, SecretValue
+from kazsocial.modules.runtime.services import deletions, webhooks
+from kazsocial.modules.security.ports import (
+    SecretRef, SecretRefId, SecretValue, TokenScheme, keys_as, keys_in_use, signing_keys,
+)
 from kazsocial.modules.storage.ports import CouldNotTell, could_not_tell, tenant_active
 from kazsocial.modules.conversations.ports import (
     ConnectedAccountId, Conversation, ConversationId, DraftState, EventEffect, IntakeCursor,
@@ -210,6 +212,24 @@ class Host:
         """
         return await webhooks.receive(self, key, method, query, headers, body)
 
+    async def ask_deletions(self, ctx, *, after: str = "") -> str:
+        """Ask the platforms that tell deletions only when asked (``runtime.deletions``)."""
+        def adapter_of(network: str):
+            try:
+                return self._registry.network(network)
+            except ConfigError:
+                return None
+
+        async def usable(account) -> bool:
+            return await self._operational(ctx, account)
+
+        async def refused(account, exc) -> None:
+            await self.sign_in_needed(ctx, account, exc)
+
+        return await deletions.ask_deletions(
+            ctx, self._conversations, adapter_of, usable=usable, refused=refused,
+            clock=self._clock, after=after)
+
     async def erase_person(self, ctx, account_id, external_user_id: str) -> None:
         """Erase what this account holds of a person, by the platform's user id.
 
@@ -326,8 +346,22 @@ class Host:
     async def _verified(self, ctx, account, adapter, headers, body: bytes) -> bool:
         """The network's check, against this account's secret when it stores one.
 
-        Each value the vault accepts is tried in turn, newest first.
+        Each value the vault accepts is tried in turn, newest first. A network
+        that declares ``WEBHOOK_KEYS`` has the platform's key set read for it
+        first, and once more when the proof does not hold: keys change.
         """
+        scheme = getattr(adapter, "WEBHOOK_KEYS", None)
+        if isinstance(scheme, TokenScheme) and not keys_in_use():
+            for again in (False, True):
+                try:
+                    document = await signing_keys(
+                        ctx, adapter.config.get("http"), scheme, again=again)
+                except Exception as exc:  # not read is not a forged delivery
+                    raise CouldNotTell("the platform's keys") from exc
+                with keys_as(document):
+                    if await self._verified(ctx, account, adapter, headers, body):
+                        return True
+            return False
         if account.webhook_secret_ref is None:
             return await adapter.verify_webhook(headers, body)
         for secret in await self._webhook_secrets(ctx, account.webhook_secret_ref, adapter):

@@ -285,3 +285,34 @@ def test_an_unknown_outcome_is_said_and_not_repeated() -> None:
     source = text(WEB / "api.js")
     assert source.count("fetch(") == 1 and "error.unknown_outcome" in source
     assert re.search(r"\bfor\s*\(|\bwhile\s*\(|setTimeout|retry", source) is None
+
+
+# --- the desk, the figures and home --------------------------------------------
+
+
+def test_one_press_sends_one_answer_and_an_unknown_one_says_to_look_first() -> None:
+    desk = text(WEB / "pages" / "desk.js")
+    assert desk.count("/reply-now") == 1
+    assert "failure.unknown" in desk and '"answer.unknown"' in desk
+    for lang, word in (("en", "platform"), ("ar", "المنصة")):
+        assert word in words(lang)["answer.unknown"]
+
+
+def test_no_answer_box_while_one_is_on_its_way() -> None:
+    inbox = text(WEB / "pages" / "inbox.js")
+    assert '"outcome_unknown"' in inbox and "blocked ? null" in inbox
+
+
+def test_a_private_row_shows_no_words() -> None:
+    inbox = text(WEB / "pages" / "inbox.js")
+    assert 'if (item.private) return h("p", { class: "muted" }, t("inbox.private_message"));' in inbox
+
+
+def test_a_cost_that_is_not_known_is_said_so() -> None:
+    numbers = text(WEB / "pages" / "numbers.js")
+    assert '"numbers.cost_unknown"' in numbers and '"numbers.unknown"' in numbers
+    assert "cost_unknown_calls" in numbers
+
+
+def test_home_draws_no_card_with_nothing_in_it() -> None:
+    assert "(lines.length\n  ? card(" in text(WEB / "pages" / "home.js")

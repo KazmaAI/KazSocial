@@ -1,6 +1,6 @@
 #!/bin/sh
-# Back up the database: a custom-format dump, its checksums, and the erasure list of the same
-# moment, in a new folder. Uploaded files (the object store) are not in it.
+# Back up the database and the uploaded files, both encrypted with the backup key, with their
+# checksums and the erasure list of the same moment, in a new folder.
 #
 #   deploy/backup/backup.sh [folder]
 #
@@ -9,6 +9,7 @@
 set -eu
 . "$(dirname "$0")/common.sh"
 
+need_backup_key
 root=${1:-$compose/backups}
 mkdir -p "$root"
 root=$(cd "$root" && pwd)
@@ -16,13 +17,16 @@ out="$root/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir "$out"
 started=$(date -u +%s)
 echo "$started" > "$out/taken_at"
-dc exec -T postgres sh -c 'exec pg_dump -U postgres --format=custom "$POSTGRES_DB"' \
-    > "$out/database.dump.part"
-[ -s "$out/database.dump.part" ] || fail "the dump is empty" "ملف النسخة فارغ"
-mv "$out/database.dump.part" "$out/database.dump"
+# A failure on the left of a pipe is not seen by "set -e": it is marked in a file.
+{ dc exec -T postgres sh -c 'exec pg_dump -U postgres --format=custom "$POSTGRES_DB"' \
+    || touch "$out/failed"; } | seal "$out/database.dump.enc"
+[ ! -e "$out/failed" ] || fail "the dump failed" "فشل نسخ قاعدة البيانات"
+{ files_run 'cd /var/lib/kazsocial; mkdir -p objects; exec tar -cf - objects' \
+    || touch "$out/failed"; } | seal "$out/files.tar.enc"
+[ ! -e "$out/failed" ] || fail "the files could not be copied" "تعذّر نسخ الملفات"
 sh "$here/erasures.sh" "$out/erasures"
-(cd "$out" && sha256sum database.dump taken_at > SHA256SUMS)
-size=$(wc -c < "$out/database.dump" | tr -d ' ')
+(cd "$out" && sha256sum database.dump.enc files.tar.enc taken_at > SHA256SUMS)
+size=$(wc -c < "$out/database.dump.enc" | tr -d ' ')
 checksum=$(cut -d ' ' -f 1 "$out/SHA256SUMS" | head -n 1)
 
 echo "insert into backup_runs (id, tenant_id, kind, status, started_at, finished_at, size_bytes,
@@ -32,5 +36,4 @@ echo "insert into backup_runs (id, tenant_id, kind, status, started_at, finished
     | pg "" -v started="$started" -v size="$size" -v target="$out" -v checksum="$checksum" -f -
 
 echo "Backup written to $out"
-echo "Uploaded files are not included. الملفات المرفوعة غير مشمولة في هذه النسخة."
 key_notice

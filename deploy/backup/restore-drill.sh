@@ -21,7 +21,8 @@ finish() {
 }
 trap finish EXIT
 
-sh "$here/restore.sh" "$backup" "$erasures" "$db"
+# The drill leaves the uploaded files in use alone; check.sh has read the backed-up ones.
+KAZSOCIAL_FILES=skip sh "$here/restore.sh" "$backup" "$erasures" "$db"
 applied=$(pg "$db" -At -c "select count(*) from schema_migrations")
 [ "$applied" -gt 0 ] || fail "no migration is recorded" "لا يوجد سجل ترحيلات"
 organisations=$(pg "$db" -At -c "select count(*) from tenants")

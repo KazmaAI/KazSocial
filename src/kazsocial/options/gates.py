@@ -1849,7 +1849,7 @@ def _signed_webhook_problems(
     url = str(found.get("url") or "")
 
     from kazsocial.modules.conversations.ports import verifying_with
-    from kazsocial.modules.security.ports import addressed_as
+    from kazsocial.modules.security.ports import addressed_as, keys_as
 
     def call(
         body: bytes, secret: str, headers: dict, *, stale: bool = False, at: str = url,
@@ -1858,7 +1858,8 @@ def _signed_webhook_problems(
         # argument for a staff channel, webhook_secret for a network. Never the
         # setting.
         _prepare_webhook(method, when, stale=stale)
-        with verifying_with(secret), addressed_as(at):
+        keys = str(found.get("keys") or "")
+        with verifying_with(secret), addressed_as(at), keys_as(keys):
             return _invoke(loop, method, {
                 "headers": headers, "body": body, "secret": secret, "query": {},
             })

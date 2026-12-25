@@ -61,7 +61,7 @@ Second version (the checked turn):
 ## The mark reaches the send (flows)
 
 - `conv_draft_versions.needs_person` and `person_reason` are written with the
-  version (conversations `0058`). The mark is never taken off a row.
+  version (conversations `0060`). The mark is never taken off a row.
 - The governor reads it from the stored row at the decision and at every
   recheck. Only a person's vote for exactly that version lets it leave. A
   version that cannot be read permits nothing and ends nothing.
@@ -116,21 +116,93 @@ person and the card says why.
 | `read_conversation` | `ReadConversationTool` | `store` (conversations) |
 | `hand_to_person` | `EscalateTool` | none |
 
-### The first tool policies
+### Tool policies
 
-A tool with no policy is denied. Applying a profile must write these three rows
-in `tool_policies` for the organisation, with no default in code:
+`governor.tool_policies.postgres` is wired. No row means the tool is denied.
 
-| tool | tier | decision |
+- Applying a profile writes `tool.knowledge_search`, `tool.memory_recall` and
+  `tool.read` as `safe` / `allow` (governor `0037`). It writes nothing over a
+  row the organisation has, so it never loosens a stricter choice.
+- Rows carry the option id, because `ToolPolicyService` accepts only a declared
+  tool. The agent matches a built-in tool by its name or its option id, and an
+  MCP tool by its name only. `ToolPolicyService` still refuses an MCP tool's
+  name, so an MCP tool cannot be allowed through it.
+- A save carries the version that was read (0 for a new row). A change over
+  someone else's is refused. Only the system, or a member with
+  `tool_policy.manage`, writes. Every write and removal is audited.
+- `danger` with `allow` is refused. The runtime asks a person for a dangerous
+  tool whatever a row says.
+- There is one row for a tool in a workspace, whatever its account (the
+  existing unique index).
+- The web API's generic `tool-policies` resource writes the table directly. It
+  raises the version by the trigger, but checks no tool id and writes its own
+  audit only.
+- A profile applied before `0037` wrote no rows. Nothing is released, so there
+  is no backfill: apply the profile again, or add the rows.
+
+The composition passes `PostgresToolPolicyStore({"database": database})` to
+`ToolRegistry`, `MemoryConsent(database)` as `consent`, and a language service
+with `ScriptLanguageDetector` or a better detector.
+
+## When a draft is marked
+
+For a plain question, in Arabic or English, whose answer is in the documents,
+with the full runtime (not the plain path the composition builds today):
+
+| Reason | In a healthy installation | What makes it go away |
 | --- | --- | --- |
-| `search_knowledge` | `safe` | `allow` |
-| `recall_person` | `safe` | `allow` |
-| `read_conversation` | `safe` | `allow` |
+| `unchecked` | always, today | the composition passes `AgentRuntime` |
+| `screen` | not raised | `InjectionScreen` with `HeuristicInjectionDetector` |
+| `language` | not raised | a language service with `ScriptLanguageDetector` |
+| `wrong_language` | not raised | the draft is in the reply language |
+| `voice`, `subjects` | not raised | pass `behaviour` and `subjects`; the run has an account |
+| `knowledge` | not raised | pass `knowledge` |
+| `claims_unchecked`, `claims_unsupported` | not raised | the judging model says yes and names the document |
+| `internal_quoted` | raised if the draft repeats six words of an internal document | publish the document as `public`; `internal` is the default |
+| `review_missing`, `review` | not raised | pass `reviewer`; it approves |
+| `moderation_missing` | not raised | pass `moderation` |
+| `moderation`, no moderation model | not raised with no policy rules; raised for a rule that needs a model | add a model, or choose no such rule |
+| `moderation`, with a model | raised only when a rule says so or a check gives no answer | |
+| `tools`, `tool_failed` | not raised | the policy store answers |
+| `tool_approval` | raised when the model calls a tool set to `ask` | set it to `allow`, unless it is dangerous |
+| `memory`, no memory consent | not raised: memory is not read | |
+| `memory`, with consent | raised if a recall channel fails, so also with no embedding model | set an embedding route, or pass no `memory` and accept `memory` |
+| `prompt`, `message_cut`, `context_dropped`, `length` | not raised for a short message | |
+| `handoff`, `model_asks`, `subject_*`, `injection`, `instructions_quoted`, `edited` | only for what they say | |
 
-Nothing writes them yet, and `governor.tool_policies.postgres` is a stub: every
-method raises `NotWired`. With that stub the runtime offers no tools and marks
-every draft. The store's read and the profile's three rows are needed before an
-automatic flow can send without a person.
+An organisation that chose no memory consent is not marked. A part the
+composition does not pass still marks: nobody chose that.
+
+Repaired here, because each marked every healthy draft: no tool policy could be
+stored; no language detector worked, so a message with no language from the
+network marked; no consent object existed for `memory`.
+
+Two limits that mark more than they should. A claim in Arabic that names
+something the documents write in Latin letters only is not supported, and the
+reverse. Recall without an embedding model is called partial.
+
+## What code checks besides the models
+
+- A mail address, link or domain in a draft must be in the knowledge, the
+  organisation's own instructions or a knowledge search of the run, or the
+  draft is `claims_unsupported`. A sentence with no space after its full stop
+  can read as a domain.
+- A draft in the other language waits for a person, unless the persona mirrors
+  the asker and the message holds both languages or is in the draft's.
+- A draft that repeats six words of the agent's own instructions waits.
+- An insult repeated is seen only by the reviewer and the content checks. No
+  code knows what an insult is.
+- The script detector reads any Latin script as English.
+
+## A member's correction as an approved answer
+
+Nothing offers this. `ApprovedAnswerService.propose` and `approve` exist, and
+the API has `POST knowledge/approved-answers` and `.../approve`, but no
+approval card, desk or web page takes a corrected draft there. Missing: an
+action a person chooses on an edited approval ("keep as an approved answer"),
+which takes the question that was asked and the corrected words in both
+languages, strips what is about the one person, proposes a draft answer, and
+leaves approval to someone with the right. Nothing was built.
 
 ## Still open
 

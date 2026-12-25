@@ -278,6 +278,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Ask for approval', 'طلب الاعتماد'),
         'py:kazsocial.modules.governor.services.service:ApprovalService.request',
+        status=Status.WIRED,
     ),
     Option(
         'approvals.approvers',
@@ -559,6 +560,7 @@ OPTIONS: tuple[Option, ...] = (
         B('Tool policies in Postgres', 'سياسات الأدوات في Postgres'),
         'py:kazsocial.modules.governor.adapters.tool_policies:PostgresToolPolicyStore',
         notes="tool_policies (and MCP server connections), through the platform's DatabasePort.",
+        status=Status.WIRED,
     ),
     Option('governor.data.tool_policies', _M, B('Tool policies', 'سياسات الأدوات'), 'table:tool_policies'),
     Option(

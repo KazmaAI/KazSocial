@@ -2,8 +2,8 @@
 
 import { request } from "../api.js";
 import { h, link } from "../dom.js";
-import { t } from "../i18n.js";
-import { button, card, form, heading, notice } from "../parts.js";
+import { language, t } from "../i18n.js";
+import { button, card, form, heading, loaded, notice } from "../parts.js";
 import { keepOrganisations, organisations, state } from "../state.js";
 
 const INVITATION = "/accept-invitation";
@@ -162,24 +162,31 @@ export function acceptInvitation() {
   return box;
 }
 
-export function chooseOrganisation() {
-  const ids = organisations();
-  const box = card(heading(t("page.organisations")));
-  if (!ids.length) {
-    box.append(h("p", null, t("organisations.none")));
-    return box;
+// The organisations by name; before one is chosen the server may give only their ids.
+async function named() {
+  try {
+    const { data } = await request("GET", "/v1/me/organisations", { quiet: true });
+    return data.items.map((one) => [one.id,
+      (language() === "ar" ? one.name_ar || one.name : one.name || one.name_ar) || ""]);
+  } catch (failure) {
+    return organisations().map((id) => [id, ""]);
   }
-  box.append(h("p", null, t("organisations.body")), h("ul", { class: "stack" },
-    ids.map((id, index) => h("li", null, form({
-      label: t("organisations.open", { number: index + 1, end: id.slice(-6) }),
-      fields: [],
-      submit: async () => {
-        await request("POST", "/v1/auth/switch-organisation", {
-          body: { organisation_id: id },
-        });
-        await state.signedIn();
-        state.go("/");
-      },
-    })))));
-  return box;
+}
+
+export function chooseOrganisation() {
+  return card(heading(t("page.organisations")), loaded(named, (found) => {
+    if (!found.length) return h("p", null, t("organisations.none"));
+    return [h("p", null, t("organisations.body")), h("ul", { class: "stack" },
+      found.map(([id, called], index) => h("li", null, form({
+        label: called || t("organisations.open", { number: index + 1, end: id.slice(-6) }),
+        fields: [],
+        submit: async () => {
+          await request("POST", "/v1/auth/switch-organisation", {
+            body: { organisation_id: id },
+          });
+          await state.signedIn();
+          state.go("/");
+        },
+      }))))];
+  }));
 }

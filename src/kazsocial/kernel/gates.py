@@ -946,6 +946,13 @@ def legacy_upward_reference_problems(files: Sequence[tuple[str, str]],
     return sorted(out)
 
 
+def primary_key_problems(bodies: dict[str, str]) -> list[str]:
+    """Tables a restore could not erase from: its erasure list names rows by primary key."""
+    return [f"{name}: no primary key, so a restore cannot erase from it"
+            for name, body in sorted(bodies.items())
+            if not re.search(r"\bprimary\s+key\b", body.lower())]
+
+
 def table_problems(modules: Sequence[ModuleInfo], legacy_tables: frozenset[str]) -> list[str]:
     """Each module's tables carry its prefix and row security, and reference only downwards."""
     by_id = {m.id: m for m in modules}
