@@ -5,12 +5,24 @@ import { h } from "../dom.js";
 import { t } from "../i18n.js";
 import { badge, card, form, heading, name, notice } from "../parts.js";
 import {
-  act, choice, choices, facts, offered, records, row, section, shortId,
+  act, choice, choices, edit, facts, offered, records, removeRead, row, section, shortId,
 } from "./more.js";
 
 const ROLES = ["drafting", "replying", "classification", "embeddings", "reranking", "moderation",
   "translation", "vision", "speech_to_text", "text_to_speech", "image_generation", "summarisation",
   "extraction", "reviewing", "judging", "agent", "ocr"];
+
+// The services that can be added, by what they are declared as in the catalogue.
+const SERVICES = [
+  "model.provider.openai_compatible.complete", "model.provider.openai_compatible.embed",
+  "model.provider.anthropic.complete", "model.provider.google_gemini.complete",
+  "model.provider.google_gemini.embed", "model.provider.ollama",
+];
+const KINDS = ["hosted", "self_hosted", "in_process"];
+const PERIODS = ["day", "week", "month"];
+const AT_LIMIT = ["warn", "fallback_cheaper", "stop"];
+
+const first = (all, current) => [current, ...all.filter((v) => v !== current)];
 
 // The providers read last, so that a route can say which one it uses.
 let known = [];
@@ -48,7 +60,7 @@ function provider(p, reload) {
     row(h("h3", null, name(p.name)),
       badge(p.enabled ? t("models.on") : t("models.off"), p.enabled ? "good" : "warning"),
       badge(p.has_key ? t("models.has_key") : t("models.no_key"), p.has_key ? "good" : "warning")),
-    facts([[t("models.kind"), name(p.kind)], [t("models.address"), p.base_url ? name(p.base_url) : ""],
+    facts([[t("models.kind"), choice("models.kind_of", p.kind)], [t("models.address"), p.base_url ? name(p.base_url) : ""],
       [t("models.region"), p.region ? name(p.region) : ""]]),
     result,
     row(
@@ -60,25 +72,60 @@ function provider(p, reload) {
           result.textContent = t("models.answered", { model: data.model });
         },
       }),
+      offered("PATCH /v1/models/providers/{id}") && changeProvider(p, reload),
       offered("DELETE /v1/models/providers/{id}") && act(t("models.remove"), {
         danger: true, body: t("models.remove_body"),
-        run: () => request("DELETE", `/v1/models/providers/${p.id}`), done: reload,
+        fields: [{ name: "confirm", label: t("models.also_stop"), type: "checkbox",
+          required: false }],
+        run: async ({ confirm }) => {
+          if (!confirm) return removeRead(`/v1/models/providers/${p.id}`);
+          const { etag } = await request("GET", `/v1/models/providers/${p.id}`);
+          return request("DELETE", `/v1/models/providers/${p.id}?confirm=true`, { ifMatch: etag });
+        },
+        done: reload,
       })),
   ];
+}
+
+// A key typed here replaces the old one; left empty, the old one stays.
+function changeProvider(p, reload) {
+  return edit(t("more.change"), `/v1/models/providers/${p.id}`, {
+    fields: (current) => [
+      { name: "name", label: t("models.name"), value: current.name, maxlength: 200 },
+      { name: "base_url", label: t("models.address"), dir: "ltr", required: false,
+        value: current.base_url || "", maxlength: 500 },
+      { name: "enabled", label: t("models.use_it"), type: "select",
+        options: first([true, false], current.enabled).map((v) =>
+          [String(v), t(v ? "more.yes" : "more.no")]) },
+      { name: "api_key", label: t("models.key"), type: "password", required: false,
+        hint: t("models.key_hint"), maxlength: 4096, dir: "ltr" },
+    ],
+    body: (values) => ({
+      name: values.name, enabled: values.enabled === "true",
+      ...(values.base_url ? { base_url: values.base_url } : {}),
+      ...(values.api_key ? { key: values.api_key } : {}),
+    }),
+    done: reload,
+  });
 }
 
 function addProvider(done) {
   return card(h("h3", null, t("models.add")), form({
     label: t("models.add"),
     fields: [
-      { name: "name", label: t("models.name"), maxlength: 100 },
-      { name: "kind", label: t("models.kind"), dir: "ltr", maxlength: 60 },
+      { name: "option_id", label: t("models.service"), type: "select",
+        options: choices("models.service_of", SERVICES) },
+      { name: "name", label: t("models.name"), maxlength: 200 },
+      { name: "kind", label: t("models.kind"), type: "select",
+        options: choices("models.kind_of", KINDS) },
       { name: "base_url", label: t("models.address"), dir: "ltr", required: false, maxlength: 500 },
       { name: "api_key", label: t("models.key"), type: "password", hint: t("models.key_hint"),
-        maxlength: 4096, dir: "ltr" },
+        required: false, maxlength: 4096, dir: "ltr" },
     ],
-    submit: async (values) => {
-      await request("POST", "/v1/models/providers", { body: values });
+    submit: async ({ api_key: key, base_url: address, ...values }) => {
+      await request("POST", "/v1/models/providers", { body: {
+        ...values, ...(address ? { base_url: address } : {}), ...(key ? { key } : {}),
+      } });
       notice(t("more.saved"), "good");
       done();
     },
@@ -91,9 +138,21 @@ function jobRoute(r, reload) {
     facts([[t("models.first"), name(`${providerName(r.primary.provider_id)} · ${r.primary.model}`)],
       [t("models.then"), (r.fallbacks || []).length
         ? name(r.fallbacks.map((f) => `${providerName(f.provider_id)} · ${f.model}`).join(", ")) : ""]]),
-    offered("DELETE /v1/models/routes/{id}") && row(act(t("models.remove"), {
+    row(offered("PATCH /v1/models/routes/{id}") && known.length
+      ? edit(t("more.change"), `/v1/models/routes/${r.id}`, {
+        fields: (current) => [
+          { name: "provider_id", label: t("models.provider"), type: "select",
+            options: first(known.map((p) => p.id), current.primary.provider_id)
+              .map((id) => [id, providerName(id)]) },
+          { name: "model", label: t("models.model"), value: current.primary.model, dir: "ltr",
+            maxlength: 200 },
+        ],
+        body: (values) => ({ primary: values }),
+        done: reload,
+      }) : null,
+    offered("DELETE /v1/models/routes/{id}") && act(t("models.remove"), {
       danger: true, body: t("models.remove_route"),
-      run: () => request("DELETE", `/v1/models/routes/${r.id}`), done: reload,
+      run: () => removeRead(`/v1/models/routes/${r.id}`), done: reload,
     })),
   ];
 }
@@ -124,31 +183,44 @@ function budget(b, reload) {
     facts([[t("models.job"), b.role ? choice("models.role", b.role) : t("models.all_jobs")],
       [t("models.at_limit"), choice("models.budget", b.action)],
       [t("models.warn_at"), `${b.warn_at_percent}%`]]),
-    offered("DELETE /v1/models/budgets/{id}") && row(act(t("models.remove"), {
+    row(offered("PATCH /v1/models/budgets/{id}") && edit(t("more.change"),
+      `/v1/models/budgets/${b.id}`, {
+        fields: (current) => limitFields(current),
+        body: limitBody,
+        done: reload,
+      }),
+    offered("DELETE /v1/models/budgets/{id}") && act(t("models.remove"), {
       danger: true, body: t("models.remove_limit"),
-      run: () => request("DELETE", `/v1/models/budgets/${b.id}`), done: reload,
+      run: () => removeRead(`/v1/models/budgets/${b.id}`), done: reload,
     })),
   ];
+}
+
+function limitFields(b = {}) {
+  return [
+    { name: "amount", label: t("models.amount"), dir: "ltr", maxlength: 12,
+      value: b.limit_micros ? String(b.limit_micros / 1e6) : "" },
+    { name: "currency", label: t("models.currency"), dir: "ltr", value: b.currency || "USD",
+      maxlength: 3 },
+    { name: "period", label: t("models.every"), type: "select",
+      options: choices("models.period", first(PERIODS, b.period || "month")) },
+    { name: "action", label: t("models.at_limit"), type: "select",
+      options: choices("models.budget", first(AT_LIMIT, b.action || "warn")) },
+  ];
+}
+
+function limitBody({ amount, ...rest }) {
+  const money = Number(amount);
+  if (!(money > 0)) throw new Error(t("models.bad_amount"));
+  return { ...rest, limit_micros: Math.round(money * 1e6) };
 }
 
 function addBudget(done) {
   return card(h("h3", null, t("models.add_limit")), form({
     label: t("models.add_limit"),
-    fields: [
-      { name: "amount", label: t("models.amount"), dir: "ltr", maxlength: 12 },
-      { name: "currency", label: t("models.currency"), dir: "ltr", value: "USD", maxlength: 3 },
-      { name: "period", label: t("models.every"), type: "select",
-        options: choices("models.period", ["daily", "monthly"]) },
-      { name: "action", label: t("models.at_limit"), type: "select",
-        options: choices("models.budget", ["warn", "stop"]) },
-    ],
+    fields: limitFields(),
     submit: async (values) => {
-      const amount = Number(values.amount);
-      if (!(amount > 0)) throw new Error(t("models.bad_amount"));
-      await request("POST", "/v1/models/budgets", { body: {
-        limit_micros: Math.round(amount * 1e6), currency: values.currency,
-        period: values.period, action: values.action,
-      } });
+      await request("POST", "/v1/models/budgets", { body: limitBody(values) });
       notice(t("more.saved"), "good");
       done();
     },

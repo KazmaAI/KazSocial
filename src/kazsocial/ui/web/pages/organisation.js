@@ -1,11 +1,12 @@
 // The people of the organisation, their roles, invitations, workspaces, settings and API keys.
 
 import { request } from "../api.js";
-import { h } from "../dom.js";
+import { h, link } from "../dom.js";
 import { language, t } from "../i18n.js";
 import { badge, card, date, form, heading, loaded, name, notice, secret } from "../parts.js";
 import {
-  act, both, choice, choices, edit, facts, offered, records, row, section, shortId, words,
+  act, both, choice, choices, edit, facts, offered, records, removeRead, row, section, shortId,
+  words,
 } from "./more.js";
 
 const ROLES = ["owner", "admin", "drafter", "reviewer", "publisher", "analyst", "auditor",
@@ -33,7 +34,71 @@ const titleOf = (role) => role.title?.[language()] || role.title?.en || role.key
 
 export function members() {
   return [heading(t("page.members")), h("p", null, t("org.members_intro")),
-    listed("org.people", "/v1/members", member, "org.no_members")];
+    listed("org.people", "/v1/members", member, "org.no_members"), ownRoles()];
+}
+
+// The rights a role can carry, named by the server in both languages.
+async function rights() {
+  return (await request("GET", "/v1/permissions")).data.items;
+}
+
+// One box for each right, ticked for those held. Returns [node, ticked()].
+function ticks(all, held) {
+  const boxes = all.map((right) => {
+    const input = h("input", { type: "checkbox", id: `right-${right.id}` });
+    input.checked = held.includes(right.id);
+    return [right.id, input, h("div", { class: "check" }, input,
+      h("label", { for: `right-${right.id}` }, both(right.name)))];
+  });
+  return [h("fieldset", { class: "stack" }, h("legend", null, t("org.rights")),
+    boxes.map(([, , node]) => node)),
+  () => boxes.filter(([, input]) => input.checked).map(([id]) => id)];
+}
+
+// The roles the organisation made itself. The built-in ones cannot be changed.
+function ownRoles() {
+  return section(t("org.own_roles"), "/v1/roles?limit=200", (data, reload) => {
+    const out = h("div", { class: "stack" });
+    const own = data.items.filter((role) => !role.builtin);
+    return [records(own, (role) => [h("h3", null, name(titleOf(role))),
+      row(h("button", { type: "button", onclick: () => roleForm(out, role, reload) },
+        t("more.change")),
+      act(t("org.delete_role"), {
+        body: t("org.delete_role_body"), danger: true,
+        run: () => removeRead(`/v1/roles/${role.id}`), done: reload,
+      }))], t("org.no_own_roles")),
+    h("button", { type: "button", onclick: () => roleForm(out, null, reload) },
+      t("org.new_role")), out];
+  });
+}
+
+// A new role, or one being changed, with the version that was read.
+function roleForm(box, role, done) {
+  box.replaceChildren(loaded(async () => {
+    const found = role ? await request("GET", `/v1/roles/${role.id}`) : null;
+    return { all: await rights(), current: found?.data, etag: found?.etag };
+  }, ({ all, current, etag }) => {
+    const [list, ticked] = ticks(all, current?.permissions || []);
+    return form({
+      label: t("more.save"),
+      fields: [
+        ...(current ? [] : [{ name: "key", label: t("org.role_key"), dir: "ltr",
+          maxlength: 60 }]),
+        { name: "title_en", label: t("org.name_en"), dir: "ltr", maxlength: 100,
+          value: current?.title?.en },
+        { name: "title_ar", label: t("org.name_ar"), dir: "rtl", maxlength: 100,
+          value: current?.title?.ar },
+      ],
+      extra: list,
+      submit: async (values) => {
+        const body = { ...values, permissions: ticked() };
+        if (current) await request("PATCH", `/v1/roles/${current.id}`, { body, ifMatch: etag });
+        else await request("POST", "/v1/roles", { body });
+        notice(t("more.saved"), "good");
+        done();
+      },
+    });
+  }));
 }
 
 function member(m, reload) {
@@ -147,7 +212,7 @@ function workspace(w, reload) {
   return [
     row(h("h3", null, both({ en: w.name, ar: w.name_ar })),
       badge(choice("org.space", w.status), active ? "good" : "warning")),
-    row(active
+    row(changeWorkspace(w, reload), active
       ? act(t("org.archive"), {
         body: t("org.archive_body"), danger: true,
         run: () => request("POST", `/v1/workspaces/${w.id}/archive`), done: reload,
@@ -157,6 +222,23 @@ function workspace(w, reload) {
         run: () => request("POST", `/v1/workspaces/${w.id}/restore`), done: reload,
       })),
   ];
+}
+
+function changeWorkspace(w, reload) {
+  return edit(t("more.change"), `/v1/workspaces/${w.id}`, {
+    fields: (current) => [
+      { name: "name", label: t("org.name_en"), value: current.name, dir: "ltr", maxlength: 200 },
+      { name: "name_ar", label: t("org.name_ar"), value: current.name_ar, dir: "rtl",
+        required: false, maxlength: 200 },
+      { name: "default_locale", label: t("org.language"), type: "select",
+        options: current.default_locale === "ar" ? [["ar", "العربية"], ["en", "English"]]
+          : [["en", "English"], ["ar", "العربية"]] },
+      { name: "timezone", label: t("org.timezone"), value: current.timezone, dir: "ltr",
+        maxlength: 64 },
+    ],
+    body: (values) => values,
+    done: reload,
+  });
 }
 
 function addWorkspace(done) {
@@ -183,6 +265,33 @@ function typed(text) {
 
 const shown = (value) => (typeof value === "string" ? value : JSON.stringify(value));
 
+// The installation's own settings are listed only when the organisation holds a value.
+const INSTALL = /^(runtime|storage)\./;
+
+function fieldOf(setting, value) {
+  const label = setting.name[language()] || setting.name.en;
+  if (setting.choices?.length) {
+    const ordered = [...setting.choices].sort((a, b) => Number(b === value) - Number(a === value));
+    return { name: "value", label, type: "select", options: choices("org.choice", ordered) };
+  }
+  return { name: "value", label, value: value === undefined ? "" : shown(value), maxlength: 2000,
+    type: setting.type === "integer" ? "number" : setting.type === "email" ? "email" : "text",
+    dir: "ltr" };
+}
+
+function settingCard(setting, data, reload) {
+  const value = data[setting.id];
+  return card(h("h3", null, both(setting.name)), h("p", { class: "muted" }, both(setting.about)),
+    h("p", null, value === undefined ? t("org.not_set")
+      : name(setting.choices?.length ? choice("org.choice", value) : shown(value))),
+    row(edit(t("org.change"), "/v1/settings", {
+      fields: (current) => [fieldOf(setting, current[setting.id])],
+      body: (values) => ({ [setting.id]: setting.type === "integer"
+        ? Number(values.value) : typed(values.value) }),
+      done: reload,
+    })));
+}
+
 export function settings() {
   const box = h("div", { class: "stack" });
   const draw = () => box.replaceChildren(
@@ -198,20 +307,14 @@ export function settings() {
         body: (values) => values,
         done: draw,
       }))]),
-    section(t("org.values"), "/v1/settings", (data) => {
-      const keys = Object.keys(data).sort();
-      if (!keys.length) return h("p", { class: "muted" }, t("org.no_settings"));
-      return keys.map((key) => card(
-        facts([[key, name(shown(data[key]))]]),
-        row(edit(t("org.change"), "/v1/settings", {
-          fields: (current) => [{ name: "value", label: key, value: shown(current[key]),
-            maxlength: 2000 }],
-          body: (values) => ({ [key]: typed(values.value) }),
-          done: draw,
-        }))));
+    section(t("org.values"), "/v1/settings/definitions", async ({ items }) => {
+      const data = (await request("GET", "/v1/settings")).data;
+      return items.filter((s) => !INSTALL.test(s.id) || data[s.id] !== undefined)
+        .map((setting) => settingCard(setting, data, draw));
     }));
   draw();
-  return [heading(t("page.settings")), h("p", null, t("org.settings_intro")), box];
+  return [heading(t("page.settings")), h("p", null, t("org.settings_intro")),
+    h("p", null, link("/onboarding", t("setup.again"))), box];
 }
 
 export function apiKeys() {

@@ -19,7 +19,7 @@ export function voice() {
   return [heading(t("page.voice")), h("p", null, t("voice.intro")),
     group("voice.personas", "/v1/personas", persona, personaForm),
     group("voice.stances", "/v1/stances", stance, stanceForm),
-    group("voice.words", "/v1/brand-voices", brandVoice),
+    group("voice.words", "/v1/brand-voices", brandVoice, brandForm),
     group("voice.days", "/v1/blackout-periods", day, dayForm)];
 }
 
@@ -136,8 +136,21 @@ function brandVoice(v, reload) {
         preferred_words: words(values.preferred_words),
       }),
       done: reload,
-    }))];
+    }), removal(`/v1/brand-voices/${v.id}`, reload))];
 }
+
+const brandForm = (done) => adding("voice.add_words", [
+  { name: "name", label: t("voice.name"), maxlength: 200 },
+  { name: "guide_en", label: t("voice.guide_en"), type: "textarea", dir: "ltr", maxlength: 4000 },
+  { name: "guide_ar", label: t("voice.guide_ar"), type: "textarea", dir: "rtl", maxlength: 4000 },
+  { name: "avoided_words", label: t("voice.never"), type: "textarea", required: false,
+    maxlength: 4000 },
+  { name: "preferred_words", label: t("voice.prefers"), type: "textarea", required: false,
+    maxlength: 4000 },
+], "/v1/brand-voices", (v) => ({
+  name: v.name, guidelines: { en: v.guide_en, ar: v.guide_ar },
+  avoided_words: words(v.avoided_words), preferred_words: words(v.preferred_words),
+}), done);
 
 function day(d, reload) {
   return [h("h3", null, choice("voice.why", d.reason)),

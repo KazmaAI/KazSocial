@@ -18,6 +18,7 @@ export const state = {
   // Set by app.js.
   go: () => {},
   redraw: () => {},
+  menuChanged: () => {},
   signOut: async () => {},
   signedIn: async () => {},
 };

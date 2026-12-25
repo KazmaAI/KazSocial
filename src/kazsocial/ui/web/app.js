@@ -12,6 +12,8 @@ const THEME_KEY = "kazsocial.theme";
 const root = document.getElementById("app");
 // Whether each menu entry answered for this person: asked once a session.
 const allowed = new Map();
+// Whether this person was taken to the first-use page: once a session, while it is shown.
+let welcomed = false;
 
 function match(path) {
   for (const route of ROUTES) {
@@ -34,7 +36,7 @@ function may(route) {
   if (!route.probe) return Promise.resolve(true);
   if (!allowed.has(route.path)) {
     allowed.set(route.path, request("GET", route.probe, { quiet: true }).then(
-      () => true, () => false));
+      async () => !(route.gone && await route.gone()), () => false));
   }
   return allowed.get(route.path);
 }
@@ -103,7 +105,15 @@ function draw(moved) {
     inside ? h("div", { class: "shell" }, nav, main) : h("div", { class: "signed-out" }, main));
   document.title = `${t(route.title)} · ${t("app.name")}`;
   if (moved) (main.querySelector("h1") || main).focus();
+  if (inside && path === "/" && !welcomed) welcome();
   return undefined;
+}
+
+// After signing in, an organisation that is not set up yet starts at the first-use page.
+async function welcome() {
+  welcomed = true;
+  const first = ROUTES.find((route) => route.path === "/onboarding");
+  if (await may(first) && location.pathname === "/") replace("/onboarding");
 }
 
 function go(path) {
@@ -169,6 +179,7 @@ function forget() {
   state.challenge = null;
   state.tokens = {};
   state.holding = false;
+  welcomed = false;
   allowed.clear();
   keepOrganisations([]);
 }
@@ -210,6 +221,7 @@ async function start() {
   }
   Object.assign(state, {
     go, redraw: () => draw(false), signedIn: refreshSession, signOut,
+    menuChanged: () => allowed.clear(),
   });
   onLostSession(lost);
   document.body.append(h("div", {

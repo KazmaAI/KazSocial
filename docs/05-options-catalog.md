@@ -31,7 +31,7 @@ calling it raises `NotWired`.
 | audit | 22 | 10 | 12 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
-| ui | 191 | 27 | 164 |
+| ui | 191 | 28 | 163 |
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 87 | 4 | 83 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 22 | 583 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2823** | **656** | **2167** |
+| **all** | **2823** | **657** | **2166** |
 
 ## core
 
@@ -1602,7 +1602,7 @@ calling it raises `NotWired`.
 | `ui.page.notification_rules` | Notification rules | قواعد الإشعارات | stub | `py:kazsocial.ui.pages:Pages.notification_rules` |
 | `ui.page.oauth_apps` | Connected apps | التطبيقات المرتبطة | stub | `py:kazsocial.ui.pages:Pages.oauth_apps` |
 | `ui.page.oauth_consent` | Allow an app | السماح لتطبيق | stub | `py:kazsocial.ui.pages:Pages.oauth_consent` |
-| `ui.page.onboarding` | Getting started | البدء | stub | `py:kazsocial.ui.pages:Pages.onboarding` |
+| `ui.page.onboarding` | Getting started | البدء | wired | `py:kazsocial.ui.pages:Pages.onboarding` |
 | `ui.page.operator_health` | Install health | سلامة المنصّة | stub | `py:kazsocial.ui.pages:Pages.operator_health` |
 | `ui.page.operator_plans` | Plans | الباقات | stub | `py:kazsocial.ui.pages:Pages.operator_plans` |
 | `ui.page.operator_tenants` | Organisations of the install | جهات المنصّة | stub | `py:kazsocial.ui.pages:Pages.operator_tenants` |
