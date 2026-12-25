@@ -46,7 +46,7 @@ from kazsocial.kernel.ids import MemberId, WorkspaceId
 from kazsocial.modules.effects.ports import EffectRecord
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.kernel.permit import Permit
-from kazsocial.kernel.base import Port, pure, tenantless
+from kazsocial.kernel.base import Port, contract, pure, tenantless
 from kazsocial.kernel.text import fold
 from kazsocial.modules.effects.ports import EffectId
 
@@ -1756,6 +1756,7 @@ class NetworkPort(Port):
         """What the network and the account's plan allow. No outside call."""
 
     @pure
+    @contract
     async def text_length(self, ctx: Context, text: str) -> int:
         """How long *text* is, in the same units as ``max_text_length``.
 
