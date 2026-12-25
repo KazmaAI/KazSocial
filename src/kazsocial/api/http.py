@@ -272,6 +272,7 @@ class Application:
             for route in sorted(ROUTES, key=lambda r: (r.path.count("{"), r.path))
         ]
         self._tasks: set[asyncio.Task] = set()
+        self._told_proxy = False
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] == "lifespan":
@@ -380,6 +381,12 @@ class Application:
         peer = (scope.get("client") or ("", 0))[0]
         proxies = self.deps.trusted_proxies
         if peer not in proxies:
+            if "x-forwarded-for" in headers and not self._told_proxy:
+                self._told_proxy = True
+                logger.warning(
+                    "A proxy not named in web.trusted_proxies is forwarding requests: all its "
+                    "callers share one rate limit. وكيل غير مسمى في web.trusted_proxies: "
+                    "يتشارك كل المتصلين عبره حدا واحدا.")
             return peer
         for item in reversed(headers.get("x-forwarded-for", "").split(",")):
             item = item.strip()

@@ -8,6 +8,8 @@ Nothing in it has been run yet: no test or installation was made while it was wr
 ## What you need
 
 - A machine with Docker Compose, and a domain name with a TLS proxy that forwards to port 8080.
+  Put the proxy's address, as KazSocial sees it, in `web.trusted_proxies`. Without it every caller
+  shares one address, so one person's wrong passwords can stop everyone from signing in.
   Telegram and Meta deliver to your server, so it must be reachable over https.
 - A Telegram bot token from BotFather.
 - A Meta app with Instagram messaging, and the professional account it serves.
