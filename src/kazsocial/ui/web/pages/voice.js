@@ -1,0 +1,158 @@
+// How the account speaks: its persona, its views on subjects, words and special days.
+
+import { request } from "../api.js";
+import { h } from "../dom.js";
+import { language, t } from "../i18n.js";
+import { card, date, form, heading, name, notice, said } from "../parts.js";
+import {
+  act, both, choice, choices, edit, facts, records, row, section, words,
+} from "./more.js";
+
+const LANGUAGES = [["ar", "العربية"], ["en", "English"]];
+const FORMALITY = ["formal", "neutral", "friendly"];
+const REPLY = ["match_asker", "account_default", "english", "arabic", "both"];
+const DIALECT = ["always_msa", "light_gulf", "mirror_asker"];
+const DISCLOSURE = ["state", "guide_only", "decline"];
+const REASONS = ["national_mourning", "sensitive_date", "election_silence", "crisis", "custom"];
+
+export function voice() {
+  return [heading(t("page.voice")), h("p", null, t("voice.intro")),
+    group("voice.personas", "/v1/personas", persona, personaForm),
+    group("voice.stances", "/v1/stances", stance, stanceForm),
+    group("voice.words", "/v1/brand-voices", brandVoice),
+    group("voice.days", "/v1/blackout-periods", day, dayForm)];
+}
+
+function group(title, path, draw, add) {
+  const box = h("div", { class: "stack" });
+  const redraw = () => box.replaceChildren(section(t(title), path, (data) => [
+    records(data.items.filter((item) => !item.archived), (item) => draw(item, redraw),
+      t("voice.none")),
+    add && add(redraw)]));
+  redraw();
+  return box;
+}
+
+const removal = (path, reload) => act(t("voice.remove"), {
+  body: t("voice.remove_body"), danger: true,
+  run: () => request("DELETE", path), done: reload,
+});
+
+function adding(title, fields, path, body, done) {
+  return card(h("h3", null, t(title)), form({
+    label: t(title), fields,
+    submit: async (values) => {
+      await request("POST", path, { body: body(values) });
+      notice(t("more.saved"), "good");
+      done();
+    },
+  }));
+}
+
+function personaFields(p = {}) {
+  const list = (field, label, prefix, values) => ({
+    name: field, label: t(label), type: "select",
+    options: ordered(choices(prefix, values), p[field]),
+  });
+  return [
+    { name: "name", label: t("voice.name"), value: p.name, maxlength: 200 },
+    { name: "about_en", label: t("voice.about_en"), type: "textarea", dir: "ltr",
+      value: p.description?.en, required: false, maxlength: 2000 },
+    { name: "about_ar", label: t("voice.about_ar"), type: "textarea", dir: "rtl",
+      value: p.description?.ar, required: false, maxlength: 2000 },
+    { name: "default_language", label: t("voice.language"), type: "select",
+      options: ordered(LANGUAGES, p.default_language) },
+    list("reply_language", "voice.reply_in", "voice.reply", REPLY),
+    list("dialect_reply", "voice.arabic", "voice.dialect", DIALECT),
+    list("formality", "voice.tone", "voice.formality", FORMALITY),
+  ];
+}
+
+// The current value first, so that the list opens on it.
+function ordered(options, current) {
+  return [...options].sort((a, b) => Number(b[0] === current) - Number(a[0] === current));
+}
+
+const personaBody = ({ about_en: en, about_ar: ar, ...rest }) =>
+  ({ ...rest, description: { en, ar } });
+
+function persona(p, reload) {
+  return [h("h3", null, name(p.name)),
+    facts([[t("voice.about"), both(p.description)],
+      [t("voice.reply_in"), choice("voice.reply", p.reply_language)],
+      [t("voice.arabic"), choice("voice.dialect", p.dialect_reply)],
+      [t("voice.tone"), choice("voice.formality", p.formality)]]),
+    row(edit(t("voice.change"), `/v1/personas/${p.id}`,
+      { fields: personaFields, body: personaBody, done: reload }),
+    removal(`/v1/personas/${p.id}`, reload))];
+}
+
+const personaForm = (done) =>
+  adding("voice.add_persona", personaFields(), "/v1/personas", personaBody, done);
+
+function stanceFields(s = {}) {
+  return [
+    { name: "subject", label: t("voice.subject"), value: s.subject, maxlength: 200 },
+    { name: "terms", label: t("voice.terms"), value: (s.terms || []).join(", "),
+      hint: t("voice.terms_hint"), maxlength: 1000 },
+    { name: "view_en", label: t("voice.view_en"), type: "textarea", dir: "ltr",
+      value: s.view?.en, required: false, maxlength: 2000 },
+    { name: "view_ar", label: t("voice.view_ar"), type: "textarea", dir: "rtl",
+      value: s.view?.ar, required: false, maxlength: 2000 },
+    { name: "disclosure", label: t("voice.may_say"), type: "select",
+      options: ordered(choices("voice.disclosure", DISCLOSURE), s.disclosure) },
+  ];
+}
+
+const stanceBody = ({ view_en: en, view_ar: ar, terms, ...rest }) =>
+  ({ ...rest, terms: words(terms), view: { en, ar } });
+
+function stance(s, reload) {
+  return [h("h3", null, name(s.subject)),
+    s.view && (s.view.en || s.view.ar)
+      ? said(s.view[language()] || s.view.en || s.view.ar, t("voice.view")) : null,
+    facts([[t("voice.may_say"), choice("voice.disclosure", s.disclosure)],
+      [t("voice.terms"), name((s.terms || []).join(", "))]]),
+    row(edit(t("voice.change"), `/v1/stances/${s.id}`,
+      { fields: stanceFields, body: stanceBody, done: reload }),
+    removal(`/v1/stances/${s.id}`, reload))];
+}
+
+const stanceForm = (done) =>
+  adding("voice.add_stance", stanceFields(), "/v1/stances", stanceBody, done);
+
+function brandVoice(v, reload) {
+  return [h("h3", null, name(v.name)),
+    facts([[t("voice.never"), name((v.avoided_words || []).join(", "))],
+      [t("voice.prefers"), name((v.preferred_words || []).join(", "))]]),
+    row(edit(t("voice.change_words"), `/v1/brand-voices/${v.id}`, {
+      fields: (current) => [
+        { name: "avoided_words", label: t("voice.never"), type: "textarea", required: false,
+          value: (current.avoided_words || []).join("\n"), maxlength: 4000 },
+        { name: "preferred_words", label: t("voice.prefers"), type: "textarea", required: false,
+          value: (current.preferred_words || []).join("\n"), maxlength: 4000 }],
+      body: (values) => ({
+        avoided_words: words(values.avoided_words),
+        preferred_words: words(values.preferred_words),
+      }),
+      done: reload,
+    }))];
+}
+
+function day(d, reload) {
+  return [h("h3", null, choice("voice.why", d.reason)),
+    d.note ? said(d.note[language()] || d.note.en || d.note.ar, t("voice.note")) : null,
+    facts([[t("voice.from"), date(d.start)], [t("voice.until"), date(d.end)]]),
+    row(removal(`/v1/blackout-periods/${d.id}`, reload))];
+}
+
+const dayForm = (done) => adding("voice.add_day", [
+  { name: "reason", label: t("voice.why_label"), type: "select",
+    options: choices("voice.why", REASONS) },
+  { name: "start", label: t("voice.from"), type: "datetime-local" },
+  { name: "end", label: t("voice.until"), type: "datetime-local" },
+], "/v1/blackout-periods", (values) => ({
+  reason: values.reason,
+  start: new Date(values.start).toISOString(),
+  end: new Date(values.end).toISOString(),
+}), done);
