@@ -17,7 +17,16 @@ from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import RefusedBeforeEffect
 from kazsocial.kernel.ids import TenantId
 from kazsocial.modules.knowledge.adapters import parsers
-from kazsocial.modules.knowledge.ports import DocumentFormat, ParsedDocument, SearchMode
+from kazsocial.modules.knowledge.ports import (
+    Citation,
+    CitationKind,
+    DocumentFormat,
+    IndexedKind,
+    KnowledgeAudience,
+    KnowledgeHit,
+    ParsedDocument,
+    SearchMode,
+)
 from kazsocial.modules.knowledge.services.lifecycle import KnowledgeLifecycle
 from kazsocial.modules.knowledge.services.search import KnowledgeSearch
 from kazsocial.modules.models.ports import MediaRef
@@ -254,3 +263,13 @@ def test_what_belongs_to_a_workspace_goes_with_it(module, name, tables) -> None:
         assert (f"alter table {table} add constraint {table}_tenant_id_workspace_id_fkey "
                 "foreign key (tenant_id, workspace_id) references workspaces (tenant_id, id) "
                 "on delete cascade") in sql
+
+
+def test_an_internal_passage_is_never_offered_as_a_quote() -> None:
+    hit = KnowledgeHit(
+        IndexedKind.CHUNK, uuid4(), "made-up internal note", 1.0,
+        Citation(CitationKind.KNOWLEDGE_CHUNK, "c1", quote="made-up internal note"),
+        KnowledgeAudience.INTERNAL)
+    search = KnowledgeSearch(None, None, None)
+    assert run(search.cite(context(), hit)).quote == ""
+    assert run(search.as_fenced(context(), (hit,)))[0].origin.endswith(":internal:do-not-quote")
