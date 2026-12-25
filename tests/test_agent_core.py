@@ -525,9 +525,12 @@ def test_an_approved_tool_runs_once_and_its_result_is_fenced() -> None:
             done = waiting
         assert done.run.status is RunStatus.DONE
         assert len(tool.calls) == 1
-        follow = model.calls[-1]
-        assert "a stored fact" in _fenced_user_text(follow)
-        assert "<<<OUTSIDE " in _fenced_user_text(follow)
+        follow = "\n".join(
+            part.text for message in model.calls[-1].messages
+            if message.role.value == "tool" and message.tool_call_id == "c1"
+            for part in message.parts)
+        assert "a stored fact" in follow
+        assert "<<<OUTSIDE " in follow
 
     asyncio.run(check())
 
@@ -602,6 +605,7 @@ def test_an_unsupported_claim_is_marked_and_a_supported_one_is_kept() -> None:
         assert bare.claims and bare.claims[0].supported is False
         backed = GroundingChecker(StandInModel([
             _reply('{"claims": ["The office opens at nine."]}'),
+            _reply('{"supported": true, "hit": 1, "names": []}'),
         ]), Knowledge("The office opens at nine."))
         report = await backed.check(ctx, draft)
         assert report.grounded is True
