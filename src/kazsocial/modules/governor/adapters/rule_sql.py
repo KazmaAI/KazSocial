@@ -258,13 +258,7 @@ async def engaged_for(adapter, ctx, *, workspace_id, account_id, action, autonom
 
     async def work(session):
         row = await session.fetch_one(
-            "select * from kill_switches where engaged and tenant_id = %s and ("
-            "scope = 'tenant' or "
-            "(scope = 'workspace' and scope_id = %s) or "
-            "(scope = 'account' and scope_id = %s) or "
-            "(scope = 'action_type' and action in ('', %s)) or "
-            "(scope = 'autonomous' and %s)"
-            ") limit 1",
+            "select * from kazsocial_stop_covering(%s, %s, %s, %s, %s) limit 1",
             (ctx.tenant_id, workspace_id, account_id, str(action), autonomous),
         )
         return None if row is None else _switch(row)

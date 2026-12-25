@@ -38,7 +38,7 @@ from kazsocial.modules.conversations.ports import (
     DraftId, DraftState, DraftVersion, Interaction, InteractionId, MessageTemplateId,
     take_reply_token,
     NetworkPerson, NetworkPersonId, OutgoingContent, ProposedAction, Publication,
-    PublicationState, ReplyTokenState, ReplyWindow, TemplateStatus,
+    PublicationState, ReplyTokenState, TemplateStatus,
     ThreadStatus, Visibility, action_visibility,
     content_digest, floor_gap, floor_verdict_problem, network_floors,
 )
@@ -458,6 +458,9 @@ _REVOKED = {
     "blocked": _PRIVATE_REFUSAL[_BLOCKED],
     "opted_out": _CLOSED_PERSON,
     "thread": "The conversation is blocked. المحادثة محظورة.",
+    "approval_expired": _EXPIRED_WHILE_WAITING,
+    "approver_left": _APPROVER_LEFT,
+    "window": _PRIVATE_REFUSAL["conversations.floor.reply_window"],
 }
 
 
@@ -2905,10 +2908,15 @@ class FlowService:
             if changed:
                 await note(PublicationState.FAILED, None, changed)
                 return EffectResult(Outcome.REFUSED, journal.id, detail=changed)
-            # What ended the right to send meanwhile is read once more, and
-            # nothing is read after it here.
+            # The last question (``_send_stopped``), and nothing is read after
+            # it here. What it needs of the adapter is asked first.
             try:
-                revoked = await self._revoked(ctx, record)
+                no_window = record.semantics.private and getattr(
+                    await adapter.capabilities(ctx, interaction.account_id),
+                    "reply_window", None,
+                ) is False
+                revoked = await self._send_stopped(
+                    ctx, record, permit.decision_id, no_window)
             except Exception as exc:
                 await note(PublicationState.FAILED, None, _UNREAD_SEND)
                 raise nothing_left() from exc
@@ -2923,9 +2931,18 @@ class FlowService:
                     await note(PublicationState.FAILED, None, _UNREAD_SEND)
                     raise nothing_left()
                 revoked = ""
+            if revoked == "stopped":
+                stopped.append("switch")
+                await note(PublicationState.FAILED, None, _STOPPED)
+                raise nothing_left()
+            if revoked == "signed_out":
+                signed_out.append(None)
+                await note(PublicationState.FAILED, None, _SIGNED_OUT)
+                unread["value"] = True
+                raise RefusedBeforeEffect(_SIGNED_OUT, reason="could_not_tell")
             revoked = revoked or ("erased" if erased else "")
             if revoked:
-                detail = _REVOKED.get(revoked, _SOURCE_ERASED)
+                detail = _REVOKED.get(revoked, _CHANGED_MEANWHILE)
                 await note(PublicationState.FAILED, None, detail)
                 return EffectResult(Outcome.REFUSED, journal.id, detail=detail)
             # The reads above may have used up the permit's few seconds. The
@@ -2935,24 +2952,8 @@ class FlowService:
                 await note(PublicationState.FAILED, None, _UNREAD_SEND)
                 raise nothing_left()
             async def still_allowed() -> bool:
-                """What the hand-off above asked, again, as a write is about to leave.
-
-                Each read ends its own transaction, so none is held while the
-                platform is awaited.
-                """
-                if not await self._active(ctx):
-                    return False
-                if approval_request_id is not None and (
-                    await self._approval_lapsed(ctx, approval_request_id)
-                    or await self._ran_out(ctx, approval_request_id)
-                ):
-                    return False
-                if await self._changed_meanwhile(
-                    ctx, record, permit.decision_id,
-                    None if waiting_run_id is None else approval_request_id,
-                ):
-                    return False
-                return not await self._revoked(ctx, record)
+                """The last question again, as a write is about to leave."""
+                return not await self._send_stopped(ctx, record, permit.decision_id, no_window)
 
             try:
                 result = await perform_network(
@@ -3116,16 +3117,12 @@ class FlowService:
         flow = record.flow
         if flow is not None:
             fresh = await self._store.get_flow(ctx, flow.id)
-            if (
-                fresh is None or fresh.status is not FlowStatus.ACTIVE
-                or fresh.approval is not flow.approval
-                or fresh.approval_policy_id != flow.approval_policy_id
-                or (
-                    # Not asked again of what a person approved.
-                    not needs_person and approval_request_id is None
-                    and not await self._conditions(
-                        ctx, fresh, record.interaction, record.account,
-                    )
+            # Its status and approval setting are the last question's. The
+            # conditions are not asked again of what a person approved.
+            if fresh is None or (
+                not needs_person and approval_request_id is None
+                and not await self._conditions(
+                    ctx, fresh, record.interaction, record.account,
                 )
             ):
                 return _CHANGED_MEANWHILE
@@ -3146,15 +3143,42 @@ class FlowService:
             return _STOPPED
         return _CHANGED_MEANWHILE
 
-    async def _revoked(self, ctx, record: SendRecord) -> str:
-        """What has ended the right to send, as of one moment. Empty: nothing has."""
+    async def _send_stopped(
+        self, ctx, record: SendRecord, decision_id, no_window: bool,
+    ) -> str:
+        """What has ended the right to send, as of one moment. Empty: nothing has.
+
+        One statement (``kazsocial_send_stopped``), so that everything it reads
+        held together: the organisation, the account, a platform's note, the
+        stop switches, the approval, the draft's version, what ``people`` and
+        the message forbid, a private send's window or template, and the flow.
+
+        Asked before it, at the hand-off, and not again with it: the network's
+        floors, quiet hours, blackouts, posting caps and quotas, the circuit,
+        the feature and option switches, subjects, moderation, crisis mode, the
+        flow's conditions and a newly required approval. One of these changed
+        between the hand-off and the write does not stop this one send; the
+        next one meets it. A failed read raises, and nothing leaves.
+        """
         database = flow_sql._db(self._store)
         people = list(_person_ids(record.audience, record.interaction.person_id))
+        flow = record.flow
+        args = (
+            ctx.tenant_id, record.interaction.id, record.draft.id, record.version.number,
+            people, record.interaction.account_id, record.network_action, decision_id,
+            None if flow is None else flow.id,
+            None if flow is None else flow.approval.value,
+            None if flow is None else flow.approval_policy_id,
+            record.semantics.private, record.interaction.conversation_id,
+            _template_id(record.version) if record.semantics.private else None,
+            record.version.text, no_window,
+        )
 
         async def work(session):
             return await session.fetch_value(
-                "select kazsocial_dispatch_revoked(%s, %s, %s, %s::uuid[])",
-                (ctx.tenant_id, record.interaction.id, record.draft.id, people),
+                "select kazsocial_send_stopped(%s, %s, %s, %s::integer, %s::uuid[], %s, %s, "
+                "%s, %s::uuid, %s, %s::uuid, %s, %s::uuid, %s::uuid, %s, %s)",
+                args,
             )
 
         return str(await database.transaction(ctx, work) or "")
@@ -3483,24 +3507,12 @@ class FlowService:
             return "flows.send_private"
         if template is not None and getattr(found, "approved_templates", False) is not True:
             return "conversations.floor.reply_window"
-        status = None
-        if template is not None:
-            if not await self._sql_true(
-                ctx, "select kazsocial_template_send_allowed(%s, %s, %s, %s)",
-                (ctx.tenant_id, account.id, template, version.text),
-            ):
-                return "conversations.floor.reply_window"
-            status = "approved"
-        kind = account.reply_window.value
-        if (
-            getattr(found, "reply_window", None) is False
-            and account.reply_window is not ReplyWindow.TIMED
-        ):
-            kind = ReplyWindow.NONE.value
-        window = None if thread is None else thread.reply_window_ends_at
         if not await self._sql_true(
-            ctx, "select kazsocial_private_send_allowed(%s, %s, %s, %s)",
-            (window, status, datetime.now(timezone.utc), kind),
+            ctx, "select kazsocial_private_open(%s, %s, %s::uuid, %s::uuid, %s, %s)",
+            (
+                ctx.tenant_id, account.id, interaction.conversation_id, template,
+                version.text, getattr(found, "reply_window", None) is False,
+            ),
         ):
             return "conversations.floor.reply_window"
         return None
