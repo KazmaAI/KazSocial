@@ -127,7 +127,8 @@ SENSITIVE_CATEGORIES: frozenset[str] = frozenset({
 @dataclass(frozen=True, slots=True)
 class DataSubject:
     kind: SubjectKind
-    #: The X user id, the member id, or a contact's verified address; never a handle.
+    #: For an audience person "<network>:<their user id on it>", for a member their id,
+    #: for a contact the verified address; never a handle.
     key: str
 
 
@@ -264,7 +265,8 @@ class PrivacyStorePort(Port):
 
     @abstractmethod
     async def create_dsr(
-        self, ctx: Context, kind: DsrKind, subject: DataSubject, *, due_at: datetime
+        self, ctx: Context, kind: DsrKind, subject: DataSubject, *, due_at: datetime,
+        channel: str = "web",
     ) -> DsrId:
         """Record a data subject request."""
 

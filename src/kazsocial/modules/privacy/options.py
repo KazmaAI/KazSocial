@@ -6,7 +6,7 @@ Moved from ``kazsocial/options/areas/platform.py``; the ids keep their prefixes.
 from __future__ import annotations
 
 from kazsocial.kernel.i18n import Bilingual as B
-from kazsocial.kernel.options import Option
+from kazsocial.kernel.options import Option, Status
 
 _M = "privacy"
 
@@ -29,10 +29,12 @@ OPTIONS: tuple[Option, ...] = (
         "privacy.consent.check", _M,
         B("Check consent before use", "التحقق من الموافقة قبل الاستخدام"),
         "py:kazsocial.modules.privacy.services.consent:ConsentService.has_consent",
+        status=Status.WIRED,
     ),
     Option(
         "privacy.consent.grant", _M, B("Record consent", "تسجيل الموافقة"),
         "py:kazsocial.modules.privacy.services.consent:ConsentService.grant",
+        status=Status.WIRED,
     ),
     Option(
         "privacy.consent.records", _M, B("Consent records", "سجلات الموافقات"),
@@ -41,6 +43,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "privacy.consent.withdraw", _M, B("Withdraw consent", "سحب الموافقة"),
         "py:kazsocial.modules.privacy.services.consent:ConsentService.withdraw",
+        status=Status.WIRED,
     ),
     Option(
         "privacy.deletion_receipts", _M, B("Deletion receipts", "إيصالات الحذف"),
@@ -49,26 +52,32 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "privacy.dsr.access", _M, B("Right of access", "حق الاطلاع"),
         "py:kazsocial.modules.privacy.services.subjects:DataSubjectService.access",
+        status=Status.WIRED,
     ),
     Option(
         "privacy.dsr.deadlines", _M, B("Request deadlines per law", "مهل الطلبات حسب القانون"),
         "py:kazsocial.modules.privacy.services.subjects:DataSubjectService.due_date",
+        status=Status.WIRED,
     ),
     Option(
         "privacy.dsr.delete", _M, B("Right to erasure", "حق المحو"),
         "py:kazsocial.modules.privacy.services.subjects:DataSubjectService.erase",
+        status=Status.WIRED,
     ),
     Option(
         "privacy.dsr.export", _M, B("Data portability export", "تصدير البيانات لنقلها"),
         "py:kazsocial.modules.privacy.services.subjects:DataSubjectService.export",
+        status=Status.WIRED,
     ),
     Option(
         "privacy.dsr.object", _M, B("Right to object", "حق الاعتراض"),
         "py:kazsocial.modules.privacy.services.subjects:DataSubjectService.object_to_processing",
+        status=Status.WIRED,
     ),
     Option(
         "privacy.dsr.receive", _M, B("Receive a data subject request", "استلام طلب صاحب البيانات"),
         "py:kazsocial.modules.privacy.services.subjects:DataSubjectService.receive",
+        status=Status.WIRED,
     ),
     Option(
         "privacy.dsr.records", _M, B("Data subject request records", "سجلات طلبات أصحاب البيانات"),
@@ -77,14 +86,17 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "privacy.dsr.rectify", _M, B("Right to rectification", "حق التصحيح"),
         "py:kazsocial.modules.privacy.services.subjects:DataSubjectService.rectify",
+        status=Status.WIRED,
     ),
     Option(
         "privacy.dsr.restrict", _M, B("Right to restrict processing", "حق تقييد المعالجة"),
         "py:kazsocial.modules.privacy.services.subjects:DataSubjectService.restrict",
+        status=Status.WIRED,
     ),
     Option(
         "privacy.dsr.verify_identity", _M, B("Verify the requester", "التحقق من هوية مقدّم الطلب"),
         "py:kazsocial.modules.privacy.services.subjects:DataSubjectService.verify_identity",
+        status=Status.WIRED,
     ),
     Option(
         "privacy.erasure.tables", _M,
@@ -157,16 +169,19 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "privacy.legal_holds.place", _M, B("Place a legal hold", "فرض حفظ قانوني"),
         "py:kazsocial.modules.privacy.services.holds:LegalHoldService.place",
+        status=Status.WIRED,
     ),
     Option(
         "privacy.legal_holds.precedence", _M,
         B("Hold or deletion: which wins", "الحفظ أم الحذف: أيهما يغلب"),
         "py:kazsocial.modules.privacy.services.holds:LegalHoldService.decide",
+        status=Status.WIRED,
         notes="Set per data class; every decision is written to the audit log.",
     ),
     Option(
         "privacy.legal_holds.release", _M, B("Release a legal hold", "رفع الحفظ القانوني"),
         "py:kazsocial.modules.privacy.services.holds:LegalHoldService.release",
+        status=Status.WIRED,
     ),
     Option(
         "privacy.no_sensitive_inference", _M,
@@ -209,10 +224,12 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "privacy.retention.set", _M, B("Set a retention rule", "ضبط قاعدة احتفاظ"),
         "py:kazsocial.modules.privacy.services.retention:RetentionService.set_rule",
+        status=Status.WIRED,
     ),
     Option(
         "privacy.retention.sweep", _M, B("Apply retention", "تطبيق قواعد الاحتفاظ"),
         "py:kazsocial.modules.privacy.services.retention:RetentionService.sweep",
+        status=Status.WIRED,
     ),
     Option(
         "privacy.ropa", _M, B("Record of processing activities", "سجل أنشطة المعالجة"),
@@ -226,6 +243,7 @@ OPTIONS: tuple[Option, ...] = (
         "privacy.store.postgres", _M,
         B("Privacy records in Postgres", "سجلات الخصوصية في بوستغريس"),
         "py:kazsocial.modules.privacy.adapters.privacy:PostgresPrivacyStore",
+        status=Status.WIRED,
         requires=("storage.postgres",),
     ),
 )

@@ -27,7 +27,7 @@ calling it raises `NotWired`.
 | jobs | 40 | 0 | 40 |
 | effects | 9 | 4 | 5 |
 | security | 58 | 10 | 48 |
-| privacy | 45 | 0 | 45 |
+| privacy | 45 | 18 | 27 |
 | audit | 17 | 0 | 17 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 5 | 30 |
 | plugins | 11 | 4 | 7 |
-| conversations | 74 | 8 | 66 |
+| conversations | 75 | 9 | 66 |
 | evals | 41 | 0 | 41 |
 | flows | 22 | 7 | 15 |
 | governor | 162 | 16 | 146 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 15 | 590 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2758** | **368** | **2390** |
+| **all** | **2759** | **387** | **2372** |
 
 ## core
 
@@ -1251,21 +1251,21 @@ calling it raises `NotWired`.
 | `privacy.breach.notify` | Breach notification within the legal deadline | الإبلاغ عن الخرق ضمن المهلة القانونية | stub | `py:kazsocial.modules.privacy.services.breaches:BreachService.notify_authority` |
 | `privacy.breach.record` | Record a breach | تسجيل خرق للبيانات | stub | `py:kazsocial.modules.privacy.services.breaches:BreachService.record` |
 | `privacy.breach.register` | Breach register | سجل خروقات البيانات | stub | `table:breach_records` |
-| `privacy.consent.check` | Check consent before use | التحقق من الموافقة قبل الاستخدام | stub | `py:kazsocial.modules.privacy.services.consent:ConsentService.has_consent` |
-| `privacy.consent.grant` | Record consent | تسجيل الموافقة | stub | `py:kazsocial.modules.privacy.services.consent:ConsentService.grant` |
+| `privacy.consent.check` | Check consent before use | التحقق من الموافقة قبل الاستخدام | wired | `py:kazsocial.modules.privacy.services.consent:ConsentService.has_consent` |
+| `privacy.consent.grant` | Record consent | تسجيل الموافقة | wired | `py:kazsocial.modules.privacy.services.consent:ConsentService.grant` |
 | `privacy.consent.records` | Consent records | سجلات الموافقات | stub | `table:consent_records` |
-| `privacy.consent.withdraw` | Withdraw consent | سحب الموافقة | stub | `py:kazsocial.modules.privacy.services.consent:ConsentService.withdraw` |
+| `privacy.consent.withdraw` | Withdraw consent | سحب الموافقة | wired | `py:kazsocial.modules.privacy.services.consent:ConsentService.withdraw` |
 | `privacy.deletion_receipts` | Deletion receipts | إيصالات الحذف | stub | `table:deletion_receipts` |
-| `privacy.dsr.access` | Right of access | حق الاطلاع | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.access` |
-| `privacy.dsr.deadlines` | Request deadlines per law | مهل الطلبات حسب القانون | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.due_date` |
-| `privacy.dsr.delete` | Right to erasure | حق المحو | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.erase` |
-| `privacy.dsr.export` | Data portability export | تصدير البيانات لنقلها | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.export` |
-| `privacy.dsr.object` | Right to object | حق الاعتراض | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.object_to_processing` |
-| `privacy.dsr.receive` | Receive a data subject request | استلام طلب صاحب البيانات | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.receive` |
+| `privacy.dsr.access` | Right of access | حق الاطلاع | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.access` |
+| `privacy.dsr.deadlines` | Request deadlines per law | مهل الطلبات حسب القانون | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.due_date` |
+| `privacy.dsr.delete` | Right to erasure | حق المحو | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.erase` |
+| `privacy.dsr.export` | Data portability export | تصدير البيانات لنقلها | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.export` |
+| `privacy.dsr.object` | Right to object | حق الاعتراض | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.object_to_processing` |
+| `privacy.dsr.receive` | Receive a data subject request | استلام طلب صاحب البيانات | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.receive` |
 | `privacy.dsr.records` | Data subject request records | سجلات طلبات أصحاب البيانات | stub | `table:data_subject_requests` |
-| `privacy.dsr.rectify` | Right to rectification | حق التصحيح | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.rectify` |
-| `privacy.dsr.restrict` | Right to restrict processing | حق تقييد المعالجة | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.restrict` |
-| `privacy.dsr.verify_identity` | Verify the requester | التحقق من هوية مقدّم الطلب | stub | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.verify_identity` |
+| `privacy.dsr.rectify` | Right to rectification | حق التصحيح | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.rectify` |
+| `privacy.dsr.restrict` | Right to restrict processing | حق تقييد المعالجة | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.restrict` |
+| `privacy.dsr.verify_identity` | Verify the requester | التحقق من هوية مقدّم الطلب | wired | `py:kazsocial.modules.privacy.services.subjects:DataSubjectService.verify_identity` |
 | `privacy.erasure.tables` | Register-driven erasure of Postgres tables | محو بيانات جداول بوستغريس وفق سجل الجداول | stub | `py:kazsocial.modules.privacy.adapters.privacy:PostgresTableEraser` |
 | `privacy.law.ae_pdpl` | UAE Personal Data Protection Law | قانون حماية البيانات الشخصية في الإمارات | stub | `py:kazsocial.modules.privacy.services.law_profiles:UAE_PDPL` |
 | `privacy.law.bh_pdpl` | Bahrain Personal Data Protection Law | قانون حماية البيانات الشخصية في البحرين | stub | `py:kazsocial.modules.privacy.services.law_profiles:BAHRAIN_PDPL` |
@@ -1278,9 +1278,9 @@ calling it raises `NotWired`.
 | `privacy.law.qa_pdppl` | Qatar Personal Data Privacy Protection Law | قانون حماية خصوصية البيانات الشخصية في قطر | stub | `py:kazsocial.modules.privacy.services.law_profiles:QATAR_PDPPL` |
 | `privacy.law.sa_pdpl` | Saudi Personal Data Protection Law | نظام حماية البيانات الشخصية في السعودية | stub | `py:kazsocial.modules.privacy.services.law_profiles:SAUDI_PDPL` |
 | `privacy.legal_holds` | Legal hold records | سجلات الحفظ القانوني | stub | `table:legal_holds` |
-| `privacy.legal_holds.place` | Place a legal hold | فرض حفظ قانوني | stub | `py:kazsocial.modules.privacy.services.holds:LegalHoldService.place` |
-| `privacy.legal_holds.precedence` | Hold or deletion: which wins | الحفظ أم الحذف: أيهما يغلب | stub | `py:kazsocial.modules.privacy.services.holds:LegalHoldService.decide` |
-| `privacy.legal_holds.release` | Release a legal hold | رفع الحفظ القانوني | stub | `py:kazsocial.modules.privacy.services.holds:LegalHoldService.release` |
+| `privacy.legal_holds.place` | Place a legal hold | فرض حفظ قانوني | wired | `py:kazsocial.modules.privacy.services.holds:LegalHoldService.place` |
+| `privacy.legal_holds.precedence` | Hold or deletion: which wins | الحفظ أم الحذف: أيهما يغلب | wired | `py:kazsocial.modules.privacy.services.holds:LegalHoldService.decide` |
+| `privacy.legal_holds.release` | Release a legal hold | رفع الحفظ القانوني | wired | `py:kazsocial.modules.privacy.services.holds:LegalHoldService.release` |
 | `privacy.no_sensitive_inference` | No inference of sensitive traits | منع استنتاج السمات الحساسة | stub | `py:kazsocial.modules.privacy.services.sensitive:SensitiveInferenceGuard.check` |
 | `privacy.offboarding.erase` | Erase an organisation's data | محو بيانات جهة | stub | `py:kazsocial.modules.privacy.services.offboarding:OffboardingService.erase_tenant` |
 | `privacy.offboarding.export` | Export everything when an organisation leaves | تصدير كل البيانات عند مغادرة الجهة | stub | `py:kazsocial.modules.privacy.services.offboarding:OffboardingService.export_all` |
@@ -1288,11 +1288,11 @@ calling it raises `NotWired`.
 | `privacy.residency.enforce` | Refuse transfers outside the region | رفض نقل البيانات خارج المنطقة | stub | `py:kazsocial.modules.privacy.services.residency:ResidencyService.check_destination` |
 | `privacy.residency.region` | Data residency per organisation | إقامة البيانات لكل جهة | stub | `py:kazsocial.modules.privacy.services.residency:ResidencyService.region_of` |
 | `privacy.retention.rules` | Retention rules per data class | قواعد الاحتفاظ لكل فئة بيانات | stub | `table:retention_policies` |
-| `privacy.retention.set` | Set a retention rule | ضبط قاعدة احتفاظ | stub | `py:kazsocial.modules.privacy.services.retention:RetentionService.set_rule` |
-| `privacy.retention.sweep` | Apply retention | تطبيق قواعد الاحتفاظ | stub | `py:kazsocial.modules.privacy.services.retention:RetentionService.sweep` |
+| `privacy.retention.set` | Set a retention rule | ضبط قاعدة احتفاظ | wired | `py:kazsocial.modules.privacy.services.retention:RetentionService.set_rule` |
+| `privacy.retention.sweep` | Apply retention | تطبيق قواعد الاحتفاظ | wired | `py:kazsocial.modules.privacy.services.retention:RetentionService.sweep` |
 | `privacy.ropa` | Record of processing activities | سجل أنشطة المعالجة | stub | `table:processing_records` |
 | `privacy.ropa.export` | Export the record of processing | تصدير سجل أنشطة المعالجة | stub | `py:kazsocial.modules.privacy.services.ropa:ProcessingRecordService.export` |
-| `privacy.store.postgres` | Privacy records in Postgres | سجلات الخصوصية في بوستغريس | stub | `py:kazsocial.modules.privacy.adapters.privacy:PostgresPrivacyStore` |
+| `privacy.store.postgres` | Privacy records in Postgres | سجلات الخصوصية في بوستغريس | wired | `py:kazsocial.modules.privacy.adapters.privacy:PostgresPrivacyStore` |
 
 ## audit
 
@@ -1986,6 +1986,7 @@ calling it raises `NotWired`.
 | `conversations.draft.unschedule` | Cancel a draft's schedule | إلغاء جدولة مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.unschedule` |
 | `conversations.draft.versions` | Draft version history | سجل نسخ المسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.versions` |
 | `conversations.draft.withdraw` | Withdraw a draft | سحب مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.withdraw` |
+| `conversations.erasure.subjects` | A person's messages and names, for their requests | رسائل الشخص وأسماؤه لطلباته | wired | `py:kazsocial.modules.conversations.adapters.subjects:ConversationSubjects` |
 | `conversations.identity_links.consent` | Identity links across networks, only with consent | ربط الهوية عبر المنصات بموافقة صاحبها فقط | stub | `py:kazsocial.modules.conversations.ports:ConversationStorePort.confirm_link` |
 | `conversations.inbox.add` | Add to the inbox | إضافة إلى صندوق الوارد | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.add` |
 | `conversations.inbox.assign` | Assign to a team member | إسناد إلى عضو في الفريق | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.assign` |

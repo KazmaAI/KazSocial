@@ -177,20 +177,23 @@ class ForgetService:
                 done += 1
         return done
 
-    async def converge(self, ctx: Context) -> int:
-        """Apply every ledger entry not yet applied, and remove any row the ledger refuses."""
-        done = 0
-        pending = await self._ledger.pending_forgets(ctx)
-        for entry in pending:
+    async def converge(self, ctx: Context, *, after: int = 0, limit: int = 100) -> int:
+        """Apply the next *limit* ledger entries past number *after*, pending or not, so
+        no row the ledger refuses stays. Returns the number reached, or 0 at the end,
+        where a repair pass removes orphans and what a withdrawn consent left.
+        """
+        entries = [
+            entry for entry in await self._ledger.forget_entries(ctx, None, None)
+            if entry.seq > after
+        ][:limit]
+        for entry in entries:
             await self._lifecycle.apply_forget(ctx, entry)
-            done += 1
-        # Applied entries run again, so a row that came back by any road goes.
-        seen = {entry.seq for entry in pending}
-        for entry in await self._ledger.forget_entries(ctx, None, None):
-            if entry.seq not in seen:
-                await self._lifecycle.apply_forget(ctx, entry)
-                done += 1
-        return done
+        if len(entries) == limit:
+            return entries[-1].seq
+        await self._lifecycle.apply_forget(ctx, ForgetEntry(
+            seq=0, scope=ForgetScope.PERSON, reason=ForgetReason.QUALITY, keys=(),
+            forms=frozenset(), requested_at=datetime.now(timezone.utc)))
+        return 0
 
 
 async def on_network_deletion(

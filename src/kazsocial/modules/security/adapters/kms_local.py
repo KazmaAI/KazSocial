@@ -189,6 +189,14 @@ class LocalMasterKey(Adapter, KeyManagementPort):
 
         return await self._database().transaction(ctx, work)
 
+    async def derive(self, ctx: Context, label: str) -> bytes:
+        """A stable key for *label* in this organisation. It changes with the master key."""
+        import hashlib
+        import hmac
+
+        named = f"kazsocial/derive/v1|{ctx.tenant_id}|{label}".encode()
+        return hmac.new(await self._master(), named, hashlib.sha256).digest()
+
     async def generate_data_key(self, ctx: Context, purpose: KeyPurpose) -> tuple[bytes, WrappedKey]:
         data_key = os.urandom(_KEY_BYTES)
         master = await self._master()  # before the key's lock is taken
