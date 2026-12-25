@@ -183,3 +183,34 @@ guides run to backup, update and trouble. Tests were written and not run. Nothin
 Open: the web has no page or route to make a flow; a reply a member writes needs a second member to
 approve it; no approval can open without a chat-app desk; an agent run cut off by a restart stays
 "running" in the run records; a message that stops the process each time is tried without end.
+
+## Six breaks on the way to the first reply (25 December 2026)
+
+Built, each with its tests first. No test was run.
+
+- Connecting an account, from the command, the web or X's sign-in, makes the flows
+  that wait for a person, once (`composition/first_flows.py`). A flow is for a
+  network and a kind of message, so it names a policy for every account of it.
+- An approval opens without a chat app. The web queue holds it; a chat desk adds cards.
+- Where one member alone may approve, they approve their own words on the web, after a
+  second confirmation over the exact words (governor `0042_own_words.sql`; audit action
+  `approval.approve_own_words`). No profile floor forbids this. A policy with a second
+  approver still refuses it.
+- A message whose holder ended the process three times goes to a person (conversations
+  `0068_cut_off.sql`). A run left open ten minutes is closed: `failed`, error `interrupted`.
+- The X app can be registered on the accounts page (`POST /v1/x-apps`).
+- The first-start guide says to press Start.
+
+What holds:
+
+- A policy added later for one account or workspace does not change a first flow: the
+  flow names the organisation-wide policy it found when the account connected.
+- Instagram comments get no first flow; the command made none either.
+- Self-approval is offered on the web only, not on a chat card.
+- `tests/test_runtime_composition.py` now expects the fourth clearing.
+
+Still open:
+
+- By web alone only X can be connected. Turning on the Instagram, Messenger or WhatsApp
+  module and storing their install secrets have no web page or route.
+- The first organisation is made by command (`first-org`).
