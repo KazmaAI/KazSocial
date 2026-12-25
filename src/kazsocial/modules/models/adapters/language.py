@@ -19,6 +19,11 @@ _WORD = re.compile("[\u0621-\u065f\u0670-\u06d3]+|[A-Za-z\u00c0-\u024f]+")
 _ADDRESS = re.compile(r"(?:https?://|www\.)\S+|\S*@\S+")
 #: A second language counts from this many words: fewer is a name or a product.
 _SECOND = 3
+#: Words that show Latin text is English. None is a common word of French, German or Spanish.
+_ENGLISH = frozenset(
+    "the and is are be to of at for from with you your we our i it this that not yes do does did "
+    "can will have has please thank thanks hello hi when what where who how why open see write "
+    "read there here if my they she opens call".split())
 
 
 class ScriptLanguageDetector(Adapter, LanguageDetectorPort):
@@ -31,7 +36,7 @@ class ScriptLanguageDetector(Adapter, LanguageDetectorPort):
     option_id = "model.language.script"
 
     async def detect_language(self, ctx: Context, text: str) -> DetectedLanguage:
-        """The script most words are in; ``""`` when there are no words. Latin reads as English."""
+        """The script most words are in; ``""`` when there are no words. Latin is English only with an English word, else unknown."""
         words = _WORD.findall(_ADDRESS.sub(" ", text))
         arabic = sum(1 for word in words if _ARABIC.match(word))
         latin = len(words) - arabic
@@ -39,8 +44,9 @@ class ScriptLanguageDetector(Adapter, LanguageDetectorPort):
             return DetectedLanguage("", 0.0)
         is_arabic = arabic > latin or (arabic == latin and _ARABIC.match(words[0]) is not None)
         most, least = (arabic, latin) if is_arabic else (latin, arabic)
+        english = not is_arabic and any(word.lower() in _ENGLISH for word in words)
         return DetectedLanguage(
-            "ar" if is_arabic else "en", most / len(words), "Arab" if is_arabic else "Latn",
+            "ar" if is_arabic else "en" if english else "", most / len(words), "Arab" if is_arabic else "Latn",
             mixed=least >= _SECOND and least * 4 >= len(words))
 
 

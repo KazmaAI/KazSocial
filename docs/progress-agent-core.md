@@ -184,14 +184,18 @@ reverse. Recall without an embedding model is called partial.
 
 - A mail address, link or domain in a draft must be in the knowledge, the
   organisation's own instructions or a knowledge search of the run, or the
-  draft is `claims_unsupported`. A sentence with no space after its full stop
-  can read as a domain.
+  draft is `claims_unsupported`. A bare domain is seen only with a known ending
+  written in one case, so a missing space is not one. A rare ending without
+  `http` or `www` is missed.
 - A draft in the other language waits for a person, unless the persona mirrors
   the asker and the message holds both languages or is in the draft's.
 - A draft that repeats six words of the agent's own instructions waits.
 - An insult repeated is seen only by the reviewer and the content checks. No
   code knows what an insult is.
-- The script detector reads any Latin script as English.
+- Latin text with no common English word has no language (`""`). From such a
+  message the persona's default language is used. A draft like that waits when
+  it should be Arabic, or has four words or more when it should be English; a
+  shorter one passes.
 
 ## A member's correction as an approved answer
 
