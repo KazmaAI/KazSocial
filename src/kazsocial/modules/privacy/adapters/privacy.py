@@ -195,21 +195,29 @@ class PostgresPrivacyStore(Adapter, PrivacyStorePort):
 
     async def create_dsr(
         self, ctx: Context, kind: DsrKind, subject: DataSubject, *, due_at: datetime,
-        channel: str = "web",
+        channel: str = "web", source_ref=None,
     ) -> DsrId:
         _may(ctx, "dsr.manage")
         digest = await self._digest(ctx, subject)
         made = DsrId(new_id())
 
         async def work(session):
-            await session.execute(
+            stored = await session.fetch_value(
                 "insert into data_subject_requests (id, tenant_id, kind, subject_kind, "
-                "subject_key, subject_key_hash, channel, due_at) "
-                "values (%s, %s, %s, %s, %s, %s, %s, %s)",
+                "subject_key, subject_key_hash, channel, due_at, source_ref) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "on conflict (tenant_id, source_ref) where source_ref is not null do nothing "
+                "returning id",
                 (made, ctx.tenant_id, kind.value, subject.kind.value, subject.key, digest,
-                 channel, due_at))
+                 channel, due_at, source_ref))
+            if stored is not None:
+                return None
+            return await session.fetch_value(
+                "select id from data_subject_requests where source_ref = %s", (source_ref,))
 
-        await self._run(ctx, work)
+        earlier = await self._run(ctx, work)
+        if earlier is not None:
+            return DsrId(earlier)
         await self._audit(ctx, "dsr.received", "dsr", made, request=kind.value)
         return made
 
@@ -266,16 +274,19 @@ class PostgresPrivacyStore(Adapter, PrivacyStorePort):
 
         async def work(session):
             # The database's clock: words are compared with the time of a withdrawal.
-            await session.execute(
+            # A message handled again stores nothing: the database keeps one for each.
+            return await session.fetch_value(
                 "insert into consent_records (id, tenant_id, subject_kind, subject_key_hash, "
                 "purpose, granted, method, evidence_ref, policy_version, recorded_at, "
                 "withdrawn_at, recorded_by) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, now(), "
-                "case when %s then null else now() end, %s)",
+                "case when %s then null else now() end, %s) "
+                "on conflict do nothing returning id",
                 (made, ctx.tenant_id, record.subject.kind.value, digest, record.purpose,
                  record.granted, record.method, record.evidence_ref, record.policy_version,
                  record.granted, _member(ctx)))
 
-        await self._run(ctx, work)
+        if await self._run(ctx, work) is None:
+            return made  # recorded by an earlier handling of the same message
         await self._audit(
             ctx, "consent.recorded" if record.granted else "consent.withdrawn", "consent", made,
             purpose=record.purpose, method=record.method)

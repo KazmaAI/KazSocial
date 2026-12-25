@@ -46,7 +46,9 @@ function menu(current) {
   Promise.all(entries.map(may)).then((shown) => {
     entries.forEach((route, index) => {
       if (!shown[index]) return;
-      const here = route.path === current || (route.path !== "/" && current.startsWith(route.path));
+      // A screen under an entry marks it, unless that screen has an entry of its own.
+      const here = route.path === current || (route.path !== "/"
+        && current.startsWith(`${route.path}/`) && !entries.some((e) => e.path === current));
       list.append(h("li", null,
         link(route.path, t(route.title), { "aria-current": here ? "page" : null })));
     });

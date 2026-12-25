@@ -1110,6 +1110,33 @@ async def person_interactions(adapter, ctx, person_id, kinds: frozenset[str]) ->
     return await _db(adapter).transaction(ctx, work)
 
 
+async def mark_consent_asked(adapter, ctx, interaction_id: InteractionId) -> None:
+    async def work(session):
+        await session.execute(
+            "update conv_interactions set consent_asked_at = now() "
+            "where id = %s and consent_asked_at is null",
+            (interaction_id,),
+        )
+
+    await _db(adapter).transaction(ctx, work)
+
+
+async def consent_question_sent(adapter, ctx, person_id):
+    async def work(session):
+        row = await session.fetch_one(
+            "select d.id, v.text from conv_interactions i "
+            "join conv_drafts d on d.tenant_id = i.tenant_id and d.in_reply_to_id = i.id "
+            "join conv_draft_versions v on v.tenant_id = d.tenant_id and v.draft_id = d.id "
+            "and v.number = d.current_version "
+            "where i.person_id = %s and i.consent_asked_at is not null and d.state = 'published' "
+            "order by d.created_at desc, d.id limit 1",
+            (person_id,),
+        )
+        return None if row is None else (DraftId(row["id"]), str(row["text"]))
+
+    return await _db(adapter).transaction(ctx, work)
+
+
 async def get_interaction(adapter, ctx, interaction_id: InteractionId) -> Interaction:
     async def work(session):
         await session.execute(

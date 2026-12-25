@@ -33,7 +33,9 @@ class ConsentService:
         private chat, and only as the answer to the question that was sent.
         """
         if read_withdrawal(text):
-            await self.withdraw(ctx, subject, "", method="private_message" if private else "chat")
+            await self.withdraw(
+                ctx, subject, "", method="private_message" if private else "chat",
+                evidence_ref=f"question:{question_ref};answer:{answer_ref}" if answer_ref else None)
             return False
         said = read_answer(text)
         if said is None or not private or not question_ref or not answer_ref:
@@ -62,13 +64,16 @@ class ConsentService:
             ctx.require("consent.manage")
         await self._store.record_consent(ctx, record)
 
-    async def withdraw(self, ctx: Context, subject: DataSubject, purpose: str, *, method: str) -> None:
+    async def withdraw(
+        self, ctx: Context, subject: DataSubject, purpose: str, *, method: str,
+        evidence_ref: str | None = None,
+    ) -> None:
         """Record a withdrawal; uses that relied on it stop; write ``consent.withdrawn``."""
         failed: KazSocialError | None = None
         for name in (purpose,) if purpose else PURPOSES:
             try:
                 await self._store.record_consent(ctx, ConsentRecord(
-                    subject, name, False, datetime.now(timezone.utc), method))
+                    subject, name, False, datetime.now(timezone.utc), method, evidence_ref))
             except KazSocialError as exc:  # one purpose never holds up the other
                 failed = exc
         if failed is not None:

@@ -6,6 +6,7 @@ metadata:
     {{- include "kazsocial.labels" . | nindent 4 }}
 data:
   KAZSOCIAL_DEPLOYMENT__MODE: kubernetes
+  KAZSOCIAL_CONFIG: /etc/kazsocial/kazsocial.toml
   KAZSOCIAL_DEPLOYMENT__PUBLIC_URL: {{ .Values.publicUrl | quote }}
   KAZSOCIAL_DATABASE__HOST: {{ .Values.database.host | quote }}
   KAZSOCIAL_DATABASE__PORT: {{ .Values.database.port | quote }}
@@ -18,3 +19,21 @@ data:
   {{- range $port, $option := .Values.options }}
   KAZSOCIAL_OPTIONS__{{ upper $port }}: {{ $option | quote }}
   {{- end }}
+  # The settings file the roles read. It names files of secrets and holds none.
+  kazsocial.toml: |
+    public_url = {{ .Values.publicUrl | quote }}
+    [database]
+    host = {{ .Values.database.host | quote }}
+    port = {{ .Values.database.port }}
+    name = {{ .Values.database.name | quote }}
+    sslmode = {{ .Values.database.sslmode | quote }}
+    user = "kazsocial_app"
+    password_file = "/run/secrets/kazsocial/db_password"
+    [secrets]
+    master_key_file = "/run/secrets/kazsocial/master_key"
+    [objects]
+    folder = "/var/lib/kazsocial/objects"
+    [web]
+    listen_host = "0.0.0.0"
+    listen_port = {{ .Values.roles.api.port }}
+    trusted_proxies = {{ .Values.trustedProxies | toJson }}

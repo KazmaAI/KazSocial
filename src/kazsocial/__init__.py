@@ -212,29 +212,43 @@ def operate(command: str, config: dict, args: dict, ask, show) -> None:
     import sys
     import threading
 
-    from kazsocial import composition
+    from kazsocial.composition import commands
 
     factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
 
     def run(name: str, stop=None) -> None:
         with asyncio.Runner(loop_factory=factory) as runner:
-            runner.run(composition.operate(name, config, args, ask, show, stop))
+            runner.run(commands.operate(name, config, args, ask, show, stop))
 
-    if command not in ("api", "all"):
+    if command not in ("worker", "api", "all"):
         run(command)
+        return
+    logs = asyncio.run(commands.start_logging(config))
+    if command == "worker":
+        try:
+            run(command)
+        finally:
+            logs.close()
         return
     from kazsocial.adapters.server_uvicorn import serve
     from kazsocial.api.handlers import Deps
     from kazsocial.api.http import Application
 
     web = config.get("web", {})
-    application = Application(Deps(**composition.web_parts(config)))
+    application = Application(Deps(**commands.web_parts(config)))
     stop = threading.Event()
     worker = None
     if command == "all":
         # The worker has its own loop and its own parts, beside the web service.
         worker = threading.Thread(target=run, args=("worker", stop), daemon=True)
         worker.start()
+
+    def keep_watch() -> None:
+        with asyncio.Runner(loop_factory=factory) as runner:
+            runner.run(commands.keep_watch(config, stop))
+
+    watcher = threading.Thread(target=keep_watch, daemon=True)
+    watcher.start()
     try:
         serve(
             application, host=web.get("listen_host", "127.0.0.1"),
@@ -244,3 +258,5 @@ def operate(command: str, config: dict, args: dict, ask, show) -> None:
         stop.set()
         if worker is not None:
             worker.join(timeout=60)
+        watcher.join(timeout=10)
+        logs.close()

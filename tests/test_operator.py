@@ -11,14 +11,17 @@ from uuid import uuid4
 import pytest
 
 from kazsocial import composition
-from kazsocial.composition import policy_from
+from kazsocial.composition import commands, policy_from
 from kazsocial.config import deployment
 from kazsocial.kernel import loader
 from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.effects import Outcome
 from kazsocial.kernel.errors import ConfigError, RefusedBeforeEffect
 from kazsocial.kernel.jobs import JobRun
 from kazsocial.kernel.webhooks import challenge_headers, challenged_with
 from kazsocial.modules.audit import jobs as audit_jobs
+from kazsocial.modules.channels.notifications import NotificationPreferences
+from kazsocial.modules.channels.services.notifications import NotificationService
 from kazsocial.modules.conversations.ports import Visibility
 from kazsocial.modules.events import jobs
 from kazsocial.modules.storage.adapters.objects.local import LocalObjectStore
@@ -193,8 +196,8 @@ def test_a_persons_request_about_their_data_is_recorded_before_the_agent() -> No
             seen.append(("answer", subject.key, given["question_ref"]))
 
     class _Requests:
-        async def receive(self, ctx, kind, subject, *, channel):
-            seen.append(("request", kind.value, channel))
+        async def receive(self, ctx, kind, subject, *, channel, source_ref=None):
+            seen.append(("request", kind.value, channel, source_ref))
 
     reader = composition._Privacy(None, _Conversations(), None, None, _Consent(), _Requests())
     item = SimpleNamespace(
@@ -202,4 +205,178 @@ def test_a_persons_request_about_their_data_is_recorded_before_the_agent() -> No
         text="delete my data", id=uuid4())
     run(reader.read(_ctx(), item))
     assert seen == [
-        ("answer", "instagram.network:made-up", ""), ("request", "delete", "private_message")]
+        ("answer", "instagram.network:made-up", ""),
+        ("request", "delete", "private_message", item.id)]
+
+
+@pytest.mark.parametrize("kept", ["", "another reply entirely"], ids=["words-erased", "edited-out"])
+def test_the_question_a_person_was_sent_is_found_by_that_person(kept) -> None:
+    draft, person, refs = uuid4(), uuid4(), []
+
+    class _Conversations:
+        async def get_person(self, ctx, person_id):
+            return SimpleNamespace(external_user_id="made-up")
+
+        async def consent_question_sent(self, ctx, person_id):
+            return (draft, kept) if person_id == person else None
+
+    class _Consent:
+        async def answer(self, ctx, subject, text, **given):
+            refs.append(given["question_ref"])
+
+    reader = composition._Privacy(None, _Conversations(), None, None, _Consent(), None)
+    item = SimpleNamespace(
+        visibility=Visibility.PRIVATE, person_id=person, network="instagram.network",
+        text="yes", id=uuid4())
+    run(reader.read(_ctx(), item))
+    # Words that were erased are trusted to the note; words without the question are not it.
+    assert refs == ["" if kept else str(draft)]
+
+
+def test_one_message_makes_one_record_in_the_database() -> None:
+    root = Path(composition.__file__).parents[1] / "modules"
+    once = (root / "privacy" / "migrations" / "0008_once_per_message.sql").read_text("utf-8")
+    assert "create unique index consent_records_answer_once" in once
+    assert "create unique index data_subject_requests_source_once" in once
+    marked = (root / "conversations" / "migrations" / "0061_consent_asked.sql")
+    assert "consent_asked_at" in marked.read_text("utf-8")
+
+
+class _Chat:
+    """The member's linked chat: every send arrives."""
+
+    async def send_to_member(self, ctx, member_id, message, once):
+        return SimpleNamespace(outcome=Outcome.DONE)
+
+
+class _NoticeStore:
+    """The rules of one organisation, the members each reference names, and what was stored."""
+
+    def __init__(self, rules=(), members=()) -> None:
+        self.rules, self.members = tuple(rules), tuple(members)
+        self.asked, self.made = [], {}
+
+    async def rules_for(self, ctx, event_type, *, workspace_id, account_id):
+        return self.rules
+
+    async def recipients(self, ctx, ref, *, request_id, workspace_id, account_id):
+        self.asked.append((str(ref.kind), ref.ref, request_id))
+        return self.members
+
+    async def get_preferences(self, ctx, member_id):
+        return NotificationPreferences()
+
+    async def create(self, ctx, notification):
+        key = (notification.member_id, notification.message.data["dedupe_key"])
+        return self.made.setdefault(key, notification)
+
+    async def set_state(self, ctx, notice_id, state):
+        return None
+
+
+@pytest.mark.parametrize(("event", "kind", "ref"), [
+    ("approvals.requested", "approvers", ""),
+    ("governor.escalation_raised", "permission", "escalation.view"),
+    ("governor.crisis_changed", "permission", "escalation.view"),
+])
+def test_what_waits_for_a_person_is_told_once_also_with_no_rule(event, kind, ref) -> None:
+    store = _NoticeStore(members=(uuid4(),))
+    service = NotificationService(store, {}, None)
+    payload = {"event_id": str(uuid4()), "request_id": str(uuid4())}
+
+    async def check():
+        service.channels = _Chat()
+        assert await service.on_event(_ctx(), event, payload) == 1
+        assert await service.on_event(_ctx(), event, payload) == 0
+
+    run(check())
+    assert [(k, r) for k, r, _ in store.asked][0] == (kind, ref)
+    assert len(store.made) == 1
+
+
+def test_an_event_nobody_is_told_of_by_default_stays_quiet() -> None:
+    store = _NoticeStore(members=(uuid4(),))
+    service = NotificationService(store, {}, None)
+    assert run(service.on_event(_ctx(), "audit.appended", {"event_id": str(uuid4())})) == 0
+    assert store.asked == []
+
+
+def test_a_waiting_approval_is_written_as_an_event_by_the_database() -> None:
+    found = (Path(composition.__file__).parents[1] / "modules" / "governor" / "migrations"
+             / "0037_approval_requested.sql").read_text(encoding="utf-8")
+    assert "approvals.requested" in found and "after insert on approval_requests" in found
+
+
+def test_the_rules_of_an_organisation_can_be_written() -> None:
+    built = composition._rule_services(object(), object(), object(), None)
+    assert set(built) == {"approvals", "timing", "engagement", "escalation", "crisis"}
+
+
+def test_a_due_organisation_is_purged_by_a_command_of_the_operator(monkeypatch) -> None:
+    assert deployment._COMMANDS["purge-organisation"] == ("organisation",)
+    opened: list = []
+    monkeypatch.setattr(commands, "PostgresDatabase", lambda config: opened.append(config))
+    with pytest.raises(ConfigError, match="--organisation"):
+        run(commands._purge({}, {"organisation": "not-an-id"}, None, None, None))
+    assert opened == []
+
+
+def test_a_restore_erases_the_forgotten_again_as_the_owner() -> None:
+    assert deployment._COMMANDS["restore-forgets"] == ()
+    root = Path(composition.__file__).parents[3]
+    script = (root / "deploy" / "backup" / "restore.sh").read_text(encoding="utf-8")
+    assert "operator restore-forgets" in script.replace("\\\n    ", "")
+
+
+def test_a_connected_account_gets_a_flow_whose_replies_wait_for_a_person() -> None:
+    saved: dict = {}
+
+    class _Policies:
+        async def save_policy(self, ctx, policy):
+            assert "approval_policy.manage" in ctx.permissions
+            saved["policy"] = policy
+
+    class _Flows:
+        async def create(self, ctx, flow):
+            assert "behaviour.manage" in ctx.permissions
+            saved["flow"] = flow
+
+    runtime = SimpleNamespace(rules={"approvals": _Policies()}, flow=_Flows())
+    account = SimpleNamespace(id=uuid4(), network="instagram.network", handle="made_up")
+    run(commands._ask_first(_ctx(), runtime, account))
+    policy, flow = saved["policy"], saved["flow"]
+    assert policy.action_types == {"conversations.send_private"}
+    assert policy.account_ids == {account.id}
+    assert (flow.action_id, flow.approval.value) == ("flows.send_private", "policy")
+    assert flow.approval_policy_id == policy.id and flow.network_id == account.network
+
+
+def test_add_model_writes_through_the_one_model_service(monkeypatch) -> None:
+    calls: list = []
+
+    class _Admin:
+        def __init__(self, store, vault) -> None:
+            pass
+
+        async def add_provider(self, ctx, option_id, name, **given):
+            assert "model.manage" in ctx.permissions and given["key"] == "made-up-key"
+            calls.append(("provider", option_id, name))
+            return uuid4()
+
+        async def set_route(self, ctx, role, primary, **given):
+            calls.append(("route", role.value))
+
+    class _Routes:
+        def __init__(self, config) -> None:
+            pass
+
+        async def routes(self, ctx, workspace_id):
+            return ()
+
+    monkeypatch.setattr(commands, "ModelAdminService", _Admin)
+    monkeypatch.setattr(commands, "PostgresModelStore", _Routes)
+    run(commands._add_model(
+        {"type": "openai_compatible", "name": "main", "model": "made-up"},
+        lambda prompt: "made-up-key", [].append, None, None, _ctx()))
+    assert calls[0] == ("provider", "model.provider.openai_compatible", "main")
+    assert {kind for kind, *_ in calls[1:]} == {"route"}

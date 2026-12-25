@@ -1,0 +1,36 @@
+# Copy to /etc/kazsocial/kazsocial.toml. No secret goes here: keys ending in _file name a file,
+# keys ending in _ref hold a secret:// reference made by add-secret.
+
+# Where people and platforms reach KazSocial, behind your TLS proxy.
+public_url = "https://social.example.org"
+
+[database]
+host = "localhost"
+# disable only while Postgres is on this machine or a private network; otherwise verify-full.
+sslmode = "verify-full"
+user = "kazsocial_app"
+password_file = "/etc/kazsocial/secrets/app_db_password"
+owner_user = "kazsocial_owner"
+owner_password_file = "/etc/kazsocial/secrets/owner_db_password"
+
+[secrets]
+# Exactly 32 random bytes: openssl rand -out /etc/kazsocial/secrets/master_key 32
+master_key_file = "/etc/kazsocial/secrets/master_key"
+
+[objects]
+folder = "/var/lib/kazsocial/objects"
+max_mb = 100
+
+[web]
+listen_host = "127.0.0.1"
+listen_port = 8080
+# The address of your TLS proxy, so that the caller's address is believed from it only.
+trusted_proxies = []
+
+# Uploads of files stay off without a malware scanner (clamd).
+# [scanner]
+# host = "127.0.0.1"
+# port = 3310
+
+[organisation]
+# residency_region = "kw"

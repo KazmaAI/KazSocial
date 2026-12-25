@@ -109,6 +109,9 @@ class PostgresNotificationStore(Adapter, NotificationStore):
         elif ref.kind is RecipientKind.ROLE:
             where = "kazsocial_member_holds_role(m.tenant_id, m.id, %s, %s, %s, null)"
             values = (UUID(ref.ref), workspace_id, account_id)
+        elif ref.kind is RecipientKind.PERMISSION:
+            where = "kazsocial_member_may(m.tenant_id, m.id, %s, %s, %s)"
+            values = (ref.ref, workspace_id, account_id)
         elif ref.kind is RecipientKind.APPROVERS and request_id is not None:
             where = "kazsocial_approval_block(m.tenant_id, m.id, %s) is null"
             values = (request_id,)
@@ -138,7 +141,8 @@ class PostgresNotificationStore(Adapter, NotificationStore):
                 "title_en, title_ar, body_en, body_ar, status, urgency, locale, link, data, "
                 "digest, dedupe_key, approval_request_id) values (%s, %s, %s, %s, %s, %s, %s, "
                 "%s, %s, %s, %s, %s, %s, %s, %s, %s, "
-                "kazsocial_existing_request(%s, cast(%s as uuid))) on conflict (tenant_id, member_id, dedupe_key) do nothing",
+                "kazsocial_existing_request(%s, cast(%s as uuid))) "
+                "on conflict (tenant_id, member_id, dedupe_key) do nothing",
                 (notification.id, ctx.tenant_id, notification.rule_id, notification.member_id,
                  message.event_type, titles["en"], titles["ar"], bodies["en"], bodies["ar"],
                  str(notification.state), str(message.urgency), str(message.locale),
