@@ -15,13 +15,11 @@ import re
 import unicodedata
 from typing import Final
 from urllib.parse import unquote, urlencode, urlsplit
-from uuid import UUID
 
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import ConfigError
 from kazsocial.kernel.base import Adapter
 from kazsocial.modules.moderation.ports import LinkSafetyPort, LinkVerdict, ModerationAction
-from kazsocial.modules.profiles.ports import option_off
 from kazsocial.modules.security.ports import OutboundRequest, SecretRef, SecretRefId
 
 _log = logging.getLogger(__name__)
@@ -38,7 +36,6 @@ _SHORT_LINKS: Final = frozenset({
 _NUMBER = re.compile(r"0x[0-9a-f]*|[0-9]+")
 _WEB_RISK_URL: Final = "https://webrisk.googleapis.com/v1/uris:search"
 _WEB_RISK_TYPES: Final = ("MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE")
-_WEB_RISK_KEY: Final = "moderation.links.web_risk_key"
 
 
 def _script(char: str) -> str:
@@ -186,24 +183,20 @@ def _may_leave(url: str) -> bool:
 class GoogleWebRiskLinks(Adapter, LinkSafetyPort):
     """Google Web Risk, the Lookup API (``uris:search``).
 
-    Off until the organisation sets ``moderation.links.web_risk_key`` to the
-    vault reference of its own API key, written as 32 hexadecimal characters.
-    ``config`` holds ``http``, ``secrets``, ``settings`` (the moderation
-    module's setting reader) and ``database``, to read whether the profile
-    switched the option off. Only the address leaves, never the message, and
-    the key goes in a header. No answer is unknown, never clean.
+    Off until the organisation gives its own API key
+    (:class:`~kazsocial.modules.moderation.services.web_risk.WebRiskService`),
+    and off while its profile switches the option off. ``config`` holds
+    ``http``, ``secrets`` and ``keys`` (the moderation store). Only the address
+    leaves, never the message, and the key goes in a header. No answer is
+    unknown, never clean.
     """
 
     option_id = "moderation.links.google_web_risk"
 
     async def chosen(self, ctx: Context) -> bool:
         """Whether the organisation turned it on and nothing switched it off."""
-        settings, database = self.config.get("settings"), self.config.get("database")
-        if settings is None or database is None:
-            return False
-        if await option_off(database, ctx, self.option_id):
-            return False
-        return bool(await settings.value(ctx, _WEB_RISK_KEY))
+        keys = self.config.get("keys")
+        return keys is not None and await keys.web_risk_in_use(ctx) is not None
 
     async def check_links(
         self, ctx: Context, urls: tuple[str, ...], *, by_agent: bool = True,
@@ -213,11 +206,12 @@ class GoogleWebRiskLinks(Adapter, LinkSafetyPort):
     async def _look(self, ctx: Context, url: str) -> LinkVerdict:
         unknown = LinkVerdict(url, None, ("web_risk_no_answer",), self.option_id)
         try:
-            if not _may_leave(url) or not await self.chosen(ctx):
+            keys = self.config.get("keys")
+            stored = None if keys is None else await keys.web_risk_in_use(ctx)
+            if stored is None or not _may_leave(url):
                 return unknown
-            stored = await self.config["settings"].value(ctx, _WEB_RISK_KEY)  # type: ignore[attr-defined]
             key = await self.config["secrets"].resolve(  # type: ignore[attr-defined]
-                ctx, SecretRef(SecretRefId(UUID(str(stored)))))
+                ctx, SecretRef(SecretRefId(stored)))
             address = url.split("#", 1)[0]
             if "://" not in address:
                 address = f"http://{address}"

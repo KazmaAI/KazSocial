@@ -170,6 +170,7 @@ from kazsocial.modules.moderation.services.blocklists import BlocklistService
 from kazsocial.modules.moderation.services.incoming import TriageService
 from kazsocial.modules.moderation.services.outgoing import DraftModeration
 from kazsocial.modules.moderation.services.policies import ModerationPolicyService
+from kazsocial.modules.moderation.services.web_risk import WebRiskService
 from kazsocial.modules.profiles.adapters.settings import OrganisationSettings
 from kazsocial.modules.profiles.ports import module_of, operation_open, option_on
 from kazsocial.modules.runtime.services.jobs import JobRunner, JobSchedule, discover
@@ -1413,13 +1414,9 @@ class _OrganisationModels:
 
 def _moderation(store, models, needs, http, secrets) -> dict[str, object]:
     """The content checks over one store."""
-    settings = OrganisationSettings(
-        {"database": needs.database, "modules": needs.modules, "module_id": "moderation"},
-        registries=needs.registries,
-    )
     links = BuiltInLinks({
         "store": store, "documents": PostgresKnowledgeStore({"database": needs.database}),
-        "outside": GoogleWebRiskLinks({"http": http, "secrets": secrets, "settings": settings}),
+        "outside": GoogleWebRiskLinks({"http": http, "secrets": secrets, "keys": store}),
     })
     model = ModelClassifier({"models": models})
     rules = ModerationPolicyService(store)
@@ -1431,6 +1428,7 @@ def _moderation(store, models, needs, http, secrets) -> dict[str, object]:
             (model,), (HeuristicInjectionDetector({}),), HeuristicBotDetector({}), store, rules,
         ),
         "blocklists": BlocklistService(store),
+        "web_risk": WebRiskService(store, secrets),
     }
 
 

@@ -2772,6 +2772,7 @@ INTERNAL_TABLES: dict[str, str] = {
     "kb_file_deletions": "Files waiting to be removed from the object store; internal.",
     "leases": "Worker leases; internal to the job runner.",
     "idempotency_keys": "Kept by the API itself for the Idempotency-Key header.",
+    "moderation_link_keys": "The vault reference of the Web Risk key. Never exposed.",
     "conv_accounts": _NOT_YET,
     "conv_identity_links": _NOT_YET,
     "conv_intake_cursors": _NOT_YET,

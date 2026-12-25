@@ -13,10 +13,7 @@ the two generators and the structure rules.
 - Migration `moderation/0002_allowed_sites`: a domains list may have the action
   `allow`. It is written with the existing `BlocklistService`.
 - `GoogleWebRiskLinks` (`moderation.links.google_web_risk`), off until the
-  setting `moderation.links.web_risk_key` holds the vault reference (32 hex
-  characters) of the organisation's own key, and off while the profile or the
-  organisation switches the option off. It also needs `"database"` in its
-  config.
+  organisation gives its own key through `WebRiskService`.
 - `HeuristicBotDetector` (`moderation.bots.heuristic`), with the counts from
   `conversations/0059_bot_counts` through `ModerationStorePort.bot_signals`.
   Triage now runs it for every message to an account.
@@ -77,21 +74,7 @@ keys page and the Google Cloud Service Specific Terms, section 44.
 - An address without `https://` counts as not https.
 - A workspace's allow list counts in that workspace only.
 
-## Needed from composition.py (not changed here: telegram-desk owns it)
-
-`_moderation` still passes `UrlhausLinks({})`, so every link asks a person.
-It must pass instead:
-
-    web_risk = GoogleWebRiskLinks(
-        {"http": http, "secrets": vault, "settings": settings, "database": database})
-    links = BuiltInLinks({"store": store, "documents": knowledge_store, "outside": web_risk})
-    DraftModeration((model,), PatternPiiDetector({}), links, store, rules)
-
-`knowledge_store` is the `PostgresKnowledgeStore`; `settings` is the
-`profiles.settings.read` reader made with `module_id="moderation"`. Without `documents` every
-link the agent writes asks; without `outside` Google is never asked.
-
-## Second task (25 December 2026): point 1 only
+## Second task (25 December 2026): what was added
 
 - The bound of turns has its own check, `turn_limit` ("Many answers to one
   sender"). Messages still waiting for an answer count too, all but the next
@@ -104,15 +87,17 @@ link the agent writes asks; without `outside` Google is never asked.
   fails still asks a person.
 - A profile that switches the Web Risk option off is respected.
 
+- **Web Risk key and switch:** the setting is gone. `services/web_risk.py`
+  `WebRiskService` (`state`, `set_key`, `turn_off`), at
+  `runtime.moderation["web_risk"]`: the key goes to the vault once, its
+  reference to `moderation_link_keys` (`moderation/0003_link_keys`).
+- **Automated:** `ReceivedInteraction.automated` is the platform's own statement
+  and fills `conv_people.suspected_bot`. x-client must ask for the user field
+  `org_only` and pass `automated=user.get("org_only") is True`. The XDK `User`
+  model (0.19.0) and X's data dictionary have no "automated" field.
+
 ## Still open
 
-- Points 2 to 4 of the second task were not built: the platform's "automated"
-  statement into `conv_people.suspected_bot`, a service for the Web Risk key and
-  switch, and pictures and files that people send. **A message with an
-  attachment is still read without it.** For point 2: the XDK `User` model and
-  X's data dictionary have no "automated" field; the only bot statement is
-  `org_only`.
+- A route and a command for `WebRiskService` (staff-accounts, command line).
 - Run the tests and `tests/test_schema_postgres.py` in January: the new
   migrations and SQL functions never ran.
-- `tests/test_could_not_tell.py` got the two bot-count reads. By reading, its
-  tables also lack triage's other reads.

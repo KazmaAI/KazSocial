@@ -364,6 +364,30 @@ class LinkDocuments(Protocol):
         """Whether a live public document or approved answer names exactly *address*."""
 
 
+@dataclass(frozen=True, slots=True)
+class LinkKey:
+    """The stored reference to an outside link check's key, never the key."""
+
+    ref: UUID
+    version: datetime
+
+
+class LinkKeys(Protocol):
+    """Where the Web Risk key's reference is kept."""
+
+    async def web_risk_key(self, ctx: Context) -> LinkKey | None:
+        """What is stored, also when a profile switched the option off."""
+
+    async def web_risk_in_use(self, ctx: Context) -> UUID | None:
+        """The reference to use now. None: no key, or the option is switched off."""
+
+    async def save_web_risk_key(self, ctx: Context, ref: UUID, version: datetime | None) -> datetime:
+        """Store *ref* over *version* (None: none stored yet) and answer the new version."""
+
+    async def remove_web_risk_key(self, ctx: Context, version: datetime) -> UUID:
+        """Remove the key of *version* and answer its reference."""
+
+
 class InjectionDetectorPort(Port):
     """Finding prompt injection in outside text."""
 

@@ -19,11 +19,6 @@ ABOUT: dict[str, Bilingual] = {
         "listed, or nobody.",
         "من يجوز الرد عليه حين لا تكون للحساب قاعدة خاصة: أي أحد، أو المدرجون فقط، أو لا "
         "أحد."),
-    "moderation.links.web_risk_key": Bilingual(
-        "Checks every link of a reply with Google, using your own key kept in the vault. "
-        "Left empty, links are not sent to Google.",
-        "يفحص كل رابط في الرد عبر Google بمفتاحكم المحفوظ في الخزنة. إن ترك فارغا فلا "
-        "ترسل الروابط إلى Google."),
     "privacy.residency.region": Bilingual(
         "The country or region where your data is kept.",
         "البلد أو المنطقة التي تحفظ فيها بياناتكم."),
