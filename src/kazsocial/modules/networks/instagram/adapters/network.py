@@ -748,19 +748,29 @@ class InstagramNetwork(Adapter, NetworkPort, AnsweredWordsPort):
         in_reply_to_external_id: str, content: OutgoingContent,
     ) -> EffectResult:
         """One private reply to a comment. The address is the comment id."""
-        return await self.send_private(
-            ctx, permit, account_id, in_reply_to_external_id, content)
+        return await self._private_text(
+            ctx, permit, account_id, in_reply_to_external_id, content,
+            ("instagram.private_reply",), to_comment=True)
 
     async def send_private(
         self, ctx: Context, permit: Permit, account_id: ConnectedAccountId, conversation_external_id: str,
         content: OutgoingContent,
     ) -> EffectResult:
         """A direct message to a person, or the one private reply to a comment."""
+        return await self._private_text(
+            ctx, permit, account_id, conversation_external_id, content, _PRIVATE_SENDS,
+            to_comment=False)
+
+    async def _private_text(
+        self, ctx: Context, permit: Permit, account_id: ConnectedAccountId, addressed: str,
+        content: OutgoingContent, actions: tuple[str, ...], *, to_comment: bool,
+    ) -> EffectResult:
+        """The shared private send. The permit is read before the text or the request."""
+        action = _covering(ctx, permit, account_id, actions)
         answer = _result(content)
-        action = _covering(ctx, permit, account_id, _PRIVATE_SENDS)
         if not action:
             return answer(Outcome.REFUSED, "no permit covers this send")
-        to, text = str(conversation_external_id or ""), graph.text_of(content.text)
+        to, text = str(addressed or ""), graph.text_of(content.text)
         if (
             not to or not text.strip() or content.media or content.template_id
             or len(text) > _MAX_CHARS or len(text.encode("utf-8", "replace")) > _MAX_BYTES
@@ -770,7 +780,7 @@ class InstagramNetwork(Adapter, NetworkPort, AnsweredWordsPort):
         if held is None:
             return answer(Outcome.REFUSED, "no access token is stored for this account")
         _account, page, token = held
-        key = "comment_id" if action == "instagram.private_reply" else "id"
+        key = "comment_id" if to_comment or action == "instagram.private_reply" else "id"
         status, data = await graph.call(
             self.config, ctx, "POST", f"{page}/messages", {"access_token": token},
             {"recipient": {key: to}, "message": {"text": text}})
