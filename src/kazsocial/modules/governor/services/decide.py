@@ -658,6 +658,26 @@ class Governor:
             )
         return None
 
+    async def send_settings(
+        self, ctx: Context, network_id: str, account_id, action: str, use: UseKind,
+    ) -> tuple[list[str], list[str], str]:
+        """The stopping settings of one send as they stand (``kazsocial_send_settings``).
+
+        With them the modules and options read, which are those of
+        ``check_feature``. A send asks before ``recheck`` and passes all three
+        to its last question. A failed read raises.
+        """
+        from kazsocial.modules.profiles.ports import module_of, option_for_action
+
+        option = option_for_action(self._registries, action) or ""
+        modules = [module_of(self._registries, each) or "" for each in (network_id, option)]
+        options = [network_id, option]
+        found = await self._value(
+            ctx, "select kazsocial_send_settings(%s, %s, %s, %s::text[], %s::text[])",
+            (ctx.tenant_id, account_id, use.value, modules, options),
+        )
+        return modules, options, str(found)
+
     async def check_quota(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
         """Step 5: posting caps, quiet hours, blackouts and crisis mode.
 

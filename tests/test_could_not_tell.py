@@ -581,7 +581,8 @@ flow_sql.get_flow<loop._changed_meanwhile|flows
 flow_sql.held_since<loop._execute_route|flow_holds
 decide.check_approval<decide.recheck|kazsocial_action_visibility
 decide.check_approval<decide.recheck|kazsocial_tenant_setting_text
-loop._revoked<loop.act|kazsocial_dispatch_revoked
+loop._send_stopped<loop.act|kazsocial_send_stopped
+decide.send_settings<loop.act|kazsocial_send_settings
 ports.tenant_active<loop._active|kazsocial_tenant_active
 ports.tenant_active<composition.draft_reply|kazsocial_tenant_active
 ports.tenant_active<composition.engaged_for|kazsocial_tenant_active
@@ -616,8 +617,8 @@ journal_sql.finish<service.perform|effect_journal
 flow_sql.due_completions<loop.look|kazsocial_due_approval_completions
 loop._next_resume_at<host.next_work_at|kazsocial_next_approval_completion_at
 loop._next_resume_at<host.next_work_at|kazsocial_next_approval_expiry
-loop._private_problem<loop._execute_route|kazsocial_private_send_allowed
-loop._private_problem<loop._final_gate|kazsocial_private_send_allowed
+loop._private_problem<loop._execute_route|kazsocial_private_open
+loop._private_problem<loop._final_gate|kazsocial_private_open
 loop.expire<loop.look|kazsocial_expire_due_approvals
 network._label<network._check|x_account_details
 network._posts_remaining<network._quota|x_quota_ledger
@@ -625,8 +626,8 @@ network._posts_remaining<network.capabilities|x_quota_ledger
 rule_sql.blackout_periods<decide.check_quota|blackout_periods
 rule_sql.circuits<decide._effective_circuit|governor_circuits
 rule_sql.crisis_mode<decide.check_quota|crisis_modes
-rule_sql.engaged_for<decide.check_stop_all|kill_switches
-rule_sql.engaged_for<service.perform|kill_switches
+rule_sql.engaged_for<decide.check_stop_all|kazsocial_stop_covering
+rule_sql.engaged_for<service.perform|kazsocial_stop_covering
 rule_sql.get_decision<postgres.get|governor_decisions
 rule_sql.posting_caps<decide.check_quota|posting_caps
 rule_sql.quiet_hours<decide.check_quota|quiet_hours
@@ -754,11 +755,11 @@ network._posts_remaining<network._quota|x_quota_ledger
 rule_sql.blackout_periods<decide.check_quota|blackout_periods
 rule_sql.circuits<decide._effective_circuit|governor_circuits
 rule_sql.crisis_mode<decide.check_quota|crisis_modes
-rule_sql.engaged_for<decide.check_stop_all|kill_switches
-rule_sql.engaged_for<desk._require_clear|kill_switches
+rule_sql.engaged_for<decide.check_stop_all|kazsocial_stop_covering
+rule_sql.engaged_for<desk._require_clear|kazsocial_stop_covering
 desk._stored_workspaces<desk._require_clear|channel_connections
 desk._stored_workspaces<desk._require_clear|kazsocial_account_workspace
-rule_sql.engaged_for<service.perform|kill_switches
+rule_sql.engaged_for<service.perform|kazsocial_stop_covering
 rule_sql.posting_caps<decide.check_quota|posting_caps
 rule_sql.quiet_hours<decide.check_quota|quiet_hours
 rule_sql.subject_policies<decide.check_subject|subject_policies
@@ -835,7 +836,8 @@ flow_sql.held_since<loop._execute_route|flow_holds
 decide._request_permits<decide.recheck|kazsocial_request_permits
 loop.act<service.perform|kazsocial_approval_expired
 decide._permit_life<decide._issue_permit|kazsocial_approval_expires_at
-loop._revoked<loop.act|kazsocial_dispatch_revoked
+loop._send_stopped<loop.act|kazsocial_send_stopped
+decide.send_settings<loop.act|kazsocial_send_settings
 ports.tenant_active<loop._active|kazsocial_tenant_active
 ports.tenant_active<composition.engaged_for|kazsocial_tenant_active
 ports.tenant_active<host.organisation_active|kazsocial_tenant_active
@@ -876,8 +878,8 @@ network._posts_remaining<network._quota|x_quota_ledger
 rule_sql.blackout_periods<decide.check_quota|blackout_periods
 rule_sql.circuits<decide._effective_circuit|governor_circuits
 rule_sql.crisis_mode<decide.check_quota|crisis_modes
-rule_sql.engaged_for<decide.check_stop_all|kill_switches
-rule_sql.engaged_for<service.perform|kill_switches
+rule_sql.engaged_for<decide.check_stop_all|kazsocial_stop_covering
+rule_sql.engaged_for<service.perform|kazsocial_stop_covering
 rule_sql.get_decision<postgres.get|governor_decisions
 rule_sql.posting_caps<decide.check_quota|posting_caps
 rule_sql.quiet_hours<decide.check_quota|quiet_hours

@@ -1647,9 +1647,15 @@ the draft, where the reviewer sees it before approving.
 permit runs, that client refuses, before anything leaves:
 
 - a write that delivers, unless the core confirms, as it is about to leave,
-  that the send is still allowed (the approval, the account, the organisation,
-  the switches, the draft and the person's opt-out are read again, once per
-  write). No answer within five seconds is a refusal;
+  that the send is still allowed. The core asks the database once per write, in
+  one statement: the organisation, the account, what the platform has said of
+  it or of the message, the stop switches, the approval, the draft's version,
+  the person's opt-out and restriction, a private send's reply window or
+  template, the flow, and that crisis mode, the circuit and the module and
+  option switches have not changed since the hand-off (a change holds the send,
+  and the governor is asked anew). Floors, quiet hours, blackouts, caps and
+  quotas, subjects, moderation and flow conditions are asked earlier, at the
+  hand-off, and not again here. No answer within five seconds is a refusal;
 - any request once the permit has ended, by the real clock;
 - any further request that can write after one got no definite answer (a
   timeout, a connection lost or a cancel before the whole answer was read, a
