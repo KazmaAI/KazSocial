@@ -6,7 +6,7 @@ Moved from ``kazsocial/options/areas/intelligence.py`` (areas behaviour); the id
 from __future__ import annotations
 
 from kazsocial.kernel.i18n import Bilingual as B
-from kazsocial.kernel.options import Option
+from kazsocial.kernel.options import Option, Status
 
 _M = "behaviour"
 
@@ -16,6 +16,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Islamic occasions', 'المناسبات الإسلامية'),
         'py:kazsocial.modules.behaviour.adapters.occasions:IslamicOccasions',
+        status=Status.WIRED,
         notes=('Ramadan, the Eids, the Day of Arafah and the Hijri New Year from the Hijri calendar, '
                'corrected by the dates the authorities announce.'),
     ),
@@ -45,21 +46,23 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Behaviour rules in Postgres', 'قواعد السلوك في Postgres'),
         'py:kazsocial.modules.behaviour.adapters.behaviour_store:PostgresBehaviourStore',
-        notes=('personas, brand_voices, stances, subject_policies, reply_styles, response_templates, '
-               "escalation_rules, quiet_hours and blackout_periods, through the platform's "
-               'DatabasePort.'),
+        status=Status.WIRED,
+        notes=('personas, brand_voices, stances, reply_styles, response_templates, behaviour_occasions and '
+               "behaviour_versions, through the platform's DatabasePort."),
     ),
     Option(
         'behaviour.occasions',
         _M,
         B('Occasions calendar', 'تقويم المناسبات'),
         'py:kazsocial.modules.behaviour.services.occasions:OccasionService.current',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.occasions.greeting',
         _M,
         B('Occasion greetings', 'التهاني بالمناسبات'),
         'py:kazsocial.modules.behaviour.services.occasions:OccasionService.greeting',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.occasions.ramadan_hours',
@@ -72,42 +75,49 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Behaviour profile per account', 'ملف السلوك لكل حساب'),
         'py:kazsocial.modules.behaviour.services.profile:BehaviourService.profile_for',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.personas',
         _M,
         B('Personas', 'الشخصيات'),
         'py:kazsocial.modules.behaviour.services.profile:BehaviourService.save_persona',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.brand_voice',
         _M,
         B('Brand voice', 'أسلوب الهوية'),
         'py:kazsocial.modules.behaviour.services.profile:BehaviourService.save_brand_voice',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.reply_styles',
         _M,
         B('Reply styles', 'أنماط الردود'),
         'py:kazsocial.modules.behaviour.services.profile:BehaviourService.save_reply_style',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.response_templates',
         _M,
         B('Response templates', 'قوالب الردود'),
         'py:kazsocial.modules.behaviour.services.profile:BehaviourService.save_template',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.archive',
         _M,
         B('Archive behaviour rules', 'أرشفة قواعد السلوك'),
         'py:kazsocial.modules.behaviour.services.profile:BehaviourService.archive',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.automation_disclosure',
         _M,
         B('Automated account notice', 'التنويه بأن الحساب آلي'),
         'py:kazsocial.modules.behaviour.services.profile:BehaviourService.automation_disclosure',
+        status=Status.WIRED,
         notes="The network's automation rules ask automated accounts to say so.",
     ),
     Option(
@@ -115,6 +125,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Declared stances: no invented opinions', 'المواقف المعلنة: لا آراء مختلقة'),
         'py:kazsocial.modules.behaviour.services.stances:StanceService.stance_for',
+        status=Status.WIRED,
         notes="Port from Kazma's x_api/stance.py.",
     ),
     Option(
@@ -122,18 +133,21 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Declare a stance', 'إعلان موقف'),
         'py:kazsocial.modules.behaviour.services.stances:StanceService.declare',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.stances.no_opinion',
         _M,
         B('No-opinion reply', 'رد عدم إبداء الرأي'),
         'py:kazsocial.modules.behaviour.services.stances:StanceService.no_opinion_reply',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.reply_style',
         _M,
         B('Reply style choice', 'اختيار نمط الرد'),
         'py:kazsocial.modules.behaviour.services.style:StyleService.choose_style',
+        status=Status.WIRED,
         notes="Port from Kazma's x_api/reply_style.py.",
     ),
     Option(
@@ -141,42 +155,49 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Template filling', 'تعبئة القوالب'),
         'py:kazsocial.modules.behaviour.services.style:StyleService.fill_template',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.brand_voice.check',
         _M,
         B('Brand voice check', 'فحص أسلوب الهوية'),
         'py:kazsocial.modules.behaviour.services.style:StyleService.check_voice',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.policy.emoji',
         _M,
         B('Emoji rule', 'قاعدة الرموز التعبيرية'),
         'py:kazsocial.modules.behaviour.services.style:StyleService.check_emoji',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.policy.hashtags',
         _M,
         B('Hashtag rule', 'قاعدة الوسوم'),
         'py:kazsocial.modules.behaviour.services.style:StyleService.check_hashtags',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.policy.links',
         _M,
         B('Link rule', 'قاعدة الروابط'),
         'py:kazsocial.modules.behaviour.services.style:StyleService.check_links',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.disclaimers',
         _M,
         B('Legal disclaimers', 'إخلاء المسؤولية القانونية'),
         'py:kazsocial.modules.behaviour.services.style:StyleService.add_disclaimer',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.occasion_tone',
         _M,
         B('Ramadan and occasion tone', 'نبرة رمضان والمناسبات'),
         'py:kazsocial.modules.behaviour.services.style:StyleService.occasion_voice',
+        status=Status.WIRED,
     ),
     Option(
         'behaviour.occasion.ramadan',
@@ -238,6 +259,33 @@ OPTIONS: tuple[Option, ...] = (
         B('Occasion: Other occasion', 'مناسبة: مناسبة أخرى'),
         'py:kazsocial.modules.behaviour.ports:OccasionKind.CUSTOM',
     ),
+    Option(
+        'behaviour.history',
+        _M,
+        B('Who changed a behaviour record', 'من غيّر سجل السلوك'),
+        'py:kazsocial.modules.behaviour.services.profile:BehaviourService.history',
+        status=Status.WIRED,
+    ),
+    Option(
+        'behaviour.restore',
+        _M,
+        B('Restoring an earlier version', 'استعادة إصدار سابق'),
+        'py:kazsocial.modules.behaviour.services.profile:BehaviourService.restore',
+        status=Status.WIRED,
+    ),
+    Option(
+        'behaviour.occasions.confirm',
+        _M,
+        B('Confirming an occasion date', 'تأكيد تاريخ المناسبة'),
+        'py:kazsocial.modules.behaviour.services.occasions:OccasionService.confirm',
+        status=Status.WIRED,
+    ),
+    Option(
+        'behaviour.data.versions', _M, B('Versions of behaviour records', 'إصدارات سجلات السلوك'),
+        'table:behaviour_versions'),
+    Option(
+        'behaviour.data.occasions', _M, B('Confirmed occasions', 'المناسبات المؤكدة'),
+        'table:behaviour_occasions'),
     Option('behaviour.data.personas', _M, B('Personas', 'الشخصيات'), 'table:personas'),
     Option('behaviour.data.brand_voices', _M, B('Brand voices', 'أساليب الهوية'), 'table:brand_voices'),
     Option('behaviour.data.stances', _M, B('Stances', 'المواقف'), 'table:stances'),

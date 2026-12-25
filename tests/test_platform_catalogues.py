@@ -98,7 +98,14 @@ def test_wired_options_are_few_and_real() -> None:
     )
     assert wired_adapters == [
         "approvals.kill_switch.postgres",
+        "audit.log.append",
+        "audit.log.export",
+        "audit.log.head",
+        "audit.log.query",
+        "audit.log.verify",
         "authz.store.roles",
+        "behaviour.occasions.islamic",
+        "behaviour.store.postgres",
         "channel.links.postgres",
         "channel.outbox.postgres",
         "channel.store.postgres",
