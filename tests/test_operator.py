@@ -13,6 +13,7 @@ import pytest
 from kazsocial import composition
 from kazsocial.composition import commands, policy_from
 from kazsocial.composition.first_flows import ask_first
+from kazsocial.composition.desks import DeskDirectory
 from kazsocial.config import deployment
 from kazsocial.kernel import loader
 from kazsocial.kernel.context import Actor, ActorKind, Context
@@ -754,3 +755,27 @@ def test_an_upgrade_starts_only_the_roles_that_run() -> None:
     root = Path(composition.__file__).parents[3]
     script = (root / "deploy" / "upgrade" / "upgrade.sh").read_text(encoding="utf-8")
     assert "for role in worker api; do" in script
+
+
+def test_an_approval_opens_with_no_chat_app_and_sends_no_card() -> None:
+    opened: list = []
+
+    async def opener(ctx, proposed, draft_id, version, policy_id):
+        opened.append((proposed.text, draft_id, version, policy_id))
+        return "request-1"
+
+    class _Journal:
+        class _kill_switches:
+            @staticmethod
+            async def engaged_for(ctx, **about):
+                return None
+
+    directory = DeskDirectory(None, None, None, opener, None, effects=_Journal())
+    interaction = SimpleNamespace(id=uuid4(), account_id=uuid4(), person_id=None)
+    draft = SimpleNamespace(id=uuid4(), action="conversations.reply")
+    version = SimpleNamespace(number=1, text="A made-up reply")
+    policy = uuid4()
+    found = run(directory.open_request(_ctx(), interaction, draft, version, None, policy))
+    assert found == "request-1"
+    assert opened == [("A made-up reply", draft.id, 1, policy)]
+    assert run(directory.send_card(_ctx(), interaction, found, draft, version)) == ()
