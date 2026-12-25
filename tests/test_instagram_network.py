@@ -104,6 +104,15 @@ def test_a_private_reply_names_the_comment() -> None:
     assert long.outcome is Outcome.REFUSED
 
 
+def test_a_private_reply_refuses_a_direct_message_permit() -> None:
+    """A permit for a direct message does not let a private reply leave."""
+    sim = InstagramSimulator()
+    result = _call(
+        sim, "reply_privately", "conversations.send_private", "300", content=_say())
+    assert result.outcome is Outcome.REFUSED
+    assert sim.requests == []
+
+
 def test_a_hidden_comment_gets_no_reply() -> None:
     sim = InstagramSimulator()
     assert _call(sim, "reply", "conversations.reply", "300", content=_say()).external_id == "900"
