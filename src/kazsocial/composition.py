@@ -146,6 +146,14 @@ from kazsocial.kernel import loader
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.i18n import Locale
 from kazsocial.kernel.registry import registries_at_start
+from kazsocial.modules.audit.adapters.audit import PostgresAuditLog
+from kazsocial.modules.audit.services.service import AuditService
+from kazsocial.modules.behaviour.adapters.behaviour_store import PostgresBehaviourStore
+from kazsocial.modules.behaviour.adapters.occasions import IslamicOccasions
+from kazsocial.modules.behaviour.services.occasions import OccasionService
+from kazsocial.modules.behaviour.services.profile import BehaviourService
+from kazsocial.modules.behaviour.services.stances import StanceService
+from kazsocial.modules.behaviour.services.style import StyleService
 from kazsocial.modules.channels.ports import ChannelConnectionId, ChannelKind
 from kazsocial.modules.conversations.ports import (
     AccountStatus,
@@ -814,6 +822,10 @@ class Runtime:
     models: object = None
     moderation: object = None
     knowledge: object = None
+    #: The organisation's voice: the profile, stances, styles and occasions services.
+    behaviour: object = None
+    #: The audit record's service.
+    audit: object = None
     #: X's parts by name; empty when X is off.
     x: Mapping[str, object] = field(default_factory=dict)
     #: What is not configured, and why.
@@ -989,9 +1001,12 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     off["staff services"] = "no staff service is built yet"
     for part, why in off.items():
         logger.warning("Off: %s. %s.", part, why)
+    behaviour = _build_part(off, "behaviour", lambda: _behaviour(needs, models))
+    audit = _build_part(off, "audit", lambda: AuditService(
+        PostgresAuditLog({"database": needs.database})))
     jobs = _build_part(off, "periodic jobs", lambda: _jobs(needs, {
         "database": needs.database, "channels": channel_service,
-        "notifications": notifications,
+        "notifications": notifications, "audit": audit,
         "knowledge_lifecycle": None if knowledge is None else knowledge["lifecycle"],
         "knowledge_files": None if knowledge is None or needs.objects is None
         else knowledge["lifecycle"],
@@ -1032,8 +1047,19 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         flow=flow, host=host, worker=worker, directory=directory,
         maintenance=maintenance, channels=channel_service, connections=channel_store,
         notifications=notifications, jobs=jobs, models=models, moderation=checks,
-        knowledge=knowledge, x=x, off=off,
+        knowledge=knowledge, behaviour=behaviour, audit=audit, x=x, off=off,
     )
+
+
+def _behaviour(needs: RuntimeNeeds, models) -> dict[str, object]:
+    store = PostgresBehaviourStore({"database": needs.database})
+    occasions = OccasionService((IslamicOccasions(),), store)
+    return {
+        "profile": BehaviourService(store, occasions),
+        "occasions": occasions,
+        "stances": StanceService(store),
+        "styles": StyleService(store, models),
+    }
 
 
 def _build_part(off: dict, name: str, build):
