@@ -701,6 +701,15 @@ stop switch does not hold polling, a write from intake passes neither the
 journal nor the switch, and your module cannot read the switch. `receive` writes
 nothing.
 
+**What to return.** Only what is addressed to the account: what names it,
+answers it or is written to it, plus deletions, blocks and requests to stop. In
+a group chat or a channel, leave every other message out: what you return is
+stored. Leave out what the account itself wrote; the core does not answer it,
+and would keep it as a person's message. A draft is not given the post a comment
+hangs under: there is no field for it, and the core does not call
+`conversation`. The cursor is yours and may be any text, such as one position
+for each of your posts as JSON.
+
 **The first poll, and a cursor the platform refuses.** Everything you return is
 stored, however old it is, and handed to the flows unless the platform dates it
 before this organisation first connected the account. So on the first poll
