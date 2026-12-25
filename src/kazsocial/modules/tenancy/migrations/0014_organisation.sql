@@ -424,6 +424,16 @@ declare
     v_guards text[];
     v_guard text;
 begin
+    -- One purge at a time for the whole installation. Disabling a trigger
+    -- takes ShareRowExclusiveLock until this transaction ends, and the trigger
+    -- list has no order, so two purges lock the same tables in different
+    -- orders and wait on each other. This lock is taken before
+    -- kazsocial_access_lock, kazsocial_locked_tenant and every table lock.
+    -- Nothing else takes it, and kazsocial_begin_purge does not, so a purge
+    -- never holds a lock those take while it waits for one they hold. The key
+    -- is the hash of this fixed string. It is not kazsocial.access, nor any
+    -- other advisory key.
+    perform pg_advisory_xact_lock(hashtextextended('kazsocial.purge', 0));
     perform kazsocial_require_database_owner();
     perform kazsocial_access_lock(p_tenant);
     if (kazsocial_locked_tenant(p_tenant)).status is distinct from 'deleted' then
