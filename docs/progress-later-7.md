@@ -14,6 +14,7 @@ Four repairs from the full run. No gate, test or list was loosened.
 ## What holds
 
 - The structure rules checked 26 and named none of these changes.
+- Final run, one file at a time: `test_diagnostics.py` 5, `test_rows_for_others.py` 6, `test_round9_final.py` 33, `test_gates.py` 39, `test_kernel_gates.py` 46, `test_schema_postgres.py` 96, `test_run_tests.py` 1, and the moved check 1. All passed. The whole suite was not run.
 
 ## Still open
 
