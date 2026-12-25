@@ -6,6 +6,8 @@ unknown. The account is still closed or marked, and a gone message cleared.
 
 from __future__ import annotations
 
+import contextlib
+
 import pytest
 
 import test_round7_inlet as inlet
@@ -93,5 +95,39 @@ def test_a_message_said_gone_after_a_write_is_cleared(ready, status) -> None:  #
         await send.repair._route_automatic(world)
         assert await _outcomes(ready, world.account_id) == "outcome_unknown:unknown"
         assert await inlet._interaction(world) == "|true"
+
+    run(body())
+
+
+@pytest.mark.parametrize("ended", ["restricted", "stop switch"])
+def test_a_send_ended_while_the_adapter_prepared_does_not_leave(ready, ended) -> None:  # noqa: F811
+    """The question the flow service gives the guard asks what the hand-off asked."""
+    async def body() -> None:
+        world = await consent._asking(ready, "public-reply", f"r9-said-ask-{ended[:4]}")
+        left = []
+
+        async def reply(*_args):
+            # What happens while the adapter fetches its credential.
+            await consent._sql(ready, (
+                "update conv_people set restricted = true "
+                f"where account_id = '{world.account_id}' returning 'ok'"
+            ) if ended == "restricted" else (
+                "insert into kill_switches (id, tenant_id, scope, scope_id, engaged, engaged_at) "
+                f"values (gen_random_uuid(), '{world.ctx.tenant_id}', 'tenant', "
+                f"'{world.ctx.tenant_id}', true, now()) "
+                "on conflict (tenant_id, scope, scope_id) do update set engaged = true "
+                "returning 'ok'"
+            ))
+            departure = callguard.current().departs(
+                "POST", "https://example.invalid/send", {}, b"made up")
+            await departure.ask()
+            left.append(departure)
+
+        world.sender.reply = reply
+        # The work is kept or refused, as at the hand-off: either way it is told.
+        with contextlib.suppress(Exception):
+            await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        assert left == []
+        assert await _outcomes(ready, world.account_id) == "failed:refused"
 
     run(body())

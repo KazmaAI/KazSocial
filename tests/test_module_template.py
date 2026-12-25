@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from kazsocial.testing.check import explain
 from by_hand_copy import by_hand as _by_hand
 
@@ -818,6 +820,33 @@ def test_a_pattern_constrained_content_column_is_proved_with_its_value(tmp_path:
     checked = _checked(dest, "moss.network", "kazsocial-moss-network")
     assert checked.returncode != 0, checked.stdout
     assert "did not clear the copy" in checked.stdout
+
+
+@pytest.mark.parametrize("id_type", ["text", "varchar(1)"])
+def test_the_whole_check_takes_a_module_that_keeps_copies(tmp_path: Path, id_type: str) -> None:
+    """With ``kazsocial_keep_copy``: every probe needs its message stored.
+
+    The words are constrained too, so the check writes the declared value.
+    """
+    dest = tmp_path / "network"
+    _copy(dest, "network", "moss")
+    sql_path = next(dest.rglob("0001_notes.sql"))
+    text = sql_path.read_text(encoding="utf-8")
+    assert "    external_id text not null," in text
+    sql_path.write_text(
+        text.replace("    external_id text not null,", f"    external_id {id_type} not null,", 1)
+        .replace("    body text not null default '',",
+                 "    body text not null default '' check (body = '' or body ~ '^[a-z]+-[0-9]+$'),",
+                 1),
+        encoding="utf-8", newline="\n",
+    )
+    (dest / "kazsocial_moss_network" / "fixtures.py").write_text(
+        'ROWS = {"moss_notes": {"body": "alpha-1"}}\n',
+        encoding="utf-8", newline="\n",
+    )
+    checked = _checked(dest, "moss.network", "kazsocial-moss-network")
+    assert checked.returncode == 0, checked.stdout
+    assert "No problems." in checked.stdout
 
 
 def test_rows_does_not_exempt_a_content_column_from_the_deletion_proof(tmp_path: Path) -> None:

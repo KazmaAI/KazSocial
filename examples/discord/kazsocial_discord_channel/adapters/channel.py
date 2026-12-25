@@ -6,6 +6,8 @@ import json
 from collections.abc import Mapping
 from datetime import datetime, timezone
 
+from urllib.parse import quote
+
 from kazsocial.kernel.base import Adapter
 from kazsocial.kernel.errors import RefusedBeforeEffect
 from kazsocial.modules.channels.ports import (
@@ -96,7 +98,7 @@ class DiscordChannel(Adapter, ChannelPort):
         response = await post_json(
             ctx,
             client,
-            f"{self._api()}/channels/{chat_id}/messages",
+            f"{self._api()}/channels/{quote(str(chat_id), safe='')}/messages",
             json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             headers=headers,
         )
@@ -230,7 +232,8 @@ class DiscordChannel(Adapter, ChannelPort):
             {"type": 4, "data": {"content": text, "flags": 64}} if text else {"type": 6}
         )
         response = await post_json(
-            ctx, client, f"{self._api()}/interactions/{interaction}/{token}/callback",
+            ctx, client, f"{self._api()}/interactions/{quote(interaction, safe='')}"
+            f"/{quote(token, safe='')}/callback",
             json.dumps(answer, ensure_ascii=False).encode("utf-8"),
             headers={"Content-Type": "application/json"},
         )
@@ -330,7 +333,8 @@ class DiscordChannel(Adapter, ChannelPort):
         }
         headers = await self._headers(ctx, connection)
         response = await post_json(
-            ctx, client, f"{self._api()}/channels/{chat_id}/messages/{external_id}",
+            ctx, client, f"{self._api()}/channels/{quote(str(chat_id), safe='')}"
+            f"/messages/{quote(str(external_id), safe='')}",
             json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             headers=headers, method="PATCH",
         )

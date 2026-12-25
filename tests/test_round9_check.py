@@ -381,7 +381,8 @@ def test_a_triggers_raise_is_protection(tmp_path: Path, insert: str) -> None:
 
 
 def test_a_duplicate_of_a_stored_copy_may_be_refused_by_its_own_key(tmp_path: Path) -> None:
-    sql = _guard("raise exception 'no';").replace(
+    # The guard clears the words and lets the row on, so the key itself is asked.
+    sql = _table().replace(
         "    body text not null default ''\n",
         "    body text not null default '',\n    unique (account_id, external_id)\n")
     assert _proof(tmp_path, sql, _verbose) == ([], [])
@@ -495,7 +496,7 @@ def test_an_any_that_stays_a_string_is_not_judged() -> None:
         async def odd(self, ctx) -> str:
             return "made up"
 
-    assert _wired_result_problems("thing", "odd", Thing, "made up") == []
+    assert _wired_result_problems("thing", "odd", Thing, 7) == []
 
 
 def test_a_copy_kept_under_another_row_id_is_found(tmp_path: Path) -> None:
@@ -687,7 +688,7 @@ def test_a_port_return_that_cannot_be_tested_is_not_judged(kind: str) -> None:
         async def odd(self, ctx) -> str:
             return "made up"
 
-    assert _wired_result_problems("thing", "odd", Thing, "made up") == []
+    assert _wired_result_problems("thing", "odd", Thing, 7) == []
 
 
 def test_a_clean_result_ends_with_no_problems(
@@ -698,4 +699,7 @@ def test_a_clean_result_ends_with_no_problems(
     monkeypatch.setattr(check, "check", lambda argv: [])
     monkeypatch.setitem(check._state, "notice", "")
     assert check.main([]) == 0
-    assert capsys.readouterr().out.rstrip().splitlines()[-1] == "No problems. لا مشكلات."
+    said = capsys.readouterr().out.rstrip().splitlines()
+    # What was not proved is said first, so that the last line is not read as more.
+    assert said[-2].startswith("Not proved: ")
+    assert said[-1] == "No problems. لا مشكلات."

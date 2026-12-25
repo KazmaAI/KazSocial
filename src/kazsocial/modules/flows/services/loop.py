@@ -2887,10 +2887,30 @@ class FlowService:
             if datetime.now(timezone.utc) >= permit.expires_at - _PERMIT_MARGIN:
                 await note(PublicationState.FAILED, None, _UNREAD_SEND)
                 raise nothing_left()
+            async def still_allowed() -> bool:
+                """What the hand-off above asked, again, as a write is about to leave.
+
+                Each read ends its own transaction, so none is held while the
+                platform is awaited.
+                """
+                if not await self._active(ctx):
+                    return False
+                if approval_request_id is not None and (
+                    await self._approval_lapsed(ctx, approval_request_id)
+                    or await self._ran_out(ctx, approval_request_id)
+                ):
+                    return False
+                if await self._changed_meanwhile(
+                    ctx, record, permit.decision_id,
+                    None if waiting_run_id is None else approval_request_id,
+                ):
+                    return False
+                return not await self._revoked(ctx, record)
+
             try:
                 result = await perform_network(
                     adapter, method, role, ctx, permit, interaction, record.audience,
-                    content, self._conversations, target=target,
+                    content, self._conversations, target=target, still_allowed=still_allowed,
                 )
             except CredentialsRefused as exc:
                 if isinstance(exc, ConsentWithdrawn):

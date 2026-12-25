@@ -1644,16 +1644,25 @@ the draft, where the reviewer sees it before approving.
 `config["http"]`, the client the core gives. While a call that carries a
 permit runs, that client refuses, before anything leaves:
 
+- a write that delivers, unless the core confirms, as it is about to leave,
+  that the send is still allowed (the approval, the account, the organisation,
+  the switches, the draft and the person's opt-out are read again, once per
+  write). No answer within five seconds is a refusal;
 - any request once the permit has ended, by the real clock;
 - any further request that can write after one got no definite answer (a
   timeout, a connection lost or a cancel before the whole answer was read, a
   5xx);
 - a request that can write, identical to one already answered with success
-  (2xx) or a redirect in this call. Identical means the method, URL and body,
-  a `Bearer`, `Bot`, `Basic` or `token` credential, and the headers that name an
-  operation or a part (`Content-Range`, `Upload-Offset`, `SOAPAction`,
-  `X-Amz-Target`, `X-HTTP-Method-Override`). After a 4xx the same request may
-  go again, so renewing an expired token and repeating works.
+  (2xx) or a redirect in this call. Identical means the method, URL and body
+  and the headers that name an operation or a part (`Content-Range`,
+  `Upload-Offset`, `SOAPAction`, `X-Amz-Target`, `X-HTTP-Method-Override`).
+  A credential is no part of it, in the `Authorization` header, a bot token in
+  the path, or a `token` or `access_token` field, so a renewed one does not
+  send again. After a 4xx the same request may go again, so renewing an expired
+  token and repeating works.
+
+A status that is not a 4xx, a success (2xx) or a redirect (301, 302, 303,
+307, 308) leaves the write unknown, as a 5xx does.
 
 A request can write unless its method is GET, HEAD or OPTIONS. A POST that
 posts, sends and changes nothing anyone sees, such as an upload, another

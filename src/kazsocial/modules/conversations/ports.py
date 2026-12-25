@@ -348,6 +348,13 @@ class EventEffect(StrEnum):
     DELETES_PERSON = "deletes_person"
 
 
+#: What a report that names no account does on every account whose own secret
+#: signed it: a deletion only takes away, and a block only stops sending. A
+#: message, an unblock and a failed send are never guessed.
+EVERY_ACCOUNT = frozenset(
+    {EventEffect.DELETES, EventEffect.DELETES_PERSON, EventEffect.BLOCKS})
+
+
 class ReplyTokenState(StrEnum):
     """What a send finds where a short-lived reply token would be."""
 

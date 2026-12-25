@@ -696,9 +696,13 @@ def _module_fixtures(
     return checked
 
 
-def _insert_sql(
-    table: str, account: str = _ACCOUNT, overrides: dict[str, object] | None = None,
-) -> str | Explained:
+def _row(
+    table: str, account: str, overrides: dict[str, object] | None,
+) -> dict[str, str] | Explained:
+    """The final value of each column a probe insert names, as SQL. Made once.
+
+    The row and the stored message it is a copy of are both written from it.
+    """
     if not table.isidentifier():
         return _item(
             f"{table}: the table name is not an identifier",
@@ -719,8 +723,7 @@ def _insert_sql(
     for name in _unplain([name for name, *_rest in columns]):
         return explain(plain_problem(table, name))
     types = _types(lambda sql: _psql(_DATABASE, sql), table)
-    names: list[str] = []
-    values: list[str] = []
+    row: dict[str, str] = {}
     for name, nullable, default, udt in columns:
         if types[name].generated:
             # The database computes it, so no insert names it.
@@ -733,42 +736,40 @@ def _insert_sql(
                 ))
             continue
         if overrides and name in overrides:
-            names.append(name)
-            values.append(_sql_text(overrides[name]))
+            row[name] = _sql_text(overrides[name])
             continue
         value = _cell(name, nullable, default, udt, account)
+        # A message id is named also where the column has a default: the stored
+        # message has to carry the same one.
+        if value is _SKIP and name == "external_id" and udt in {"text", "varchar"}:
+            value = "check"
         if value is _SKIP:
             continue
         if value == "check" and udt in {"varchar", "bpchar"}:
             value = value[:types[name].length]
-        names.append(name)
-        values.append(_sql_text(value))
-    return f"insert into {table} ({', '.join(names)}) values ({', '.join(values)});"
+        row[name] = _sql_text(value)
+    return row
 
 
-def _message_sql(table: str, account: str, overrides: dict[str, object] | None) -> str:
-    """The stored message the placed row of *table* is a copy of, or ``""``.
+def _insert_of(table: str, row: Mapping[str, str]) -> str:
+    return f"insert into {table} ({', '.join(row)}) values ({', '.join(row.values())});"
+
+
+def _message_of(row: Mapping[str, str]) -> str:
+    """The stored message *row* is a copy of, or ``""`` where it names none.
 
     ``kazsocial_keep_copy`` takes words only for a stored message.
     """
-    for name, nullable, default, udt in _columns(table):
-        if name != "external_id":
-            continue
-        value = (overrides or {}).get(name)
-        if value is None:
-            value = _cell(name, nullable, default, udt, account)
-        if value is _SKIP:
-            return ""
-        held = (overrides or {}).get("account_id", account)
-        return (
-            "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
-            "external_id, visibility, occurred_at, received_at) "
-            f"select gen_random_uuid(), '{_TENANT}', id, 'check', 'check', {_sql_text(value)}, "
-            "'public', now(), now() from conv_accounts "
-            f"where id = {_sql_text(held)} and tenant_id = '{_TENANT}' "
-            "on conflict (tenant_id, account_id, external_id) do nothing;"
-        )
-    return ""
+    external, account = row.get("external_id"), row.get("account_id")
+    if external is None or account is None or external == "null":
+        return ""
+    return (
+        "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
+        "external_id, visibility, occurred_at, received_at) "
+        f"select gen_random_uuid(), tenant_id, id, 'check', 'check', {external}, "
+        f"'public', now(), now() from conv_accounts where id = {account} "
+        "on conflict (tenant_id, account_id, external_id) do nothing;"
+    )
 
 
 def _account_for(module_id: str) -> str:
@@ -810,15 +811,23 @@ def _tables(module: ModuleInfo) -> list[str]:
     return sorted(table_bodies(module_sql(module.path)))
 
 
-def _leak_insert(table: str, overrides: dict[str, object] | None = None) -> str:
+def _leak_insert(
+    table: str, account: str, overrides: dict[str, object] | None = None,
+) -> str:
     """Insert a row that claims the owner's tenant. The session tenant is the other one.
 
     The values are literals. A select would see no row and look like a refusal.
     """
-    statement = _insert_sql(table, overrides=overrides)
-    if not isinstance(statement, str):
+    row = _row(table, account, overrides)
+    if isinstance(row, Explained):
         return "select 1"
-    return statement.rstrip().rstrip(";")
+    message = _message_of(row)
+    if message:
+        try:
+            _psql(_DATABASE, message)
+        except RuntimeError:
+            pass  # The insert below is refused, and says why.
+    return _insert_of(table, row).rstrip(";")
 
 
 def _unique_names(table: str) -> set[str]:
@@ -871,6 +880,7 @@ def _probe_row(table: str, fixtures: dict[str, object] | None) -> dict[str, obje
 
 def _security(
     tables: Sequence[str], fixtures: dict[str, dict[str, object]] | None = None,
+    accounts: Mapping[str, str] | None = None,
 ) -> list[Explained]:
     """Read and write *tables* as a role that is not a superuser."""
     fixtures = fixtures or {}
@@ -893,11 +903,12 @@ def _security(
                 "Enable and force row security. Read it from pg_class, not from the migration text.",
                 "فعّل أمن الصفوف وافرضه. اقرأه من pg_class، لا من نص الترحيل.",
             ))
+        account = (accounts or {}).get(table, _ACCOUNT)
         probe_row = _probe_row(table, fixtures.get(table))
-        owner_insert = _leak_insert(table, probe_row)
+        owner_insert = _leak_insert(table, account, probe_row)
         # The row placed for the proof, inserted again once that one is gone.
-        same_insert = _leak_insert(table, fixtures.get(table))
-        leak_insert = _leak_insert(table, _probe_row(table, fixtures.get(table)))
+        same_insert = _leak_insert(table, account, fixtures.get(table))
+        leak_insert = _leak_insert(table, account, _probe_row(table, fixtures.get(table)))
         script = f"""grant select, insert, update, delete on table {table} to {_ROLE};
 do $$
 declare leaked int;
@@ -1349,7 +1360,10 @@ def _database_body(
         f"do $$ begin if not exists (select 1 from pg_roles where rolname = '{_ROLE}') "
         f"then create role {_ROLE} nosuperuser nobypassrls; end if; end $$;\n"
         f"grant usage on schema public to {_ROLE};\n"
-        f"grant select on all tables in schema public to {_ROLE};"
+        f"grant select on all tables in schema public to {_ROLE};\n"
+        # What the runtime role holds on it (prepare_runtime_role): a copy's
+        # hold takes the account's row for share, which needs more than select.
+        f"grant select, insert, update, delete on conv_accounts to {_ROLE};"
     ))
     _psql(_DATABASE, _fixture_sql(modules))
     fixtures: dict[str, dict[str, object]] = {}
@@ -1362,14 +1376,17 @@ def _database_body(
         if isinstance(declared, Explained):
             return [declared]
         fixtures.update(declared)
+    accounts: dict[str, str] = {}
     for module in modules:
         account = _account_for(module.id) if _kind(module) == "network" else _ACCOUNT
         for table in _organisation_tables(module):
-            statement = _insert_sql(table, account, fixtures.get(table))
-            if isinstance(statement, Explained):
-                return [statement]
+            accounts[table] = account
+            row = _row(table, account, fixtures.get(table))
+            if isinstance(row, Explained):
+                return [row]
+            statement = _insert_of(table, row)
             try:
-                message = _message_sql(table, account, fixtures.get(table))
+                message = _message_of(row)
                 if message:
                     _psql(_DATABASE, message)
                 _psql(_DATABASE, statement)
@@ -1381,7 +1398,8 @@ def _database_body(
                     "اجعل الصف قابلا للإدراج مع tenant_id والأعمدة المطلوبة.",
                 )]
     secured = _security(
-        [table for module in modules for table in _organisation_tables(module)], fixtures)
+        [table for module in modules for table in _organisation_tables(module)], fixtures,
+        accounts)
     for module in modules:
         secured.extend(_shared_tables(module))
     if secured:

@@ -27,6 +27,7 @@ from kazsocial.modules.security.ports import (
     OutboundResponse,
     UrlReaderPort,
     redact_secrets,
+    safe_url,
     without_query,
 )
 
@@ -224,9 +225,10 @@ async def _exchange(
     import httpx
 
     log = _arm_logs()
-    target = urlsplit(request.url).path or "/"
-    log.info("http %s %s", request.method, without_query(redact_secrets(request.url)))
-    log.info("metric http_request target=%s", redact_secrets(target))
+    shown = safe_url(request.url)
+    log.info("http %s %s", request.method, shown)
+    # The path alone, masked by the same function.
+    log.info("metric http_request target=%s", urlsplit(shown).path or "/")
     timeout = httpx.Timeout(request.timeout_s)
     started = time.perf_counter()
     # During a permitted call the guard is asked before anything leaves, and is
@@ -250,6 +252,7 @@ async def _exchange(
         if event.endswith("send_request_headers.started"):
             if departure is not None:
                 try:
+                    await departure.ask()
                     departure.recheck()
                 except BaseException:
                     blocked = True

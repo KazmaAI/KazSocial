@@ -38,6 +38,11 @@ def run(coroutine):
     return asyncio.run(coroutine)
 
 
+async def _yes() -> bool:
+    """The send is still allowed."""
+    return True
+
+
 def _permit(action="conversations.reply", network="made.network", account="", tenant=None):
     now = datetime.now(timezone.utc)
     return Permit(
@@ -118,7 +123,7 @@ def test_an_ended_permit_sends_nothing() -> None:
         async with _serving() as server:
             permit = _permit()
             _end(permit)
-            with _guard().during(permit) as guard:
+            with _guard().during(permit, _yes) as guard:
                 for method in ("POST", "GET"):
                     with pytest.raises(RefusedBeforeEffect) as refused:
                         await _send(server.url + "/send", method=method)
@@ -132,7 +137,7 @@ def test_after_a_write_an_ended_permit_is_unknown_and_a_refused_read_takes_nothi
     async def scenario() -> None:
         async with _serving() as server:
             permit = _permit()
-            with _guard().during(permit) as guard:
+            with _guard().during(permit, _yes) as guard:
                 await _send(server.url + "/send")
                 _end(permit)
                 with pytest.raises(DeliveryUnknown):
@@ -156,7 +161,7 @@ def test_the_transport_asks_again_before_the_request_leaves(monkeypatch) -> None
 
     async def scenario() -> None:
         async with _serving() as server:
-            with _guard().during(_permit()) as guard:
+            with _guard().during(_permit(), _yes) as guard:
                 with pytest.raises(RefusedBeforeEffect):
                     await _send(server.url + "/send")
             assert server.seen == [] and not guard.wrote and not guard.lost
@@ -169,7 +174,7 @@ def test_the_transport_asks_again_before_the_request_leaves(monkeypatch) -> None
 def test_a_task_left_behind_never_writes(permit_left) -> None:
     """Whatever the permit still allows: the call it belonged to has returned."""
     permit = _permit()
-    with _guard().during(permit) as guard:
+    with _guard().during(permit, _yes) as guard:
         # Let through while the call ran, and connecting outlasted it.
         connecting = guard.departs("POST", "https://example.invalid/a", {}, b"x")
     if permit_left == "ended":
@@ -184,7 +189,7 @@ def test_a_task_left_behind_never_writes(permit_left) -> None:
 
 
 def test_the_last_look_refuses_after_a_lost_answer() -> None:
-    with _guard().during(_permit()) as guard:
+    with _guard().during(_permit(), _yes) as guard:
         first = guard.departs("POST", "https://example.invalid/a", {}, b"x")
         second = guard.departs("POST", "https://example.invalid/b", {}, b"y")
         first.lost()
@@ -263,22 +268,37 @@ def test_a_followed_write_takes_the_answer_of_its_target(status, stands) -> None
     run(scenario())
 
 
-def test_a_cancel_before_the_answer_was_read_is_a_lost_write() -> None:
+def test_a_cancel_before_the_answer_was_read_is_a_lost_write(monkeypatch) -> None:
+    arrived = []
+
     async def half(reader, writer) -> None:
         await reader.readuntil(b"\r\n\r\n")
         writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nab")
         await writer.drain()
-        await asyncio.sleep(5)
+        await asyncio.sleep(30)
         writer.close()
 
+    read = httpx.Response.aiter_bytes
+
+    async def seen(response, *args, **kwargs):
+        # The status is in the client's hands: now the cancel means something.
+        arrived[0].set()
+        async for chunk in read(response, *args, **kwargs):
+            yield chunk
+
+    monkeypatch.setattr(httpx.Response, "aiter_bytes", seen)
+
     async def scenario() -> None:
+        arrived.append(asyncio.Event())
         listener = await asyncio.start_server(half, "127.0.0.1", 0)
         url = f"http://127.0.0.1:{listener.sockets[0].getsockname()[1]}/send"
         try:
-            with _guard().during(_permit()) as guard:
-                with pytest.raises(TimeoutError):
-                    async with asyncio.timeout(1):
-                        await _send(url)
+            with _guard().during(_permit(), _yes) as guard:
+                sending = asyncio.create_task(_send(url))
+                await asyncio.wait_for(arrived[0].wait(), 10)
+                sending.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await sending
             assert guard.lost and not guard.refusal_stands
         finally:
             listener.close()
@@ -316,7 +336,7 @@ def test_no_write_follows_a_write_with_no_answer(failure) -> None:
 
     async def scenario() -> None:
         async with _serving(script) as server:
-            with _guard().during(_permit()) as guard:
+            with _guard().during(_permit(), _yes) as guard:
                 if failure == "500":
                     assert (await _send(server.url + "/send")).status == 500
                 else:
@@ -344,7 +364,7 @@ def test_a_connection_never_opened_does_not_count(monkeypatch) -> None:
 
     async def scenario() -> None:
         async with _serving() as server:
-            with _guard().during(_permit()) as guard:
+            with _guard().during(_permit(), _yes) as guard:
                 with pytest.raises(DeliveryNotStarted):
                     await _send(server.url + "/send")
                 assert not guard.wrote and not guard.lost
@@ -361,7 +381,7 @@ def test_a_connection_never_opened_does_not_count(monkeypatch) -> None:
 def test_an_answered_write_does_not_leave_again() -> None:
     async def scenario() -> None:
         async with _serving() as server:
-            with _guard().during(_permit()) as guard:
+            with _guard().during(_permit(), _yes) as guard:
                 await _send(server.url + "/send", headers={"Authorization": "Bearer one"})
                 with pytest.raises(DeliveryUnknown):
                     await _send(server.url + "/send", headers={"Authorization": "Bearer one"})
@@ -373,7 +393,7 @@ def test_an_answered_write_does_not_leave_again() -> None:
 def test_two_of_the_same_write_at_once_send_one() -> None:
     async def scenario() -> None:
         async with _serving() as server:
-            with _guard().during(_permit()) as guard:
+            with _guard().during(_permit(), _yes) as guard:
                 found = await asyncio.gather(
                     _send(server.url + "/send"), _send(server.url + "/send"),
                     return_exceptions=True,
@@ -402,7 +422,7 @@ def test_every_correct_shape_passes() -> None:
         async with _serving(script) as server:
             url = server.url
             one = {"Authorization": "Bearer one"}
-            with _guard().during(_permit()) as guard:
+            with _guard().during(_permit(), _yes) as guard:
                 # upload, create, publish by id
                 await _send(url + "/upload", body=b"bytes")
                 await _send(url + "/create", body=b'{"text":"made up"}')
@@ -425,16 +445,13 @@ def test_every_correct_shape_passes() -> None:
                 await _send(url + "/expired-token", headers=one)
                 await _send(url + "/limited", headers=one)
                 await _send(url + "/limited", headers=one)
-                # an error told with 200, then a renewed token
-                await _send(url + "/soft-error", headers=one)
-                await _send(url + "/soft-error", headers={"Authorization": "Bearer two"})
                 # a redirect that keeps the body
                 await _send(url + "/moved", follow_checked_redirects=True)
             assert not guard.broke and not guard.lost
             assert [path for _method, path, _body in server.seen] == [
                 "/upload", "/create", "/publish", *["/status"] * 6, "/part", "/part",
                 "/rpc", "/rpc", "/form", "/form", *["/expired-token"] * 2,
-                *["/limited"] * 2, *["/soft-error"] * 2, "/moved", "/moved-here",
+                *["/limited"] * 2, "/moved", "/moved-here",
             ]
 
     run(scenario())
@@ -470,7 +487,7 @@ def test_a_task_the_adapter_starts_never_writes_after_the_call() -> None:
                     await _send(server.url + "/other", body=b"other")
                 await _send(server.url + "/look", method="GET")
 
-            with _guard().during(permit):
+            with _guard().during(permit, _yes):
                 await _send(server.url + "/send")
                 task = asyncio.create_task(background())
             go.set()
@@ -492,7 +509,7 @@ async def _dispatched(adapter_send, permit=None):
     interaction = SimpleNamespace(account_id=uuid4(), external_id="m1")
     return await perform_network(
         adapter, "reply", "in_reply_to", None, permit or _permit(), interaction, None,
-        None, None, target=("m1",),
+        None, None, target=("m1",), still_allowed=_yes,
     )
 
 
@@ -652,6 +669,143 @@ def test_a_permit_that_ends_after_a_definite_refusal_is_a_refusal(status) -> Non
     run(scenario())
 
 
+# -- still allowed? ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("answer", ["no", "an error", "too slow", "no question"])
+def test_a_write_not_confirmed_at_the_last_moment_is_refused(answer, monkeypatch) -> None:
+    monkeypatch.setattr(_guard(), "_ASK_S", 0.2)
+
+    async def ask() -> bool:
+        if answer == "an error":
+            raise OSError("made up")
+        if answer == "too slow":
+            await asyncio.sleep(30)
+        return False
+
+    async def scenario() -> None:
+        async with _serving() as server:
+
+            async def reply(*_args):
+                await _send(server.url + "/send")
+
+            with pytest.raises(RefusedBeforeEffect) as refused:
+                await perform_network(
+                    SimpleNamespace(reply=reply), "reply", "in_reply_to", None, _permit(),
+                    SimpleNamespace(account_id=uuid4(), external_id="m1"), None, None, None,
+                    target=("m1",), still_allowed=None if answer == "no question" else ask,
+                )
+            assert refused.value.reason == "could_not_tell" and server.seen == []
+
+    run(scenario())
+
+
+def test_only_a_delivery_write_is_asked_about_and_each_once() -> None:
+    asked = []
+
+    async def ask() -> bool:
+        # The question runs outside the guard: what it sends is not the adapter's.
+        asked.append(_guard().current())
+        return True
+
+    async def scenario() -> None:
+        async with _serving() as server:
+            with _guard().during(_permit(), ask):
+                await _send(server.url + "/look", method="GET")
+                await _send(server.url + "/token", delivers_nothing=True)
+                assert asked == []
+                await _send(server.url + "/one", body=b"1")
+                await _send(server.url + "/two", body=b"2")
+            assert asked == [None, None] and server.writes() == 3
+
+    run(scenario())
+
+
+def test_a_later_write_no_longer_allowed_leaves_the_call_unknown() -> None:
+    answers = [True, False]
+
+    async def ask() -> bool:
+        return answers.pop(0)
+
+    async def scenario() -> None:
+        async with _serving() as server:
+            with _guard().during(_permit(), ask) as guard:
+                await _send(server.url + "/one", body=b"1")
+                with pytest.raises(DeliveryUnknown):
+                    await _send(server.url + "/two", body=b"2")
+            assert guard.broke and server.writes() == 1
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("status", [300, 305, 999])
+def test_a_status_the_guard_does_not_know_is_no_refusal(status) -> None:
+    def script(method, path, body, headers):
+        return (status, b"", {})
+
+    async def scenario() -> None:
+        async with _serving(script) as server:
+
+            async def reply(*_args):
+                await _send(server.url + "/send")
+                with pytest.raises(DeliveryUnknown):
+                    await _send(server.url + "/other", body=b"other")
+                return EffectResult(Outcome.REFUSED, uuid4())
+
+            with pytest.raises(DeliveryUnknown):
+                await _dispatched(reply)
+            assert server.writes() == 1
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("where", ["header", "query", "form", "json"])
+def test_a_renewed_credential_does_not_send_again(where) -> None:
+    def with_token(url, token):
+        more = {}
+        if where == "header":
+            more["headers"] = {"Authorization": f"Bearer {token}"}
+        elif where == "query":
+            url += f"?access_token={token}"
+        elif where == "form":
+            more["body"] = f"access_token={token}&text=made+up".encode()
+        else:
+            more["body"] = json.dumps({"access_token": token, "text": "made up"}).encode()
+        return url, more
+
+    async def scenario() -> None:
+        async with _serving() as server:
+            with _guard().during(_permit(), _yes) as guard:
+                url, more = with_token(server.url + "/send", "one")
+                await _send(url, **more)
+                url, more = with_token(server.url + "/send", "two")
+                with pytest.raises(DeliveryUnknown):
+                    await _send(url, **more)
+            assert guard.broke and server.writes() == 1
+
+    run(scenario())
+
+
+def test_a_write_that_never_left_is_not_counted_as_seen() -> None:
+    with _guard().during(_permit(), _yes) as guard:
+        guard.departs("POST", "https://example.invalid/a", {}, b"x").withdrawn()
+        assert not guard.saw_write
+
+
+@pytest.mark.parametrize("url", [
+    "https://example.invalid/interactions/a b/TOKENtoken1234567890/callback",
+    "https://example.invalid/base path/x/TOKENtoken1234567890/callback",
+    "https://example.invalid/bot123:TOKEN token/sendMessage",
+    "https://[bad/TOKENtoken1234567890",
+])
+def test_no_token_is_shown_whatever_the_path_holds(url) -> None:
+    from kazsocial.modules.security.ports import safe_url
+
+    shown = safe_url(url)
+    assert "TOKEN" not in shown and "token" not in shown.replace("/***", "")
+    assert "TOKEN" not in repr(OutboundRequest("POST", url))
+
+
 # -- the shipped examples' sends ----------------------------------------------
 
 
@@ -661,7 +815,7 @@ class _Vault:
         return SecretValue("made-up-token")
 
 
-async def _ship(adapter, method, action, network, target, server, status=None):
+async def _ship(adapter, method, action, network, target, server, still_allowed=_yes):
     """One send of a shipped example through the dispatcher."""
     tenant, account = TenantId(uuid4()), uuid4()
     permit = _permit(action, network, str(account), tenant)
@@ -669,11 +823,27 @@ async def _ship(adapter, method, action, network, target, server, status=None):
     return await perform_network(
         adapter, method, "in_reply_to", SimpleNamespace(tenant_id=tenant), permit, interaction,
         None, OutgoingContent("made up answer", "en", extras={"effect_id": uuid4()}), None,
-        target=(target,),
+        target=(target,), still_allowed=still_allowed,
     )
 
 
-def test_line_sends_once_under_the_guard() -> None:
+async def _no() -> bool:
+    return False
+
+
+async def _sent_only_while_allowed(ship, server, allowed: bool) -> None:
+    if allowed:
+        assert (await ship(_yes)).outcome is Outcome.DONE
+        return
+    with pytest.raises(RefusedBeforeEffect):
+        await ship(_no)
+
+
+_ALLOWED = pytest.mark.parametrize("allowed", [True, False], ids=["allowed", "no longer"])
+
+
+@_ALLOWED
+def test_line_sends_once_under_the_guard(allowed) -> None:
     line = pytest.importorskip("kazsocial_line_network.simulator")
     from kazsocial_line_network.adapters.network import LineNetwork
 
@@ -686,15 +856,17 @@ def test_line_sends_once_under_the_guard() -> None:
                 **line.check_doubles(), "http": PinnedHttpClient(), "base_url": server.url,
                 "allow_private": True,
             })
-            result = await _ship(
-                adapter, "send_private", "line.send", "line.network", line.USER, server)
-            assert result.outcome is Outcome.DONE
-            assert [(m, p) for m, p, _b in server.seen] == [("POST", "/v2/bot/message/push")]
+            await _sent_only_while_allowed(lambda ask: _ship(
+                adapter, "send_private", "line.send", "line.network", line.USER, server, ask,
+            ), server, allowed)
+            assert [(m, p) for m, p, _b in server.seen] == (
+                [("POST", "/v2/bot/message/push")] if allowed else [])
 
     run(scenario())
 
 
-def test_bluesky_replies_once_under_the_guard() -> None:
+@_ALLOWED
+def test_bluesky_replies_once_under_the_guard(allowed) -> None:
     pytest.importorskip("kazsocial_bluesky_network")
     from kazsocial_bluesky_network.adapters.network import BlueskyNetwork
 
@@ -706,10 +878,11 @@ def test_bluesky_replies_once_under_the_guard() -> None:
             adapter = BlueskyNetwork({
                 "http": PinnedHttpClient(), "base_url": server.url, "allow_private": True,
             })
-            result = await _ship(
-                adapter, "reply", "conversations.reply", "bluesky.network", "m1", server)
-            assert result.outcome is Outcome.DONE
-            assert [(m, p) for m, p, _b in server.seen] == [("POST", "/reply")]
+            await _sent_only_while_allowed(lambda ask: _ship(
+                adapter, "reply", "conversations.reply", "bluesky.network", "m1", server, ask,
+            ), server, allowed)
+            assert [(m, p) for m, p, _b in server.seen] == (
+                [("POST", "/reply")] if allowed else [])
 
     run(scenario())
 
@@ -781,7 +954,7 @@ def test_mastodon_replies_once_and_a_500_is_not_a_refusal(posted) -> None:
                     adapter, "reply", "in_reply_to", SimpleNamespace(tenant_id=tenant), permit,
                     SimpleNamespace(account_id=account, external_id="1"), None,
                     OutgoingContent("made up answer", "en", extras={"effect_id": record.id}),
-                    None, target=("1",),
+                    None, target=("1",), still_allowed=_yes,
                 )
 
             intent = EffectIntent(
@@ -892,7 +1065,7 @@ def test_one_call_clears_refuses_and_keeps_to_its_row(loaded_schema) -> None:
         "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
         f"('{workspace}', '{tenant}', 'main', 'Main', 'Main');\n"
         "insert into conv_accounts (id, tenant_id, workspace_id, network, external_id, handle, "
-        f"connected_at) values ('{account}', '{tenant}', '{workspace}', 'place.network', 'a', 'a', "
+        f"connected_at) values ('{account}', '{tenant}', '{workspace}', 'place.network', '{account}', 'a', "
         "now());\n"
         "insert into conv_people (id, tenant_id, account_id, network, external_user_id, handle, "
         f"first_seen, last_seen) values ('{person}', '{tenant}', '{account}', 'place.network', "
@@ -960,28 +1133,28 @@ def _copies(columns="array['body']", table="kx_late_notes", extra="", declared="
         f"('{row}', '{ids.tenant}', '{ids.account}', 'place.network', "
         f"'conversations.mention', '{external}', 'public', now() - interval '{age}', now(), "
         f"'{person}');")
-    apply_sql(
-        f"{extra}create table {table} (id uuid primary key, tenant_id uuid not null, "
-        f"account_id uuid not null, external_id text not null, {declared});\n"
-        f"select kazsocial_keep_copy('{table}', {columns});\n"
-        f"insert into tenants (id, slug, name_en, name_ar) values "
-        f"('{ids.tenant}', 'kx{ids.tenant[:8]}', 'A', 'A');\n"
-        "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
-        f"('{ids.workspace}', '{ids.tenant}', 'main', 'Main', 'Main');\n"
-        "insert into conv_accounts (id, tenant_id, workspace_id, network, external_id, "
-        f"handle, connected_at) values ('{ids.account}', '{ids.tenant}', '{ids.workspace}', "
-        "'place.network', 'a', 'a', now());\n"
-        + ids.person_sql(ids.person, "u1")
-        + ids.message_sql(ids.message, "by-person", ids.person)
-        # Stored messages with no author: a copy needs its message.
-        + "".join(
-            "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
-            "external_id, visibility, occurred_at, received_at) values "
-            f"('{uuid4()}', '{ids.tenant}', '{ids.account}', 'place.network', "
-            f"'conversations.mention', '{external}', 'public', now(), now());"
-            for external in ("m1", "m2"))
-    )
     try:
+        apply_sql(
+            f"{extra}create table {table} (id uuid primary key, tenant_id uuid not null, "
+            f"account_id uuid not null, external_id text not null, {declared});\n"
+            f"select kazsocial_keep_copy('{table}', {columns});\n"
+            f"insert into tenants (id, slug, name_en, name_ar) values "
+            f"('{ids.tenant}', 'kx{ids.tenant[:8]}', 'A', 'A');\n"
+            "insert into workspaces (id, tenant_id, slug, name_en, name_ar) values "
+            f"('{ids.workspace}', '{ids.tenant}', 'main', 'Main', 'Main');\n"
+            "insert into conv_accounts (id, tenant_id, workspace_id, network, external_id, "
+            f"handle, connected_at) values ('{ids.account}', '{ids.tenant}', '{ids.workspace}', "
+            f"'place.network', '{ids.account}', 'a', now());\n"
+            + ids.person_sql(ids.person, "u1")
+            + ids.message_sql(ids.message, "by-person", ids.person)
+            # Stored messages with no author: a copy needs its message.
+            + "".join(
+                "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
+                "external_id, visibility, occurred_at, received_at) values "
+                f"('{uuid4()}', '{ids.tenant}', '{ids.account}', 'place.network', "
+                f"'conversations.mention', '{external}', 'public', now(), now());"
+                for external in ("m1", "m2"))
+        )
         yield ids
     finally:
         # The triggers on the deletions table outlive the module's table.
@@ -992,7 +1165,7 @@ def _copies(columns="array['body']", table="kx_late_notes", extra="", declared="
             f"and pg_get_triggerdef(oid) like '%{table}%' loop\n"
             "execute format('drop trigger %I on conv_network_deletions', found.tgname);\n"
             "end loop; end $$;\n"
-            f"drop table {table};"
+            f"drop table if exists {table};"
         )
 
 
@@ -1178,3 +1351,33 @@ def test_updating_a_copy_while_it_is_deleted(loaded_schema, first) -> None:
                 # The words are gone by now, so the new ones are refused.
                 _refuses(f"update {ids.table} set body = 'newer' where id = '{ids.note}';")
         assert _body(ids, ids.note) == ""
+
+
+# -- what the check counts as a send ------------------------------------------
+
+
+def test_the_check_counts_a_send_as_the_guard_does() -> None:
+    from kazsocial.testing.binding import _sends
+
+    made = OutboundRequest
+    url = "https://example.invalid/a"
+    assert not _sends([
+        made("GET", url), made("HEAD", url), made("OPTIONS", url),
+        made("POST", url, delivers_nothing=True),
+    ])
+    assert _sends([made("GET", url), made("POST", url)])
+
+
+def test_discord_encodes_what_it_puts_in_a_path() -> None:
+    pytest.importorskip("kazsocial_discord_channel")
+    from kazsocial_discord_channel.adapters.channel import DiscordChannel
+
+    asked = []
+
+    class Client:
+        async def request(self, ctx, request):
+            asked.append(request.url)
+            return SimpleNamespace(status=204)
+
+    run(DiscordChannel({"http": Client()}).acknowledge(None, None, "a b/to?ken #1"))
+    assert asked[0].endswith("/interactions/a%20b/to%3Fken%20%231/callback"), asked
