@@ -199,6 +199,7 @@ def test_wired_options_are_few_and_real() -> None:
         "x.auth.app_bearer",
         "x.auth.oauth2_pkce",
         "x.network",
+        "x.network.fetch_new",
         "x.sim.fake_x",
     ]
 
