@@ -11,8 +11,8 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 25 Dec 2026. `main` is the last version with a clean full run; the
-work since then is on `round9`, which has 4,995 tests that were not run and
-2,801 options. The full run of `main` is on GitHub Actions:
+work since then is on `round9`, which has 5,044 tests that were not run and
+2,802 options. The full run of `main` is on GitHub Actions:
 4,065 tests in 32 independent parts (4,069 on Windows, which has two event
 loops to try). The catalogue is 2,710 options. Finish line (the owner,
 24 Dec 2026): two proof rounds in a row with no serious problem, each an outside
@@ -161,8 +161,7 @@ Being built, each on its own branch:
 | `x-client` | The rest of X as a network, and a text length each network counts itself |
 | `staff-accounts`, `memory-core` | The remaining routes, and the services they need |
 | `web-pages`, `moderation-core` | The remaining staff screens |
-| `link-checks` | Links and bots |
-| `sql-check` | Faults in SQL that never ran, found by parsing and reading |
+| `link-checks` | Joined: links and bots. Now: what is left of them |
 
 The structure rules that only read code find four faults in the joined tree, all in
 `networks/x/adapters/network.py`, which `x-client` repairs; until then those gates
