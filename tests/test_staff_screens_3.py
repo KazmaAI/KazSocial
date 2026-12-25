@@ -41,11 +41,12 @@ def test_every_step_is_read_from_the_server_and_has_one_link() -> None:
 
 
 def test_opening_the_first_use_page_changes_nothing() -> None:
-    """Holding, starting and trying each wait for a press."""
+    """Holding, starting and trying each wait for a press. Opening the page does not."""
     text = source("setup")
-    body = text.split("export function setup")[1]
-    assert 'request("POST"' not in body
-    for address in ('"/v1/kill-switches/engage"', "/release`", '"/v1/moderation/try"'):
+    page = text.split("export function setup", 1)[1].split("\nfunction ", 1)[0]
+    assert 'request("POST"' not in page
+    for address in ('"/v1/kill-switches/engage"', "/release`", '"/v1/moderation/try"',
+                    '"/v1/agent/try"'):
         assert address in text, address
 
 
@@ -58,10 +59,9 @@ def test_an_account_of_any_network_is_connected_renewed_and_disconnected() -> No
     assert "history.replaceState" in text
     # The webhook address and word are shown once.
     assert re.search(r"secret\(\[[^\]]*verify_word", text)
-    for name in ("access_token", "app_secret"):
-        found = re.search(rf'name:\s*"{name}",[^}}]*', text)
-        assert found and "secret: true" in found.group(0), name
-    assert '"password"' in text
+    # Key fields come from the server's list. A secret is a password field.
+    assert "network.keys.map" in text
+    assert 'key.secret ? "password"' in text
 
 
 def test_a_model_provider_is_sent_as_the_route_reads_it() -> None:

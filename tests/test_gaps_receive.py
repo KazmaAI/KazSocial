@@ -11,6 +11,8 @@ import pytest
 
 import test_gap_events as events
 import test_inbound_events as inbound
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.ids import TenantId, new_id
 from kazsocial.modules.conversations.ports import EventEffect, FetchResult, Visibility
 from test_private_approval import ready, run  # noqa: F401  (the module fixture)
 
@@ -459,7 +461,11 @@ def test_a_poll_that_queues_for_the_database_is_not_a_failure_of_its_account() -
         host.poll = poll
         if busy_before:
             await poller._database.acquire()
-        task = asyncio.create_task(poller._poll(SimpleNamespace(), "a", "t", 60.0, 3))
+        ctx = Context(
+            tenant_id=TenantId(new_id()), actor=Actor(ActorKind.SYSTEM, new_id()),
+            trace_id="made-up-trace",
+        )
+        task = asyncio.create_task(poller._poll(ctx, "a", "t", 60.0, 3))
         await asyncio.sleep(0.6)
         if poller._database.locked():
             poller._database.release()

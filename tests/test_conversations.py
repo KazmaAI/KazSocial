@@ -22,13 +22,9 @@ def test_conversations_catalogue_counts() -> None:
     """The X floor stays on X. Conversations has its own count."""
     py = sum(1 for opt in OPTIONS if opt.anchor.startswith("py:"))
     tables = sum(1 for opt in OPTIONS if opt.anchor.startswith("table:"))
-    # Approvals stayed. The four shared tools moved to the tools module.
-    # conv_intake_work is the fifteenth table option, conv_reply_tokens the sixteenth,
-    # conv_delivery_reports the seventeenth, conv_opt_out_words the eighteenth,
-    # conv_opt_out_reports the nineteenth. inbox.answer and thread.mark_read
-    # are the 54th and 55th.
-    assert py == 55
-    assert tables == 20
+    # person_names shares the message option. The counts are the options that exist.
+    assert py == 61
+    assert tables == 21
 
 
 def _each_method_raises_its_option(service: object, cls: type, expected: dict[str, str]) -> None:
@@ -77,6 +73,7 @@ def test_every_draft_and_flow_method_raises_not_wired() -> None:
         "items": "conversations.inbox.list",
         "item": "conversations.inbox.get",
         "message": "conversations.inbox.message",
+        "person_names": "conversations.inbox.message",
         "add": "conversations.inbox.add",
         "assign": "conversations.inbox.assign",
         "set_status": "conversations.inbox.status",
@@ -113,6 +110,8 @@ def test_every_draft_and_flow_method_raises_not_wired() -> None:
         "reply_private": "flows.reply_private",
         "send_private": "flows.send_private",
         "draft_template": "flows.draft_template",
+        # It runs. It is not a stub, and it has no option of its own.
+        "advance_approvals": "flows.run",
     })
     _each_method_raises_its_option(PeopleService(None), PeopleService, {  # type: ignore[arg-type]
         "subject_digest": "conversations.people.subject_digest",

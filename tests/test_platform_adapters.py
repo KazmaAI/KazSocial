@@ -96,6 +96,8 @@ def stub_problems(cls: type[Adapter]) -> list[str]:
             elif p.kind is p.KEYWORD_ONLY and p.default is p.empty:
                 kwargs[p.name] = None
         marked = _marked_pure(cls, name)
+        if name in _RUNNING.get(cls.__name__, ()):
+            continue
         try:
             result = asyncio.run(method(*args, **kwargs))
         except NotWired as exc:
@@ -131,6 +133,19 @@ ADAPTERS = _adapters()
 PORTS = _ports()
 #: A wired adapter is proved by its own tests. A stub still raises NotWired.
 STUBS = [cls for cls in ADAPTERS if BY_ID[cls.option_id].status is not Status.WIRED]
+#: These run while the class option stays a stub: sealing is not built.
+_RUNNING = {"PostgresAuditLog": frozenset({
+    "append", "export", "head", "query", "verify_chain",
+})}
+
+
+def _running_bodies(cls: type) -> set[str]:
+    found = set()
+    for name in _port_methods(cls):
+        body = inspect.getsource(getattr(cls, name)).rstrip().splitlines()[-1].strip()
+        if body != "self._not_wired()":
+            found.add(name)
+    return found
 
 
 def test_there_are_adapters_and_ports() -> None:
@@ -160,9 +175,14 @@ def test_stub_constructors_and_bodies_are_the_adapters_own() -> None:
         assert "__init__" not in vars(cls), f"{cls.__name__} overrides the constructor"
         source = inspect.getsource(cls)
         assert "option_id = " in source
+        running = _RUNNING.get(cls.__name__)
+        if running is not None:
+            assert _running_bodies(cls) == running, cls.__name__
         if BY_ID[cls.option_id].status is Status.WIRED:
             continue
         for name in _port_methods(cls):
+            if name in (running or ()):
+                continue
             body = inspect.getsource(getattr(cls, name)).rstrip().splitlines()[-1].strip()
             assert body == "self._not_wired()", f"{cls.__name__}.{name}: {body}"
 

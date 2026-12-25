@@ -139,7 +139,8 @@ class Approvals:
     async def read(self, ctx, request_id):
         return SimpleNamespace(current_version=3)
 
-    async def decide(self, ctx, request_id, kind, surface, comment="", *, seen_version=None):
+    async def decide(self, ctx, request_id, kind, surface, comment="", *, seen_version=None,
+                     own_words=None):
         self.decided.append((kind, surface, seen_version))
         return _found(request_id)
 

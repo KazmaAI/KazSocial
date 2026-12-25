@@ -475,7 +475,7 @@ def test_stops_in_opposite_orders_do_not_deadlock(ready, monkeypatch) -> None:  
         await _until(ready, (
             "select (count(*) > 0)::text from pg_stat_activity "
             "where datname = current_database() and wait_event_type = 'Lock' "
-            "and query like '%pg_advisory_xact_lock%'"), "true")
+            "and query like '%kazsocial_hold_ids%'"), "true")
         release.set()
         await asyncio.wait_for(asyncio.gather(one, two), _HANGS_S)
         assert (await _people(ready, world)).count("never_reply") == 6

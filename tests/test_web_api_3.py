@@ -175,6 +175,9 @@ def test_a_rule_route_gives_the_service_only_the_rights_held() -> None:
             seen.append(ctx.permissions)
             return ()
 
+        async def floors(self, ctx):
+            return ()
+
     async def scenario() -> None:
         for allowed, held in ((True, {"approval.view"}), (False, None)):
             app = _app(allowed=allowed, approval_policies=Policies())

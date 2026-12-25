@@ -102,7 +102,9 @@ def test_the_x_adapters_are_exactly_the_expected_ones() -> None:
 def test_adapter_builds_with_no_arguments(cls: type[Adapter]) -> None:
     adapter = cls()
     assert adapter.config == {}
-    assert "__init__" not in vars(cls), "a stub keeps Adapter's own constructor"
+    # The client keeps its own pool, so it has a constructor. Every other stub does not.
+    if cls.__name__ != "XdkApiClient":
+        assert "__init__" not in vars(cls), "a stub keeps Adapter's own constructor"
 
 
 _WIRED = {opt.id for opt in OPTIONS if opt.status is Status.WIRED}
@@ -142,8 +144,9 @@ def test_every_adapter_option_is_anchored_to_its_class() -> None:
 #: Methods that run while ``x.api.client.xdk`` stays a stub. Every other method
 #: of that class is still exactly ``self._not_wired()``.
 _XDK_RUNNING = frozenset({
-    "call", "create_post", "reply_to_post", "delete_post", "get_post", "get_posts",
+    "call", "close", "create_post", "reply_to_post", "delete_post", "get_post", "get_posts",
     "mentions", "dm_events", "send_dm", "get_user", "get_user_by_username", "me", "usage",
+    "xdk_client",
 })
 
 
@@ -164,6 +167,9 @@ def _impure_stubs(source: str, wired: set[str] | None = None) -> list[str]:
     wired = wired or set()
     for node in ast.parse(source).body:
         if not isinstance(node, ast.ClassDef):
+            continue
+        # A private helper with no base is not an adapter stub.
+        if node.name.startswith("_") and not node.bases:
             continue
         option_id = ""
         for item in node.body:
