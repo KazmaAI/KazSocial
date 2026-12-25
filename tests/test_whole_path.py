@@ -58,7 +58,8 @@ async def _member(world) -> Context:
     member = await _value(world.ready, world.ctx, "select id from members limit 1")
     return Context(
         tenant_id=world.ctx.tenant_id, actor=Actor(ActorKind.MEMBER, member), trace_id="web",
-        permissions=frozenset({"approval.decide", "kill_switch.engage", "kill_switch.release"}),
+        permissions=frozenset({
+            "approval.decide", "behaviour.manage", "kill_switch.engage", "kill_switch.release"}),
     ).in_workspace(world.ctx.workspace_id)
 
 
