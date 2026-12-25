@@ -6,6 +6,7 @@ import { h, link } from "../dom.js";
 import { has, t } from "../i18n.js";
 import { badge, button, card, date, empty, heading, loaded, name } from "../parts.js";
 import { message, platform } from "./desk.js";
+import { known } from "./threads.js";
 
 const read = async (path) => (await request("GET", path)).data;
 const UUID = /^[0-9a-fA-F-]{36}$/;
@@ -88,12 +89,14 @@ function consent(found) {
       badge(t(given ? "consent.given" : "consent.not_given"), given ? "good" : null)))));
 }
 
-function privately(conversations) {
+function privately(conversations, who) {
   if (conversations === null) return null;
   return card(h("h2", null, t("inbox.conversations")), conversations.length
     ? [h("p", { class: "muted" }, t("audience.private_note")),
       h("ul", { class: "stack" }, conversations.map((one) => h("li", { class: "row wrap" },
-        date(one.last_activity_at), link("/inbox", t("audience.open_inbox")))))]
+        date(one.last_activity_at),
+        link(`/inbox?thread=${one.id}`, t("audience.open_thread"),
+          { onclick: () => known.set(one.id, who) }))))]
     : empty(t("audience.no_private")));
 }
 
@@ -119,7 +122,7 @@ export function person({ id }) {
           ? h("ol", { class: "chat", "aria-label": t("audience.messages") },
             found.messages.map(message))
           : empty(t("audience.no_messages"))),
-      privately(found.conversations),
+      privately(found.conversations, who.display_name || who.handle),
       h("p", null, link("/audience", t("audience.back")))];
   });
 }

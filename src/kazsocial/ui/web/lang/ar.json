@@ -1278,7 +1278,7 @@
   "audience.messages": "أحدث الرسائل العامة",
   "audience.no_messages": "لا رسائل عامة.",
   "audience.private_note": "لا تُقرأ الرسائل الخاصة إلا في صندوق الوارد، وتُسجَّل كل قراءة.",
-  "audience.open_inbox": "افتح صندوق الوارد",
+  "audience.open_thread": "افتح المحادثة",
   "audience.no_private": "لا محادثة خاصة.",
   "audience.back": "العودة إلى الجمهور",
   "consent.audience_memory": "حفظ ما يقوله",

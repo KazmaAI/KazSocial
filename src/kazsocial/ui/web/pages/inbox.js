@@ -119,6 +119,7 @@ function items(accounts, workspaces) {
 }
 
 export function inbox() {
+  if (new URLSearchParams(location.search).has("thread")) privateView = true;
   const body = h("div", { class: "stack" });
   const tab = (isPrivate, key) => button(t(key), () => {
     privateView = isPrivate;
