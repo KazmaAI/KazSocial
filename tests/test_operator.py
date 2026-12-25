@@ -18,12 +18,13 @@ from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.effects import Outcome
 from kazsocial.kernel.errors import ConfigError, RefusedBeforeEffect
 from kazsocial.kernel.jobs import JobRun
-from kazsocial.kernel.webhooks import challenge_headers, challenged_with
+from kazsocial.kernel.webhooks import address_of, challenge_headers, challenged_with
 from kazsocial.modules.audit import jobs as audit_jobs
 from kazsocial.modules.channels.notifications import NotificationPreferences
 from kazsocial.modules.channels.services.notifications import NotificationService
 from kazsocial.modules.conversations.ports import Visibility
 from kazsocial.modules.events import jobs
+from kazsocial.modules.runtime.ports import NetworkWebhookReply
 from kazsocial.modules.storage.adapters.objects.local import LocalObjectStore
 
 run = asyncio.run
@@ -426,3 +427,26 @@ def test_a_start_on_the_wrong_schema_says_so(monkeypatch, applied, said) -> None
         return
     with pytest.raises(ConfigError, match=said):
         run(commands.check_schema({}))
+
+
+def test_the_webhook_address_names_no_platform_and_its_route_answers() -> None:
+    from test_web_api import _app, _call
+
+    seen = []
+
+    class _Host:
+        async def receive_webhook(self, key, method, query, headers, body):
+            seen.append((key, method, headers.get("webhook-request-origin")))
+            return NetworkWebhookReply(body=b"proof", headers={"content-type": "text/plain"})
+
+    address = address_of(commands.network_hook("https://a.example/"), "made-up")
+    assert address == "https://a.example/v1/hooks/networks/made-up"
+
+    async def scenario():
+        app = _app(host=_Host())
+        return await _call(
+            app, "GET", "/v1/hooks/networks/made-up", cookie=False, origin=None,
+            headers=(("webhook-request-origin", "platform.example"),))
+
+    status, _, _ = run(scenario())
+    assert status == 200 and seen == [("made-up", "GET", "platform.example")]
