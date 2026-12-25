@@ -2285,11 +2285,6 @@ class FlowService:
         limit = getattr(database, "pool_limit", None)
         limit = max(1, limit - 1) if isinstance(limit, int) and limit > 0 else _AT_ONCE
 
-        async def expire(session):
-            await session.execute(
-                "select kazsocial_expire_due_approvals(%s)", (ctx.tenant_id,),
-            )
-
         running: dict[asyncio.Task, str] = {}
         #: Accounts this call starts nothing more for, and what it already ran.
         halted: set[str] = set()
@@ -2304,7 +2299,7 @@ class FlowService:
             running[asyncio.create_task(self._clear_cards(ctx, clear))] = _CLEANUP
 
         async def look() -> None:
-            await database.transaction(ctx, expire)
+            await self.advance_approvals(ctx)
             await self._record_due_executions(ctx, database)
             cards: dict[str, list] = {}
             for waiting in await self._store.waiting_runs_without_cards(ctx, now=_now()):
@@ -3788,6 +3783,60 @@ class FlowService:
         if await self._floors_closed(ctx, record, approval_request_id):
             return "A network floor refuses this. قاعدة الشبكة ترفض هذا."
         return None
+
+    async def advance_approvals(self, ctx: Context) -> int:
+        """Move a chain whose time has passed, then expire what has no chain.
+
+        The next person is asked once: the claim returns them to one worker.
+        Cards already sent are asked again through the desk, which sends only
+        to whoever may decide now. A closure tells the person who asked.
+        A suspended organisation is left as it is.
+        """
+        if not await self._active(ctx):
+            return 0
+        database = flow_sql._db(self._store)
+
+        async def work(session):
+            moves = await session.fetch_all(
+                "select request_id, step_index, kind, member_id, locale, "
+                "reason_en, reason_ar from kazsocial_advance_approval_chain(%s)",
+                (ctx.tenant_id,),
+            )
+            await session.execute(
+                "select kazsocial_expire_due_approvals(%s)", (ctx.tenant_id,),
+            )
+            closed = await session.fetch_all(
+                "select request_id, step_index, kind, member_id, locale, "
+                "reason_en, reason_ar from kazsocial_claim_approval_closures(%s)",
+                (ctx.tenant_id,),
+            )
+            ask = list({row["request_id"] for row in moves if row["kind"] == "ask"})
+            if ask:
+                await session.execute(
+                    "update flow_runs set cards_sent_at = null, card_next_attempt_at = null "
+                    "where tenant_id = %s and approval_request_id = any(%s::uuid[]) "
+                    "and status = 'waiting_for_approval'",
+                    (ctx.tenant_id, ask),
+                )
+            return list(moves) + list(closed)
+
+        rows = await database.transaction(ctx, work)
+        tell = getattr(self, "on_approval_move", None)
+        if rows and tell is not None:
+            await tell(ctx, rows)
+
+        async def mark(session):
+            for row in rows:
+                if tell is None and row["kind"] != "ask":
+                    continue
+                await session.execute(
+                    "select kazsocial_mark_approval_told(%s, %s, %s)",
+                    (ctx.tenant_id, row["request_id"], row["kind"]),
+                )
+
+        if rows:
+            await database.transaction(ctx, mark)
+        return len(rows)
 
     async def _active(self, ctx) -> bool:
         """False while the organisation is suspended. A failed read raises.

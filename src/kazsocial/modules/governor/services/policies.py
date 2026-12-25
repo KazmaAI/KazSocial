@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
+from datetime import datetime
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from kazsocial.kernel.context import Context
@@ -39,12 +40,45 @@ _TEMPLATES = (
 )
 
 
+def _is_chain(policy: ApprovalPolicy) -> bool:
+    """A chain names minutes, more than one step, or a member rather than only a role."""
+    steps = policy.steps
+    return bool(
+        len(steps) > 1
+        or any(step.sla_minutes for step in steps)
+        or any(item.kind is not ApproverKind.ROLE for step in steps for item in step.approvers)
+    )
+
+
+def _chain_said(policy: ApprovalPolicy) -> str | None:
+    """``None`` when this is not a chain. Empty when the chain can be kept."""
+    if not _is_chain(policy):
+        return None
+    if policy.mode is ApprovalMode.AUTOMATIC:
+        return "A chain is not automatic. السلسلة ليست آلية."
+    held = tuple(name for name in _UNHELD if name != "on_expiry")
+    if any(getattr(policy, name) != getattr(_PLAIN, name) for name in held):
+        return ("Risk, automatic rules and surfaces are not kept yet. "
+                "الخطورة والقواعد الآلية وأسطح القرار لا تُحفظ بعد.")
+    for step in policy.steps:
+        kind = step.approvers[0].kind if len(step.approvers) == 1 else None
+        if step.required != 1 or step.sla_minutes < 1 or kind not in (
+            ApproverKind.ROLE, ApproverKind.MEMBER,
+        ):
+            return ("Each step names one person or one role, and the minutes before the next. "
+                    "كل خطوة تسمّي شخصا أو دورا، ودقائق ما قبل التالية.")
+    return ""
+
+
 def _refuse_unheld(policy: ApprovalPolicy) -> None:
     said = ""
     steps = policy.steps
+    chain = _chain_said(policy)
     if len(policy.action_types) != 1 or len(policy.account_ids) > 1:
         said = ("A policy covers one action, and one account or all of them. "
                 "السياسة لفعل واحد، ولحساب واحد أو لكل الحسابات.")
+    elif chain is not None:
+        said = chain
     elif policy.mode is ApprovalMode.SEQUENTIAL or len(steps) > 1:
         said = "A chain of steps is not kept yet. سلسلة الخطوات لا تُحفظ بعد."
     elif steps and (
@@ -62,6 +96,31 @@ def _refuse_unheld(policy: ApprovalPolicy) -> None:
                 "الخطورة والقواعد الآلية والتصعيد وأسطح القرار لا تُحفظ بعد.")
     if said:
         raise ConfigError(said)
+
+
+@dataclass(frozen=True, slots=True)
+class PolicyStepChange:
+    """One step as it was saved: a role or a member, and the minutes."""
+
+    kind: str
+    ref: str
+    minutes: int
+
+
+@dataclass(frozen=True, slots=True)
+class PolicyChange:
+    """Who changed a policy, when, and the rule they saved. No message and no secret."""
+
+    changed_by: UUID | None
+    changed_at: datetime
+    name: str
+    action: str
+    on_expiry: str
+    enabled: bool
+    priority: int
+    minutes: int
+    steps: tuple[PolicyStepChange, ...]
+    who: str = ""
 
 
 class ApprovalPolicyService:
@@ -88,6 +147,27 @@ class ApprovalPolicyService:
             require_action(self._registries, action_id)
         _refuse_unheld(policy)
         return await self.store.save_policy(ctx, policy)
+
+    async def history(self, ctx: Context, policy_id: ApprovalPolicyId) -> tuple[PolicyChange, ...]:
+        """Who changed this policy, and what they saved, oldest first.
+
+        The right is the one that may see policies. The rows hold the rule, not
+        a message and not a secret.
+        """
+        ctx.require("approval.view")
+        rows = await self.store.policy_history(ctx, policy_id)
+        return tuple(
+            PolicyChange(
+                changed_by=row["changed_by"], changed_at=row["changed_at"], who=row["who"],
+                name=row["name"], action=row["action"], on_expiry=row["on_expiry"],
+                enabled=row["enabled"], priority=row["priority"], minutes=row["minutes"],
+                steps=tuple(
+                    PolicyStepChange(item["kind"], item["ref"], item["minutes"])
+                    for item in row["steps"]
+                ),
+            )
+            for row in rows
+        )
 
     async def delete_policy(self, ctx: Context, policy_id: ApprovalPolicyId) -> None:
         """Switch a policy off; actions it covered fall to the next one, or to one person."""

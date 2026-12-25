@@ -52,7 +52,11 @@ export function policies() {
         request("GET", "/v1/approval-policies?limit=200"),
         request("GET", "/v1/approval-policies/templates"),
       ]);
-      return { items: list.data.items, floors: extra.data.floors };
+      const histories = await Promise.all(list.data.items.map((policy) =>
+        request("GET", `/v1/approval-policies/${policy.id}/history`)));
+      const past = Object.fromEntries(list.data.items.map((policy, index) =>
+        [policy.id, histories[index].data.items]));
+      return { items: list.data.items, floors: extra.data.floors, past };
     },
     (data, again) => [
       card(h("h2", null, t("policies.floors")), h("p", null, t("policies.floors_hint")),
@@ -60,22 +64,48 @@ export function policies() {
           { class: "row wrap" }, badge(t("policies.floor"), "danger"), both(floor.title))))
           : empty()),
       h("h2", null, t("policies.yours")),
-      ...(data.items.length ? data.items.map((p) => shown(p, again))
+      ...(data.items.length ? data.items.map((p) => shown(p, again, data.past[p.id] || []))
         : [card(empty(t("policies.none")))]),
       adding(data.items, again),
     ])];
 }
 
-function shown(p, again) {
+function chainOf(policy) {
+  const steps = (policy.steps || []).filter((step) => step.sla_minutes);
+  if (!steps.length) return null;
+  return h("div", null,
+    ...steps.map((step) => h("p", null, t("policies.chain", {
+      minutes: step.sla_minutes,
+      who: step.approvers.map((item) => item.ref).join(", ") || t("policies.any"),
+    }))),
+    h("p", null, t("policies.ends", {
+      ending: t(`policies.ending.${policy.on_expiry || "expire"}`),
+    })));
+}
+
+function historyOf(items) {
+  return h("div", null,
+    h("h4", null, t("policies.history")),
+    items.length ? items.map((change) => h("p", null,
+      t("policies.changed", { who: change.who || change.changed_by || "" }),
+      " · ", date(change.changed_at),
+      " · ", change.action || "",
+      change.on_expiry ? ` · ${t(`policies.ending.${change.on_expiry}`)}` : ""))
+      : h("p", null, t("policies.history_none")));
+}
+
+function shown(p, again, past) {
   return card(h("h3", null, name(p.name)),
     h("p", null, badge(t(p.enabled ? "policies.on" : "policies.off"),
       p.enabled ? "good" : "warning")),
     h("p", null, sentence(p)),
+    chainOf(p),
     facts([
       [t("policies.action"), p.action_types.map((a) => choice("policies.kind", a)).join(", ")],
       [t("policies.accounts"), p.account_ids.length ? t("policies.one_account")
         : t("policies.all_accounts")],
     ]),
+    historyOf(past || []),
     row(button(t("policies.change"), () => change(p, again)),
       p.enabled ? button(t("policies.switch_off"), () => off(p, again)) : null));
 }
@@ -121,6 +151,11 @@ async function change(p, again) {
     title: t("policies.change"), label: t("rules.next"), fields: fields(data),
     submit: async (values) => {
       const body = rule(values);
+      if ((data.steps || []).some((step) => step.sla_minutes)) {
+        body.steps = data.steps;
+        body.on_expiry = data.on_expiry;
+        body.mode = data.mode;
+      }
       confirm(asks(data), asks(body),
         () => request("PATCH", `/v1/approval-policies/${p.id}`, { body, ifMatch: etag }),
         again, t("policies.asked_again"));

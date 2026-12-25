@@ -1433,6 +1433,7 @@ RESOURCES: tuple[Resource, ...] = (
                 item=False,
             ),
             _a(GET, "templates", "approval.view", "Ready-made policies", "سياسات جاهزة", item=False),
+            _a(GET, "history", "approval.view", "Policy history", "سجل السياسة"),
         ),
     ),
     R(
