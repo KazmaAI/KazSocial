@@ -173,3 +173,16 @@ X SDK call inside its adapter, or the governed deletion.
   json.dumps(..., default=str); the secret is masked and the test then passes.
 - test out of date: test_audience_screens summary_without_private_messages. The stand-in model reads
   `ChatMessage.content`; the port's field is `parts`. Repair: read parts.
+
+## fix-sweep (tests/test_could_not_tell.py)
+
+All 24 sweep parts pass (run before the last merge of first-run-repairs; after it, the three paths were
+walked once and the tables still name exactly the reads found). Repaired: a draft was made without a part
+whose read failed (voice, subjects, knowledge, tools, the words a post answers); it is made later now.
+Critical and high: none found open.
+
+- medium, from reading, not reproduced: `knowledge/services/search.py` catches every KazSocialError from
+  `embed`, a failed database read included, so the search goes on by words only and the draft is not marked.
+  Claims are still checked. Repair: re-raise when `could_not_tell(exc)` and it is not a ConnectionError.
+- low: the sweep is slow, about 5 minutes a part and over an hour for 12 parts one after another.
+  Run the 24 parts side by side, each with its own database (`-k "approved-reply and part2of8"`).
