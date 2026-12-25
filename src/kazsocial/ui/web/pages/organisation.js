@@ -306,12 +306,15 @@ export function settings() {
         body: (values) => values,
         done: draw,
       }))]),
-    section(t("org.second_step"), "/v1/organisation/second-step", ({ required }) => [
+    section(t("org.second_step"), "/v1/security/mfa-policy", ({ required }) => [
       h("p", null, t(required ? "org.second_step_on" : "org.second_step_off")),
       row(act(t(required ? "org.second_step_stop" : "org.second_step_start"), {
         body: t(required ? "org.second_step_stop_body" : "org.second_step_body"), quiet: true,
-        run: () => request("POST", "/v1/organisation/second-step",
-          { body: { required: !required } }),
+        run: async () => {
+          const { etag } = await request("GET", "/v1/security/mfa-policy");
+          await request("PATCH", "/v1/security/mfa-policy",
+            { body: { required: !required }, ifMatch: etag });
+        },
         done: draw,
       }))]),
     section(t("org.values"), "/v1/settings/definitions", async ({ items }) => {
