@@ -269,6 +269,8 @@ def test_a_followed_write_takes_the_answer_of_its_target(status, stands) -> None
 
 
 def test_a_cancel_before_the_answer_was_read_is_a_lost_write(monkeypatch) -> None:
+    import httpx
+
     arrived = []
 
     async def half(reader, writer) -> None:
@@ -1381,3 +1383,103 @@ def test_discord_encodes_what_it_puts_in_a_path() -> None:
 
     run(DiscordChannel({"http": Client()}).acknowledge(None, None, "a b/to?ken #1"))
     assert asked[0].endswith("/interactions/a%20b/to%3Fken%20%231/callback"), asked
+
+
+# -- only a credential is no part of what a delivery is -------------------------
+
+
+@pytest.mark.parametrize("where", ["form", "json", "query"])
+@pytest.mark.parametrize("name", ["token", "signature"])
+def test_a_field_that_names_an_operation_keeps_two_writes_apart(name, where) -> None:
+    async def scenario() -> None:
+        async with _serving() as server:
+            with _guard().during(_permit(), _yes):
+                for value in ("first", "second"):
+                    url, more = server.url + "/confirm", {
+                        "headers": {"Authorization": "Bearer made-up"}}
+                    if where == "form":
+                        more["body"] = f"{name}={value}".encode()
+                    elif where == "json":
+                        more["body"] = json.dumps({name: value}).encode()
+                    else:
+                        url += f"?{name}={value}"
+                    await _send(url, **more)
+            assert server.writes() == 2
+
+    run(scenario())
+
+
+def test_a_path_that_only_begins_with_bot_keeps_two_writes_apart() -> None:
+    async def scenario() -> None:
+        async with _serving() as server:
+            with _guard().during(_permit(), _yes):
+                await _send(server.url + "/botany/send")
+                await _send(server.url + "/bottles/send")
+            assert server.writes() == 2
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("where", ["telegram path", "token alone", "token twice"])
+def test_a_renewed_credential_of_any_place_does_not_send_again(where) -> None:
+    def with_token(url, token):
+        if where == "telegram path":
+            return f"{url}/bot123456:{token}/sendMessage", {"body": b"text=made+up"}
+        more = {"body": f"token={token}&text=made+up".encode()}
+        if where == "token twice":
+            more["headers"] = {"Authorization": f"Bearer {token}"}
+        return url + "/send", more
+
+    async def scenario() -> None:
+        async with _serving() as server:
+            with _guard().during(_permit(), _yes) as guard:
+                url, more = with_token(server.url, "made-up-one")
+                await _send(url, **more)
+                url, more = with_token(server.url, "made-up-two")
+                with pytest.raises(DeliveryUnknown):
+                    await _send(url, **more)
+            assert guard.broke and server.writes() == 1
+
+    run(scenario())
+
+
+# -- the approved template's trial refuses as the ordinary one does ------------
+
+
+def _tried(approved: str, unavailable: str = "refuses"):
+    """The template trial at the strictest setting, over an adapter that does as told."""
+    from kazsocial.testing.binding import _template_sends
+    from kazsocial.options.gates import UNAVAILABLE_TEMPLATE
+
+    calls, out = [], []
+
+    async def deliver(content):
+        does = unavailable if content.template_id == UNAVAILABLE_TEMPLATE else approved
+        if does in ("sends", "writes then refuses"):
+            calls.append(OutboundRequest("POST", "https://example.invalid/a"))
+        if does == "returns a refusal":
+            return EffectResult(Outcome.REFUSED, uuid4())
+        if does == "sends":
+            return EffectResult(Outcome.DONE, uuid4())
+        if does == "breaks":
+            raise TypeError("made up")
+        raise RefusedBeforeEffect("made up", reason="made_up")
+
+    run(_template_sends(
+        SimpleNamespace(id="sample.network"), object(), "send_private", deliver,
+        OutgoingContent(text="made up", language="en"), calls, True, out))
+    return [item.code for item in out]
+
+
+@pytest.mark.parametrize("approved", ["refuses", "returns a refusal", "sends"])
+def test_a_strict_template_sender_may_refuse_either_way(approved) -> None:
+    assert _tried(approved) == []
+
+
+def test_a_template_refused_after_it_was_sent_is_said() -> None:
+    assert _tried("writes then refuses") == ["sent_before_refusing"]
+
+
+def test_an_unavailable_template_is_refused_outright() -> None:
+    assert _tried("sends", "returns a refusal") == []
+    assert _tried("sends", "breaks") == ["sent_an_unavailable_template"]

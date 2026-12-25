@@ -104,12 +104,18 @@ def test_a_waiting_edit_id_is_not_kept_for_ever(ready) -> None:  # noqa: F811
         await _deliver_each(
             world, inbound._message("m2", text="here"), _edit("m2", "e2", "here, edited"))
         await _while_off(ready, world, _edit("m1", "e1", "edited words"))
-        assert await _pending(ready, world) == "2"
+        records = (
+            "select string_agg(external_id || ':' || edit_external_id, ' ' "
+            "order by external_id, edit_external_id) from conv_edit_ids "
+            f"where account_id = '{world.account.id}'")
+        # m2: when it was edited, and its edit's id. m1: the id that waits.
+        assert await ready.migrator.fetch_text(records) == "m1:e1 m2: m2:e2"
         await ready.migrator.execute(
             "update conv_edit_ids set created_at = now() - interval '31 days' "
             f"where account_id = '{world.account.id}'")
         await world.store.clear_expired_private_text(world.ctx)
-        assert await _pending(ready, world) == "1"
+        # Only what waits for a message that never came expires.
+        assert await ready.migrator.fetch_text(records) == "m2: m2:e2"
         await inbound._deliver(world, inbound._unsend("e2"))
         assert await inbound._stored_text(ready, world, "m2") == "|true"
 
