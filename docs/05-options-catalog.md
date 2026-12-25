@@ -31,7 +31,7 @@ calling it raises `NotWired`.
 | audit | 22 | 10 | 12 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
-| ui | 191 | 10 | 181 |
+| ui | 191 | 14 | 177 |
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 85 | 0 | 85 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 16 | 589 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2772** | **422** | **2350** |
+| **all** | **2772** | **426** | **2346** |
 
 ## core
 
@@ -1559,12 +1559,12 @@ calling it raises `NotWired`.
 | `ui.page.monitors` | Monitors | قواعد الرصد | stub | `py:kazsocial.ui.pages:Pages.monitors` |
 | `ui.page.my_api_keys` | My API keys | مفاتيح الواجهة البرمجية الخاصة بي | stub | `py:kazsocial.ui.pages:Pages.my_api_keys` |
 | `ui.page.my_away` | Out of office | الغياب والتفويض | stub | `py:kazsocial.ui.pages:Pages.my_away` |
-| `ui.page.my_chat_apps` | My chat apps | تطبيقات المحادثة الخاصة بي | stub | `py:kazsocial.ui.pages:Pages.my_chat_apps` |
+| `ui.page.my_chat_apps` | My chat apps | تطبيقات المحادثة الخاصة بي | wired | `py:kazsocial.ui.pages:Pages.my_chat_apps` |
 | `ui.page.my_data` | My data | بياناتي | stub | `py:kazsocial.ui.pages:Pages.my_data` |
-| `ui.page.my_notifications` | Notifications | الإشعارات | stub | `py:kazsocial.ui.pages:Pages.my_notifications` |
+| `ui.page.my_notifications` | Notifications | الإشعارات | wired | `py:kazsocial.ui.pages:Pages.my_notifications` |
 | `ui.page.my_preferences` | Preferences | التفضيلات | stub | `py:kazsocial.ui.pages:Pages.my_preferences` |
-| `ui.page.my_profile` | My profile | ملفي | stub | `py:kazsocial.ui.pages:Pages.my_profile` |
-| `ui.page.my_security` | Sign-in and devices | الدخول والأجهزة | stub | `py:kazsocial.ui.pages:Pages.my_security` |
+| `ui.page.my_profile` | My profile | ملفي | wired | `py:kazsocial.ui.pages:Pages.my_profile` |
+| `ui.page.my_security` | Sign-in and devices | الدخول والأجهزة | wired | `py:kazsocial.ui.pages:Pages.my_security` |
 | `ui.page.network_account` | Connected account | حساب متصل | stub | `py:kazsocial.ui.pages:Pages.network_account` |
 | `ui.page.network_accounts` | Connected accounts | الحسابات المتصلة | stub | `py:kazsocial.ui.pages:Pages.network_accounts` |
 | `ui.page.network_apps` | Network developer apps | تطبيقات المطوّرين على المنصة | stub | `py:kazsocial.ui.pages:Pages.network_apps` |

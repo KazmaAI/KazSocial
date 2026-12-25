@@ -28,7 +28,8 @@ and nothing from an outside server. The look is in
    makes. The entry is shown only when that reading answers, so a person who may
    not open it, and a route not built yet, leave it out.
 4. Add the path to `PAGE_PATHS` in `api/web.py`, or to `_ITEM` for an item.
-5. Put every string in both `lang` files.
+5. Put every string in both `lang` files. A set of screens keeps its strings,
+   routes and addresses in a block of its own, so that two branches join.
 6. When the screen works against built routes, set `status=W` on its
    `ui.page.<name>` option and run `scripts/gen_catalog.py --write`.
 
