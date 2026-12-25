@@ -32,9 +32,7 @@ create trigger approval_policy_steps_touch before update on approval_policy_step
     for each row execute function kazsocial_touch_updated_at();
 alter table approval_policy_steps enable row level security;
 alter table approval_policy_steps force row level security;
-create policy approval_policy_steps_tenant on approval_policy_steps
-    using (tenant_id = current_setting('kazsocial.tenant_id')::uuid)
-    with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
+create policy approval_policy_steps_tenant on approval_policy_steps using (tenant_id = current_setting('kazsocial.tenant_id')::uuid) with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
 
 -- Who changed a policy, and the new rule. Ids and minutes only: no message, no secret.
 create table approval_policy_changes (
@@ -44,6 +42,8 @@ create table approval_policy_changes (
     changed_by uuid,
     changed_at timestamptz not null default now(),
     snapshot jsonb not null,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
     unique (tenant_id, id),
     foreign key (tenant_id, policy_id) references approval_policies (tenant_id, id) on delete restrict,
     foreign key (tenant_id, changed_by) references members (tenant_id, id) on delete set null (changed_by)
@@ -69,9 +69,7 @@ create trigger approval_policy_changes_no_truncate
     for each statement execute function kazsocial_approval_policy_changes_keep();
 alter table approval_policy_changes enable row level security;
 alter table approval_policy_changes force row level security;
-create policy approval_policy_changes_tenant on approval_policy_changes
-    using (tenant_id = current_setting('kazsocial.tenant_id')::uuid)
-    with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
+create policy approval_policy_changes_tenant on approval_policy_changes using (tenant_id = current_setting('kazsocial.tenant_id')::uuid) with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
 
 -- The step this request has asked, claimed once. asked_at is set after the ask left.
 create table approval_step_claims (
@@ -91,9 +89,7 @@ create trigger approval_step_claims_touch before update on approval_step_claims
     for each row execute function kazsocial_touch_updated_at();
 alter table approval_step_claims enable row level security;
 alter table approval_step_claims force row level security;
-create policy approval_step_claims_tenant on approval_step_claims
-    using (tenant_id = current_setting('kazsocial.tenant_id')::uuid)
-    with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
+create policy approval_step_claims_tenant on approval_step_claims using (tenant_id = current_setting('kazsocial.tenant_id')::uuid) with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
 
 -- One row when a rejected or expired request has been offered to its asker.
 create table approval_closure_notices (
@@ -113,9 +109,7 @@ create trigger approval_closure_notices_touch before update on approval_closure_
     for each row execute function kazsocial_touch_updated_at();
 alter table approval_closure_notices enable row level security;
 alter table approval_closure_notices force row level security;
-create policy approval_closure_notices_tenant on approval_closure_notices
-    using (tenant_id = current_setting('kazsocial.tenant_id')::uuid)
-    with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
+create policy approval_closure_notices_tenant on approval_closure_notices using (tenant_id = current_setting('kazsocial.tenant_id')::uuid) with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
 
 -- True when this member is the current step: the named member, or a holder of the named role.
 create function kazsocial_member_on_step(p_tenant uuid, p_member uuid, p_request uuid)
@@ -497,6 +491,7 @@ end;
 $$;
 
 -- Rejected and expired requests, including one to delete a post, told once.
+-- A reviewer's comment may quote a person, so the notice points to it and never copies it.
 create function kazsocial_claim_approval_closures(p_tenant uuid)
     returns table (
         request_id uuid,
@@ -524,24 +519,12 @@ begin
     return query
         select n.request_id, 0, n.status, r.requested_by,
                kazsocial_member_locale(p_tenant, r.requested_by),
-               coalesce(
-                   (select d.comment from approval_decisions d
-                    where d.tenant_id = r.tenant_id and d.request_id = r.id
-                      and d.decision = 'reject'
-                      and d.comment is not null and d.comment <> ''
-                    order by d.decided_at desc limit 1),
-                   case when n.status = 'expired'
+               case when n.status = 'expired'
                         then 'The time to decide ended.'
-                        else 'The request was rejected.' end),
-               coalesce(
-                   (select d.comment from approval_decisions d
-                    where d.tenant_id = r.tenant_id and d.request_id = r.id
-                      and d.decision = 'reject'
-                      and d.comment is not null and d.comment <> ''
-                    order by d.decided_at desc limit 1),
-                   case when n.status = 'expired'
+                        else 'The request was rejected. Its page has the reason.' end,
+               case when n.status = 'expired'
                         then 'انتهى وقت البت.'
-                        else 'رُفض الطلب.' end)
+                        else 'رُفض الطلب. السبب في صفحته.' end
         from approval_closure_notices n
         join approval_requests r
           on r.tenant_id = n.tenant_id and r.id = n.request_id

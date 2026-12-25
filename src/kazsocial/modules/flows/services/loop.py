@@ -3822,12 +3822,18 @@ class FlowService:
 
         rows = await database.transaction(ctx, work)
         tell = getattr(self, "on_approval_move", None)
-        if rows and tell is not None:
-            await tell(ctx, rows)
+        #: Requests with a notice that could not be stored. They are told next time.
+        untold = set()
+        for row in rows if tell is not None else ():
+            try:
+                await tell(ctx, (row,))
+            except Exception as exc:  # One notice never holds up the other approvals.
+                untold.add(row["request_id"])
+                logger.warning("an approval notice was not stored: %s", type(exc).__name__)
 
         async def mark(session):
             for row in rows:
-                if tell is None and row["kind"] != "ask":
+                if row["request_id"] in untold or (tell is None and row["kind"] != "ask"):
                     continue
                 await session.execute(
                     "select kazsocial_mark_approval_told(%s, %s, %s)",

@@ -265,7 +265,7 @@ def test_two_workers_ask_the_next_person_once(ready) -> None:
     policy = _policy(ready, org, (("member", org.ada), ("member", org.bo)))
     request = _request(ready, org, policy)
 
-    async def once(dsn: str) -> int:
+    async def once(dsn: str, looked: asyncio.Event, other: asyncio.Event) -> int:
         import psycopg
 
         conn = await psycopg.AsyncConnection.connect(dsn)
@@ -275,12 +275,17 @@ def test_two_workers_ask_the_next_person_once(ready) -> None:
                 row = await (await conn.execute(
                     "select count(*) from kazsocial_advance_approval_chain(%s)", (org.tenant,),
                 )).fetchone()
+                # Neither ends before the other has looked: they do overlap.
+                looked.set()
+                await asyncio.wait_for(other.wait(), 20)
                 return int(row[0])
         finally:
             await conn.close()
 
     async def both() -> None:
-        first, second = await asyncio.gather(once(ready.dsn), once(ready.dsn))
+        one, two = asyncio.Event(), asyncio.Event()
+        first, second = await asyncio.gather(
+            once(ready.dsn, one, two), once(ready.dsn, two, one))
         assert sorted((first, second)) == [0, 1]
 
     run(both())

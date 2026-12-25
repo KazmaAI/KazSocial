@@ -271,9 +271,7 @@ TABLES: dict[str, TableInfo] = {
 }
 
 #: Tables added beyond the data model in docs/06-architecture.md, and why.
-ADDED_TABLES: dict[str, str] = {
-    "conv_connect_attempts": "A platform sign-in bound to the member and the browser session.",
-}
+ADDED_TABLES: dict[str, str] = {}
 
 #: Append-heavy tables to partition by month in a later migration; retention then detaches whole
 #: partitions instead of deleting rows.

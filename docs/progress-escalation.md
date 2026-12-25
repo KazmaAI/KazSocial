@@ -41,3 +41,11 @@ is still unwired.
 `tests/test_approval_chain.py`: 8 passed, on the disposable database.
 `rules.py`: no line. The read table in `tests/test_could_not_tell.py` names
 the chain's reads beside the expiry it already named.
+
+## Changed when it was read (25 December)
+
+- The notice to the asker no longer carries the reviewer's comment: a comment may quote
+  a person, and the copy would have outlived an erasure. It points to the request's page.
+- A notice that cannot be stored is logged and tried again. It holds up no other approval.
+- Low, open: each pass looks at every closed request of the organisation for untold ones.
+  Repair: an index or a mark, once there are many.
