@@ -17,7 +17,7 @@ calling it raises `NotWired`.
 | agent | 74 | 4 | 70 |
 | behaviour | 49 | 0 | 49 |
 | memory | 102 | 0 | 102 |
-| knowledge | 96 | 0 | 96 |
+| knowledge | 96 | 38 | 58 |
 | models | 98 | 17 | 81 |
 | tools | 43 | 0 | 43 |
 | moderation | 84 | 15 | 69 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 24 | 20 | 4 |
 | networks.x | 588 | 5 | 583 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2738** | **245** | **2493** |
+| **all** | **2738** | **283** | **2455** |
 
 ## core
 
@@ -614,26 +614,26 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `knowledge.answers.approve` | Approve an answer | اعتماد إجابة | stub | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.approve` |
+| `knowledge.answers.approve` | Approve an answer | اعتماد إجابة | wired | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.approve` |
 | `knowledge.answers.from_approved_reply` | Answers from approved replies | إجابات من الردود المعتمدة | stub | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.from_approved_reply` |
-| `knowledge.answers.match` | Approved answer matching | مطابقة الإجابات المعتمدة | stub | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.match` |
-| `knowledge.answers.propose` | Propose an approved answer | اقتراح إجابة معتمدة | stub | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.propose` |
-| `knowledge.answers.withdraw` | Withdraw an answer | سحب إجابة | stub | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.withdraw` |
-| `knowledge.audience.internal` | Knowledge audience: Internal: informs drafts only | جمهور المعرفة: داخلي: للاستئناس في المسودات فقط | stub | `py:kazsocial.modules.knowledge.ports:KnowledgeAudience.INTERNAL` |
-| `knowledge.audience.public` | Knowledge audience: Public: may be quoted | جمهور المعرفة: عام: يجوز الاقتباس منه | stub | `py:kazsocial.modules.knowledge.ports:KnowledgeAudience.PUBLIC` |
-| `knowledge.audience.restricted` | Knowledge audience: Restricted: staff only | جمهور المعرفة: مقيَّد: للموظفين فقط | stub | `py:kazsocial.modules.knowledge.ports:KnowledgeAudience.RESTRICTED` |
-| `knowledge.chunking` | Chunking | تقسيم المستندات | stub | `py:kazsocial.modules.knowledge.services.ingest:IngestService.chunk` |
-| `knowledge.chunking.strategy.fixed_tokens` | Chunking: Fixed size | التقسيم: حجم ثابت | stub | `py:kazsocial.modules.knowledge.ports:ChunkingStrategy.FIXED_TOKENS` |
+| `knowledge.answers.match` | Approved answer matching | مطابقة الإجابات المعتمدة | wired | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.match` |
+| `knowledge.answers.propose` | Propose an approved answer | اقتراح إجابة معتمدة | wired | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.propose` |
+| `knowledge.answers.withdraw` | Withdraw an answer | سحب إجابة | wired | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.withdraw` |
+| `knowledge.audience.internal` | Knowledge audience: Internal: informs drafts only | جمهور المعرفة: داخلي: للاستئناس في المسودات فقط | wired | `py:kazsocial.modules.knowledge.ports:KnowledgeAudience.INTERNAL` |
+| `knowledge.audience.public` | Knowledge audience: Public: may be quoted | جمهور المعرفة: عام: يجوز الاقتباس منه | wired | `py:kazsocial.modules.knowledge.ports:KnowledgeAudience.PUBLIC` |
+| `knowledge.audience.restricted` | Knowledge audience: Restricted: staff only | جمهور المعرفة: مقيَّد: للموظفين فقط | wired | `py:kazsocial.modules.knowledge.ports:KnowledgeAudience.RESTRICTED` |
+| `knowledge.chunking` | Chunking | تقسيم المستندات | wired | `py:kazsocial.modules.knowledge.services.ingest:IngestService.chunk` |
+| `knowledge.chunking.strategy.fixed_tokens` | Chunking: Fixed size | التقسيم: حجم ثابت | wired | `py:kazsocial.modules.knowledge.ports:ChunkingStrategy.FIXED_TOKENS` |
 | `knowledge.chunking.strategy.pages` | Chunking: By pages | التقسيم: حسب الصفحات | stub | `py:kazsocial.modules.knowledge.ports:ChunkingStrategy.PAGES` |
 | `knowledge.chunking.strategy.question_answer` | Chunking: Question and answer pairs | التقسيم: أزواج سؤال وجواب | stub | `py:kazsocial.modules.knowledge.ports:ChunkingStrategy.QUESTION_ANSWER` |
 | `knowledge.chunking.strategy.semantic` | Chunking: By meaning | التقسيم: حسب المعنى | stub | `py:kazsocial.modules.knowledge.ports:ChunkingStrategy.SEMANTIC` |
-| `knowledge.chunking.strategy.sentences` | Chunking: By sentences | التقسيم: حسب الجمل | stub | `py:kazsocial.modules.knowledge.ports:ChunkingStrategy.SENTENCES` |
-| `knowledge.chunking.strategy.structure` | Chunking: By headings | التقسيم: حسب العناوين | stub | `py:kazsocial.modules.knowledge.ports:ChunkingStrategy.STRUCTURE` |
-| `knowledge.chunking.strategy.table_rows` | Chunking: By table rows | التقسيم: حسب صفوف الجدول | stub | `py:kazsocial.modules.knowledge.ports:ChunkingStrategy.TABLE_ROWS` |
-| `knowledge.citations` | Knowledge citations | الاستشهاد بالمعرفة | stub | `py:kazsocial.modules.knowledge.services.search:KnowledgeSearch.cite` |
-| `knowledge.collections` | Knowledge collections | مجموعات المعرفة | stub | `py:kazsocial.modules.knowledge.services.collections:CollectionService.save` |
-| `knowledge.collections.archive` | Collection archive | أرشفة المجموعات | stub | `py:kazsocial.modules.knowledge.services.collections:CollectionService.archive` |
-| `knowledge.collections.audience` | Who may see a collection | من يحق له رؤية المجموعة | stub | `py:kazsocial.modules.knowledge.services.collections:CollectionService.set_audience` |
+| `knowledge.chunking.strategy.sentences` | Chunking: By sentences | التقسيم: حسب الجمل | wired | `py:kazsocial.modules.knowledge.ports:ChunkingStrategy.SENTENCES` |
+| `knowledge.chunking.strategy.structure` | Chunking: By headings | التقسيم: حسب العناوين | wired | `py:kazsocial.modules.knowledge.ports:ChunkingStrategy.STRUCTURE` |
+| `knowledge.chunking.strategy.table_rows` | Chunking: By table rows | التقسيم: حسب صفوف الجدول | wired | `py:kazsocial.modules.knowledge.ports:ChunkingStrategy.TABLE_ROWS` |
+| `knowledge.citations` | Knowledge citations | الاستشهاد بالمعرفة | wired | `py:kazsocial.modules.knowledge.services.search:KnowledgeSearch.cite` |
+| `knowledge.collections` | Knowledge collections | مجموعات المعرفة | wired | `py:kazsocial.modules.knowledge.services.collections:CollectionService.save` |
+| `knowledge.collections.archive` | Collection archive | أرشفة المجموعات | wired | `py:kazsocial.modules.knowledge.services.collections:CollectionService.archive` |
+| `knowledge.collections.audience` | Who may see a collection | من يحق له رؤية المجموعة | wired | `py:kazsocial.modules.knowledge.services.collections:CollectionService.set_audience` |
 | `knowledge.connector.azure_blob` | Azure Blob Storage | تخزين Azure Blob | stub | `py:kazsocial.modules.knowledge.adapters.connectors:AzureBlobConnector` |
 | `knowledge.connector.box` | Box | خدمة Box | stub | `py:kazsocial.modules.knowledge.adapters.connectors:BoxConnector` |
 | `knowledge.connector.confluence` | Confluence | كونفلونس | stub | `py:kazsocial.modules.knowledge.adapters.connectors:ConfluenceConnector` |
@@ -655,20 +655,20 @@ calling it raises `NotWired`.
 | `knowledge.data.document_versions` | Document versions | إصدارات المستندات | stub | `table:kb_document_versions` |
 | `knowledge.data.documents` | Knowledge documents | مستندات المعرفة | stub | `table:kb_documents` |
 | `knowledge.data.vectors` | Knowledge vectors | متجهات المعرفة | stub | `table:kb_vectors` |
-| `knowledge.embeddings` | Knowledge embeddings | التمثيلات المتجهية للمعرفة | stub | `py:kazsocial.modules.knowledge.services.ingest:IngestService.embed` |
-| `knowledge.expiry` | Knowledge expiry | انتهاء صلاحية المعرفة | stub | `py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.expire_due` |
+| `knowledge.embeddings` | Knowledge embeddings | التمثيلات المتجهية للمعرفة | wired | `py:kazsocial.modules.knowledge.services.ingest:IngestService.embed` |
+| `knowledge.expiry` | Knowledge expiry | انتهاء صلاحية المعرفة | wired | `py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.expire_due` |
 | `knowledge.expiry.reminders` | Expiry reminders | التذكير بانتهاء الصلاحية | stub | `py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.remind_owners` |
 | `knowledge.index.azure_ai_search` | Knowledge index on Azure AI Search | فهرس المعرفة على Azure AI Search | stub | `py:kazsocial.modules.knowledge.adapters.search_engines:AzureAISearchIndex` |
 | `knowledge.index.elasticsearch` | Knowledge index on Elasticsearch | فهرس المعرفة على Elasticsearch | stub | `py:kazsocial.modules.knowledge.adapters.search_engines:ElasticsearchIndex` |
 | `knowledge.index.opensearch` | Knowledge index on OpenSearch | فهرس المعرفة على OpenSearch | stub | `py:kazsocial.modules.knowledge.adapters.search_engines:OpenSearchIndex` |
 | `knowledge.index.vector_store` | Knowledge index on the vector store | فهرس المعرفة على مخزن المتجهات | stub | `py:kazsocial.modules.knowledge.adapters.search_engines:VectorStoreIndex` |
-| `knowledge.ingest.malware_scan` | Malware scan before reading | فحص البرمجيات الخبيثة قبل القراءة | stub | `py:kazsocial.modules.knowledge.services.ingest:IngestService.scan` |
+| `knowledge.ingest.malware_scan` | Malware scan before reading | فحص البرمجيات الخبيثة قبل القراءة | wired | `py:kazsocial.modules.knowledge.services.ingest:IngestService.scan` |
 | `knowledge.ingest.ocr` | Arabic OCR | التعرّف الضوئي على النص العربي | stub | `py:kazsocial.modules.knowledge.services.ingest:IngestService.recognise` |
-| `knowledge.ingest.parse` | Document parsing | قراءة المستندات | stub | `py:kazsocial.modules.knowledge.services.ingest:IngestService.parse` |
+| `knowledge.ingest.parse` | Document parsing | قراءة المستندات | wired | `py:kazsocial.modules.knowledge.services.ingest:IngestService.parse` |
 | `knowledge.ingest.sitemap` | Sitemap crawl | الزحف عبر خريطة الموقع | stub | `py:kazsocial.modules.knowledge.services.ingest:IngestService.crawl_sitemap` |
 | `knowledge.ingest.sync` | Connector sync | مزامنة الموصلات | stub | `py:kazsocial.modules.knowledge.services.ingest:IngestService.sync_source` |
-| `knowledge.ingest.upload` | Document upload | رفع المستندات | stub | `py:kazsocial.modules.knowledge.services.ingest:IngestService.upload` |
-| `knowledge.ingest.web_page` | Web page import | استيراد صفحات الويب | stub | `py:kazsocial.modules.knowledge.services.ingest:IngestService.import_page` |
+| `knowledge.ingest.upload` | Document upload | رفع المستندات | wired | `py:kazsocial.modules.knowledge.services.ingest:IngestService.upload` |
+| `knowledge.ingest.web_page` | Web page import | استيراد صفحات الويب | wired | `py:kazsocial.modules.knowledge.services.ingest:IngestService.import_page` |
 | `knowledge.ocr.aws_textract` | Amazon Textract | خدمة Amazon Textract | stub | `py:kazsocial.modules.knowledge.adapters.ocr:AwsTextractOcr` |
 | `knowledge.ocr.azure` | Azure AI Document Intelligence Read | القراءة عبر Azure AI Document Intelligence | stub | `py:kazsocial.modules.knowledge.adapters.ocr:AzureReadOcr` |
 | `knowledge.ocr.easyocr` | EasyOCR | التعرّف الضوئي عبر EasyOCR | stub | `py:kazsocial.modules.knowledge.adapters.ocr:EasyOcr` |
@@ -678,38 +678,38 @@ calling it raises `NotWired`.
 | `knowledge.ocr.paddle` | PaddleOCR | التعرّف الضوئي عبر PaddleOCR | stub | `py:kazsocial.modules.knowledge.adapters.ocr:PaddleOcr` |
 | `knowledge.ocr.tesseract` | Tesseract OCR | التعرّف الضوئي عبر Tesseract | stub | `py:kazsocial.modules.knowledge.adapters.ocr:TesseractOcr` |
 | `knowledge.parser.azure_document_intelligence` | Azure AI Document Intelligence layout | تحليل التخطيط عبر Azure AI Document Intelligence | stub | `py:kazsocial.modules.knowledge.adapters.parsers:AzureLayoutParser` |
-| `knowledge.parser.csv` | CSV reader | قارئ جداول CSV | stub | `py:kazsocial.modules.knowledge.adapters.parsers:CsvParser` |
+| `knowledge.parser.csv` | CSV reader | قارئ جداول CSV | wired | `py:kazsocial.modules.knowledge.adapters.parsers:CsvParser` |
 | `knowledge.parser.docling` | Docling | مكتبة Docling | stub | `py:kazsocial.modules.knowledge.adapters.parsers:DoclingParser` |
 | `knowledge.parser.docx` | Word reader | قارئ مستندات Word | stub | `py:kazsocial.modules.knowledge.adapters.parsers:DocxParser` |
 | `knowledge.parser.email` | Email reader | قارئ رسائل البريد الإلكتروني | stub | `py:kazsocial.modules.knowledge.adapters.parsers:EmailParser` |
 | `knowledge.parser.epub` | E-book reader | قارئ الكتب الإلكترونية | stub | `py:kazsocial.modules.knowledge.adapters.parsers:EpubParser` |
 | `knowledge.parser.google_document_ai` | Google Document AI layout | تحليل التخطيط عبر Google Document AI | stub | `py:kazsocial.modules.knowledge.adapters.parsers:GoogleDocumentAiParser` |
-| `knowledge.parser.html` | Web page reader | قارئ صفحات الويب | stub | `py:kazsocial.modules.knowledge.adapters.parsers:HtmlParser` |
-| `knowledge.parser.json` | JSON reader | قارئ ملفات JSON | stub | `py:kazsocial.modules.knowledge.adapters.parsers:JsonParser` |
+| `knowledge.parser.html` | Web page reader | قارئ صفحات الويب | wired | `py:kazsocial.modules.knowledge.adapters.parsers:HtmlParser` |
+| `knowledge.parser.json` | JSON reader | قارئ ملفات JSON | wired | `py:kazsocial.modules.knowledge.adapters.parsers:JsonParser` |
 | `knowledge.parser.legacy_office` | Older Office files reader | قارئ ملفات Office القديمة | stub | `py:kazsocial.modules.knowledge.adapters.parsers:LegacyOfficeParser` |
 | `knowledge.parser.llamaparse` | LlamaParse | خدمة LlamaParse | stub | `py:kazsocial.modules.knowledge.adapters.parsers:LlamaParseParser` |
-| `knowledge.parser.markdown` | Markdown reader | قارئ نصوص Markdown | stub | `py:kazsocial.modules.knowledge.adapters.parsers:MarkdownParser` |
+| `knowledge.parser.markdown` | Markdown reader | قارئ نصوص Markdown | wired | `py:kazsocial.modules.knowledge.adapters.parsers:MarkdownParser` |
 | `knowledge.parser.opendocument` | OpenDocument reader | قارئ مستندات OpenDocument | stub | `py:kazsocial.modules.knowledge.adapters.parsers:OpenDocumentParser` |
 | `knowledge.parser.pdf` | PDF reader | قارئ ملفات PDF | stub | `py:kazsocial.modules.knowledge.adapters.parsers:PdfParser` |
 | `knowledge.parser.pptx` | PowerPoint reader | قارئ عروض PowerPoint | stub | `py:kazsocial.modules.knowledge.adapters.parsers:PptxParser` |
 | `knowledge.parser.rtf` | Rich text reader | قارئ النصوص المنسّقة RTF | stub | `py:kazsocial.modules.knowledge.adapters.parsers:RtfParser` |
-| `knowledge.parser.text` | Plain text reader | قارئ النصوص العادية | stub | `py:kazsocial.modules.knowledge.adapters.parsers:TextParser` |
+| `knowledge.parser.text` | Plain text reader | قارئ النصوص العادية | wired | `py:kazsocial.modules.knowledge.adapters.parsers:TextParser` |
 | `knowledge.parser.tika` | Apache Tika | خادم Apache Tika | stub | `py:kazsocial.modules.knowledge.adapters.parsers:TikaParser` |
 | `knowledge.parser.unstructured` | Unstructured | مكتبة Unstructured | stub | `py:kazsocial.modules.knowledge.adapters.parsers:UnstructuredParser` |
 | `knowledge.parser.xlsx` | Excel reader | قارئ مصنفات Excel | stub | `py:kazsocial.modules.knowledge.adapters.parsers:XlsxParser` |
-| `knowledge.reindex` | Reindexing | إعادة الفهرسة | stub | `py:kazsocial.modules.knowledge.services.ingest:IngestService.reindex` |
+| `knowledge.reindex` | Reindexing | إعادة الفهرسة | wired | `py:kazsocial.modules.knowledge.services.ingest:IngestService.reindex` |
 | `knowledge.retention` | Knowledge retention | الاحتفاظ بالمعرفة | stub | `py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.apply_retention` |
-| `knowledge.search` | Hybrid knowledge search | البحث المختلط في المعرفة | stub | `py:kazsocial.modules.knowledge.services.search:KnowledgeSearch.search` |
-| `knowledge.search.fenced_context` | Knowledge read as data | المعرفة المقروءة بوصفها بيانات | stub | `py:kazsocial.modules.knowledge.services.search:KnowledgeSearch.as_fenced` |
-| `knowledge.search.mode.full_text` | Search: Words | البحث: بالكلمات | stub | `py:kazsocial.modules.knowledge.ports:SearchMode.FULL_TEXT` |
-| `knowledge.search.mode.hybrid` | Search: Words and meaning | البحث: بالكلمات والمعنى | stub | `py:kazsocial.modules.knowledge.ports:SearchMode.HYBRID` |
-| `knowledge.search.mode.vector` | Search: Meaning | البحث: بالمعنى | stub | `py:kazsocial.modules.knowledge.ports:SearchMode.VECTOR` |
-| `knowledge.search.rerank` | Knowledge reranking | إعادة ترتيب نتائج المعرفة | stub | `py:kazsocial.modules.knowledge.services.search:KnowledgeSearch.rerank` |
+| `knowledge.search` | Hybrid knowledge search | البحث المختلط في المعرفة | wired | `py:kazsocial.modules.knowledge.services.search:KnowledgeSearch.search` |
+| `knowledge.search.fenced_context` | Knowledge read as data | المعرفة المقروءة بوصفها بيانات | wired | `py:kazsocial.modules.knowledge.services.search:KnowledgeSearch.as_fenced` |
+| `knowledge.search.mode.full_text` | Search: Words | البحث: بالكلمات | wired | `py:kazsocial.modules.knowledge.ports:SearchMode.FULL_TEXT` |
+| `knowledge.search.mode.hybrid` | Search: Words and meaning | البحث: بالكلمات والمعنى | wired | `py:kazsocial.modules.knowledge.ports:SearchMode.HYBRID` |
+| `knowledge.search.mode.vector` | Search: Meaning | البحث: بالمعنى | wired | `py:kazsocial.modules.knowledge.ports:SearchMode.VECTOR` |
+| `knowledge.search.rerank` | Knowledge reranking | إعادة ترتيب نتائج المعرفة | wired | `py:kazsocial.modules.knowledge.services.search:KnowledgeSearch.rerank` |
 | `knowledge.store.in_memory` | Knowledge in the process | المعرفة داخل العملية | stub | `py:kazsocial.modules.knowledge.adapters.in_memory:InMemoryKnowledgeStore` |
-| `knowledge.store.postgres` | Knowledge in Postgres | المعرفة في Postgres | stub | `py:kazsocial.modules.knowledge.adapters.postgres:PostgresKnowledgeStore` |
-| `knowledge.versions` | Document versions | إصدارات المستندات | stub | `py:kazsocial.modules.knowledge.services.ingest:IngestService.new_version` |
-| `knowledge.versions.compare` | Version comparison | مقارنة الإصدارات | stub | `py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.compare_versions` |
-| `knowledge.versions.restore` | Version restore | استعادة إصدار | stub | `py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.restore_version` |
+| `knowledge.store.postgres` | Knowledge in Postgres | المعرفة في Postgres | wired | `py:kazsocial.modules.knowledge.adapters.postgres:PostgresKnowledgeStore` |
+| `knowledge.versions` | Document versions | إصدارات المستندات | wired | `py:kazsocial.modules.knowledge.services.ingest:IngestService.new_version` |
+| `knowledge.versions.compare` | Version comparison | مقارنة الإصدارات | wired | `py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.compare_versions` |
+| `knowledge.versions.restore` | Version restore | استعادة إصدار | wired | `py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.restore_version` |
 
 ## models
 

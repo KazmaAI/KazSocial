@@ -6,7 +6,7 @@ Moved from ``kazsocial/options/areas/intelligence.py`` (areas knowledge); the id
 from __future__ import annotations
 
 from kazsocial.kernel.i18n import Bilingual as B
-from kazsocial.kernel.options import Option
+from kazsocial.kernel.options import Option, Status
 
 _M = "knowledge"
 
@@ -16,6 +16,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Knowledge in Postgres', 'المعرفة في Postgres'),
         'py:kazsocial.modules.knowledge.adapters.postgres:PostgresKnowledgeStore',
+        status=Status.WIRED,
         notes=('kb_collections, kb_documents, kb_document_versions, kb_chunks, kb_vectors (pgvector) '
                "and approved_answers, with full-text on folded text; also the knowledge area's "
                'ErasurePort.'),
@@ -88,20 +89,23 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Web page reader', 'قارئ صفحات الويب'),
         'py:kazsocial.modules.knowledge.adapters.parsers:HtmlParser',
-        notes="trafilatura for the main text, with the page's headings.",
+        status=Status.WIRED,
+        notes='The standard library: the visible text under its headings, with no active content.',
     ),
     Option(
         'knowledge.parser.markdown',
         _M,
         B('Markdown reader', 'قارئ نصوص Markdown'),
         'py:kazsocial.modules.knowledge.adapters.parsers:MarkdownParser',
-        notes='markdown-it-py, by headings.',
+        status=Status.WIRED,
+        notes='The standard library, by headings.',
     ),
     Option(
         'knowledge.parser.text',
         _M,
         B('Plain text reader', 'قارئ النصوص العادية'),
         'py:kazsocial.modules.knowledge.adapters.parsers:TextParser',
+        status=Status.WIRED,
         notes='The standard library, with encoding detection.',
     ),
     Option(
@@ -109,6 +113,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('CSV reader', 'قارئ جداول CSV'),
         'py:kazsocial.modules.knowledge.adapters.parsers:CsvParser',
+        status=Status.WIRED,
         notes='The standard library csv module, one chunk per row group.',
     ),
     Option(
@@ -116,6 +121,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('JSON reader', 'قارئ ملفات JSON'),
         'py:kazsocial.modules.knowledge.adapters.parsers:JsonParser',
+        status=Status.WIRED,
         notes='The standard library.',
     ),
     Option(
@@ -362,24 +368,28 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Propose an approved answer', 'اقتراح إجابة معتمدة'),
         'py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.propose',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.answers.approve',
         _M,
         B('Approve an answer', 'اعتماد إجابة'),
         'py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.approve',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.answers.withdraw',
         _M,
         B('Withdraw an answer', 'سحب إجابة'),
         'py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.withdraw',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.answers.match',
         _M,
         B('Approved answer matching', 'مطابقة الإجابات المعتمدة'),
         'py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.match',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.answers.from_approved_reply',
@@ -392,24 +402,28 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Knowledge collections', 'مجموعات المعرفة'),
         'py:kazsocial.modules.knowledge.services.collections:CollectionService.save',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.collections.audience',
         _M,
         B('Who may see a collection', 'من يحق له رؤية المجموعة'),
         'py:kazsocial.modules.knowledge.services.collections:CollectionService.set_audience',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.collections.archive',
         _M,
         B('Collection archive', 'أرشفة المجموعات'),
         'py:kazsocial.modules.knowledge.services.collections:CollectionService.archive',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.ingest.upload',
         _M,
         B('Document upload', 'رفع المستندات'),
         'py:kazsocial.modules.knowledge.services.ingest:IngestService.upload',
+        status=Status.WIRED,
         requires=('knowledge.ingest.malware_scan', 'knowledge.ingest.parse'),
     ),
     Option(
@@ -417,12 +431,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Malware scan before reading', 'فحص البرمجيات الخبيثة قبل القراءة'),
         'py:kazsocial.modules.knowledge.services.ingest:IngestService.scan',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.ingest.web_page',
         _M,
         B('Web page import', 'استيراد صفحات الويب'),
         'py:kazsocial.modules.knowledge.services.ingest:IngestService.import_page',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.ingest.sitemap',
@@ -441,12 +457,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Document versions', 'إصدارات المستندات'),
         'py:kazsocial.modules.knowledge.services.ingest:IngestService.new_version',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.ingest.parse',
         _M,
         B('Document parsing', 'قراءة المستندات'),
         'py:kazsocial.modules.knowledge.services.ingest:IngestService.parse',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.ingest.ocr',
@@ -459,24 +477,28 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Chunking', 'تقسيم المستندات'),
         'py:kazsocial.modules.knowledge.services.ingest:IngestService.chunk',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.embeddings',
         _M,
         B('Knowledge embeddings', 'التمثيلات المتجهية للمعرفة'),
         'py:kazsocial.modules.knowledge.services.ingest:IngestService.embed',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.reindex',
         _M,
         B('Reindexing', 'إعادة الفهرسة'),
         'py:kazsocial.modules.knowledge.services.ingest:IngestService.reindex',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.expiry',
         _M,
         B('Knowledge expiry', 'انتهاء صلاحية المعرفة'),
         'py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.expire_due',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.expiry.reminders',
@@ -489,12 +511,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Version comparison', 'مقارنة الإصدارات'),
         'py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.compare_versions',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.versions.restore',
         _M,
         B('Version restore', 'استعادة إصدار'),
         'py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.restore_version',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.retention',
@@ -507,6 +531,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Hybrid knowledge search', 'البحث المختلط في المعرفة'),
         'py:kazsocial.modules.knowledge.services.search:KnowledgeSearch.search',
+        status=Status.WIRED,
         requires=('knowledge.embeddings',),
     ),
     Option(
@@ -514,24 +539,28 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Knowledge reranking', 'إعادة ترتيب نتائج المعرفة'),
         'py:kazsocial.modules.knowledge.services.search:KnowledgeSearch.rerank',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.citations',
         _M,
         B('Knowledge citations', 'الاستشهاد بالمعرفة'),
         'py:kazsocial.modules.knowledge.services.search:KnowledgeSearch.cite',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.search.fenced_context',
         _M,
         B('Knowledge read as data', 'المعرفة المقروءة بوصفها بيانات'),
         'py:kazsocial.modules.knowledge.services.search:KnowledgeSearch.as_fenced',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.audience.public',
         _M,
         B('Knowledge audience: Public: may be quoted', 'جمهور المعرفة: عام: يجوز الاقتباس منه'),
         'py:kazsocial.modules.knowledge.ports:KnowledgeAudience.PUBLIC',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.audience.internal',
@@ -539,30 +568,35 @@ OPTIONS: tuple[Option, ...] = (
         B('Knowledge audience: Internal: informs drafts only',
           'جمهور المعرفة: داخلي: للاستئناس في المسودات فقط'),
         'py:kazsocial.modules.knowledge.ports:KnowledgeAudience.INTERNAL',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.audience.restricted',
         _M,
         B('Knowledge audience: Restricted: staff only', 'جمهور المعرفة: مقيَّد: للموظفين فقط'),
         'py:kazsocial.modules.knowledge.ports:KnowledgeAudience.RESTRICTED',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.chunking.strategy.fixed_tokens',
         _M,
         B('Chunking: Fixed size', 'التقسيم: حجم ثابت'),
         'py:kazsocial.modules.knowledge.ports:ChunkingStrategy.FIXED_TOKENS',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.chunking.strategy.sentences',
         _M,
         B('Chunking: By sentences', 'التقسيم: حسب الجمل'),
         'py:kazsocial.modules.knowledge.ports:ChunkingStrategy.SENTENCES',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.chunking.strategy.structure',
         _M,
         B('Chunking: By headings', 'التقسيم: حسب العناوين'),
         'py:kazsocial.modules.knowledge.ports:ChunkingStrategy.STRUCTURE',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.chunking.strategy.semantic',
@@ -581,6 +615,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Chunking: By table rows', 'التقسيم: حسب صفوف الجدول'),
         'py:kazsocial.modules.knowledge.ports:ChunkingStrategy.TABLE_ROWS',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.chunking.strategy.question_answer',
@@ -593,18 +628,21 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Search: Words', 'البحث: بالكلمات'),
         'py:kazsocial.modules.knowledge.ports:SearchMode.FULL_TEXT',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.search.mode.vector',
         _M,
         B('Search: Meaning', 'البحث: بالمعنى'),
         'py:kazsocial.modules.knowledge.ports:SearchMode.VECTOR',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.search.mode.hybrid',
         _M,
         B('Search: Words and meaning', 'البحث: بالكلمات والمعنى'),
         'py:kazsocial.modules.knowledge.ports:SearchMode.HYBRID',
+        status=Status.WIRED,
     ),
     Option(
         'knowledge.data.collections',
