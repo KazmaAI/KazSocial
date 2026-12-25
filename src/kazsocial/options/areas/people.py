@@ -1006,7 +1006,8 @@ _FROM_CODE: tuple[Option, ...] = (
     _o("api.sdk.dotnet", API, B(".NET SDK", "حزمة تطوير لمنصّة ‎.NET"),
         "py:kazsocial.api.contract:Sdks.dotnet"),
     # --- admin pages (kazsocial.ui.pages) ---
-    _o("ui.page.dashboard", UI, B("Dashboard", "لوحة المتابعة"), "py:kazsocial.ui.pages:Pages.dashboard"),
+    _o("ui.page.dashboard", UI, B("Dashboard", "لوحة المتابعة"),
+        "py:kazsocial.ui.pages:Pages.dashboard", status=W),
     _o("ui.page.search", UI, B("Search", "البحث"), "py:kazsocial.ui.pages:Pages.search"),
     _o("ui.page.compose", UI, B("Compose", "كتابة منشور"), "py:kazsocial.ui.pages:Pages.compose"),
     _o("ui.page.drafts", UI, B("Drafts", "المسودات"), "py:kazsocial.ui.pages:Pages.drafts"),
@@ -1018,8 +1019,10 @@ _FROM_CODE: tuple[Option, ...] = (
         UI,
         B("Approvals queue", "قائمة الاعتمادات"),
         "py:kazsocial.ui.pages:Pages.approvals",
+        status=W,
     ),
-    _o("ui.page.approval", UI, B("Approval request", "طلب الاعتماد"), "py:kazsocial.ui.pages:Pages.approval"),
+    _o("ui.page.approval", UI, B("Approval request", "طلب الاعتماد"),
+        "py:kazsocial.ui.pages:Pages.approval", status=W),
     _o(
         "ui.page.published",
         UI,
@@ -1119,6 +1122,7 @@ _FROM_CODE: tuple[Option, ...] = (
         UI,
         B("Stop-all panel", "لوحة الإيقاف الشامل"),
         "py:kazsocial.ui.pages:Pages.stop_all",
+        status=W,
     ),
     _o(
         "ui.page.crisis_modes",

@@ -1,69 +1,95 @@
-// What waits for me, what is stopped, what is not set up yet, each with a link.
+// What waits comes first, one press away. A card with nothing to say is not shown.
 
 import { request } from "../api.js";
 import { h, link } from "../dom.js";
 import { t } from "../i18n.js";
 import { card, heading, loaded, name } from "../parts.js";
+import { ROUTES } from "../routes.js";
 import { state } from "../state.js";
 import { scopeName } from "./stop.js";
 
-const read = async (path) => (await request("GET", path)).data;
-
-// One part of the page. What this person may not see is left out; what is not
-// built says so, without stopping the other parts.
-function part(title, reading, draw) {
-  const box = card(h("h2", null, title), loaded(async () => {
-    try {
-      return { data: await reading() };
-    } catch (failure) {
-      if (failure.status !== 403) throw failure;
-      box.remove();
-      return { data: null };
-    }
-  }, ({ data }) => (data === null ? [] : draw(data))));
-  return box;
+// Nothing for a part this person may not see or that is not built; any other
+// failure is said once at the foot.
+async function read(path, failures) {
+  try {
+    return (await request("GET", path, { quiet: true })).data;
+  } catch (failure) {
+    if (failure.status !== 403 && failure.status !== 501) failures.push(failure);
+    return null;
+  }
 }
 
-const line = (text, path, action) => h("li", null, text, " ", path && link(path, action));
+const counted = (key, found) => t(found.next_cursor ? `${key}_more` : key,
+  { count: found.items.length });
 
-function lines(found, nothing) {
-  return found.length ? h("ul", { class: "stack" }, found) : h("p", { class: "muted" }, nothing);
+const built = (path) => ROUTES.some((route) => route.path === path);
+
+const line = (text, path, action) => h("li", { class: "row wrap" }, h("span", null, text),
+  path && built(path) ? link(path, action, { class: "button" }) : null);
+
+const section = (title, lines, kind) => (lines.length
+  ? card(h("h2", null, title), h("ul", { class: kind ? `stack ${kind}` : "stack" }, lines)) : null);
+
+async function parts() {
+  const failures = [];
+  const get = (path) => read(path, failures);
+  const [approvals, waiting, stopped, alerts, notices, chats, accounts, apps] = await Promise.all([
+    get("/v1/approval-requests?limit=25"),
+    get("/v1/inbox?limit=25&state=open,assigned,escalated"),
+    get("/v1/kill-switches"),
+    get("/v1/alerts"),
+    get("/v1/me/notifications?limit=25"),
+    get("/v1/me/channel-links"),
+    get("/v1/x-accounts"),
+    get("/v1/channels"),
+  ]);
+
+  const mine = [];
+  if (approvals && approvals.items.length) {
+    mine.push(line(counted("home.approvals", approvals), "/approvals", t("home.open_approvals")));
+  }
+  if (waiting && waiting.items.length) {
+    mine.push(line(counted("home.messages", waiting), "/inbox", t("home.open_inbox")));
+  }
+
+  const wrong = (alerts ? alerts.items : []).length
+    ? [line(t("home.alerts", { count: alerts.items.length }), "/operations/alerts",
+      t("home.open_alerts"))] : [];
+
+  const halted = (stopped ? stopped.items : []).map(
+    (item) => line(scopeName(item), "/stop-all", t("home.open_stop")));
+
+  const unread = notices ? notices.items.filter((i) => !i.read_at).length : 0;
+
+  const missing = [];
+  if (state.member.second_step === false) {
+    missing.push(line(t("home.no_second"), "/me/security", t("home.set_second")));
+  }
+  if (chats && !chats.items.length) {
+    missing.push(line(t("home.no_chat_link"), "/me/chat-apps", t("home.link_chat")));
+  }
+  if (accounts && !accounts.items.some((a) => !a.disconnected_at)) {
+    missing.push(line(t("home.no_account"), "/network-accounts", t("home.connect")));
+  }
+  if (apps && !apps.items.some((c) => c.enabled)) {
+    missing.push(line(t("home.no_chat_app"), "/channels", t("home.connect")));
+  }
+
+  return [
+    section(t("home.waiting"), mine),
+    mine.length || failures.length ? null : h("p", { class: "muted" }, t("home.nothing_waits")),
+    section(t("home.stopped"), halted),
+    section(t("home.wrong"), wrong),
+    unread ? section(t("home.notices"), [line(t("home.unread", { count: unread }),
+      "/me/notifications", t("home.open_notices"))]) : null,
+    section(t("home.setup"), missing),
+    failures.length ? h("p", { class: "notice danger", role: "alert" }, failures[0].words) : null,
+  ];
 }
 
 export function home() {
-  const waiting = part(t("home.waiting"), () => read("/v1/approval-requests?limit=25"), (page) => {
-    const count = page.items.length;
-    const key = page.next_cursor ? "home.approvals_more" : "home.approvals";
-    return lines(count ? [line(t(key, { count }), "/approvals", t("home.open_approvals"))] : [],
-      t("home.nothing_waits"));
-  });
-
-  const unread = part(t("home.notices"), () => read("/v1/me/notifications?limit=25"), (page) => {
-    const count = page.items.filter((i) => !i.read_at).length;
-    return lines(count
-      ? [line(t("home.unread", { count }), "/me/notifications", t("home.open_notices"))] : [],
-    t("home.no_unread"));
-  });
-
-  const stopped = part(t("home.stopped"), () => read("/v1/kill-switches"), (found) => lines(
-    found.items.map((item) => line(scopeName(item), "/stop-all", t("home.open_stop"))),
-    t("home.nothing_stopped")));
-
-  // The person's own first: it needs no right beyond being a member.
-  const links = part(t("home.setup_mine"), () => read("/v1/me/channel-links"), (found) => lines(
-    found.items.length ? [] : [line(t("home.no_chat_link"), "/me/chat-apps", t("home.link_chat"))],
-    t("home.all_set")));
-
-  const accounts = part(t("home.setup_accounts"), () => read("/v1/x-accounts"), (found) => lines(
-    found.items.some((a) => !a.disconnected_at) ? [] : [line(t("home.no_account"))],
-    t("home.all_set")));
-
-  const chats = part(t("home.setup_chats"), () => read("/v1/channels"), (found) => lines(
-    found.items.some((c) => c.enabled) ? [] : [line(t("home.no_chat_app"))],
-    t("home.all_set")));
-
   return [heading(t("page.home")),
     h("p", { class: "muted" }, t("home.signed_in_as"), " ",
       name(state.member.display_name || state.member.email)),
-    waiting, stopped, unread, links, accounts, chats];
+    loaded(parts, (found) => found)];
 }
