@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import os
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
@@ -15,18 +16,25 @@ import pytest
 
 import test_gaps_receive as gaps
 import test_inbound_events as inbound
+import test_private_approval as private
 import test_round7_inlet as inlet
 import test_round8_consent as consent
 import test_round8_send as send
+import test_runtime_repair as repair
 from kazsocial.kernel.errors import ConfigError, PolicyRefused
 from kazsocial.kernel.ids import new_id
 from kazsocial.modules.conversations.ports import (
     AccountStatus,
     ConnectedAccountId,
+    EventEffect,
     FetchResult,
+    PlatformEvent,
+    Publication,
+    PublicationState,
     ReceivedInteraction,
     require_open,
 )
+from kazsocial.modules.flows.services.loop import _delivery_key
 from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
 
 
@@ -151,6 +159,44 @@ def test_a_send_is_not_settled_as_refused_before_the_withdrawal_is_stored(
             "select coalesce(string_agg(status, ','), '') from effect_journal where id in "
             f"(select effect_id from conv_publications where account_id = '{world.account_id}')"))
         assert states == "unknown", states
+        # What the platform said was kept with that outcome, and applied.
+        assert await _status(ready, world.account_id) == "disconnected:true"
+        assert await consent._left(ready, world, world.account_id) == ("0", "0", "0")
+
+    run(body())
+
+
+def test_what_could_not_be_applied_at_once_is_applied_by_the_scheduled_work(
+    ready,  # noqa: F811
+) -> None:
+    async def body() -> None:
+        world = await _withdrawing(ready, "r9-later")
+        store = world.flows._conversations
+        real, close = store.set_publication_state, store.require_sign_in
+
+        async def fails(*args, **kwargs):
+            if kwargs.keys() & {"withdrawn", "gone_id"}:
+                raise ConnectionError("no answer")
+            await real(*args)
+
+        async def down(*args, **kwargs):
+            raise ConnectionError("no answer")
+
+        store.set_publication_state, store.require_sign_in = fails, down
+        try:
+            await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        except Exception:
+            pass
+        finally:
+            store.set_publication_state, store.require_sign_in = real, close
+        said = (
+            "select coalesce(string_agg(status || ':' || platform_said, ','), '') "
+            f"from effect_journal where tenant_id = '{world.ctx.tenant_id}' "
+            f"and target = '{world.account_id}'")
+        assert await _one(ready, said) == "unknown:withdrawn"
+        await world.flows._lease_reconciliations(world.ctx)
+        assert await _status(ready, world.account_id) == "disconnected:true"
+        assert await _one(ready, said) == "unknown:"
 
     run(body())
 
@@ -382,10 +428,10 @@ def test_a_poll_that_outlives_its_connection_stores_nothing_on_either_row(
             del ctx, account_id, cursor
             await _close(world, copy)
             found["new"] = await _again(world, copy)
-            return FetchResult(interactions=(
+            return FetchResult(interactions=world.adapter.named((
                 gaps._said("old", "old words", person="p7", private=False),
                 gaps._said("halt", "stop", person="p8"),
-            ), cursor="next")
+            )), cursor="next")
 
         world.adapter.fetch_new = fetch_new
         world.host._registry.mode = "polling"
@@ -419,9 +465,9 @@ def test_a_renewal_keeps_the_row_and_drops_nothing(ready) -> None:  # noqa: F811
             saved = await world.store.save_account(
                 ctx, replace(copy, connected_at=datetime.now(timezone.utc)))
             assert saved == copy.id
-            return FetchResult(interactions=(
+            return FetchResult(interactions=world.adapter.named((
                 gaps._said("kept", "kept words", person="p7", private=False),
-            ), cursor="next")
+            )), cursor="next")
 
         world.adapter.fetch_new = fetch_new
         world.host._registry.mode = "polling"
@@ -463,6 +509,10 @@ def test_a_message_answered_before_gets_no_work_and_no_second_answer(
         world = await consent._filled(ready)
         copy = await _copy(world)
         key = hashlib.sha256(f"{copy.id}:m1".encode()).hexdigest()
+        # The application and the database name one message alike.
+        answered = await world.store.interaction_by_external_id(world.ctx, copy.id, "m1")
+        assert _delivery_key(answered, copy) == key == await _one(ready, (
+            f"select kazsocial_answer_key('{world.ctx.tenant_id}', '{answered.id}')"))
         slot = (
             "insert into flow_answers (id, tenant_id, account_id, post_key) values "
             f"('{{}}', '{world.ctx.tenant_id}', '{{}}', '{key}')")
@@ -942,8 +992,10 @@ def test_no_reply_is_claimed_while_an_earlier_connections_attempt_may_land(
 
 def test_an_approval_that_waited_gives_its_reservation_back(ready) -> None:  # noqa: F811
     async def body() -> None:
-        world = await consent._asking(ready, "public-reply", "r9-waiting-slot")
+        # This organisation asks a person before every reply.
+        world = await private._asking_world(ready, "public-reply", "r9-waiting-slot")
         await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        assert (await private._run_of(world)).status.value == "waiting_for_approval"
         count = (
             "select count(*)::text from flow_answers "
             f"where account_id = '{world.account_id}'")
@@ -958,7 +1010,7 @@ def test_an_approval_that_waited_gives_its_reservation_back(ready) -> None:  # n
 
 def test_no_platform_is_asked_through_a_closed_connection(ready) -> None:  # noqa: F811
     async def body() -> None:
-        from kazsocial.modules.networks.x.services.mentions import XMentionsService
+        from kazsocial.modules.networks.x.services.mentions import XMentionService
 
         world = await consent._asking(ready, "public-reply", "r9-asked")
         store = world.flows._conversations
@@ -981,7 +1033,7 @@ def test_no_platform_is_asked_through_a_closed_connection(ready) -> None:  # noq
             async def mentions(self, *args, **kwargs):
                 asked.append(args)
 
-        poller = XMentionsService(_Api(), None, None, None, None, None, None, store)
+        poller = XMentionService(_Api(), None, None, None, None, None, None, store)
         with pytest.raises(PolicyRefused):
             await poller.poll(world.ctx, account.id)
         assert asked == []
@@ -1059,5 +1111,252 @@ def test_a_connection_waits_for_the_platform_accounts_lock(ready) -> None:  # no
         await _waits(ready, second, "select kazsocial_hold_platform")
         release.set()
         await asyncio.wait_for(asyncio.gather(first, second), 90)
+
+    run(body())
+
+
+# -- a reservation lives as long as something may be delivered -----------------
+
+
+async def _reserved(ready, world, status: str) -> str:  # noqa: F811
+    """A reservation of the world's message m1, its send in *status*."""
+    copy, effect = await _copy(world), new_id()
+    key = hashlib.sha256(f"{copy.id}:m1".encode()).hexdigest()
+    old = await _interaction_id(ready, copy.id, "m1")
+    await ready.migrator.execute(
+        "insert into effect_journal (id, tenant_id, kind, target, idempotency_key, "
+        "request_digest, status, started_at) values "
+        f"('{effect}', '{world.ctx.tenant_id}', 'conversations.reply', '{copy.id}', "
+        f"'conversations.reply:{old}:{new_id()}:1', 'd', '{status}', now())")
+    await ready.migrator.execute(
+        "insert into flow_answers (id, tenant_id, account_id, post_key, effect_id) values "
+        f"('{new_id()}', '{world.ctx.tenant_id}', '{copy.id}', '{key}', '{effect}')")
+    return effect
+
+
+def _work(account, external: str = "m1") -> str:
+    return (
+        "select w.status from conv_intake_work w join conv_interactions i "
+        "on i.id = w.interaction_id "
+        f"where i.account_id = '{account}' and i.external_id = '{external}'")
+
+
+@pytest.mark.parametrize("when", ["before-the-message", "after-the-message"])
+def test_a_refused_send_reserves_nothing_for_a_new_connection(ready, when) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await consent._filled(ready)
+        first = when == "before-the-message"
+        effect = await _reserved(ready, world, "refused" if first else "running")
+        await _reconnected(world)
+        await inbound._deliver(world, gaps._said("m1", private=False))
+        if not first:
+            assert await _one(ready, _work(world.account.id)) == "cancelled"
+            await ready.migrator.execute(
+                f"update effect_journal set status = 'refused' where id = '{effect}'")
+        assert await _one(ready, _work(world.account.id)) == "pending"
+        assert await _one(ready, (
+            "select count(*)::text from flow_answers "
+            f"where tenant_id = '{world.ctx.tenant_id}'")) == "0"
+
+    run(body())
+
+
+def test_a_release_waits_for_the_intake_that_saw_the_reservation(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        import psycopg
+
+        world = await consent._filled(ready)
+        copy = await _copy(world)
+        await _close(world, copy)
+        world.account = await _again(world, copy)
+        await inbound._deliver(world, gaps._said("m1", private=False))
+        key = hashlib.sha256(f"{copy.id}:m1".encode()).hexdigest()
+        effect = new_id()
+        await ready.migrator.execute(
+            "insert into effect_journal (id, tenant_id, kind, target, idempotency_key, "
+            "request_digest, status, started_at) values "
+            f"('{effect}', '{world.ctx.tenant_id}', 'conversations.reply', '{copy.id}', "
+            f"'conversations.reply:{new_id()}:{new_id()}:1', 'd', 'running', now())")
+        await ready.migrator.execute(
+            "insert into flow_answers (id, tenant_id, account_id, post_key, effect_id) "
+            f"values ('{new_id()}', '{world.ctx.tenant_id}', '{copy.id}', '{key}', '{effect}')")
+        new = await _interaction_id(ready, world.account.id, "m1")
+        holder = await psycopg.AsyncConnection.connect(ready.vault._values[repair._REF])
+        settling = None
+        try:
+            await holder.execute(
+                "select set_config('kazsocial.tenant_id', %s, true)",
+                (str(world.ctx.tenant_id),))
+            # Intake decides to cancel, and has not stored it yet.
+            await holder.execute(
+                "update conv_intake_work set status = 'pending' where interaction_id = %s",
+                (new,))
+            settling = asyncio.create_task(ready.migrator.execute(
+                f"update effect_journal set status = 'refused' where id = '{effect}'"))
+            await _waits(ready, settling, "update effect_journal")
+            await holder.commit()
+            await asyncio.wait_for(settling, 60)
+        finally:
+            await holder.close()
+        assert await _one(ready, _work(world.account.id)) == "pending"
+
+    run(body())
+
+
+# -- the latest or strictest fact of the platform account wins -----------------
+
+
+def _edited(external: str, text: str, person: str, at: datetime, private: bool = True):
+    return replace(
+        gaps._said(external, text, person=person, private=private), edited_at=at)
+
+
+def _stored_words(account, external: str) -> str:
+    return (
+        "select text from conv_interactions "
+        f"where account_id = '{account}' and external_id = '{external}'")
+
+
+def test_words_edited_away_stay_away_on_a_new_connection(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await consent._filled(ready)
+        later = datetime.now(timezone.utc) + timedelta(minutes=1)
+        await inbound._deliver(world, _edited("m1", "other words", "p1", later, False))
+        await _reconnected(world)
+        await inbound._deliver(world, gaps._said("m1", private=False))
+        assert await _one(ready, _stored_words(world.account.id, "m1")) == ""
+
+    run(body())
+
+
+def test_a_second_reconnection_keeps_the_latest_edit(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await consent._filled(ready)
+        base = datetime.now(timezone.utc)
+        first, between, last = (base + timedelta(minutes=n) for n in (1, 2, 3))
+        await world.store.honour_reports(
+            world.ctx, world.account.id, (_edited("m3", "one", "p3", first),))
+        await _reconnected(world)
+        await world.store.honour_reports(
+            world.ctx, world.account.id, (_edited("m3", "three", "p3", last),))
+        await _reconnected(world)
+        await inbound._deliver(world, _edited("m3", "two", "p3", between))
+        assert await _one(ready, _stored_words(world.account.id, "m3")) == ""
+
+    run(body())
+
+
+def test_a_refused_early_edit_still_takes_the_words_back(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await consent._filled(ready)
+        later = datetime.now(timezone.utc) + timedelta(minutes=1)
+        # A private kind reported as public is refused.
+        await inbound._deliver(world, replace(
+            _edited("m4", "new words", "p4", later), visibility=gaps._said(
+                "x", private=False).visibility))
+        await inbound._deliver(world, gaps._said("m4", "old words", person="p4"))
+        assert await _one(ready, _stored_words(world.account.id, "m4")) == ""
+
+    run(body())
+
+
+def test_a_platform_deletion_time_only_advances(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await consent._filled(ready)
+        now = datetime.now(timezone.utc)
+        older, newer = now - timedelta(hours=3), now - timedelta(hours=2)
+        # An erasing of ours: its cutoff is later, and it has no platform time.
+        await world.host.erase_account(world.ctx, world.account.id)
+        for at in (older, newer, older):
+            await world.store.apply_events(world.ctx, world.account.id, (PlatformEvent(
+                effect=EventEffect.DELETES_PERSON, external_id="", occurred_at=at,
+                external_user_id="p1"),))
+        assert await _one(ready, (
+            "select (abs(extract(epoch from platform_at) - "
+            f"{newer.timestamp()}) < 1 and network_at > platform_at)::text "
+            "from conv_network_deletions "
+            f"where account_id = '{world.account.id}' and external_id = 'p1'")) == "true"
+
+    run(body())
+
+
+def test_a_restriction_stays_with_a_person_who_comes_back(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await consent._filled(ready)
+        await ready.migrator.execute(
+            "update conv_people set restricted = true "
+            f"where account_id = '{world.account.id}' and external_user_id = 'p1'")
+        await world.host.erase_person(world.ctx, world.account.id, "p1")
+        later = datetime.now(timezone.utc) + timedelta(minutes=1)
+        await inbound._deliver(world, gaps._said("back", at=later, private=False))
+        assert await _one(ready, (
+            "select restricted::text from conv_people "
+            f"where account_id = '{world.account.id}' and external_user_id = 'p1'")) == "true"
+
+    run(body())
+
+
+def test_an_older_copy_changes_no_reply_window(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await consent._filled(ready)
+        await ready.migrator.execute(
+            f"update conv_accounts set reply_window = 'none' where id = '{world.account.id}'")
+        stale = await _copy(world)
+        await ready.migrator.execute(
+            "update conv_accounts set reply_window = 'unknown', connected_at = now() "
+            f"where id = '{stale.id}'")
+        await world.store.save_account(world.ctx, stale)
+        assert await _one(ready, (
+            f"select reply_window from conv_accounts where id = '{stale.id}'")) == "unknown"
+
+    run(body())
+
+
+def test_three_long_ids_of_one_edit_are_kept(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await consent._filled(ready)
+        message, edit, person = (os.urandom(500).hex() for _ in range(3))
+        report = replace(
+            _edited(message, "words", person, datetime.now(timezone.utc)),
+            edit_external_id=edit)
+        for _ in range(2):
+            await world.store.honour_reports(world.ctx, world.account.id, (report,))
+        assert await _one(ready, (
+            "select count(*)::text from conv_edit_ids "
+            f"where account_id = '{world.account.id}' and external_id = '{message}'")) != "0"
+
+    run(body())
+
+
+def test_a_stop_that_answers_a_post_with_a_long_id_is_honoured(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await consent._filled(ready)
+        publication, long = new_id(), "a" * 1100
+        await world.store.record_publication(world.ctx, Publication(
+            id=publication, account_id=world.account.id, action="conversations.reply",
+            state=PublicationState.PENDING, created_at=datetime.now(timezone.utc)))
+        await world.store.set_publication_state(
+            world.ctx, publication, PublicationState.PUBLISHED, long, "")
+        await inbound._deliver(world, _reply("r1", long))
+        assert await _tags(ready, world.account.id, "p7") == "never_reply"
+
+    run(body())
+
+
+def test_writing_again_keeps_no_earlier_handle(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await consent._filled(ready)
+        await ready.migrator.execute(
+            "insert into conv_handles (id, tenant_id, person_id, handle, seen_from) "
+            f"select '{new_id()}', tenant_id, id, 'earlier-name', now() from conv_people "
+            f"where account_id = '{world.account.id}' and external_user_id = 'p1'")
+        await ready.migrator.execute(
+            "update conv_accounts set erase_due_at = clock_timestamp() "
+            f"where id = '{world.account.id}'")
+        await inbound._deliver(world, gaps._said("after", private=False))
+        await world.store.erase_due(world.ctx)
+        assert await _one(ready, (
+            "select count(*)::text from conv_handles "
+            f"where tenant_id = '{world.ctx.tenant_id}' and handle = 'earlier-name'")) == "0"
 
     run(body())

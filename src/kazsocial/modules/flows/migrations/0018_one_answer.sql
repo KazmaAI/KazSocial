@@ -7,19 +7,82 @@
 
 create unique index flow_answers_message_idx on flow_answers (tenant_id, post_key);
 
+-- THE LIFE OF A RESERVATION. A reservation (flow_answers) lives exactly as long
+-- as something may still be, or was, delivered:
+--   a run that can still send, or did (every status but refused and failed), or
+--   a send of its effect that may still land, or has (effects 0015).
+-- One function ends it. It is called when its waiting run is erased, when its
+-- send is settled on a closed connection, and when another connection of the
+-- platform account finds it in the way. An open connection's own refused send
+-- is released by the sender, as before.
+create function kazsocial_flows_release_if_unsent(p_tenant uuid, p_answer uuid)
+    returns void
+    language plpgsql
+    as $$
+begin
+    perform 1 from flow_answers a
+        where a.tenant_id = p_tenant and a.id = p_answer
+          and (a.effect_id is null or kazsocial_effect_undelivered(p_tenant, a.effect_id))
+          and not exists (
+              select 1 from flow_runs r
+              where r.tenant_id = a.tenant_id and r.answer_id = a.id
+                and r.status not in ('refused', 'failed'))
+        for update;
+    if not found then
+        return;
+    end if;
+    -- A refused run stays: only its link goes, or the delete would take it.
+    update flow_runs set answer_id = null where tenant_id = p_tenant and answer_id = p_answer;
+    delete from flow_answers where tenant_id = p_tenant and id = p_answer;
+end;
+$$;
+
+create index flow_answers_effect_idx on flow_answers (tenant_id, effect_id);
+
+-- The dead reservations other, closed connections still hold for one message.
+create function kazsocial_flows_clear_closed(p_tenant uuid, p_post_key text, p_account uuid)
+    returns void
+    language plpgsql
+    as $$
+declare
+    held record;
+begin
+    for held in
+        select id from flow_answers
+        where tenant_id = p_tenant and post_key = p_post_key and account_id <> p_account
+          and kazsocial_account_closed(tenant_id, account_id)
+        order by id
+    loop
+        perform kazsocial_flows_release_if_unsent(p_tenant, held.id);
+    end loop;
+end;
+$$;
+
 -- A message already answered, or with a reply reserved, on an earlier
 -- connection gets no work on the new one.
 create function kazsocial_flows_answered_before()
     returns trigger
     language plpgsql
     as $$
+declare
+    v_key text := kazsocial_answer_key(NEW.tenant_id, NEW.interaction_id);
 begin
-    if exists (
-        select 1 from flow_answers a
-        where a.tenant_id = NEW.tenant_id
-          and a.post_key = kazsocial_answer_key(NEW.tenant_id, NEW.interaction_id)
+    -- Not while a release is making this very row due: it cannot be written twice.
+    if TG_OP = 'UPDATE' then
+        if OLD.status <> 'cancelled'
+                or OLD.last_error is distinct from 'answered on an earlier connection' then
+            perform kazsocial_flows_clear_closed(NEW.tenant_id, v_key, NEW.account_id);
+        end if;
+    else
+        perform kazsocial_flows_clear_closed(NEW.tenant_id, v_key, NEW.account_id);
+    end if;
+    -- Locked: a release of it waits until this decision is stored, and then
+    -- finds the cancelled work and makes it due.
+    perform 1 from flow_answers a
+        where a.tenant_id = NEW.tenant_id and a.post_key = v_key
           and a.account_id <> NEW.account_id
-    ) then
+        for key share;
+    if found then
         NEW.status := 'cancelled';
         NEW.claimed_at := null;
         NEW.claim_token := null;
@@ -35,6 +98,20 @@ create trigger conv_intake_work_answered
     before insert or update of status on conv_intake_work
     for each row when (NEW.status = 'pending')
     execute function kazsocial_flows_answered_before();
+
+create function kazsocial_flows_clear_before_reserving()
+    returns trigger
+    language plpgsql
+    as $$
+begin
+    perform kazsocial_flows_clear_closed(NEW.tenant_id, NEW.post_key, NEW.account_id);
+    return NEW;
+end;
+$$;
+
+create trigger flow_answers_clear_closed
+    before insert on flow_answers
+    for each row execute function kazsocial_flows_clear_before_reserving();
 
 create function kazsocial_uuid_or_null(p_text text)
     returns uuid
@@ -80,17 +157,13 @@ create trigger flow_runs_answered_elsewhere
     for each row when (NEW.status = 'waiting_for_approval' and NEW.interaction_id is not null)
     execute function kazsocial_flows_waiting_elsewhere();
 
--- A run removed while it waited, with nothing sent, gives its reservation back.
+-- A run removed while it waited: its reservation ends if nothing was delivered.
 create function kazsocial_flows_release_unsent()
     returns trigger
     language plpgsql
     as $$
 begin
-    delete from flow_answers a
-        where a.tenant_id = OLD.tenant_id and a.id = OLD.answer_id and a.effect_id is null
-          and not exists (
-              select 1 from flow_runs r
-              where r.tenant_id = a.tenant_id and r.answer_id = a.id);
+    perform kazsocial_flows_release_if_unsent(OLD.tenant_id, OLD.answer_id);
     return OLD;
 end;
 $$;
@@ -99,6 +172,31 @@ create trigger flow_runs_release_unsent
     after delete on flow_runs
     for each row when (OLD.status = 'waiting_for_approval' and OLD.answer_id is not null)
     execute function kazsocial_flows_release_unsent();
+
+-- The other order: the run went first, and its send is settled afterwards. In
+-- the transaction that settles it, so no stop can come between.
+create function kazsocial_flows_release_settled()
+    returns trigger
+    language plpgsql
+    as $$
+declare
+    held record;
+begin
+    for held in
+        select id from flow_answers
+        where tenant_id = NEW.tenant_id and effect_id = NEW.id
+          and kazsocial_account_closed(tenant_id, account_id)
+    loop
+        perform kazsocial_flows_release_if_unsent(NEW.tenant_id, held.id);
+    end loop;
+    return NEW;
+end;
+$$;
+
+create trigger flow_answers_effect_settled
+    after update of status on effect_journal
+    for each row when (NEW.status in ('refused', 'failed', 'reconciled_absent', 'abandoned'))
+    execute function kazsocial_flows_release_settled();
 
 -- However a reservation is released, the work it held back is due again.
 create function kazsocial_flows_requeue_released()

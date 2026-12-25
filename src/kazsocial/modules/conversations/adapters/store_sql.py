@@ -108,14 +108,20 @@ def _identifier(value: object) -> tuple[str, bool]:
 
     One that is too long, has a lone surrogate, is nothing but NUL or is not
     text is stored as its digest, so the same report is still the same row.
+    This is the one form an id is stored and compared in; the database's
+    ``kazsocial_platform_id`` (0049) gives the same for one that is too long.
     """
     if isinstance(value, int) and not isinstance(value, bool):
         value = str(value)
     if isinstance(value, str):
         kept = value.replace("\x00", "")
         try:
-            if len(kept.encode("utf-8")) <= _NAME_MAX_BYTES and (kept or not value):
-                return kept, False
+            encoded = kept.encode("utf-8")
+            if len(encoded) <= _NAME_MAX_BYTES:
+                if kept or not value:
+                    return kept, False
+            else:
+                return f"unreadable:{hashlib.sha256(encoded).hexdigest()}", True
         except UnicodeEncodeError:
             pass
     digest = hashlib.sha256(repr(value).encode("utf-8", "surrogatepass")).hexdigest()
@@ -350,7 +356,8 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
             "display_name = case when excluded.connected_at >= conv_accounts.connected_at "
             "then excluded.display_name else conv_accounts.display_name end, "
             "reply_window = case when conv_accounts.reply_window = 'timed' "
-            "then 'timed' else excluded.reply_window end, "
+            "or excluded.connected_at < conv_accounts.connected_at "
+            "then conv_accounts.reply_window else excluded.reply_window end, "
             # A copy read earlier changes no status, and one of the same
             # connection time cannot connect the account again.
             "status = case when excluded.connected_at < conv_accounts.connected_at "
@@ -700,10 +707,9 @@ async def _finish_erasing(adapter, ctx, account_id, budget: float | None = None)
         await session.execute(
             "delete from conv_handles h using conv_people p "
             "where h.tenant_id = %s and p.tenant_id = h.tenant_id and p.id = h.person_id "
-            "and p.account_id = %s and p.created_at <= %s and not exists ("
-            "select 1 from conv_interactions n where n.tenant_id = p.tenant_id "
-            "and n.person_id = p.id and n.created_at > %s)",
-            (ctx.tenant_id, account_id, due, due),
+            # By its own time: writing again keeps no earlier handle.
+            "and p.account_id = %s and h.created_at <= %s",
+            (ctx.tenant_id, account_id, due),
         )
         await session.execute(
             "update conv_people p set handle = '', display_name = '' "
@@ -1104,6 +1110,11 @@ async def versions(adapter, ctx, draft_id: DraftId) -> tuple[DraftVersion, ...]:
     return await _db(adapter).transaction(ctx, work)
 
 
+def _publication_id(external_id) -> str | None:
+    """A publication's platform id, in the form it is compared in."""
+    return None if external_id is None else _identifier(external_id)[0]
+
+
 async def record_publication(adapter, ctx, publication: Publication) -> PublicationId:
     require_stored_action(adapter.registries, publication)
 
@@ -1126,7 +1137,8 @@ async def record_publication(adapter, ctx, publication: Publication) -> Publicat
             "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (
                 publication.id, ctx.tenant_id, publication.account_id, publication.action,
-                publication.state.value, publication.draft_id, publication.external_id,
+                publication.state.value, publication.draft_id,
+                _publication_id(publication.external_id),
                 publication.effect_id, publication.permit_id, publication.published_at,
                 publication.detail, publication.created_at,
             ),
@@ -1148,6 +1160,7 @@ async def set_publication_state(
 ) -> None:
     published = datetime.now(timezone.utc) if state is PublicationState.PUBLISHED else None
     gone = None if gone_id is None else _identifier(gone_id)[0]
+    external_id = _publication_id(external_id)
 
     async def work(session):
         # What the platform said of this send is written here, with the note or
@@ -1215,11 +1228,12 @@ async def _unsettled(session, ctx, limit: int) -> list[dict]:
 async def _settle_publication(session, ctx, publication_id, record) -> bool:
     """Write the journal's answer on one publication, unless another has."""
     published = _TOLD[record.status] is PublicationState.PUBLISHED
+    said = _publication_id(record.external_id)
     row = await session.fetch_one(
         "select account_id, effect_id, state, created_at from conv_publications "
         "where tenant_id = %s and id = %s and state in " + _UNSETTLED
         + " and kazsocial_hold_publication(tenant_id, account_id, %s::text, %s) for update",
-        (ctx.tenant_id, publication_id, record.external_id if published else None, published),
+        (ctx.tenant_id, publication_id, said if published else None, published),
     )
     if row is None:
         return False
@@ -1235,7 +1249,7 @@ async def _settle_publication(session, ctx, publication_id, record) -> bool:
     if state.value == row["state"]:
         return False
     published = state is PublicationState.PUBLISHED
-    external = record.external_id if published else None
+    external = said if published else None
     if external is not None and await session.fetch_value(
         "select 1 from conv_publications where tenant_id = %s and account_id = %s "
         "and external_id = %s and id <> %s",
@@ -1534,6 +1548,16 @@ def _newer_edit(row, edited_at) -> bool:
     )
 
 
+async def _keep_edit(
+    session, ctx, account_id, edit: str, external: str, author: str, at: datetime | None,
+) -> None:
+    """The one write of an edit's record (0049): ids, the author, the time. No word."""
+    await session.execute(
+        "select kazsocial_keep_edit(%s, %s, %s, %s, %s, %s, now())",
+        (ctx.tenant_id, account_id, edit, external, author, at),
+    )
+
+
 async def _apply_edit(session, ctx, item: Interaction, bad: bool, token, immediate):
     """Replace the stored words with an edit. None when the message is not stored.
 
@@ -1554,6 +1578,13 @@ async def _apply_edit(session, ctx, item: Interaction, bad: bool, token, immedia
     if item.person_id != row["person_id"]:
         logger.warning("An edit by another person was not applied.")
         return found
+    # Kept for a stored message too: a later connection gets the message anew.
+    author = await session.fetch_value(
+        "select external_user_id from conv_people where tenant_id = %s and id = %s",
+        (ctx.tenant_id, row["person_id"]),
+    )
+    await _keep_edit(
+        session, ctx, item.account_id, "", item.external_id, str(author), item.edited_at)
     if not _same_message(row, item):
         logger.warning("An edit of another kind or visibility kept no words.")
         await _withdraw(session, ctx, found, item.edited_at)
@@ -1633,15 +1664,9 @@ async def _note_withdrawn(session, ctx, account_id, external: str, report) -> bo
     if not external or not reporter or edited_at is None:
         return False
     edit = _identifier(report.edit_external_id or "")[0]
-    await session.execute(
-        "insert into conv_edit_ids "
-        "(tenant_id, account_id, edit_external_id, external_id, external_user_id, edited_at) "
-        "values (%s, %s, %s, %s, %s, %s) on conflict "
-        "(tenant_id, account_id, edit_external_id, external_id, external_user_id) do update set "
-        "edited_at = greatest(conv_edit_ids.edited_at, excluded.edited_at), created_at = now()",
-        (ctx.tenant_id, account_id, "" if edit == external else edit, external, reporter,
-         edited_at),
-    )
+    await _keep_edit(
+        session, ctx, account_id, "" if edit == external else edit, external, reporter,
+        edited_at)
     return True
 
 
@@ -1682,6 +1707,8 @@ async def _retract(session, ctx, account_id, report) -> bool:
     )
     if author is not None and author != _identifier(report.external_user_id)[0]:
         return False
+    if author is not None:
+        await _keep_edit(session, ctx, account_id, "", external, author, edited_at)
     if not _newer_edit(row, edited_at):
         return True
     text, bad = _message(report.text)
@@ -1996,6 +2023,24 @@ async def _messages_of(session, ctx, account_id, edit_ids, waiting=False) -> lis
     return sorted(str(row["external_id"]) for row in rows)
 
 
+async def _note_deletion(
+    session, ctx, account_id, external: str, subject: str, at: datetime,
+    platform_at: datetime | None,
+) -> None:
+    """The one write of a deletion (0049): the later cutoff and platform time win.
+
+    *platform_at* is None for this core's own erasing. A time is never later
+    than the database's clock for content, which has no later cutoff.
+    """
+    clock = "least(%s::timestamptz, now())" if subject == "content" else "%s::timestamptz"
+    # least() passes over a null, and an erasing has no platform time.
+    said = "%s::timestamptz" if platform_at is None else clock
+    await session.execute(
+        f"select kazsocial_note_deletion(%s, %s, %s, %s, 'deleted', {clock}, {said})",
+        (ctx.tenant_id, account_id, external, subject, at, platform_at),
+    )
+
+
 async def _tombstone(
     session, ctx, account_id, external_id: str, at: datetime | None, erasure: bool = False,
 ) -> int:
@@ -2020,21 +2065,9 @@ async def _tombstone(
             "and external_id = %s and deleted_on_network_at is null",
             (ctx.tenant_id, account_id, current),
         ) or 0)
-        await session.execute(
-            "insert into conv_network_deletions "
-            "(id, tenant_id, account_id, external_id, subject, kind, network_at, platform_at) "
-            "values (%s, %s, %s, %s, 'content', 'deleted', least(%s::timestamptz, now()), "
-            "case when %s then null else least(%s::timestamptz, now()) end) "
-            "on conflict (tenant_id, account_id, external_id, subject) do update "
-            "set kind = 'deleted', platform_at = "
-            "greatest(conv_network_deletions.platform_at, excluded.platform_at) "
-            "where conv_network_deletions.kind <> 'deleted' "
-            "or (conv_network_deletions.platform_at is null "
-            "and excluded.platform_at is not null)",
-            (new_id(), ctx.tenant_id, account_id, current,
-             _time(at) or datetime.now(timezone.utc),
-             erasure, _time(at) or datetime.now(timezone.utc)),
-        )
+        said = _time(at) or datetime.now(timezone.utc)
+        await _note_deletion(
+            session, ctx, account_id, current, "content", said, None if erasure else said)
         for found in await _messages_of(session, ctx, account_id, (current,)):
             if found not in seen:
                 seen.add(found)
@@ -2064,8 +2097,9 @@ async def _note_edit_id(session, ctx, account_id, report_id, edit_id, reporter: 
             return
         await session.execute(
             "delete from conv_edit_ids where tenant_id = %s and account_id = %s "
-            "and external_user_id <> '' and created_at < now() - %s::interval",
-            (ctx.tenant_id, account_id, _EDIT_WAITS),
+            "and external_user_id <> '' "
+            "and not kazsocial_edit_kept(tenant_id, account_id, external_id, created_at)",
+            (ctx.tenant_id, account_id),
         )
         await _keep_edit_id(session, ctx, account_id, edit, external, reporter)
         return
@@ -2082,13 +2116,7 @@ async def _note_edit_id(session, ctx, account_id, report_id, edit_id, reporter: 
 
 
 async def _keep_edit_id(session, ctx, account_id, edit: str, external: str, reporter: str):
-    await session.execute(
-        "insert into conv_edit_ids "
-        "(tenant_id, account_id, edit_external_id, external_id, external_user_id) "
-        "values (%s, %s, %s, %s, %s) on conflict "
-        "(tenant_id, account_id, edit_external_id, external_id, external_user_id) do nothing",
-        (ctx.tenant_id, account_id, edit, external, reporter),
-    )
+    await _keep_edit(session, ctx, account_id, edit, external, reporter, None)
 
 
 async def _apply_edit_deletion(session, ctx, account_id, edit: str, external: str) -> None:
@@ -2238,33 +2266,8 @@ async def _delete_people(session, ctx, account_id, events) -> None:
         people.append(
             (external, _time(event.occurred_at) or datetime.now(timezone.utc), erasure))
     for external, at, erasure in sorted(people, key=lambda item: item[:2]):
-        said = None if erasure else at
-        # Looked up first: the database erases on an insert that then conflicts.
-        found = await session.fetch_one(
-            "select id from conv_network_deletions where tenant_id = %s and account_id = %s "
-            "and external_id = %s and subject = 'person' for update",
-            (ctx.tenant_id, account_id, external),
-        )
-        if found is None:
-            await session.execute(
-                "insert into conv_network_deletions "
-                "(id, tenant_id, account_id, external_id, subject, kind, network_at, "
-                "platform_at) values (%s, %s, %s, %s, 'person', 'deleted', %s, %s)",
-                (new_id(), ctx.tenant_id, account_id, external, at, said),
-            )
-            continue
-        await session.execute(
-            # An erasing's tombstone takes the platform's time when it says so.
-            "update conv_network_deletions set kind = 'deleted', "
-            "lifted_at = case when kind <> 'deleted' or %s::timestamptz > network_at "
-            "then null else lifted_at end, "
-            "network_at = greatest(network_at, %s::timestamptz), "
-            "platform_at = greatest(platform_at, %s::timestamptz) "
-            "where tenant_id = %s and id = %s "
-            "and (kind <> 'deleted' or %s::timestamptz > network_at "
-            "or (platform_at is null and %s::timestamptz is not null))",
-            (at, at, said, ctx.tenant_id, found["id"], at, said),
-        )
+        await _note_deletion(
+            session, ctx, account_id, external, "person", at, None if erasure else at)
 
 
 async def _welcome_back(session, ctx, account_id, people, interactions) -> None:
@@ -2274,8 +2277,9 @@ async def _welcome_back(session, ctx, account_id, people, interactions) -> None:
     and, unless the person had opted out, gives up their network id, so a new
     row is made. An opted-out row is kept as it is: the opt-out stands.
 
-    A block stands too, whenever it was made: the new row starts with the old
-    one's block and its time, and only a newer unblock clears it.
+    A block and a restriction stand too, whenever they were made: the new row
+    starts with the old one's restriction, block and block time, and only a
+    newer unblock clears the block.
     """
     latest: dict[str, datetime] = {}
     written = {item.person_id: _time(item.occurred_at) for item in interactions}
@@ -2293,12 +2297,15 @@ async def _welcome_back(session, ctx, account_id, people, interactions) -> None:
             "moved as (update conv_people p set external_user_id = 'gone:' || p.id::text "
             "from back where p.tenant_id = %s and p.account_id = %s "
             "and p.external_user_id = back.external_id and not (%s = any (p.tags)) "
-            "returning back.external_id, p.network, p.blocked_us, p.block_changed_at) "
+            "returning back.external_id, p.network, p.blocked_us, p.block_changed_at, "
+            "p.restricted) "
             "insert into conv_people (id, tenant_id, account_id, network, external_user_id, "
-            "handle, display_name, first_seen, last_seen, blocked_us, block_changed_at) "
+            "handle, display_name, first_seen, last_seen, blocked_us, block_changed_at, "
+            "restricted) "
             "select gen_random_uuid(), %s, %s, network, external_id, '', '', "
             "least(%s::timestamptz, now()), least(%s::timestamptz, now()), "
-            "blocked_us, block_changed_at from moved where block_changed_at is not null",
+            "blocked_us, block_changed_at, restricted from moved "
+            "where block_changed_at is not null or restricted",
             (ctx.tenant_id, account_id, external, at,
              ctx.tenant_id, account_id, _OPTED_OUT,
              ctx.tenant_id, account_id, at, at),
@@ -2618,6 +2625,12 @@ async def advance_intake(
                              ctx.tenant_id, edited, item.edited_at),
                         )
                     continue
+                # Not stored yet, and it may be refused below: when its words
+                # changed is kept all the same, for the original.
+                if editor:
+                    await _keep_edit(
+                        session, ctx, item.account_id, "", item.external_id, editor,
+                        item.edited_at)
             # The database would refuse the whole batch for it, every time.
             if (thread_is is not None and thread_is != item.visibility.value) or (
                 item.visibility is not Visibility.PRIVATE and item.kind in private_kinds
@@ -2888,8 +2901,9 @@ async def clear_expired_private_text(adapter, ctx) -> int:
         )
         await session.execute(
             "delete from conv_edit_ids where tenant_id = %s "
-            "and external_user_id <> '' and created_at < now() - %s::interval",
-            (ctx.tenant_id, _EDIT_WAITS),
+            "and external_user_id <> '' "
+            "and not kazsocial_edit_kept(tenant_id, account_id, external_id, created_at)",
+            (ctx.tenant_id,),
         )
         return int(found or 0)
 

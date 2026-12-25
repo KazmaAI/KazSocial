@@ -28,6 +28,7 @@ from kazsocial.composition import build_runtime
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import PolicyRefused
 from kazsocial.kernel.ids import TenantId, WorkspaceId, new_id
+from kazsocial.modules.conversations.adapters import store_sql
 from kazsocial.modules.conversations.adapters.postgres import PostgresConversationStore
 from kazsocial.modules.conversations.ports import (
     AccountStatus, ConnectedAccount, ConnectedAccountId, EventEffect, NetworkId,
@@ -422,11 +423,15 @@ def test_an_unnamed_stop_counts_for_a_suspended_organisation(ready) -> None:  # 
     run(body())
 
 
+class _Failing(_Shared):
+    @property
+    def EVENT_EFFECTS(self):  # noqa: N802
+        return {**super().EVENT_EFFECTS, "made.failed": EventEffect.DELIVERY_FAILED}
+
+
 def test_a_suspended_organisation_takes_no_failed_delivery_report(ready) -> None:  # noqa: F811
     async def body() -> None:
-        at = await _address_of(ready, "a")
-        adapter = at.world.adapter
-        adapter.EVENT_EFFECTS = {**adapter.EVENT_EFFECTS, "made.failed": EventEffect.DELIVERY_FAILED}
+        at = await _address_of(ready, "a", adapter=_Failing)
         await ready.migrator.execute(
             f"update tenants set status = 'suspended' where id = '{at.world.ctx.tenant_id}'")
         reply = await at.post(_said(at.names[0], "out-1", kind="made.failed", text=""))
@@ -436,7 +441,7 @@ def test_a_suspended_organisation_takes_no_failed_delivery_report(ready) -> None
     run(body())
 
 
-def test_stops_in_opposite_orders_do_not_deadlock(ready) -> None:  # noqa: F811
+def test_stops_in_opposite_orders_do_not_deadlock(ready, monkeypatch) -> None:  # noqa: F811
     async def body() -> None:
         world = await inbound._world(ready)
 
@@ -445,12 +450,34 @@ def test_stops_in_opposite_orders_do_not_deadlock(ready) -> None:  # noqa: F811
                 f"s-{person}-{uuid4().hex[:6]}", account=world.account.external_id,
                 person=person, text="stop"), visibility=Visibility.PRIVATE)
 
-        for _ in range(5):
-            names = [f"p{uuid4().hex[:6]}" for _ in range(6)]
-            await asyncio.wait_for(asyncio.gather(*(
-                world.store.honour_reports(
-                    world.ctx, world.account.id, tuple(stop(name) for name in order))
-                for order in (names, names[::-1]))), _HANGS_S)
+        names = [f"p{uuid4().hex[:6]}" for _ in range(6)]
+        first, second = (tuple(stop(name) for name in order) for order in (names, names[::-1]))
+        looked, release = asyncio.Event(), asyncio.Event()
+        plain = store_sql._record_opt_outs
+
+        async def slow(session, ctx, account_id, reports, private_kinds, author, person_of):
+            async def found(report):
+                person = await person_of(report)
+                if not looked.is_set():
+                    looked.set()
+                    await release.wait()
+                return person
+
+            return await plain(
+                session, ctx, account_id, reports, private_kinds, author, found)
+
+        monkeypatch.setattr(store_sql, "_record_opt_outs", slow)
+        one = asyncio.create_task(world.store.honour_reports(world.ctx, world.account.id, first))
+        await asyncio.wait_for(looked.wait(), _HANGS_S)
+        two = asyncio.create_task(world.store.honour_reports(world.ctx, world.account.id, second))
+        # The second is held at its locks while the first is half way through its people.
+        await _until(ready, (
+            "select (count(*) > 0)::text from pg_stat_activity "
+            "where datname = current_database() and wait_event_type = 'Lock' "
+            "and query like '%pg_advisory_xact_lock%'"), "true")
+        release.set()
+        await asyncio.wait_for(asyncio.gather(one, two), _HANGS_S)
+        assert (await _people(ready, world)).count("never_reply") == 6
 
     run(body())
 
@@ -630,11 +657,15 @@ def test_an_account_is_stored_while_another_still_waits(ready, monkeypatch) -> N
         at = await _address_of(ready, "a", "b")
         a, b = at.names
         take = at.world.host._take
-        release = asyncio.Event()
+        release, entered = asyncio.Event(), asyncio.Event()
 
         async def waits(ctx, account, *args, **kwargs):
             if account.handle == a:
+                entered.set()
                 await release.wait()
+            else:
+                # The other is stored only once the first is surely waiting.
+                await entered.wait()
             return await take(ctx, account, *args, **kwargs)
 
         monkeypatch.setattr(webhooks, "_ACCOUNT_WAIT_S", 600.0, raising=False)
@@ -807,9 +838,9 @@ def test_hanging_clearings_leave_every_network_its_time(monkeypatch) -> None:
             tenant_id=TenantId(uuid4()), actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="t")
         state = worker._Housekeeping()
         await asyncio.wait_for(runtime.worker._housekeep(ctx, state), _HANGS_S)
-        assert ran == ["erase", "made.first", "made.second", "made.third"]
+        assert ran == ["made.first", "made.second", "made.third", "erase"]
         assert state.failures == 1
         # The last had its own time too, not what the others left of a shared one.
-        assert set(had) == set(ran[1:]) and all(spent >= 0.4 for spent in had.values()), had
+        assert set(had) == set(ran[:-1]) and all(spent >= 0.4 for spent in had.values()), had
 
     run(body())

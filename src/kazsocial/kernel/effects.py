@@ -42,6 +42,10 @@ class EffectResult:
     external_id: str | None = None
     #: A safe description for people and logs, never an exception's text.
     detail: str = ""
+    #: What the platform said of the account or the message, when the send's own
+    #: record could not be stored: ``withdrawn`` or ``gone``. The journal keeps
+    #: it with the outcome until it is applied.
+    platform_said: str = ""
 
     def __post_init__(self) -> None:
         # An id that is empty or only spaces is no id, for every send and every

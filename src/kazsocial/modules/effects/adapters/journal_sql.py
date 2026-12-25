@@ -114,9 +114,11 @@ async def finish(adapter, ctx, effect_id, result: EffectResult) -> EffectRecord:
     async def work(session):
         await session.execute(
             "update effect_journal set status = %s, external_id = %s, detail = %s, "
-            "finished_at = %s where id = %s and (status in ('pending', 'running') "
+            "finished_at = %s, platform_said = %s where id = %s "
+            "and (status in ('pending', 'running') "
             "or (status = 'reconciled_absent' and finished_at is null and %s))",
-            (status.value, result.external_id, result.detail, finished, effect_id,
+            (status.value, result.external_id, result.detail, finished,
+             result.platform_said, effect_id,
              status is not EffectStatus.REFUSED),
         )
         row = await session.fetch_one("select * from effect_journal where id = %s", (effect_id,))
