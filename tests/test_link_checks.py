@@ -8,15 +8,18 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 
 from kazsocial.kernel.context import Actor, ActorKind, Context
-from kazsocial.kernel.errors import ConfigError
+from kazsocial.kernel.errors import ConfigError, NotPermitted, RefusedBeforeEffect
 from kazsocial.kernel.ids import TenantId
 from kazsocial.kernel.options import Status
+from kazsocial.modules.conversations.options import OPTIONS as CONVERSATION_OPTIONS
+from kazsocial.modules.conversations.services.private import ThreadService
 from kazsocial.modules.knowledge.adapters.postgres import names_address
 from kazsocial.modules.moderation.adapters.bots import HeuristicBotDetector
 from kazsocial.modules.moderation.adapters.links import (
@@ -26,12 +29,14 @@ from kazsocial.modules.moderation.adapters.store import _hits
 from kazsocial.modules.moderation.options import OPTIONS
 from kazsocial.modules.moderation.ports import (
     AccountSignals, Blocklist, BlocklistKind, BotSignals, Check, CheckRule, ModerationAction,
-    ModerationInput, ModerationPolicy, ModerationStage,
+    ENUM_TITLES, LinkKey, ModerationInput, ModerationPolicy, ModerationStage,
 )
 from kazsocial.modules.moderation.services._judge import links_of
 from kazsocial.modules.moderation.services.incoming import TriageService
 from kazsocial.modules.moderation.services.outgoing import DraftModeration
 from kazsocial.modules.moderation.services.policies import ModerationPolicyService
+from kazsocial.modules.moderation.services.web_risk import WebRiskService
+from kazsocial.modules.security.ports import SecretRef, SecretRefId
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "kazsocial" / "modules"
 
@@ -53,6 +58,7 @@ class _Store:
         self.policy = tuple(policy)
         self.signals = signals
         self.asked = []
+        self.interactions = []
 
     async def match_blocklists(self, ctx, folded_text, external_user_id, domains):
         rows = [
@@ -73,7 +79,8 @@ class _Store:
     async def policies(self, ctx, stage):
         return (ModerationPolicy(uuid4(), stage, self.policy),) if self.policy else ()
 
-    async def bot_signals(self, ctx, account_id, external_user_id):
+    async def bot_signals(self, ctx, account_id, external_user_id, interaction_id=None):
+        self.interactions.append(interaction_id)
         self.asked.append(external_user_id)
         if isinstance(self.signals, Exception):
             raise self.signals
@@ -212,13 +219,29 @@ class _Http:
         return SimpleNamespace(status=self.status, body=self.body, headers={})
 
 
-class _Settings:
-    def __init__(self, value):
-        self.stored = value
+class _Keys:
+    """The stored Web Risk key reference; ``off`` is a profile that switched the option off."""
 
-    async def value(self, ctx, setting_id):
-        assert setting_id == "moderation.links.web_risk_key"
-        return self.stored
+    def __init__(self, ref=None, *, off=False, version=None):
+        self.ref, self.off, self.version, self.destroyed = ref, off, version, []
+
+    async def web_risk_key(self, ctx):
+        return None if self.ref is None else LinkKey(self.ref, self.version)
+
+    async def web_risk_in_use(self, ctx):
+        return None if self.off else self.ref
+
+    async def save_web_risk_key(self, ctx, ref, version):
+        if version != self.version:
+            raise RefusedBeforeEffect("changed", reason="changed")
+        self.ref, self.version = ref, datetime.now(timezone.utc)
+        return self.version
+
+    async def remove_web_risk_key(self, ctx, version):
+        if self.ref is None or version != self.version:
+            raise RefusedBeforeEffect("changed", reason="changed")
+        ref, self.ref, self.version = self.ref, None, None
+        return ref
 
 
 class _Vault:
@@ -226,10 +249,9 @@ class _Vault:
         return SimpleNamespace(reveal=lambda: _SECRET)
 
 
-def _web_risk(http, *, key=None):
+def _web_risk(http, *, on=True, off=False):
     return GoogleWebRiskLinks({
-        "http": http, "secrets": _Vault(),
-        "settings": _Settings(uuid4().hex if key is None else key)})
+        "http": http, "secrets": _Vault(), "keys": _Keys(uuid4() if on else None, off=off)})
 
 
 def test_web_risk_sends_the_address_alone_and_the_key_in_a_header() -> None:
@@ -257,10 +279,79 @@ def test_an_answer_that_does_not_come_is_unknown_never_clean(http) -> None:
 
 def test_nothing_leaves_until_the_organisation_turns_it_on() -> None:
     http = _Http()
-    assert _safe("https://example.org/", outside=_web_risk(http, key="")) is True
+    assert _safe("https://example.org/", outside=_web_risk(http, on=False)) is True
     assert _safe("https://bad.example/", outside=_web_risk(http)) is False
     assert _safe("https://staff@example.org/", outside=_web_risk(http)) is None
     assert http.sent == []
+
+
+def test_a_profile_that_switches_web_risk_off_is_respected() -> None:
+    http = _Http()
+    assert _safe("https://example.org/", outside=_web_risk(http, off=True)) is True
+    assert http.sent == []
+
+
+# -- the way in for the key ------------------------------------------------------------
+
+class _KeyVault:
+    def __init__(self):
+        self.kept, self.deleted = {}, []
+
+    async def put(self, ctx, name, value, *, purpose):
+        ref = SecretRef(SecretRefId(uuid4()))
+        self.kept[ref.id] = (value.reveal(), purpose)
+        return ref
+
+    async def delete(self, ctx, ref):
+        self.deleted.append(ref.id)
+
+
+def test_the_key_goes_to_the_vault_once_and_only_its_reference_is_stored() -> None:
+    keys, vault = _Keys(), _KeyVault()
+    service = WebRiskService(keys, vault)
+    version = run(service.set_key(_ctx(), f"  {_SECRET} "))
+    assert vault.kept[keys.ref] == (_SECRET, "moderation.api_key")
+    state = run(service.state(_ctx()))
+    assert state.key_set and state.in_use and state.version == version
+    assert _SECRET not in repr(state) and vault.deleted == []
+
+
+def test_a_new_key_destroys_the_old_one_and_names_the_version() -> None:
+    keys, vault = _Keys(), _KeyVault()
+    service = WebRiskService(keys, vault)
+    version = run(service.set_key(_ctx(), _SECRET))
+    old = keys.ref
+    with pytest.raises(RefusedBeforeEffect):
+        run(service.set_key(_ctx(), _SECRET))
+    # The refused key does not stay in the vault.
+    assert keys.ref == old and len(vault.deleted) == 1 and vault.deleted[0] != old
+    run(service.set_key(_ctx(), _SECRET, version))
+    assert keys.ref != old and vault.deleted[-1] == old
+
+
+def test_turning_it_off_destroys_the_key() -> None:
+    keys, vault = _Keys(), _KeyVault()
+    service = WebRiskService(keys, vault)
+    version = run(service.set_key(_ctx(), _SECRET))
+    ref = keys.ref
+    run(service.turn_off(_ctx(), version))
+    assert keys.ref is None and vault.deleted == [ref]
+    assert not run(service.state(_ctx())).key_set
+
+
+@pytest.mark.parametrize("key", ["", "   ", "two words", "x" * 201])
+def test_a_key_that_cannot_be_one_is_refused_without_echoing_it(key) -> None:
+    vault = _KeyVault()
+    with pytest.raises(RefusedBeforeEffect) as refused:
+        run(WebRiskService(_Keys(), vault).set_key(_ctx(), key))
+    assert not key.strip() or key not in str(refused.value)
+    assert vault.kept == {}
+
+
+def test_a_member_needs_the_permission() -> None:
+    ctx = Context(tenant_id=TenantId(uuid4()), actor=Actor(ActorKind.MEMBER, uuid4()), trace_id="t")
+    with pytest.raises(NotPermitted):
+        run(WebRiskService(_Keys(), _KeyVault()).set_key(ctx, _SECRET))
 
 
 # -- bots -----------------------------------------------------------------------------
@@ -292,25 +383,56 @@ def test_no_counts_is_no_answer() -> None:
             _ctx(), AccountSignals("made-up", None, 0, 0, 0, False, False)))
 
 
-def _triage(signals, *, sender="made-up"):
+def _triage(signals, *, sender="made-up", subject=""):
     store = _Store(signals=signals)
     service = TriageService(
         (), (), HeuristicBotDetector({}), store, ModerationPolicyService(store))
     # Every other check has no classifier here, so only the bot result tells the two apart.
     verdict = run(service.triage(_ctx(), ModerationInput(
-        ModerationStage.INCOMING, "hello", external_user_id=sender, account_id=uuid4())))
+        ModerationStage.INCOMING, "hello", external_user_id=sender, account_id=uuid4(),
+        subject_ref=subject)))
     return {item.check: item.score for item in verdict.results}, store
 
 
 def test_triage_asks_the_bot_check_for_every_sender() -> None:
-    results, store = _triage(BotSignals(turns=10))
+    results, store = _triage(BotSignals(labelled=True))
     assert results[Check.BOT] == 1.0 and store.asked == ["made-up"]
+    assert results[Check.TURN_LIMIT] == 0.0
     assert _triage(BotSignals())[0][Check.BOT] == 0.0
 
 
-def test_counts_that_cannot_be_read_give_no_result() -> None:
-    assert Check.BOT not in _triage(RuntimeError("database"))[0]
+def test_the_bound_of_turns_has_a_reason_of_its_own() -> None:
+    results, _ = _triage(BotSignals(turns=10))
+    assert results[Check.TURN_LIMIT] == 1.0 and results[Check.BOT] == 0.0
+    title = ENUM_TITLES[Check][Check.TURN_LIMIT]
+    assert title.en != ENUM_TITLES[Check][Check.BOT].en and title.ar
+
+
+def test_triage_tells_the_store_which_message_it_is() -> None:
+    found = uuid4()
+    _, store = _triage(BotSignals(), subject=f"private_message:{found}")
+    assert store.interactions == [found]
+    assert _triage(BotSignals(), subject="private_message:nonsense")[1].interactions == [None]
+
+
+def test_counts_that_cannot_be_read_keep_the_message_for_later() -> None:
+    # "Could not tell" is not an answer: the flow tries the whole message again.
+    with pytest.raises(RuntimeError):
+        _triage(RuntimeError("database"))
     assert Check.BOT not in _triage(BotSignals(), sender=None)[0]
+
+
+def test_a_burst_and_a_go_on_are_counted_in_sql() -> None:
+    sql = (SRC / "conversations" / "migrations" / "0060_turns.sql").read_text(encoding="utf-8")
+    assert "turns_allowed_at" in sql and "p_interaction uuid" in sql
+    # Messages still waiting count, all but the one that would be answered next.
+    assert "greatest(" in sql and "- 1, 0)" in sql
+
+
+def test_allowing_more_turns_is_a_members_wired_action() -> None:
+    status = {item.id: item.status for item in CONVERSATION_OPTIONS}
+    assert status["conversations.thread.allow_turns"] is Status.WIRED
+    assert callable(ThreadService.allow_turns)
 
 
 # -- what is declared and stored ---------------------------------------------------------
