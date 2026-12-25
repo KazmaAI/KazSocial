@@ -44,13 +44,13 @@ calling it raises `NotWired`.
 | evals | 41 | 0 | 41 |
 | flows | 26 | 16 | 10 |
 | governor | 185 | 65 | 120 |
-| networks.instagram | 29 | 18 | 11 |
+| networks.instagram | 29 | 14 | 15 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 26 | 22 | 4 |
 | networks.x | 605 | 24 | 581 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2874** | **740** | **2134** |
+| **all** | **2874** | **736** | **2138** |
 
 ## core
 
@@ -2418,14 +2418,14 @@ calling it raises `NotWired`.
 | `instagram.floor.standard_window` | A free-form reply only inside the reply window | رد حر فقط داخل نافذة الرد | wired | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
 | `instagram.insights.account` | Account insights | قراءات الحساب | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramPort.read_account_insights` |
 | `instagram.insights.media` | Media insights | قراءات الوسائط | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramPort.read_media_insights` |
-| `instagram.mention.reply` | Reply to a mention | رد على إشارة | wired | `py:kazsocial.modules.networks.instagram.ports:InstagramReply` |
+| `instagram.mention.reply` | Reply to a mention | رد على إشارة | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramReply` |
 | `instagram.network` | Instagram | إنستغرام | wired | `py:kazsocial.modules.networks.instagram.adapters.network:InstagramNetwork` |
 | `instagram.network.deletions` | List Instagram deletions | سرد محذوفات إنستغرام | stub | `py:kazsocial.modules.networks.instagram.adapters.network:InstagramNetwork.deletions` |
 | `instagram.network.fetch_new` | Poll Instagram | استطلاع إنستغرام | stub | `py:kazsocial.modules.networks.instagram.adapters.network:InstagramNetwork.fetch_new` |
-| `instagram.publish.carousel` | Publish a carousel | نشر مجموعة | wired | `py:kazsocial.modules.networks.instagram.ports:InstagramPublish` |
-| `instagram.publish.image` | Publish an image | نشر صورة | wired | `py:kazsocial.modules.networks.instagram.ports:InstagramPublish` |
+| `instagram.publish.carousel` | Publish a carousel | نشر مجموعة | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramPublish` |
+| `instagram.publish.image` | Publish an image | نشر صورة | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramPublish` |
 | `instagram.publish.reel` | Publish a reel | نشر ريل | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramPublish` |
-| `instagram.publish.story` | Publish a story | نشر قصة | wired | `py:kazsocial.modules.networks.instagram.ports:InstagramPublish` |
+| `instagram.publish.story` | Publish a story | نشر قصة | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramPublish` |
 | `instagram.publishing_limit` | Publishing limit | حد النشر | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramPort.publishing_limit` |
 | `instagram.table.account_details` | Instagram account details | تفاصيل حساب إنستغرام | stub | `table:instagram_account_details` |
 

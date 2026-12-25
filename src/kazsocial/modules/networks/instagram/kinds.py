@@ -183,10 +183,11 @@ PUBLISH_ACTIONS = (
 )
 
 #: Publishing and a mention reply need an extra in the content that no flow
-#: writes, so no action is bound to them.
+#: writes, so no action is bound to them. A private reply uses ``in_reply_to``:
+#: the runtime passes the comment id, and the method names that parameter.
 ACTION_METHODS = (
     ("conversations.send_private", "send_private", "conversation"),
-    ("instagram.private_reply", "send_private", "in_reply_to"),
+    ("instagram.private_reply", "reply_privately", "in_reply_to"),
     ("conversations.reply", "reply", "in_reply_to"),
     ("instagram.comment.reply", "reply", "in_reply_to"),
     ("instagram.comment.delete", "delete", "external"),

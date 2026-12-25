@@ -741,6 +741,14 @@ class InstagramNetwork(Adapter, NetworkPort, AnsweredWordsPort):
         outcome, detail = graph.sent(status, data)
         return answer(outcome, detail, graph.text_of(data.get("id")) or None)
 
+    async def reply_privately(
+        self, ctx: Context, permit: Permit, account_id: ConnectedAccountId,
+        in_reply_to_external_id: str, content: OutgoingContent,
+    ) -> EffectResult:
+        """One private reply to a comment. The address is the comment id."""
+        return await self.send_private(
+            ctx, permit, account_id, in_reply_to_external_id, content)
+
     async def send_private(
         self, ctx: Context, permit: Permit, account_id: ConnectedAccountId, conversation_external_id: str,
         content: OutgoingContent,
