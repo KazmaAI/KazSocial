@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
@@ -17,12 +19,14 @@ from kazsocial.kernel.base import Adapter
 from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.text import fold
+from kazsocial.modules.conversations.ports import ConnectedAccountId
 from kazsocial.modules.moderation.ports import (
     Blocklist,
     BlocklistEntry,
     BlocklistHit,
     BlocklistId,
     BlocklistKind,
+    BotSignals,
     Check,
     CheckResult,
     CheckRule,
@@ -78,7 +82,11 @@ _LIST_KINDS = {
 _LIST_ACTIONS = {
     ModerationAction.BLOCK: "block", ModerationAction.REQUIRE_APPROVAL: "review",
     ModerationAction.IGNORE: "ignore",
+    #: Allowed sites: a domains list alone may say this.
+    ModerationAction.ALLOW: "allow",
 }
+#: The period the bot check counts over.
+_BOT_PERIOD = timedelta(hours=24)
 
 
 def _refused(en: str, ar: str) -> ConfigError:
@@ -146,6 +154,7 @@ def _hit_span(text: str, value: str, match_kind: str) -> tuple[int, int] | None:
 def _hits(rows, text: str, external_user_id, domains) -> tuple[BlocklistHit, ...]:
     user = fold(str(external_user_id)) if external_user_id else ""
     folded_domains = tuple(fold(str(domain)) for domain in domains or ())
+    spelled_domains = tuple(str(domain).casefold() for domain in domains or ())
     found = []
     for row in rows:
         kind = str(row["kind"])
@@ -154,7 +163,13 @@ def _hits(rows, text: str, external_user_id, domains) -> tuple[BlocklistHit, ...
             if user and value == user:
                 found.append(BlocklistHit(row["id"], BlocklistKind.USERS, value))
         elif kind == "domains":
-            if value in folded_domains:
+            # An allowed site is matched as it is spelled: folding joins letters
+            # that two different names differ by. A refusal folds, and catches both.
+            if dict(row).get("action") == "allow":
+                matched = str(row["value"]).casefold() in spelled_domains
+            else:
+                matched = value in folded_domains
+            if matched:
                 found.append(BlocklistHit(row["id"], BlocklistKind.DOMAINS, value))
         else:
             span = _hit_span(text, value, str(row["match_kind"]))
@@ -299,6 +314,8 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
     async def save_blocklist(self, ctx: Context, blocklist: Blocklist) -> BlocklistId:
         kind = _LIST_KINDS.get(blocklist.kind)
         action = _LIST_ACTIONS.get(blocklist.action)
+        if action == "allow" and kind != "domains":
+            raise _refused("Only a list of domains can allow.", "قائمة النطاقات وحدها تسمح.")
         if kind is None:
             raise _refused(
                 "Put phrases and hashtags in a words list.", "ضع العبارات والوسوم في قائمة كلمات.")
@@ -362,7 +379,8 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
     ) -> tuple[BlocklistHit, ...]:
         async def work(session):
             return await session.fetch_all(
-                "select b.id, b.kind, e.value_folded, e.match_kind from blocklists b "
+                "select b.id, b.kind, b.action, e.value, e.value_folded, e.match_kind "
+                "from blocklists b "
                 "join blocklist_entries e on e.tenant_id = b.tenant_id "
                 "and e.blocklist_id = b.id where b.active "
                 "order by b.created_at, b.id, e.created_at, e.id",
@@ -370,3 +388,26 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
 
         rows = await _db(self).transaction(ctx, work)
         return _hits(rows, folded_text or "", external_user_id, domains)
+
+    async def bot_signals(
+        self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str
+    ) -> BotSignals:
+        since = datetime.now(timezone.utc) - _BOT_PERIOD
+        asked = (ctx.tenant_id, account_id, external_user_id)
+
+        async def work(session):
+            counts = await session.fetch_one(
+                "select labelled, own_account, fast_answers, turns "
+                "from kazsocial_bot_counts(%s, %s, %s, %s)", (*asked, since))
+            said = await session.fetch_all(
+                "select kazsocial_bot_texts(%s, %s, %s, %s) as text", (*asked, since))
+            return counts, said
+
+        counts, said = await _db(self).transaction(ctx, work)
+        # Folded here, by the one normaliser. The words are compared and dropped.
+        equal = Counter(filter(None, (fold(str(row["text"])) for row in said)))
+        return BotSignals(
+            labelled=bool(counts["labelled"]), own_account=bool(counts["own_account"]),
+            equal_messages=max(equal.values(), default=0),
+            fast_answers=int(counts["fast_answers"]), turns=int(counts["turns"]),
+        )

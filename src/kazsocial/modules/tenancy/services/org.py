@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import not_wired
-from kazsocial.kernel.ids import OrgUnitId, WorkspaceId
+from kazsocial.kernel.context import ActorKind, Context
+from kazsocial.kernel.errors import NotPermitted, not_wired
+from kazsocial.kernel.ids import MemberId, OrgUnitId, WorkspaceId
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.modules.tenancy.ports import (
     OrgStore,
@@ -16,6 +16,16 @@ from kazsocial.modules.tenancy.ports import (
     Workspace,
     WorkspaceContent,
 )
+
+
+def _viewer(ctx: Context, permission: str) -> MemberId | None:
+    """The member whose sight limits a list. The install's own work sees all of it;
+    a key or a program is refused here."""
+    if ctx.actor.kind is ActorKind.SYSTEM:
+        return None
+    if ctx.actor.kind is not ActorKind.MEMBER:
+        raise NotPermitted(permission)
+    return MemberId(ctx.actor.id)
 
 
 class OrgService:
@@ -88,5 +98,6 @@ class OrgService:
     async def list_workspaces(
         self, ctx: Context, page: PageRequest, archived: bool = False
     ) -> PageOf[Workspace]:
-        """The workspaces; *archived* includes the archived ones."""
-        return await self.orgs.list_workspaces(ctx, page, archived=archived)
+        """The workspaces the actor may see; *archived* includes the archived ones."""
+        return await self.orgs.list_workspaces(
+            ctx, page, archived=archived, viewer=_viewer(ctx, "workspace.view"))

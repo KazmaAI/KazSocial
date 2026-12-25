@@ -583,6 +583,24 @@ EXTRA_ROUTES: tuple[Route, ...] = (
         "فهرس الخيارات وحالتها",
     ),
     _x(GET, "operator/health", "operator.health.view", "operator", "The install's health", "سلامة المنصّة"),
+    # --- accounts on any network, and what the screens of an organisation still ask ---
+    _x(GET, "network-accounts", "network_account.view", "conversations",
+       "The connected accounts", "الحسابات المتصلة"),
+    _x(POST, "networks/{network_id}/accounts/start", "network_account.connect", "conversations",
+       "Open the network's sign-in page", "فتح صفحة دخول المنصة"),
+    _x(POST, "networks/{network_id}/accounts/finish", "network_account.connect", "conversations",
+       "Finish connecting an account", "إتمام ربط حساب"),
+    _x(POST, "networks/{network_id}/accounts/keys", "network_account.connect", "conversations",
+       "Connect an account with its keys", "ربط حساب بمفاتيحه"),
+    _x(POST, "network-accounts/{account_id}/renew", "network_account.manage", "conversations",
+       "Renew an account's access", "تجديد وصول حساب"),
+    _x(POST, "network-accounts/{account_id}/disconnect", "network_account.manage", "conversations",
+       "Disconnect an account", "فصل حساب"),
+    _x(GET, "workspaces/{workspace_id}/contents", "workspace.delete", "tenancy",
+       "What a workspace holds", "محتويات مساحة العمل"),
+    _x(PATCH, "api-keys/{id}", "api_key.manage", "identity", "Change an API key", "تعديل مفتاح واجهة برمجية"),
+    _x(PATCH, "me/api-keys/{id}", "api_key.own", "me",
+       "Change a personal API key", "تعديل مفتاح واجهة برمجية شخصي"),
 )
 
 #: Every route of the API.

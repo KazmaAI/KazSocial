@@ -476,8 +476,9 @@ class OrgStore(Port):
         *,
         org_unit_id: OrgUnitId | None = None,
         archived: bool = False,
+        viewer: MemberId | None = None,
     ) -> PageOf[Workspace]:
-        """The organisation's workspaces."""
+        """The organisation's workspaces. With a *viewer*, those that member may see."""
 
     @abstractmethod
     async def update_workspace(
@@ -908,9 +909,11 @@ class RoleStore(Port):
         self._not_wired()
 
     async def permissions_of(
-        self, ctx: Context, principal: Principal, permissions: tuple[str, ...], scope: Scope
+        self, ctx: Context, principal: Principal, permissions: tuple[str, ...] | None,
+        scope: Scope,
     ) -> frozenset[str]:
-        """Which of *permissions* the principal holds at the scope, now."""
+        """Which of *permissions* the principal holds at the scope, now. None asks
+        about the whole catalogue."""
         self._not_wired()
 
     @abstractmethod

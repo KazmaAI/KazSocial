@@ -49,6 +49,7 @@ from kazsocial.modules.models.adapters.ollama import OllamaProvider
 from kazsocial.modules.networks.x.adapters.simulator import FakeX, _box
 from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
 from kazsocial.modules.security.adapters.http import PinnedHttpClient
+from conftest import CheckedDrafts
 from test_company_path import _model, _serve, ready  # noqa: F401  (the module fixture)
 from test_start import MemoryVault, run
 
@@ -256,6 +257,7 @@ class _World:
             http=http, allow_private=True, connections=connections,
         ))
         self.runtime = runtime
+        runtime.flow._drafting = CheckedDrafts(runtime.flow._drafting)
         if not self.private:
             runtime.registry.channel("channel.telegram").config.update({
                 "base_url": f"http://127.0.0.1:{channel_port}", "secrets": secrets,
@@ -689,6 +691,8 @@ store_sql._lock_account<store_sql.record_publication|conv_accounts
 store_sql.record_publication<loop.record_attempt|conv_drafts
 store_sql.release_interaction_text<loop._release_inbound|kazsocial_release_interaction_text
 store_sql.take_reply_token<loop.act|conv_reply_tokens
+store_sql.versions<decide.check_person_mark|conv_draft_versions
+store_sql.get_account<loop._ask_agent|conv_accounts
 store_sql.versions<loop._record|conv_draft_versions
 """.split())
 _PRIVATE_ASIDE = frozenset("""
@@ -819,6 +823,8 @@ store_sql.get_person<network._check|conv_people
 store_sql.intake_cursor<host.poll|conv_intake_cursors
 store_sql.next_intake_work_at<host.next_work_at|conv_intake_work
 store_sql.release_interaction_text<loop._release_inbound|kazsocial_release_interaction_text
+store_sql.versions<decide.check_person_mark|conv_draft_versions
+store_sql.get_account<loop._ask_agent|conv_accounts
 store_sql.versions<loop._record|conv_draft_versions
 store_sql.versions<loop._resend_cards|conv_draft_versions
 """.split())
@@ -923,6 +929,7 @@ store_sql.record_publication<loop.record_attempt|conv_drafts
 store_sql.release_interaction_text<loop._release_inbound|kazsocial_release_interaction_text
 store_sql.take_reply_token<loop.act|conv_reply_tokens
 store_sql.versions<loop._publish_approved|conv_draft_versions
+store_sql.versions<decide.check_person_mark|conv_draft_versions
 store_sql.versions<loop._record|conv_draft_versions
 """.split())
 # The due accounts are read for new messages, beside an approved send and not for it.

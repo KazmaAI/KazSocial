@@ -1,18 +1,6 @@
 -- 0033_edited_by: under a second approver, a member who wrote words into a
 -- draft is its author too, so an edit is never approved by the one who made it.
 
-create function kazsocial_draft_wrote(p_tenant uuid, p_draft uuid, p_member uuid)
-    returns boolean
-    language sql
-    stable
-    as $$
-    select exists (
-        select 1 from conv_draft_versions
-        where tenant_id = p_tenant and draft_id = p_draft
-          and written_by = p_member and not by_agent
-    )
-$$;
-
 create or replace function kazsocial_approval_block(p_tenant uuid, p_member uuid, p_request uuid)
     returns text
     language plpgsql

@@ -49,6 +49,7 @@ from kazsocial.modules.tenancy.ports import (
     TenantRequest,
     TenantStatus,
 )
+from conftest import CheckedDrafts
 from test_company_path import ready  # noqa: F401  (the module fixture)
 from test_start import MemoryVault, run
 
@@ -548,6 +549,7 @@ async def _world(ready, tmp_path, *, during_generation=None):
         secrets=vault, http=http, allow_private=True, models=model,
         module_config={"channel.telegram": {"base_url": stand}, "x.network": {"api": api}},
     ))
+    runtime.flow._drafting = CheckedDrafts(runtime.flow._drafting)
     network = runtime.registry.network("x.network")
     connection = await runtime.connections.create_connection(ctx, ChannelConnection(
         id=ChannelConnectionId(new_id()), kind="channel.telegram", name="staff",

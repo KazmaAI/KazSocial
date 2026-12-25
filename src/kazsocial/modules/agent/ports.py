@@ -27,7 +27,7 @@ from kazsocial.kernel.i18n import Bilingual, Locale
 from kazsocial.kernel.i18n import Bilingual as B
 from kazsocial.kernel.ids import MemberId
 from kazsocial.kernel.base import Port
-from kazsocial.modules.conversations.ports import ConnectedAccountId
+from kazsocial.modules.conversations.ports import ConnectedAccountId, ConversationId
 from kazsocial.modules.knowledge.ports import Citation
 from kazsocial.modules.models.ports import ChatMessage, ModelRole, ReasoningLevel, TokenUsage
 from kazsocial.modules.governor.ports import ToolDecision
@@ -158,8 +158,11 @@ class AgentRequest:
     instructions: str = ""
     outside: tuple[FencedText, ...] = ()
     account_id: ConnectedAccountId | None = None
-    conversation_id: str | None = None  # the X conversation
+    #: This product's own id of the conversation, not the network's.
+    conversation_id: ConversationId | None = None
     person_id: UUID | None = None  # the audience person, when there is one
+    #: What was said in the conversation before this, oldest first: data too.
+    history: tuple[FencedText, ...] = ()
     language: str | None = None
     persona_id: UUID | None = None
     prompt_key: str = ""

@@ -313,13 +313,24 @@ class MessengerNetwork(Adapter, NetworkPort):
         saved = await self.config["store"].save_account(ctx, account)
 
         async def keep(session):
+            old = await session.fetch_value(
+                "select token_ref from messenger_account_details "
+                "where tenant_id = %s and id = %s for update", (ctx.tenant_id, saved))
             await session.execute(
                 "insert into messenger_account_details (id, tenant_id, token_ref) "
                 "values (%s, %s, %s) on conflict (id) do update "
                 "set token_ref = excluded.token_ref, disconnected_at = null",
                 (saved, ctx.tenant_id, ref.id))
+            return old
 
-        await self.config["database"].transaction(ctx, keep)
+        old = await self.config["database"].transaction(ctx, keep)
+        # Only now is the new one stored. A commit whose outcome is unknown raised
+        # above, and keeps both.
+        if old is not None and old != ref.id:
+            try:
+                await self.config["secrets"].delete(ctx, SecretRef(SecretRefId(old)))
+            except Exception:
+                logger.warning("A replaced access token could not be destroyed.")
         return replace(account, id=saved)
 
     async def _token(self, ctx: Context, account_id: ConnectedAccountId) -> tuple[str, SecretRef] | None:

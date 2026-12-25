@@ -39,6 +39,13 @@ def mac(digest: SignatureDigest, key: bytes, message: bytes) -> bytes:
     return hmac.new(key, message, function).digest()
 
 
+def pbkdf2_sha256(secret: bytes, salt: bytes, iterations: int) -> bytes:
+    """PBKDF2-HMAC-SHA256 of the standard library."""
+    import hashlib
+
+    return hashlib.pbkdf2_hmac("sha256", secret, salt, iterations)
+
+
 def verify_ed25519(key: bytes, signature: bytes, message: bytes) -> bool:
     """One Ed25519 verification. The import stays in this adapter package.
 

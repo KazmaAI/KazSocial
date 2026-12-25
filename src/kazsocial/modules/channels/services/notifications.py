@@ -54,6 +54,10 @@ _STOPPED = timedelta(minutes=5)
 _DIGEST_LINES = 30
 
 
+def _line(message: NotificationMessage) -> str:
+    return message.event_type if message.data.get("request_id") else message.title
+
+
 class NotificationService:
     """Turns events into notifications and delivers them."""
 
@@ -100,6 +104,7 @@ class NotificationService:
         title = str(payload.get("title_en") or event_type)
         data = {
             "event_id": event_id,
+            **({} if request_id is None else {"request_id": str(request_id)}),
             **{key: str(payload[key]) for key in ("title_ar", "body_ar") if payload.get(key)},
         }
         count = 0
@@ -178,11 +183,13 @@ class NotificationService:
     async def _send(self, ctx, member_id, medium, message, once: UUID) -> Outcome:
         """One medium. A medium with no way to reach the member is refused."""
         if medium is NotifyMedium.CHAT:
+            request_id = _uuid(message.data.get("request_id"))
+            about = {} if request_id is None else {"request_id": request_id}
             try:
                 result = await self.channels.send_to_member(
                     ctx, member_id,
                     OutgoingMessage(text=_text(message), locale=message.locale),
-                    once=uuid5(NAMESPACE_URL, f"notify:{once}:chat"),
+                    once=uuid5(NAMESPACE_URL, f"notify:{once}:chat"), **about,
                 )
             except PolicyRefused:
                 return Outcome.REFUSED
@@ -243,7 +250,8 @@ class NotificationService:
             items = await self.store.pending_digest(ctx, member, cadence)
             if not items:
                 continue
-            lines = [f"• {item.message.title}" for item in items[:_DIGEST_LINES]]
+            # A digest names no one request, so it quotes nothing that may have to go.
+            lines = [f"• {_line(item.message)}" for item in items[:_DIGEST_LINES]]
             if len(items) > _DIGEST_LINES:
                 lines.append(f"+{len(items) - _DIGEST_LINES}")
             once = uuid5(NAMESPACE_URL, ",".join(sorted(str(item.id) for item in items)))

@@ -30,6 +30,7 @@ from kazsocial.kernel.errors import (
 from kazsocial.kernel.fence import FenceSource, FencedText
 from kazsocial.kernel.i18n import Bilingual, Locale
 from kazsocial.kernel.ids import new_id
+from kazsocial.kernel.paging import PageRequest
 from kazsocial.modules.agent.ports import AgentRequest
 from kazsocial.modules.behaviour.ports import DraftKind
 from kazsocial.modules.conversations.ports import (
@@ -302,6 +303,23 @@ def _may_wait(first_attempt: datetime, not_before: datetime) -> bool:
 def _overdue(first_attempt: datetime) -> bool:
     """True when an attempt that starts now is past the bound from the first one."""
     return datetime.now(timezone.utc) > _aware(first_attempt) + timedelta(seconds=MAX_DEFER_S)
+
+
+_NO_DRAFT = (
+    "The agent could not write this reply, so a person must answer it. "
+    "تعذّر على الوكيل كتابة هذا الرد، فيجب أن يرد عليه شخص."
+)
+#: How far back the exchange sent to the agent goes.
+_LOOKED_AT = 100
+_EARLIER = 6
+_EARLIER_CHARS = 500
+
+
+def _mark(output) -> dict:
+    """The agent's mark, for the draft version written from *output*."""
+    needs = bool(getattr(output, "needs_human", False))
+    reason = getattr(output, "escalation_reason", None) if needs else None
+    return {"needs_person": needs, "person_reason": reason or ""}
 
 
 #: A journal state after which a send may have left: a late look never says it did not.
@@ -774,14 +792,7 @@ class FlowService:
                 "A private interaction is not published. التفاعل الخاص لا يُنشر.",
                 policy_id="flows.visibility",
             )
-        outside = FencedText(
-            FenceSource.NETWORK_MENTION, interaction.text, origin=interaction.external_id,
-            language=interaction.language,
-        )
-        output = await self._drafting.draft_reply(ctx, AgentRequest(
-            trigger=flow.trigger_id, kind=DraftKind.REPLY, outside=(outside,),
-            account_id=interaction.account_id, language=interaction.language,
-        ))
+        output = await self._ask_agent(ctx, interaction, flow)
         now = datetime.now(timezone.utc)
         draft = Draft(
             id=DraftId(new_id()), account_id=interaction.account_id, action=network_action,
@@ -791,7 +802,7 @@ class FlowService:
         version = DraftVersion(
             id=new_id(), draft_id=draft.id, number=1, text=output.text,
             language=output.language or "en", written_at=now, by_agent=True,
-            source_revision=getattr(interaction, "revision", 0),
+            source_revision=getattr(interaction, "revision", 0), **_mark(output),
         )
         await self._conversations.create_draft(ctx, draft, version)
         try:
@@ -807,6 +818,83 @@ class FlowService:
                 )
             raise
         return run_id
+
+    async def _ask_agent(self, ctx, interaction, flow):
+        """The agent's draft. No message is lost, and none is tried without end.
+
+        A refusal is told to a person by ``run``. Anything else that gives no
+        draft keeps the work for a later try after a longer wait; after a day of
+        that it is a refusal too, and a person is told.
+        """
+        account = await self._conversations.get_account(ctx, interaction.account_id)
+        workspace = account.workspace_id
+        request = AgentRequest(
+            trigger=flow.trigger_id, kind=DraftKind.REPLY,
+            outside=(FencedText(
+                FenceSource.NETWORK_MENTION, interaction.text, origin=interaction.external_id,
+                language=interaction.language,
+            ),),
+            account_id=interaction.account_id, language=interaction.language,
+            person_id=interaction.person_id,
+            conversation_id=getattr(interaction, "conversation_id", None),
+            history=await self._exchange(ctx, interaction),
+        )
+        try:
+            return await self._drafting.draft_reply(
+                ctx if workspace is None else ctx.in_workspace(workspace), request,
+            )
+        except (PolicyRefused, KillSwitchEngaged):
+            raise
+        except Exception as exc:
+            if not is_answer(exc):
+                since = await self._store.held_since(
+                    ctx, interaction.id, datetime.now(timezone.utc),
+                )
+                if since is None or not _overdue(since):
+                    if isinstance(exc, CouldNotTell):
+                        raise
+                    raise CouldNotTell("the agent's draft") from exc
+            raise PolicyRefused(_NO_DRAFT, policy_id="flows.agent") from exc
+
+    async def _exchange(self, ctx, interaction) -> tuple[FencedText, ...]:
+        """What was said in this conversation before this message, oldest first.
+
+        The last few messages, and after each the reply that was sent to it.
+        """
+        conversation = getattr(interaction, "conversation_id", None)
+        if conversation is None:
+            return ()
+        page = await self._conversations.interactions(
+            ctx, interaction.account_id, PageRequest(limit=_LOOKED_AT), frozenset(),
+        )
+        earlier = [
+            item for item in page.items  # newest first
+            if item.conversation_id == conversation and item.id != interaction.id
+            and item.occurred_at <= interaction.occurred_at and item.text and not item.unreadable
+        ][:_EARLIER]
+        said: list[FencedText] = []
+        for item in reversed(earlier):
+            source = (
+                FenceSource.PRIVATE_MESSAGE if item.visibility is Visibility.PRIVATE
+                else FenceSource.NETWORK_MENTION
+            )
+            said.append(FencedText(
+                source, item.text[:_EARLIER_CHARS], origin=item.external_id,
+                language=item.language,
+            ))
+            for run in await self._store.runs_for_interaction(ctx, item.id):
+                if (
+                    run.status is not FlowRunStatus.DONE or run.action_id == "flows.draft"
+                    or run.draft_id is None
+                ):
+                    continue
+                versions = await self._conversations.versions(ctx, run.draft_id)
+                if versions and versions[-1].text:
+                    said.append(FencedText(
+                        FenceSource.NETWORK_POST, versions[-1].text[:_EARLIER_CHARS],
+                        origin="our-reply",
+                    ))
+        return tuple(said)
 
     async def _give_up_held(self, ctx, interaction_id, reason) -> None:
         """Record the end of a held reply that no other path recorded."""
@@ -3381,14 +3469,7 @@ class FlowService:
 
     async def _keep_draft(self, ctx, interaction, flow):
         """Store a draft and do not send it. ``flows.draft`` is not a public reply."""
-        outside = FencedText(
-            FenceSource.NETWORK_MENTION, interaction.text, origin=interaction.external_id,
-            language=interaction.language,
-        )
-        output = await self._drafting.draft_reply(ctx, AgentRequest(
-            trigger=flow.trigger_id, kind=DraftKind.REPLY, outside=(outside,),
-            account_id=interaction.account_id, language=interaction.language,
-        ))
+        output = await self._ask_agent(ctx, interaction, flow)
         now = datetime.now(timezone.utc)
         action = _DRAFT_ACTION.get(interaction.visibility)
         if action is None:
@@ -3404,7 +3485,7 @@ class FlowService:
         version = DraftVersion(
             id=new_id(), draft_id=draft.id, number=1, text=output.text,
             language=output.language or "en", written_at=now, by_agent=True,
-            source_revision=getattr(interaction, "revision", 0),
+            source_revision=getattr(interaction, "revision", 0), **_mark(output),
         )
         await self._conversations.create_draft(ctx, draft, version)
         run_id = FlowRunId(new_id())
