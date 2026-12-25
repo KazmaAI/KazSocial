@@ -2652,9 +2652,11 @@ AccountConnectService(runtime.registry, runtime.store, runtime.host.open_webhook
   your `disconnect` if it cannot. So wire `disconnect` too.
 - `renew(ctx, account_id, token=...)` of the same service calls `renew_token`.
 
-`build_runtime` does not build this service, and its HTTP routes
-(`networks/{network_id}/accounts/keys` and the others) have no handler yet:
-your application builds it. [examples/line](../examples/line) shows the other
+The web application builds it and serves it
+(`POST networks/{network_id}/accounts/keys` and the others); `build_runtime`
+alone does not. Its `webhook_address` is the key: the address to give the
+platform is `<public address>/v1/hooks/x/<key>`.
+[examples/line](../examples/line) shows the other
 half, a table of your own for the token's reference (never the token), read at
 each send: `save_token_ref` in
 [its adapter](../examples/line/kazsocial_line_network/adapters/network.py).
@@ -3539,8 +3541,9 @@ nothing is stored. A press or a message the organisation's rules refuse does
 not raise: the delivery is answered 200, the other messages in it are handled,
 and a presser is told through `acknowledge`. A text decision (`approve <id>`)
 gets no answer, counted or refused. A database fault raises: answer it with HTTP 503, so the
-chat app sends again. The HTTP address `hooks/channels/{webhook_key}` is
-declared and has no server yet: your own HTTP server calls `receive_webhook`.
+chat app sends again. The web application serves it at
+`hooks/channels/{webhook_key}`; without it, your own HTTP server calls
+`receive_webhook`.
 
 **A verification ping.** `handshake` computes the answer: return a
 `WebhookReply` the app accepts, and `parse_webhook` returns `()` for the ping.
@@ -3645,16 +3648,14 @@ the governor denies. The same store writes quiet hours, blackout periods,
 posting caps, reply rules, crisis mode and escalations, and
 `PostgresApprovalStore` writes approval policies. Each write checks the right
 and leaves an audit line in the same transaction. A send past a posting cap is
-held until the cap allows it. Subject policies and escalation rules are not
-written yet (`NotWired`). `build_runtime` does not build the services that
-write the rules; an application that offers them builds them over these stores.
-The moderation store saves policies, verdicts and blocklists. With a
-before-publish policy, the governor's moderation step asks a person to approve
-each send. A `Governor` given `publish=` (the outgoing checks) judges the words
-instead: it allows, asks a person or refuses as the policy and the blocklists
-say. A `FlowService` given `triage=` sorts each new message first, and what
-triage holds reaches the governor's step. Give both or neither.
-`build_runtime` gives neither yet.
+held until the cap allows it. Subject policies are written there too;
+escalation rules are not yet (`NotWired`). The services that write the rules are
+built as `runtime.rules`.
+The moderation store saves policies, verdicts and blocklists. `build_runtime`
+gives the `Governor` the outgoing checks (`publish=`), which allow, ask a person
+or refuse as the policy and the blocklists say, and the `FlowService` `triage=`,
+which sorts each new message first. A composition of your own gives both or
+neither.
 
 The connection is a `ChannelConnection`. Its `secret_refs` name the bot token
 and the webhook secret in the vault; the composition passes the references,
