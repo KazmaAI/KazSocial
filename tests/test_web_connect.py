@@ -35,7 +35,12 @@ from test_web_api import ORIGIN, Keys, _call
 
 TOKEN = "typed-token-9f3a"
 _REF = "secret://00000000-0000-7000-8000-0000000000bb"
-_AT = datetime.now(timezone.utc)
+
+
+def _now() -> datetime:
+    """The clock of this test run, fixed once per scenario so a sign-in's
+    expiry is measured against the moment the test runs, not import time."""
+    return datetime.now(timezone.utc)
 
 
 class _Store:
@@ -53,7 +58,7 @@ class _SignIn:
     """A platform sign-in that records whether it was asked to finish."""
 
     def __init__(self, expires_at: datetime | None = None) -> None:
-        self.expires_at = expires_at or (_AT + timedelta(minutes=10))
+        self.expires_at = expires_at or (_now() + timedelta(minutes=10))
         self.finished: list = []
         self.state = "made-up-state"
         self.workspace = None
@@ -75,7 +80,7 @@ def _account(workspace_id=None) -> ConnectedAccount:
     return ConnectedAccount(
         id=ConnectedAccountId(uuid4()), workspace_id=workspace_id or uuid4(),
         network=NetworkId("made.network"), external_id="100", handle="made",
-        status=AccountStatus.CONNECTED, connected_at=_AT, reply_window=ReplyWindow.NONE,
+        status=AccountStatus.CONNECTED, connected_at=_now(), reply_window=ReplyWindow.NONE,
     )
 
 
@@ -180,7 +185,7 @@ def test_a_sign_in_is_finished_only_by_who_began_it_in_that_session() -> None:
         assert status == 201 and len(platform.finished) == 1
         status, _, body = await _post(app, path, finish, "owner")
         assert status == 409 and "already used" in body["detail"] and len(platform.finished) == 1
-        expired = _SignIn(expires_at=_AT - timedelta(minutes=1))
+        expired = _SignIn(expires_at=_now() - timedelta(minutes=1))
         late = _app(_service(expired, None), sessions, members)
         status, _, begun = await _post(late, "/v1/networks/made.network/accounts/start", start, "owner")
         assert status == 200
