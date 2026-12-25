@@ -10,6 +10,7 @@ import asyncio
 import selectors
 import subprocess
 import sys
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -159,9 +160,9 @@ async def _demo(admin: str) -> int:
             PostgresCircuitStore(config), PostgresDecisionLog(config), PostgresKillSwitch(config),
             rules, None, store, network, rules, started.registries, app,
         )
-        drafting = DraftingService(None, OllamaProvider({
+        drafting = _Checked(DraftingService(None, OllamaProvider({
             "base_url": f"http://127.0.0.1:{port}", "model": "local", "http": PinnedHttpClient(),
-        }))
+        })))
         flow = FlowService(
             flows, store, started.registries, governor,
             EffectService(journal, PostgresKillSwitch(config), None), network, drafting,
@@ -244,6 +245,21 @@ class _Vault:
 
     async def reveal(self, ref: str) -> str:
         return self._values[ref]
+
+
+class _Checked:
+    """The demo's fixed answer counts as checked. A real draft is not: the plain
+    drafting path checks nothing, so its drafts wait for a person."""
+
+    def __init__(self, inner) -> None:
+        self._inner = inner
+
+    async def draft_reply(self, ctx, request):
+        found = await self._inner.draft_reply(ctx, request)
+        return replace(found, needs_human=False, escalation_reason=None)
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
 
 
 class _Rules:
