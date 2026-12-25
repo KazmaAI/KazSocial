@@ -72,6 +72,7 @@ from kazsocial.kernel.webhooks import check_address_template
 from kazsocial.kernel.errors import ConfigError
 from kazsocial.modules.runtime.services.jobs import job_lender
 from kazsocial.modules.observability.adapters.alerts import PostgresAlerts
+from kazsocial.modules.conversations.services.audience import AudienceService
 from kazsocial.modules.conversations.services.upkeep import InboxUpkeep
 from kazsocial.modules.conversations.services.inbox import InboxService
 from kazsocial.modules.conversations.services.private import ThreadService
@@ -430,6 +431,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         "items": InboxService(store, needs.database, flow.reply_now, needs.registries),
         "threads": ThreadService(store, needs.database, needs.registries),
         "drafts": DraftService(store, needs.registries, needs.database, approvals, flows=flow),
+        "audience": AudienceService(needs.database),
     }
     metrics = _build_part(off, "numbers", lambda: MetricsService(
         PostgresAnalyticsStore(config), ModelSentiment({"models": models}),
