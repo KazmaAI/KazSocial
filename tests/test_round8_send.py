@@ -484,7 +484,6 @@ def test_a_crash_before_the_clearing_does_not_lose_it(ready) -> None:  # noqa: F
             await repair._route_automatic(world)
         store.apply_platform_notes = real
         # The note is stored: the scheduled work applies it.
-        await world.flows._lease_reconciliations(world.ctx)
         await _later(world)
 
     run(scenario())
@@ -517,7 +516,6 @@ def test_a_clearing_that_failed_is_tried_again(ready, monkeypatch) -> None:  # n
         with monkeypatch.context() as broken:
             broken.setattr(store_sql, "_tombstone", fails)
             await repair._route_automatic(world)
-        await world.flows._lease_reconciliations(world.ctx)
-        assert await inlet._interaction(world) == "|true"
+        await _later(world)
 
     run(scenario())

@@ -25,7 +25,7 @@ from kazsocial.kernel.effects import EffectResult, Outcome, MAX_DEFER_S
 from kazsocial.kernel.errors import (
     ConfigError, ConsentWithdrawn, ContentGone, CredentialsRefused, DeliveryNotStarted,
     DeliveryUnknown, KillSwitchEngaged,
-    NotWired, PolicyRefused, RefusedBeforeEffect, not_wired,
+    NotRecorded, NotWired, PolicyRefused, RefusedBeforeEffect, not_wired,
 )
 from kazsocial.kernel.fence import FenceSource, FencedText
 from kazsocial.kernel.i18n import Locale
@@ -91,8 +91,8 @@ _SIGNED_OUT = (
     "could-not-tell: the account needs signing in again, so nothing was sent. It waits. "
     "يحتاج الحساب إلى تسجيل الدخول من جديد، فلم يُرسل شيء. إنه ينتظر."
 )
-#: The detail of a send whose platform answer could not be stored with its note.
-_NOT_STORED = (
+#: Said of a send left unfinished because what the platform said could not be noted.
+_NOT_NOTED = (
     "The platform's answer could not be recorded. The send is asked about again. "
     "تعذّر تسجيل رد المنصة. سيُسأل عن الإرسال من جديد."
 )
@@ -566,47 +566,8 @@ class FlowService:
                     await self._release_inbound(ctx, interaction_id)
         return record
 
-    async def _apply_platform_said(self, ctx, only=None) -> None:
-        """Apply what a platform said of a send whose record could not take it.
-
-        The journal holds it until this has done so. It never raises: what is
-        left is applied by the next scheduled run.
-        """
-        try:
-            waiting = await flow_sql.platform_said(self._store, ctx)
-        except Exception as exc:
-            logger.warning("What a platform said was not read: %s", type(exc).__name__)
-            return
-        for row in waiting:
-            if only is not None and str(row["effect_id"]) != str(only):
-                continue
-            try:
-                account_id = UUID(str(row["account_id"]))
-                if row["said"] == "withdrawn":
-                    account = await self._conversations.get_account(ctx, account_id)
-                    await self._conversations.require_sign_in(
-                        ctx, account_id, account.connected_at, withdrawn=True,
-                    )
-                else:
-                    interaction = await self._conversations.get_interaction(
-                        ctx, UUID(str(row["interaction_id"])))
-                    await self._conversations.mark_content_deleted(
-                        ctx, account_id, interaction.external_id, datetime.now(timezone.utc),
-                    )
-            except ConfigError:
-                # The account or the message is stored no more: nothing is left.
-                pass
-            except Exception as exc:  # one never stops the rest
-                logger.warning("What a platform said was not applied: %s", type(exc).__name__)
-                continue
-            try:
-                await flow_sql.platform_said_applied(self._store, ctx, row["effect_id"])
-            except Exception as exc:
-                logger.warning("What a platform said was not applied: %s", type(exc).__name__)
-
     async def _lease_reconciliations(self, ctx) -> list:
         """The unsettled sends due to be asked about, leased for their next wait."""
-        await self._apply_platform_said(ctx)
         await self._conversations.settle_publications(ctx, self._effects.get)
         return await flow_sql.lease_reconciliations(self._store, ctx)
 
@@ -1158,9 +1119,6 @@ class FlowService:
             run_id, result = await self._execute_route(
                 ctx, record, waiting=waiting, claimed_decision=claimed_decision,
             )
-            if getattr(result, "detail", "") == _CONTENT_GONE:
-                # After the run is stored and staff are told: the erasing is last.
-                await self._forget_gone(ctx, record.interaction)
             return run_id, result
         except PolicyRefused as exc:
             if waiting is None or exc.policy_id in _KEEP_WAITING:
@@ -1169,19 +1127,6 @@ class FlowService:
                 ctx, waiting, FlowRunStatus.REFUSED, reason=_refusal_reason(exc),
             )
             raise
-
-    async def _forget_gone(self, ctx, interaction) -> None:
-        """Clear a message the platform says is gone, as a reported deletion does."""
-        await self._clear_gone(ctx, interaction.account_id, interaction.external_id)
-
-    async def _clear_gone(self, ctx, account_id, external_id: str) -> None:
-        try:
-            await self._conversations.mark_content_deleted(
-                ctx, account_id, external_id, datetime.now(timezone.utc),
-            )
-        except Exception as exc:  # the send's outcome is stored: it is not lost for this
-            logger.warning("A message gone from its platform was not cleared: %s",
-                           type(exc).__name__)
 
     async def _execute_route(
         self, ctx, record: SendRecord, *, waiting=None, claimed_decision=None,
@@ -2714,8 +2659,8 @@ class FlowService:
         suspended = {"value": False}
         stopped: list[str] = []
         signed_out: list[CredentialsRefused | None] = []
-        #: What the platform said is kept in the journal, to be applied from it.
-        in_journal: list[str] = []
+        #: Set when what the platform said is noted, to be applied after the send.
+        noted: list[bool] = []
 
         def nothing_left():
             unread["value"] = True
@@ -2732,7 +2677,7 @@ class FlowService:
 
         unwritten: list[tuple] = []
 
-        async def note(state, external_id, detail, **told) -> bool:
+        async def note(state, external_id, detail) -> None:
             """Write what became of this send on its own record. It never raises.
 
             What the network did is already known here. A record that could not
@@ -2740,31 +2685,26 @@ class FlowService:
             """
             try:
                 await self._conversations.set_publication_state(
-                    ctx, publication_id, state, external_id, detail, **told,
+                    ctx, publication_id, state, external_id, detail,
                 )
             except Exception as exc:
                 logger.warning("A publication was not updated: %s", type(exc).__name__)
-                unwritten.append((state, external_id, detail, told))
-                return False
-            return True
+                unwritten.append((state, external_id, detail))
 
-        async def note_said(journal, detail: str, **told) -> EffectResult | None:
-            """Note a send with what the platform said of it, both or neither.
+        async def platform_said(interaction_id=None) -> None:
+            """The permanent note, before the publication and the journal.
 
-            When neither is stored the send must not be settled as refused: it
-            ends unknown, and the write is tried twice more.
+            Without an id: consent withdrawn. With one: that message is gone.
+            When it cannot be written the send is not finished: the journal row
+            stays started, and reconciliation asks the platform again.
             """
-            if await note(PublicationState.FAILED, None, detail, **told):
-                return None
-            unwritten.clear()
-            if await note(PublicationState.OUTCOME_UNKNOWN, None, _NOT_STORED, **told):
-                said = ""
-            else:
-                # The journal keeps it, and it is applied from there.
-                said = "withdrawn" if told.get("withdrawn") else "gone"
-                in_journal.append(said)
-            return EffectResult(
-                Outcome.UNKNOWN, journal.id, detail=_NOT_STORED, platform_said=said)
+            try:
+                await self._conversations.note_platform_said(
+                    ctx, interaction.account_id, interaction_id)
+            except Exception as exc:
+                logger.warning("What a platform said was not noted: %s", type(exc).__name__)
+                raise NotRecorded(_NOT_NOTED) from exc
+            noted.append(True)
 
         async def record_attempt(journal) -> None:
             await self._conversations.record_publication(ctx, Publication(
@@ -2961,19 +2901,14 @@ class FlowService:
                 )
             except CredentialsRefused as exc:
                 if isinstance(exc, ConsentWithdrawn):
-                    # The note closes the account. It is erased after the journal.
-                    unsaid = await note_said(journal, _SIGNED_OUT, withdrawn=True)
-                    if unsaid is not None:
-                        return unsaid
-                else:
-                    await note(PublicationState.FAILED, None, _SIGNED_OUT)
+                    await platform_said()
+                await note(PublicationState.FAILED, None, _SIGNED_OUT)
                 signed_out.append(exc)
                 unread["value"] = True
                 raise RefusedBeforeEffect(_SIGNED_OUT, reason="could_not_tell") from exc
             except ContentGone:
-                unsaid = await note_said(journal, _CONTENT_GONE, gone_id=interaction.external_id)
-                if unsaid is not None:
-                    return unsaid
+                await platform_said(interaction.id)
+                await note(PublicationState.FAILED, None, _CONTENT_GONE)
                 return EffectResult(Outcome.REFUSED, journal.id, detail=_CONTENT_GONE)
             except (RefusedBeforeEffect, DeliveryNotStarted) as exc:
                 await note(
@@ -3000,26 +2935,14 @@ class FlowService:
                 # What the platform said of the account or the message holds,
                 # whatever became of this send (``perform_network``).
                 said = exc.__cause__ if isinstance(exc, DeliveryUnknown) else None
-                told = {}
                 if isinstance(said, ConsentWithdrawn):
-                    told["withdrawn"] = True
+                    await platform_said()
                 elif isinstance(said, ContentGone):
-                    told["gone_id"] = interaction.external_id
+                    await platform_said(interaction.id)
                 if isinstance(said, CredentialsRefused):
                     signed_out.append(said)
-                kept = ""
-                if not await note(
-                    PublicationState.OUTCOME_UNKNOWN, None, detail, **told,
-                ) and told:
-                    # As note_said: tried once more, then the journal keeps it.
-                    unwritten.clear()
-                    if not await note(
-                        PublicationState.OUTCOME_UNKNOWN, None, detail, **told,
-                    ):
-                        kept = "withdrawn" if "withdrawn" in told else "gone"
-                        in_journal.append(kept)
-                return EffectResult(
-                    Outcome.UNKNOWN, journal.id, detail=detail, platform_said=kept)
+                await note(PublicationState.OUTCOME_UNKNOWN, None, detail)
+                return EffectResult(Outcome.UNKNOWN, journal.id, detail=detail)
             if result.outcome is Outcome.DONE:
                 state = PublicationState.PUBLISHED
             elif result.outcome is Outcome.UNKNOWN:
@@ -3041,13 +2964,11 @@ class FlowService:
             if exc.policy_id == "effects.permit" and datetime.now(timezone.utc) >= permit.expires_at:
                 raise CouldNotTell("the permit in time") from exc
             raise
-        if in_journal:
-            # Stored there by now: had it not been, ``perform`` would have raised.
-            await self._apply_platform_said(ctx, only=result.effect_id)
+        if noted:
+            await self._conversations.apply_platform_notes(ctx, interaction.account_id)
         if unwritten:
-            state, external_id, detail, told = unwritten[0]
             # once more, now that the journal has the outcome
-            await note(state, external_id, detail, **told)
+            await note(*unwritten[0])
         if unread["value"]:
             # The journal row is refused and reusable. An automatic send holds
             # no slot; a waiting run keeps its own.

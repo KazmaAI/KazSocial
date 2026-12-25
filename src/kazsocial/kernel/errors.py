@@ -82,6 +82,17 @@ class ConsentWithdrawn(CredentialsRefused):
     code = "consent_withdrawn"
 
 
+class NotRecorded(KazSocialError):
+    """What a platform said could not be kept, so the send is not finished.
+
+    Its journal row stays as started: the lease ends and reconciliation asks the
+    platform again. To a caller it is a step that could not tell.
+    """
+
+    code = "not_recorded"
+    reason = "could_not_tell"
+
+
 class UnknownOutcome(KazSocialError):
     """An outward action may or may not have happened.
 

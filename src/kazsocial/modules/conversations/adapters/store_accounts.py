@@ -15,20 +15,31 @@ async def set_webhook_address(
     adapter, ctx: Context, account_id: ConnectedAccountId, digest: bytes | None,
 ) -> bytes | None:
     async def work(session):
-        row = await session.fetch_one(
-            "select network, webhook_path_hash from conv_accounts "
-            "where tenant_id = %s and id = %s for update",
-            (ctx.tenant_id, account_id),
-        )
-        if row is None:
-            raise store_sql._missing("account")
-        before = row["webhook_path_hash"]
-        before = None if before is None else bytes(before)
-        # One change of one address at a time, taken in one order.
-        for value in sorted({item for item in (before, digest) if item is not None}):
+        async def read(lock: str):
+            row = await session.fetch_one(
+                "select network, webhook_path_hash from conv_accounts "
+                "where tenant_id = %s and id = %s" + lock,
+                (ctx.tenant_id, account_id),
+            )
+            if row is None:
+                raise store_sql._missing("account")
+            found = row["webhook_path_hash"]
+            return row, None if found is None else bytes(found)
+
+        _seen, held = await read("")
+        # One change of one address at a time, taken in one order, and before
+        # the account's row: a join marks the other rows of an address it holds.
+        for value in sorted({item for item in (held, digest) if item is not None}):
             await session.execute(
                 "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
                 (f"kazsocial-webhook:{ctx.tenant_id}:{value.hex()}",),
+            )
+        row, before = await read(" for update")
+        if before != held:
+            raise PolicyRefused(
+                "The account's address changed meanwhile. Try again. "
+                "تغيّر عنوان الحساب أثناء ذلك. أعد المحاولة.",
+                policy_id="runtime.intake",
             )
         if digest is not None and digest != before:
             if not await session.fetch_value(

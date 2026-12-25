@@ -1557,9 +1557,9 @@ says the owner took the consent back. A token that expired, or any answer that
 does not say so, is `CredentialsRefused`, which erases nothing: the person signs
 in again and the account stays the same.
 
-A withdrawn connection is closed for good. The account row is the connection:
-the transaction that notes the answer marks it, it becomes `disconnected`, and
-from then on the database refuses a new message, a new send and any change that
+A withdrawn connection is closed for good. The answer is noted first, and from
+that moment nothing is sent for the account or taken in. The account row is the
+connection: it is marked, it becomes `disconnected`, and from then on the database refuses a new message, a new send and any change that
 would open it, a save of an old copy included (`PolicyRefused`,
 `conversations.account.closed`). Which sign-in the answer was given to does not
 matter. Nothing is asked of the platform through it: before code of your own
@@ -1576,10 +1576,11 @@ already have an answer or a reserved one; such a message gets no work and no sec
 answer. So keep what belongs to one connection (a token, a secret, a row of your
 own) by the account id, never by the platform's account id.
 
-A `ContentGone` from a send closes the message the same way, in the transaction
-that notes it. When a send cannot store either answer, it ends unknown, not
-refused; if the database stays away, it is heard again only when the platform
-says it again. A disconnected account takes no new message, though a deletion it
+A `ContentGone` from a send is noted the same way, and the message's words are
+then cleared. When a send cannot note either answer it is left unfinished, not
+refused: your `reconcile` is asked about it again. Where it cannot answer, a
+person is told the outcome is unknown, and the answer is heard only when the
+platform gives it again. A disconnected account takes no new message, though a deletion it
 still delivers is honoured, and what is stored for it then holds identifiers
 only: no name, handle or platform's words. Disconnecting an account by hand
 erases nothing and can be undone by a new sign-in; `erase_account` erases what

@@ -20,14 +20,16 @@ create function kazsocial_flows_release_if_unsent(p_tenant uuid, p_answer uuid)
     language plpgsql
     as $$
 begin
+    -- The row first, whatever it says now. What decides is read after that, in a
+    -- new statement: it sees what committed while this waited.
+    perform 1 from flow_answers where tenant_id = p_tenant and id = p_answer for update;
     perform 1 from flow_answers a
         where a.tenant_id = p_tenant and a.id = p_answer
           and (a.effect_id is null or kazsocial_effect_undelivered(p_tenant, a.effect_id))
           and not exists (
               select 1 from flow_runs r
               where r.tenant_id = a.tenant_id and r.answer_id = a.id
-                and r.status not in ('refused', 'failed'))
-        for update;
+                and r.status not in ('refused', 'failed'));
     if not found then
         return;
     end if;

@@ -1127,6 +1127,30 @@ class ConversationStorePort(Port):
         """
 
     @abstractmethod
+    async def note_platform_said(
+        self, ctx: Context, account_id: ConnectedAccountId,
+        interaction_id: InteractionId | None = None,
+    ) -> None:
+        """Keep what a platform said, before anything is done about it.
+
+        Without *interaction_id*: the account's consent is withdrawn. With it:
+        that message is gone. A permanent note in its own short transaction,
+        ids only, safe to repeat. From then on the account, or the message on
+        every connection, sends nothing, and a noted account takes in no new
+        message. Raises when the note could not be written.
+        """
+
+    @abstractmethod
+    async def apply_platform_notes(
+        self, ctx: Context, account_id: ConnectedAccountId | None = None,
+    ) -> int:
+        """Close and clear what the open notes say. How many. It never raises.
+
+        Each note is applied and marked in one transaction; what fails stays
+        open. The longest untried goes first.
+        """
+
+    @abstractmethod
     async def erase_account(self, ctx: Context, account_id: ConnectedAccountId) -> int:
         """Erase what this account's people wrote and who they are, stored by now.
 
@@ -1390,16 +1414,9 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def set_publication_state(
         self, ctx: Context, publication_id: PublicationId, state: PublicationState,
-        external_id: str | None, detail: str, *, withdrawn: bool = False,
-        gone_id: str | None = None,
+        external_id: str | None, detail: str,
     ) -> None:
-        """Record what happened, and the network's id when it is known.
-
-        *withdrawn* and *gone_id* are what the platform said of this send:
-        consent withdrawn, or the message with that id gone. The same transaction
-        closes the account for good, or records the message's deletion and clears
-        its words. Both are stored or neither.
-        """
+        """Record what happened, and the network's id when it is known."""
 
     @abstractmethod
     async def get_publication(self, ctx: Context, publication_id: PublicationId) -> Publication:

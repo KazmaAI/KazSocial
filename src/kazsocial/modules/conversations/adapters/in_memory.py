@@ -68,6 +68,17 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     ) -> bool:
         self._not_wired()
 
+    async def note_platform_said(
+        self, ctx: Context, account_id: ConnectedAccountId,
+        interaction_id: InteractionId | None = None,
+    ) -> None:
+        self._not_wired()
+
+    async def apply_platform_notes(
+        self, ctx: Context, account_id: ConnectedAccountId | None = None,
+    ) -> int:
+        self._not_wired()
+
     async def erase_account(self, ctx: Context, account_id: ConnectedAccountId) -> int:
         self._not_wired()
 
@@ -233,7 +244,7 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
 
     async def set_publication_state(
         self, ctx: Context, publication_id: PublicationId, state: PublicationState, external_id: str | None,
-        detail: str, *, withdrawn: bool = False, gone_id: str | None = None,
+        detail: str,
     ) -> None:
         self._not_wired()
 

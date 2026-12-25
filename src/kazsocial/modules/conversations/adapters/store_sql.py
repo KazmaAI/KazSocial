@@ -334,6 +334,15 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
             "select kazsocial_hold_platform(%s, %s, %s)",
             (ctx.tenant_id, str(account.network), account.external_id),
         )
+        # A withdrawal still noted on the open row is applied before it is used.
+        noted = await session.fetch_value(
+            "select id from conv_accounts where tenant_id = %s and network = %s "
+            "and external_id = %s and withdrawn_at is null "
+            "and kazsocial_platform_noted(tenant_id, id, null)",
+            (ctx.tenant_id, str(account.network), account.external_id),
+        )
+        if noted is not None:
+            await _apply_withdrawn(session, ctx, noted)
         # A copy of a closed row saves nothing: not over it, and not over the
         # row that connected the platform account again.
         if await session.fetch_value(
@@ -357,6 +366,9 @@ async def save_account(adapter, ctx, account: ConnectedAccount) -> ConnectedAcco
             "then excluded.display_name else conv_accounts.display_name end, "
             "reply_window = case when conv_accounts.reply_window = 'timed' "
             "or excluded.connected_at < conv_accounts.connected_at "
+            # Nor is an unknown one loosened by a copy of the same connection time.
+            "or (excluded.connected_at = conv_accounts.connected_at "
+            "and conv_accounts.reply_window = 'unknown' and excluded.reply_window = 'none') "
             "then conv_accounts.reply_window else excluded.reply_window end, "
             # A copy read earlier changes no status, and one of the same
             # connection time cannot connect the account again.
@@ -418,10 +430,10 @@ async def require_sign_in(
 
         return await _db(adapter).transaction(ctx, work)
 
+    await note_platform_said(adapter, ctx, account_id)
+
     async def close(session):
-        await _hold_platform(session, ctx, account_id)
-        await _lock_account(session, ctx, account_id)
-        return await _close(session, ctx, account_id)
+        return await _apply_withdrawn(session, ctx, account_id)
 
     changed = await _db(adapter).transaction(ctx, close)
     # Also when this call changed nothing: the one that closed it may have
@@ -431,6 +443,114 @@ async def require_sign_in(
     except Exception as exc:  # recorded: the scheduled run finishes it
         logger.warning("An account is not erased yet: %s", type(exc).__name__)
     return changed
+
+
+#: A note is tried this many times before the send it came from is left unfinished.
+_NOTE_TRIES = 3
+_NOTE_PAUSE_S = 0.2
+
+
+async def note_platform_said(adapter, ctx, account_id, interaction_id=None) -> None:
+    """The permanent note (0049): consent withdrawn, or one message gone.
+
+    Alone in its own short transaction. Idempotent, ids only. It names no row
+    that is not stored, and raises when it could not be written.
+    """
+    async def work(session):
+        if interaction_id is None:
+            await session.execute(
+                "insert into conv_platform_notes (tenant_id, account_id, said) "
+                "select tenant_id, id, 'withdrawn' from conv_accounts "
+                "where tenant_id = %s and id = %s on conflict do nothing",
+                (ctx.tenant_id, account_id),
+            )
+        else:
+            await session.execute(
+                "insert into conv_platform_notes (tenant_id, account_id, interaction_id, said) "
+                "select tenant_id, account_id, id, 'gone' from conv_interactions "
+                "where tenant_id = %s and account_id = %s and id = %s on conflict do nothing",
+                (ctx.tenant_id, account_id, interaction_id),
+            )
+
+    for left in reversed(range(_NOTE_TRIES)):
+        try:
+            return await _db(adapter).transaction(ctx, work)
+        except Exception:
+            if not left:
+                raise
+            await asyncio.sleep(_NOTE_PAUSE_S)
+
+
+async def _applied_note(session, ctx, account_id, interaction_id) -> None:
+    """In the transaction that had the effect. Nothing else sets it."""
+    await session.execute(
+        "update conv_platform_notes set applied_at = now() where tenant_id = %s "
+        "and account_id = %s and interaction_id is not distinct from %s::uuid "
+        "and applied_at is null",
+        (ctx.tenant_id, account_id, interaction_id),
+    )
+
+
+async def _apply_withdrawn(session, ctx, account_id) -> bool:
+    await _hold_platform(session, ctx, account_id)
+    await _lock_account(session, ctx, account_id)
+    changed = await _close(session, ctx, account_id)
+    await _applied_note(session, ctx, account_id, None)
+    return changed
+
+
+async def apply_platform_notes(adapter, ctx, account_id=None) -> int:
+    """Apply what is noted and open, the longest untried first. It never raises.
+
+    Each in its own transaction with its own time, so one never starves the
+    rest. What fails stays open for the next run. How many were applied.
+    """
+    async def work(session):
+        return await session.fetch_all(
+            "select id, account_id, interaction_id, said_at from conv_platform_notes "
+            "where tenant_id = %s and applied_at is null "
+            "and (%s::uuid is null or account_id = %s) order by updated_at, id limit 100",
+            (ctx.tenant_id, account_id, account_id),
+        )
+
+    async def apply(note) -> None:
+        async def tried(session):
+            await session.execute(
+                "update conv_platform_notes set said = said where tenant_id = %s and id = %s",
+                (ctx.tenant_id, note["id"]),
+            )
+
+        async def effect(session):
+            account, interaction = note["account_id"], note["interaction_id"]
+            if interaction is None:
+                await _apply_withdrawn(session, ctx, account)
+                return
+            await _lock_account(session, ctx, account, "share")
+            external = await session.fetch_value(
+                "select external_id from conv_interactions where tenant_id = %s and id = %s",
+                (ctx.tenant_id, interaction),
+            )
+            if external is not None:
+                await _hold_ids(session, ctx, account, (external,), deleted=(external,))
+                await _tombstone(session, ctx, account, external, note["said_at"])
+            await _applied_note(session, ctx, account, interaction)
+
+        await _db(adapter).transaction(ctx, tried)
+        await _db(adapter).transaction(ctx, effect)
+
+    done = 0
+    try:
+        open_notes = await _db(adapter).transaction(ctx, work)
+    except Exception as exc:
+        logger.warning("The platform's notes were not read: %s", type(exc).__name__)
+        return done
+    for note in open_notes:
+        try:
+            await asyncio.wait_for(apply(note), _ERASE_ITEM_S)
+            done += 1
+        except Exception as exc:  # it stays open
+            logger.warning("A platform's note is not applied yet: %s", type(exc).__name__)
+    return done
 
 
 async def _hold_platform(session, ctx, account_id) -> None:
@@ -508,6 +628,9 @@ async def erase_account(adapter, ctx, account_id) -> int:
 
 
 async def erase_due(adapter, ctx) -> int:
+    # What a platform said and is still open (0049): a closing is erased below.
+    await apply_platform_notes(adapter, ctx)
+
     async def work(session):
         rows = await session.fetch_all(
             "select id from conv_accounts where tenant_id = %s and erase_due_at is not null "
@@ -519,13 +642,16 @@ async def erase_due(adapter, ctx) -> int:
     async def turn(account_id) -> int:
         async def touch(session):
             # Puts it behind the others for the next run, also after a restart.
-            await session.execute(
+            return await session.execute(
                 "update conv_accounts set erase_due_at = erase_due_at "
-                "where tenant_id = %s and id = %s",
+                "where id in (select id from conv_accounts where tenant_id = %s "
+                "and id = %s for no key update skip locked)",
                 (ctx.tenant_id, account_id),
             )
 
-        await _db(adapter).transaction(ctx, touch)
+        # One that another writer holds is not waited for, and keeps its turn.
+        if not await _db(adapter).transaction(ctx, touch):
+            return 0
         return await _finish_erasing(adapter, ctx, account_id, _ERASE_TURN_S)
 
     done, failed = 0, None
@@ -743,6 +869,12 @@ async def clear_content_older_than(adapter, ctx, network: str, age: timedelta) -
     total = 0
     while True:
         async def work(session):
+            # The accounts first: an erasing holds one while it takes messages.
+            await session.execute(
+                "select 1 from conv_accounts where tenant_id = %s and network = %s "
+                "order by id for share",
+                (ctx.tenant_id, network),
+            )
             return int(await session.fetch_value(
                 "select kazsocial_clear_old_content(%s, %s, %s::interval, %s)",
                 (ctx.tenant_id, network, f"{age.total_seconds()} seconds", _ERASE_BATCH),
@@ -1156,29 +1288,11 @@ async def record_publication(adapter, ctx, publication: Publication) -> Publicat
 
 async def set_publication_state(
     adapter, ctx, publication_id, state: PublicationState, external_id, detail: str,
-    *, withdrawn: bool = False, gone_id: str | None = None,
 ) -> None:
     published = datetime.now(timezone.utc) if state is PublicationState.PUBLISHED else None
-    gone = None if gone_id is None else _identifier(gone_id)[0]
     external_id = _publication_id(external_id)
 
     async def work(session):
-        # What the platform said of this send is written here, with the note or
-        # not at all: the account closes, and the message is gone, at once.
-        account_id = None
-        if withdrawn or gone is not None:
-            account_id = await session.fetch_value(
-                "select account_id from conv_publications where tenant_id = %s and id = %s",
-                (ctx.tenant_id, publication_id),
-            )
-            if account_id is None:
-                raise _missing("publication")
-            if withdrawn:
-                await _hold_platform(session, ctx, account_id)
-            await _lock_account(
-                session, ctx, account_id, "no key update" if withdrawn else "share")
-            if gone is not None:
-                await _hold_ids(session, ctx, account_id, (gone,), deleted=(gone,))
         count = await session.execute(
             "update conv_publications set state = %s, external_id = coalesce(%s, external_id), "
             "detail = %s, published_at = coalesce(%s, published_at) where id = %s "
@@ -1188,10 +1302,6 @@ async def set_publication_state(
         )
         if count == 0:
             raise _missing("publication")
-        if gone is not None:
-            await _tombstone(session, ctx, account_id, gone, datetime.now(timezone.utc))
-        if withdrawn:
-            await _close(session, ctx, account_id)
 
     await _db(adapter).transaction(ctx, work)
 
@@ -1512,21 +1622,8 @@ def _same_message(row, item: Interaction) -> bool:
 async def _withdraw(session, ctx, interaction_id, edited_at) -> None:
     """The stored words go, and what was drafted and waiting for them. None come in."""
     await session.execute(
-        "update conv_interactions set text = '', text_expires_at = null, edited_at = %s, "
-        "revision = revision + 1, text_digest = null where tenant_id = %s and id = %s",
-        (edited_at, ctx.tenant_id, interaction_id),
-    )
-    await _supersede(session, ctx, interaction_id)
-    await session.execute(
-        "delete from conv_reply_tokens where tenant_id = %s and interaction_id = %s",
-        (ctx.tenant_id, interaction_id),
-    )
-    await session.execute(
-        "update conv_intake_work set status = 'cancelled', claimed_at = null, "
-        "claim_token = null, claim_expires_at = null, next_attempt_at = null, "
-        "last_error = 'the message was edited' "
-        "where tenant_id = %s and interaction_id = %s and status <> 'done'",
-        (ctx.tenant_id, interaction_id),
+        "select kazsocial_withdraw_words(%s, %s, %s)",
+        (ctx.tenant_id, interaction_id, edited_at),
     )
 
 
@@ -1573,6 +1670,8 @@ async def _apply_edit(session, ctx, item: Interaction, bad: bool, token, immedia
         return found
     if row["person_id"] is None:
         # Nobody can be shown to be its author: the old words go, none come in.
+        await _keep_edit(
+            session, ctx, item.account_id, "", item.external_id, "", item.edited_at)
         await _withdraw(session, ctx, found, item.edited_at)
         return found
     if item.person_id != row["person_id"]:
@@ -1707,8 +1806,7 @@ async def _retract(session, ctx, account_id, report) -> bool:
     )
     if author is not None and author != _identifier(report.external_user_id)[0]:
         return False
-    if author is not None:
-        await _keep_edit(session, ctx, account_id, "", external, author, edited_at)
+    await _keep_edit(session, ctx, account_id, "", external, author or "", edited_at)
     if not _newer_edit(row, edited_at):
         return True
     text, bad = _message(report.text)
@@ -1979,6 +2077,9 @@ async def _hold_ids(
 ) -> None:
     """One writer at a time for each message id, until this transaction ends.
 
+    Held under the platform account's first connection (``kazsocial_hold_ids``,
+    0049), so every connection takes the same lock.
+
     A deletion and its message may arrive on two workers. Without this, each
     could miss the other's uncommitted row and the words would stay. Taken in
     one order, before any row is written. A name in *shared* only is held
@@ -1999,13 +2100,10 @@ async def _hold_ids(
             if found not in alone
         ]
         alone.update(named)
-    message = f"kazsocial-intake:{ctx.tenant_id}:{account_id}:"
-    person = f"kazsocial-person:{ctx.tenant_id}:{account_id}:"
-    exclusive = {message + name for name in alone} | {person + name for name in people}
-    every = exclusive | {message + name for name in shared} | {person + name for name in seen}
-    for key in sorted(every):
-        lock = "pg_advisory_xact_lock" if key in exclusive else "pg_advisory_xact_lock_shared"
-        await session.execute(f"select {lock}(hashtextextended(%s, 0))", (key,))
+    await session.execute(
+        "select kazsocial_hold_ids(%s, %s, %s::text[], %s::text[], %s::text[], %s::text[])",
+        (ctx.tenant_id, account_id, sorted(alone), list(people), list(shared), list(seen)),
+    )
 
 
 async def _messages_of(session, ctx, account_id, edit_ids, waiting=False) -> list[str]:
@@ -2464,8 +2562,8 @@ async def advance_intake(
 
     async def work(session):
         account = await session.fetch_one(
-            "select network, status from conv_accounts "
-            "where tenant_id = %s and id = %s for share",
+            "select network, status, kazsocial_platform_noted(tenant_id, id, null) as noted "
+            "from conv_accounts where tenant_id = %s and id = %s for share",
             (ctx.tenant_id, cursor.account_id),
         )
         if account is None:
@@ -2474,7 +2572,7 @@ async def advance_intake(
         # The same transaction that writes rechecks the account and its module
         # and option, under the account's lock: a removal that commits first wins.
         # One that needs signing in is still delivered to; its work waits.
-        if str(account["status"]) not in (
+        if account["noted"] or str(account["status"]) not in (
             AccountStatus.CONNECTED.value, AccountStatus.NEEDS_REAUTH.value,
         ):
             raise PolicyRefused(

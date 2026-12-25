@@ -138,8 +138,9 @@ def test_a_withdrawal_at_a_send_survives_a_stop_at_the_journal(ready) -> None:  
         world.flows._effects._journal.refuse = dies
         with pytest.raises(Exception):
             await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
-        assert await _status(ready, world.account_id) == "disconnected:true"
+        assert await _note(ready, world.account_id) == "withdrawn:false"
         await world.flows._conversations.erase_due(world.ctx)
+        assert await _status(ready, world.account_id) == "disconnected:true"
         assert await consent._left(ready, world, world.account_id) == ("0", "0", "0")
 
     run(body())
@@ -180,7 +181,7 @@ def test_a_withdrawal_is_noted_first_and_stops_before_it_is_applied(
             assert await _note(ready, world.account_id) == "withdrawn:false"
             assert await _status(ready, world.account_id) == "connected:false"
             assert await _revoked(ready, world, world.interaction.id) == "closed"
-        await world.flows._lease_reconciliations(world.ctx)
+        await world.flows._conversations.erase_due(world.ctx)
         assert await _note(ready, world.account_id) == "withdrawn:true"
         assert await _status(ready, world.account_id) == "disconnected:true"
 
@@ -898,6 +899,7 @@ def test_a_gone_message_is_closed_with_the_note(ready, words) -> None:  # noqa: 
         world.flows._effects._journal.finish = dies
         with pytest.raises(RuntimeError):
             await send.repair._route_automatic(world)
+        await world.store.erase_due(world.ctx)
         assert await inlet._interaction(world) == "|true"
         edited = replace(
             stored, id=new_id(), edited_at=datetime.now(timezone.utc) + timedelta(minutes=1),
@@ -912,7 +914,7 @@ def test_a_gone_message_is_closed_with_the_note(ready, words) -> None:  # noqa: 
     run(body())
 
 
-def test_a_gone_answer_that_could_not_be_stored_ends_unknown_and_is_kept(ready) -> None:  # noqa: F811
+def test_a_gone_answer_whose_publication_is_not_updated_is_still_kept(ready) -> None:  # noqa: F811
     async def body() -> None:
         world = await send._gone_world(ready, "r9-gone-unstored")
         store = world.flows._conversations
@@ -927,7 +929,7 @@ def test_a_gone_answer_that_could_not_be_stored_ends_unknown_and_is_kept(ready) 
         assert await _one(ready, (
             "select coalesce(string_agg(status, ','), '') from effect_journal where id in "
             "(select effect_id from conv_publications "
-            f"where account_id = '{world.account_id}')")) == "unknown"
+            f"where account_id = '{world.account_id}')")) == "refused"
         assert await inlet._interaction(world) == "|true"
 
     run(body())
