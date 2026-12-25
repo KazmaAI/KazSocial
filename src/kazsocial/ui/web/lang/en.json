@@ -1,4 +1,7 @@
 {
+  "drafts.ask": "Ask for approval",
+  "drafts.asked": "It now waits for approval.",
+  "drafts.ask_unknown": "It may or may not have been asked. Look at the draft's state; asking again is safe.",
   "refused.stop_all": "Stop all was on",
   "refused.network_floor": "The platform's own rules",
   "refused.circuit": "This use is switched off for the account",
