@@ -19,7 +19,7 @@ calling it raises `NotWired`.
 | memory | 102 | 50 | 52 |
 | knowledge | 98 | 41 | 57 |
 | models | 98 | 17 | 81 |
-| tools | 43 | 0 | 43 |
+| tools | 43 | 4 | 39 |
 | moderation | 85 | 15 | 70 |
 | channels | 103 | 22 | 81 |
 | notifications | 30 | 9 | 21 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 16 | 589 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2773** | **461** | **2312** |
+| **all** | **2773** | **465** | **2308** |
 
 ## core
 
@@ -838,21 +838,21 @@ calling it raises `NotWired`.
 | `tool.crm.zoho` | CRM: Zoho | إدارة العملاء: Zoho | stub | `py:kazsocial.modules.tools.adapters.crm:ZohoCrm` |
 | `tool.dates.hijri` | Hijri and Gregorian dates | التاريخ الهجري والميلادي | stub | `py:kazsocial.modules.tools.adapters.dates:HijriDateTool` |
 | `tool.draft_reply` | Draft a reply | صياغة رد | stub | `py:kazsocial.modules.tools.adapters.shared:DraftReplyTool` |
-| `tool.escalate` | Hand to a person | الإحالة إلى شخص | stub | `py:kazsocial.modules.tools.adapters.escalate:EscalateTool` |
+| `tool.escalate` | Hand to a person | الإحالة إلى شخص | wired | `py:kazsocial.modules.tools.adapters.escalate:EscalateTool` |
 | `tool.image_describe.aws` | Describe a picture: Amazon Rekognition | وصف صورة: Amazon Rekognition | stub | `py:kazsocial.modules.tools.adapters.image_describe:RekognitionDescriber` |
 | `tool.image_describe.azure` | Describe a picture: Azure AI Vision | وصف صورة: Azure AI Vision | stub | `py:kazsocial.modules.tools.adapters.image_describe:AzureVisionDescriber` |
 | `tool.image_describe.google` | Describe a picture: Google Cloud Vision | وصف صورة: Google Cloud Vision | stub | `py:kazsocial.modules.tools.adapters.image_describe:GoogleVisionDescriber` |
 | `tool.image_describe.model` | Describe a picture with a vision model | وصف صورة بنموذج رؤية | stub | `py:kazsocial.modules.tools.adapters.image_describe:ModelImageDescriber` |
 | `tool.image_generate` | Make a picture | إنشاء صورة | stub | `py:kazsocial.modules.tools.adapters.image_generate:ImageGenerateTool` |
 | `tool.image_text` | Read the text in a picture | قراءة النص في صورة | stub | `py:kazsocial.modules.tools.adapters.image_text:ImageTextTool` |
-| `tool.knowledge_search` | Knowledge search | البحث في المعرفة | stub | `py:kazsocial.modules.tools.adapters.knowledge_search:KnowledgeSearchTool` |
+| `tool.knowledge_search` | Knowledge search | البحث في المعرفة | wired | `py:kazsocial.modules.tools.adapters.knowledge_search:KnowledgeSearchTool` |
 | `tool.mcp.http` | MCP server over HTTP | خادم MCP عبر HTTP | stub | `py:kazsocial.modules.tools.adapters.mcp:McpHttpClient` |
 | `tool.mcp.sse` | MCP server over SSE (older) | خادم MCP عبر SSE (قديم) | stub | `py:kazsocial.modules.tools.adapters.mcp:McpSseClient` |
 | `tool.mcp.stdio` | Local MCP server | خادم MCP محلي | stub | `py:kazsocial.modules.tools.adapters.mcp:McpStdioClient` |
 | `tool.mcp_store.postgres` | MCP servers in Postgres | خوادم MCP في Postgres | stub | `py:kazsocial.modules.tools.adapters.mcp_store:PostgresMcpServerStore` |
-| `tool.memory_recall` | Audience memory recall | استرجاع ذاكرة الجمهور | stub | `py:kazsocial.modules.tools.adapters.memory_recall:MemoryRecallTool` |
+| `tool.memory_recall` | Audience memory recall | استرجاع ذاكرة الجمهور | wired | `py:kazsocial.modules.tools.adapters.memory_recall:MemoryRecallTool` |
 | `tool.person` | Look up a person | البحث عن شخص | stub | `py:kazsocial.modules.tools.adapters.shared:LookupPersonTool` |
-| `tool.read` | Read a conversation | قراءة محادثة | stub | `py:kazsocial.modules.tools.adapters.shared:ReadConversationTool` |
+| `tool.read` | Read a conversation | قراءة محادثة | wired | `py:kazsocial.modules.tools.adapters.shared:ReadConversationTool` |
 | `tool.read_url.browser` | Read a web page in a browser | قراءة صفحة ويب في متصفح | stub | `py:kazsocial.modules.tools.adapters.read_url:BrowserUrlReader` |
 | `tool.read_url.firecrawl` | Read a web page with Firecrawl | قراءة صفحة ويب عبر Firecrawl | stub | `py:kazsocial.modules.tools.adapters.read_url:FirecrawlUrlReader` |
 | `tool.read_url.pinned` | Read a web page | قراءة صفحة ويب | stub | `py:kazsocial.modules.tools.adapters.read_url:PinnedUrlReader` |
