@@ -24,7 +24,11 @@ from kazsocial.modules.governor.ports import (
 )
 
 #: Actions that add no words, which no posting cap counts.
-_UNCOUNTED = REMOVAL_ONLY_ACTIONS | {"conversations.react", "conversations.follow"}
+#: A deletion is not a removal-only action: the stop switch still holds it, and
+#: it still needs its own approval. It only stays out of the posting caps.
+_UNCOUNTED = REMOVAL_ONLY_ACTIONS | {
+    "conversations.delete", "conversations.react", "conversations.follow",
+}
 
 
 def send_kind(registries: object, action: str, interaction_id: object) -> str | None:

@@ -36,6 +36,11 @@ MESSAGES: dict[str, B] = {
         "and what its people wrote is erased.",
         "سحب مالك الحساب موافقته على المنصة. فُصل الحساب ويُمحى ما كتبه أصحابه.",
     ),
+    "error.not_recorded": B(
+        "What the platform answered could not be kept, so this is not finished. "
+        "It will be checked, not sent again.",
+        "تعذّر حفظ ما أجابته المنصة، فلم يكتمل هذا. سيُتحقَّق منه دون إرساله مجددًا.",
+    ),
     "error.poll_interval": B(
         "The network module's polling interval is not a valid number of seconds.",
         "فترة الاستعلام في وحدة الشبكة ليست عدد ثوان صالحا.",

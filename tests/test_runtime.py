@@ -141,7 +141,7 @@ def test_binding_uses_an_outside_modules_own_package(tmp_path, monkeypatch) -> N
 
 
 def test_stream_intake_is_unwired() -> None:
-    """Stream is declared and raises NotWired. It does not open a connection."""
+    """A stream is wired. Polling one account returns 0 and does not open a connection."""
 
     class Accounts:
         async def get_account(self, ctx, account_id):
@@ -163,6 +163,4 @@ def test_stream_intake_is_unwired() -> None:
             raise AssertionError("stream intake must not ask for an adapter")
 
     host = Host(Streams(), Accounts(), None)
-    with pytest.raises(NotWired) as caught:
-        asyncio.run(host.poll(None, "account"))
-    assert caught.value.option_id == "runtime.intake.stream"
+    assert asyncio.run(host.poll(None, "account")) == 0

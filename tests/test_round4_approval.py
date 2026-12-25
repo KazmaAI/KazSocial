@@ -599,12 +599,14 @@ def test_a_switched_off_platform_does_not_hold_the_others(ready) -> None:
         assert [item.outcome for item in delivered] == [Outcome.DONE]
         assert telegram.cards == [] and len(teams_app.cards) == 1
 
-        # Nothing open: the same refusal as before, so the run waits.
+        # Nothing open: the web queue holds the request, the same one, and no
+        # card leaves. Sending cards refuses, so the run waits.
         await switch("channel.teams", False)
-        for call in (open_it, send_it):
-            with pytest.raises(PolicyRefused) as refused:
-                await call()
-            assert refused.value.policy_id == "channels.desk"
+        assert await open_it() == case.request
+        with pytest.raises(PolicyRefused) as refused:
+            await send_it()
+        assert refused.value.policy_id == "channels.desk"
+        assert telegram.cards == [] and len(teams_app.cards) == 1
 
         # Only the open desk has nobody to ask: not said as asked.
         await switch("channel.teams", True)

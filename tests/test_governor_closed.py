@@ -486,6 +486,15 @@ def test_a_stop_switch_that_is_on_is_not_a_read_error() -> None:
     governor = _governor(switches=_Switches(switch=object()))
     decision = _run(governor.check_stop_all(_ctx(), _proposed(uuid4())))
     assert decision is not None and decision.reason.en == "The stop-all switch is on."
+    # A deletion is not exempt: the same switch stops it, and it still asks.
+    deleted = _proposed(uuid4(), action="conversations.delete")
+    stopped = _run(governor.check_stop_all(_ctx(), deleted))
+    assert stopped is not None and stopped.step is CheckStep.STOP_ALL
+    asked = _run(_governor(
+        registries=_Reg(public=("conversations.delete",)),
+    ).check_approval(_ctx(), deleted, requires_approval=True))
+    assert asked is not None and asked.outcome is Outcome.ASK
+    assert asked.reason.en and asked.reason.ar
 
 
 def test_an_unreadable_list_refuses_instead_of_allowing() -> None:

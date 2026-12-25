@@ -37,6 +37,7 @@ from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.ids import WorkspaceId, new_id
 from kazsocial.kernel.permit import Permit
 from kazsocial.modules.conversations.ports import (
+    SEND_PRIVATE,
     ConnectField,
     ConnectForm,
     AccountStatus,
@@ -72,7 +73,7 @@ from .floors import verdicts
 from .inbound import reports
 
 _NETWORK = "whatsapp.network"
-_SEND = "conversations.send_private"
+_SEND = SEND_PRIVATE
 HOST = "https://graph.facebook.com/v27.0"
 #: messages/text-messages: the body's maximum. Counted in UTF-16 units, the stricter way.
 MAX_TEXT = 4096

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from kazsocial.kernel.i18n import Bilingual as B
 from kazsocial.kernel.registry import Declaration
-from kazsocial.modules.conversations.ports import PRIVATE_OPT_OUT_WORDS
+from kazsocial.modules.conversations.ports import PRIVATE_OPT_OUT_WORDS, REPLY, SEND_PRIVATE
 
 INTERACTION_KINDS = (
     Declaration("conversations.mention", B("A mention of the account", "إشارة إلى الحساب")),
@@ -22,8 +22,8 @@ INTERACTION_KINDS = (
 
 ACTION_KINDS = (
     Declaration("conversations.publish", B("Publish something new", "نشر محتوى جديد")),
-    Declaration("conversations.reply", B("Reply in public", "الرد علنًا")),
-    Declaration("conversations.send_private", B("Send a private message", "إرسال رسالة خاصة")),
+    Declaration(REPLY, B("Reply in public", "الرد علنًا")),
+    Declaration(SEND_PRIVATE, B("Send a private message", "إرسال رسالة خاصة")),
     Declaration("conversations.delete", B("Delete something the account published",
                                           "حذف محتوى نشره الحساب")),
     Declaration("conversations.react", B("React, such as a like", "تفاعل، مثل الإعجاب")),
@@ -35,7 +35,7 @@ ACTION_KINDS = (
 #: The profiles installer copies this list. Governor does not keep its own.
 PUBLIC_ACTIONS = (
     Declaration("conversations.publish", B("Publish something new", "نشر محتوى جديد")),
-    Declaration("conversations.reply", B("Reply in public", "الرد علنًا")),
+    Declaration(REPLY, B("Reply in public", "الرد علنًا")),
     Declaration("conversations.delete", B("Delete something the account published",
                                           "حذف محتوى نشره الحساب")),
     Declaration("conversations.react", B("React, such as a like", "تفاعل، مثل الإعجاب")),
@@ -45,7 +45,7 @@ PUBLIC_ACTIONS = (
 
 #: Acts inside the organisation only, such as a private message.
 PRIVATE_ACTIONS = (
-    Declaration("conversations.send_private", B("Send a private message", "إرسال رسالة خاصة")),
+    Declaration(SEND_PRIVATE, B("Send a private message", "إرسال رسالة خاصة")),
 )
 
 

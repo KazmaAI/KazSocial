@@ -66,10 +66,19 @@ def test_wiring_refuses_a_mismatched_or_missing_adapter() -> None:
 
 
 def test_wiring_works_for_every_platform_adapter_option() -> None:
+    """A class anchor is an adapter. A method anchor is not one, and is not asked."""
+    checked = 0
     for opt in BY_ID.values():
-        if opt.anchor.startswith("py:kazsocial.adapters.") or (
-                opt.anchor.startswith("py:kazsocial.modules.") and ".adapters." in opt.anchor):
-            assert adapter_class(opt.id, options=BY_ID).option_id == opt.id
+        anchor = opt.anchor
+        if not (anchor.startswith("py:kazsocial.adapters.") or (
+                anchor.startswith("py:kazsocial.modules.") and ".adapters." in anchor)):
+            continue
+        name = anchor.partition(":")[2].rsplit(":", 1)[-1]
+        if "." in name:
+            continue
+        assert adapter_class(opt.id, options=BY_ID).option_id == opt.id
+        checked += 1
+    assert checked > 0
 
 
 def test_entry_point_discovery_loads_nothing() -> None:

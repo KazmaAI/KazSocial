@@ -391,13 +391,14 @@ def test_the_contact_email_is_an_input_the_organisation_supplies(starter) -> Non
 
 def test_the_python_deletion_handler_raises_until_wired(starter) -> None:
     from kazsocial.kernel.sql import module_sql
-    from kazsocial.testing.network import _DELETION_TRIGGER
+    from kazsocial.testing.network import _KEEP_COPY
 
     handler = starter.kinds.on_network_deletion
     with pytest.raises(NotWired) as caught:
         asyncio.run(handler(None, "n", "a", "e", "deleted", "now"))
     assert caught.value.option_id == f"{NAME}.deletion"
-    assert _DELETION_TRIGGER.search(module_sql(starter.module.path))
+    # The starter clears text by kazsocial_keep_copy, not by its own trigger.
+    assert _KEEP_COPY.search(module_sql(starter.module.path))
     assert _check(starter) == []
 
     _guides_say("journal", "`NotWired`", "`options_on`", "SQL")

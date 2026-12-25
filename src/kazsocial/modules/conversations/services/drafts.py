@@ -16,7 +16,7 @@ from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import NotWired, PolicyRefused, not_wired
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.modules.conversations.adapters.store_sql import _draft, _publication, _version
-from kazsocial.modules.conversations.kinds import require_stored_action
+from kazsocial.modules.conversations.kinds import SEND_PRIVATE, require_stored_action
 from kazsocial.modules.conversations.ports import (
     ConnectedAccountId,
     ConversationStorePort,
@@ -35,7 +35,7 @@ _MOST_PER_PAGE = 200
 _EDITABLE = (DraftState.DRAFTING, DraftState.SUBMITTED, DraftState.APPROVED, DraftState.REJECTED)
 #: Whether the draft ``d`` holds words of a private conversation.
 _PRIVATE = (
-    "(d.action = 'conversations.send_private' or exists (select 1 from conv_interactions i "
+    "(d.action = '" + SEND_PRIVATE + "' or exists (select 1 from conv_interactions i "
     "where i.tenant_id = d.tenant_id and i.id = d.in_reply_to_id and i.visibility = 'private') "
     "or exists (select 1 from conv_threads t where t.tenant_id = d.tenant_id "
     "and t.id = d.conversation_id and t.visibility = 'private'))"
@@ -217,7 +217,7 @@ class DraftService:
 
         async def work(session):
             member = access.member_of(ctx, "draft.create")
-            private = draft.action == "conversations.send_private"
+            private = draft.action == SEND_PRIVATE
             for table, ref in (("conv_interactions", draft.in_reply_to),
                                ("conv_threads", draft.conversation_id)):
                 if ref is None:

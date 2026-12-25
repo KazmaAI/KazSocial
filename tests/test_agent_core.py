@@ -951,7 +951,10 @@ def test_a_tool_argument_that_is_a_secret_is_masked_before_it_is_stored() -> Non
             ToolDecision.ALLOW,
             ToolResult(call_id=ToolCallId(new_id()), ok=True, content=_OUTSIDE),
         )
-        blob = json.dumps([list(params) if isinstance(params, tuple) else params for _sql, params in bag.sql])
+        blob = json.dumps(
+            [list(params) if isinstance(params, tuple) else params for _sql, params in bag.sql],
+            default=str,
+        )
         assert "sk-harbour-secret" not in blob
         assert _OUTSIDE not in blob
         assert "hours" in blob

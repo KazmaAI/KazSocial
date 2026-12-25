@@ -13,6 +13,7 @@ from dataclasses import replace
 
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.ids import new_id
+from kazsocial.modules.conversations.kinds import REPLY, SEND_PRIVATE
 from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 from kazsocial.modules.governor.ports import ApprovalMode, ApprovalPolicy, ApprovalPolicyId
 
@@ -31,10 +32,10 @@ async def ask_first(ctx: Context, policies, flows, account) -> None:
     public = str(account.network) == "x.network"
     # One flow for each kind of message, so a mention is never answered in private.
     private = (
-        "Private messages of", "flows.send_private", "conversations.send_private",
+        "Private messages of", "flows.send_private", SEND_PRIVATE,
         ("conversations.private_message",) if public else ("",))
     mentions = (
-        "Mentions of", "flows.answer", "conversations.reply",
+        "Mentions of", "flows.answer", REPLY,
         ("conversations.mention", "conversations.public_reply", "conversations.summon"))
     there = {
         (flow.action_id, flow.interaction_kind) for flow in await flows.flows(ctx)

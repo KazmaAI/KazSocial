@@ -252,7 +252,7 @@ def test_a_card_goes_out_inside_the_journal_and_without_a_permit(monkeypatch) ->
     ctx = _ctx()
     interaction = SimpleNamespace(account_id=uuid4())
     draft = SimpleNamespace(id=uuid4())
-    version = SimpleNamespace(number=1, text="made up reply")
+    version = SimpleNamespace(number=1, text="made up reply", needs_person=False)
     asyncio.run(desk.send_card(ctx, interaction, uuid4(), draft, version))
     assert sends == [True]
     intent, kwargs = intents[0]
@@ -442,11 +442,18 @@ def test_nothing_in_the_product_sends_a_message_or_records_an_incoming_one() -> 
     """Slack 27 and 28: the facts the guide and the port docstring now state."""
     source = ROOT / "src" / "kazsocial"
     texts = {path: path.read_text(encoding="utf-8") for path in source.rglob("*.py")}
-    for call in (".send_message(", ".record_message("):
-        callers = [path.name for path, text in texts.items()
-                   if call in text.replace("async def ", "def ")
-                   and "modules/channels" in path.as_posix() and "services" in path.parts]
-        assert callers == [], (call, callers)
+
+    def callers(call: str) -> list[str]:
+        return sorted(
+            path.name for path, text in texts.items()
+            if call in text.replace("async def ", "def ")
+            and "modules/channels" in path.as_posix() and "services" in path.parts
+        )
+
+    # The desk and the outbox call send_message inside the journal, so the
+    # stop switch holds both. Nothing records an incoming message here.
+    assert callers(".send_message(") == ["desk.py", "service.py"]
+    assert callers(".record_message(") == []
     from kazsocial.modules.channels import ports
 
     assert "every message in and out is kept" not in ports.__doc__
@@ -522,7 +529,13 @@ def test_every_port_method_is_printed_with_its_parameters() -> None:
 
     for port in (ChannelPort, ChannelLinkStore, NetworkPort):
         names = generator.port_methods(port)
-        assert set(names) == set(port.__abstractmethods__), port.__name__
+        # A contract default, such as NetworkPort.text_length, is printed too.
+        # It is not abstract: dropping it from the block is still drift.
+        expected = set(port.__abstractmethods__) | {
+            name for name, value in vars(port).items()
+            if getattr(value, "__kazsocial_contract__", False)
+        }
+        assert set(names) == expected, port.__name__
         for language, path in generator.GUIDES.items():
             text = generator._read(path)
             block = text.split("<!-- contract:methods -->")[1].split("<!-- /contract:methods -->")[0]

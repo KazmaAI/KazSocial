@@ -75,6 +75,12 @@ def test_a_table_without_a_primary_key_is_refused_by_the_module_check() -> None:
 
 
 def test_every_module_table_can_be_erased_from() -> None:
+    """A table is judged where it is created. A later alter in another module is not a second table."""
     for module in find_builtin():
-        bodies = gates.effective_table_bodies(gates.module_sql(module.path))
+        sql = gates.module_sql(module.path)
+        created = set(gates.table_bodies(sql))
+        bodies = {
+            name: body for name, body in gates.effective_table_bodies(sql).items()
+            if name in created
+        }
         assert gates.primary_key_problems(bodies) == [], module.id

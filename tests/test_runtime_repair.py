@@ -811,6 +811,8 @@ async def _stale_delivery(ready: SimpleNamespace) -> None:
         id=new_id(), draft_id=world.draft.id, number=2, text="After the check.",
         language="en", written_at=world.now, by_agent=True,
     )
+    # The governor reads the agent's mark from the stored version.
+    await world.flows._conversations.add_version(world.ctx, again)
     await world.flows._send(
         world.ctx, world.interaction, world.draft, again, None,
         "flows.answer", "conversations.reply",
@@ -1242,7 +1244,7 @@ async def _card_once(ready: SimpleNamespace) -> None:
         account_id=account_id, id=InteractionId(new_id()), person_id=None,
     )
     draft = SimpleNamespace(id=draft_id)
-    version = SimpleNamespace(number=1, text=text)
+    version = SimpleNamespace(number=1, text=text, needs_person=False)
     config = {"database": ready.app}
     governor = Governor(
         PostgresCircuitStore(config), PostgresDecisionLog(config), PostgresKillSwitch(config),
@@ -1323,7 +1325,7 @@ async def _card_once(ready: SimpleNamespace) -> None:
     with pytest.raises(KillSwitchEngaged):
         await desk.open_card(
             ctx, interaction, SimpleNamespace(id=stopped),
-            SimpleNamespace(number=1, text="Do not send."), None,
+            SimpleNamespace(number=1, text="Do not send.", needs_person=False), None,
         )
     assert channel.sent == [text]
     stopped_requests = await ready.app.transaction(ctx, lambda session: session.fetch_value(
@@ -1664,7 +1666,7 @@ async def _account_policy(ready: SimpleNamespace) -> None:
         ),
         conversation=None, person=None,
         draft=SimpleNamespace(id=draft_a, action="conversations.reply"),
-        version=SimpleNamespace(number=1, text="Named policy must not apply."),
+        version=SimpleNamespace(number=1, text="Named policy must not apply.", needs_person=False),
         digest="digest", flow=flow, flow_action="flows.answer",
         semantics=SimpleNamespace(private=False, use=None, action="conversations.reply"),
         audience=person_a, approval_required=True, approval_policy_id=named,
@@ -1812,7 +1814,8 @@ async def _desk_recipients(ready: SimpleNamespace) -> None:
     )
     interaction = SimpleNamespace(account_id=account_id, id=InteractionId(new_id()), person_id=None)
     await desk.open_card(
-        ctx, interaction, SimpleNamespace(id=draft_id), SimpleNamespace(number=1, text=text), None,
+        ctx, interaction, SimpleNamespace(id=draft_id),
+        SimpleNamespace(number=1, text=text, needs_person=False), None,
     )
     assert channel.sent == [f"chat-reviewer:{text}"]
     leaked = await ready.app.transaction(ctx, lambda session: session.fetch_value(
@@ -6302,6 +6305,9 @@ class _GuideRegistry:
     def intake(self, network_id):
         del network_id
         return "polling"
+
+    def streaming_channels(self):
+        return ()
 
 
 class _OnlyTenant:
