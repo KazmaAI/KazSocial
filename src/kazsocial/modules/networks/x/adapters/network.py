@@ -75,7 +75,7 @@ _TOO_LONG = (
 _QUOTA_FULL = "No post is left in the ledger. لم تبقَ منشورات في السجل."
 _CANNOT = "It cannot be proved from our posts. لا يُثبَت من منشوراتنا."
 
-_DRAFT_SQL = "select text, reply_to from kazsocial_draft_of_effect(%s, %s, %s)"
+_DRAFT_SQL = "select text, reply_to from kazsocial_draft_of_effect(%s, %s, %s, %s)"
 _STORED_POSTS = (
     "select x_post_id from x_posts "
     "where tenant_id = %s and x_account_id = %s and deleted_on_x_at is null "
@@ -912,17 +912,30 @@ def _when_post(value: object) -> datetime | None:
     return found
 
 
+def _sent_version(key: str) -> int | None:
+    """The version in an effect key: action:target[:draft]:version[:eRevision]."""
+    parts = str(key or "").split(":")
+    if parts and parts[-1].startswith("e") and parts[-1][1:].isdigit():
+        parts = parts[:-1]
+    if not parts or not parts[-1].isdigit():
+        return None
+    return int(parts[-1])
+
+
 def _simulator(adapter) -> bool:
     return getattr(adapter.config.get("api"), "_sim", None) is not None
 
 
 async def _our_post(adapter, ctx, account, record) -> tuple[str, str] | None:
     database = adapter.config.get("database")
-    if database is None:
+    version = _sent_version(getattr(record, "idempotency_key", ""))
+    if database is None or version is None:
         return None
 
     async def work(session):
-        return await session.fetch_one(_DRAFT_SQL, (ctx.tenant_id, record.id, account.id))
+        return await session.fetch_one(
+            _DRAFT_SQL, (ctx.tenant_id, record.id, account.id, version),
+        )
 
     try:
         row = await database.transaction(ctx, work)
