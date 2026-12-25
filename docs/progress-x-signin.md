@@ -317,3 +317,29 @@ Routes (`api/`) pass to that service:
 `keys` is a mapping of text. It holds `external_id` and what the network asks;
 the service adds `verify_token`. `webhook_address` and `verify_word` are shown
 once: keep them out of logs.
+
+## Escalation rules: what is missing (25 Dec, not built)
+
+`escalation_rules` names one role or member and `respond_within_minutes`;
+`escalations` holds what was raised. Larger than a few hours, in this order:
+
+1. A migration for the chain: ordered steps (role or member, minutes before the
+   next), and on an escalation the step it is at and when that step is due.
+2. `save_escalation_rule` with a version and rights (`NotWired` today), as
+   `save_subject_policy` does, and its service and API.
+3. `EscalationService.evaluate`: the moderation checks of
+   `escalation_triggers` and subject rules mapped to `EscalationTrigger`.
+4. The flow loop raises the escalation and holds the reply when `hold_reply`.
+5. A job that moves an unacknowledged one to its next step, and
+   `overdue`.
+6. A notification to the people of the step, on each move.
+
+Today nothing raises an escalation by itself.
+
+## A group-chat and a video platform, from the guide (25 Dec)
+
+On paper against the guide, no module built. Not answered by the core:
+
+- A chat app that delivers ordinary channel messages only over a socket (as
+  Discord's gateway) cannot be a network: `stream` is declared only.
+- A comment's draft is not given the video or post it hangs under.

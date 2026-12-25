@@ -33,6 +33,7 @@ class TeamsChannel(Adapter, ChannelPort):
     """
 
     option_id = "channel.teams"
+    THREADS_UNDER_MESSAGES = True
 
     async def verify_webhook(self, headers: Mapping[str, str], body: bytes, secret: str) -> bool:
         del headers, body, secret

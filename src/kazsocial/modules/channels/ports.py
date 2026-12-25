@@ -742,6 +742,13 @@ class ChannelPort(Port):
     #: The words this app expects when a delivery was taken. None: an empty answer.
     WEBHOOK_ANSWER: ClassVar[DeliveryAnswer | None] = None
 
+    #: True for an app where a thread hangs under one message (Slack, Teams,
+    #: Discord). The desk then keeps one approval and its edits in one thread:
+    #: ``start_thread`` returns the thread under that message, the existing one
+    #: if there is one; ``thread_ref`` sends into it; and ``parse_webhook``
+    #: reports a message inside it with the parent chat as ``chat_id``.
+    THREADS_UNDER_MESSAGES: ClassVar[bool] = False
+
     @pure
     @tenantless
     @abstractmethod

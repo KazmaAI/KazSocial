@@ -21,7 +21,7 @@ calling it raises `NotWired`.
 | models | 107 | 27 | 80 |
 | tools | 43 | 4 | 39 |
 | moderation | 93 | 23 | 70 |
-| channels | 104 | 23 | 81 |
+| channels | 104 | 24 | 80 |
 | notifications | 31 | 10 | 21 |
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 23 | 582 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2846** | **699** | **2147** |
+| **all** | **2846** | **700** | **2146** |
 
 ## core
 
@@ -1104,7 +1104,7 @@ calling it raises `NotWired`.
 | `channel.table.notification_preferences` | Table: notification preferences | جدول: تفضيلات الإشعارات | stub | `table:notification_preferences` |
 | `channel.teams` | Microsoft Teams | مايكروسوفت تيمز | stub | `py:kazsocial.modules.channels.teams.adapters.teams:TeamsChannel` |
 | `channel.telegram` | Telegram | تيليجرام | wired | `py:kazsocial.modules.channels.telegram.adapters.telegram:TelegramChannel` |
-| `channel.threads` | Replies in threads | الردود داخل السلاسل | stub | `py:kazsocial.modules.channels.services.service:ChannelService.reply_in_thread` |
+| `channel.threads` | Replies in threads | الردود داخل السلاسل | wired | `py:kazsocial.modules.channels.services.service:ChannelService.reply_in_thread` |
 | `channel.threema` | Threema Work | ثريما للأعمال | stub | `py:kazsocial.modules.channels.adapters.threema:ThreemaChannel` |
 | `channel.viber` | Viber | فايبر | stub | `py:kazsocial.modules.channels.adapters.viber:ViberChannel` |
 | `channel.voice.speech_to_text` | Voice notes to text | تحويل الرسائل الصوتية إلى نص | stub | `py:kazsocial.modules.channels.services.service:ChannelService.transcribe_voice` |
