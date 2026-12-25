@@ -138,7 +138,8 @@ class PostgresNotificationStore(Adapter, NotificationStore):
                 "title_en, title_ar, body_en, body_ar, status, urgency, locale, link, data, "
                 "digest, dedupe_key, approval_request_id) values (%s, %s, %s, %s, %s, %s, %s, "
                 "%s, %s, %s, %s, %s, %s, %s, %s, %s, "
-                "kazsocial_existing_request(%s, cast(%s as uuid))) on conflict (tenant_id, member_id, dedupe_key) do nothing",
+                "kazsocial_existing_request(%s, cast(%s as uuid))) "
+                "on conflict (tenant_id, member_id, dedupe_key) do nothing",
                 (notification.id, ctx.tenant_id, notification.rule_id, notification.member_id,
                  message.event_type, titles["en"], titles["ar"], bodies["en"], bodies["ar"],
                  str(notification.state), str(message.urgency), str(message.locale),
