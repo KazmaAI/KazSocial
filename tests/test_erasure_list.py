@@ -8,6 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from kazsocial.kernel import gates
+from kazsocial.kernel.loader import find_builtin
 
 DEPLOY = Path(__file__).resolve().parent.parent / "deploy" / "backup"
 
@@ -71,3 +72,9 @@ def test_a_table_without_a_primary_key_is_refused_by_the_module_check() -> None:
     found = gates.primary_key_problems(gates.table_bodies(sql))
     assert found == ["made_up: no primary key, so a restore cannot erase from it"]
     assert gates.primary_key_problems({"made_up": "id uuid primary key"}) == []
+
+
+def test_every_module_table_can_be_erased_from() -> None:
+    for module in find_builtin():
+        bodies = gates.effective_table_bodies(gates.module_sql(module.path))
+        assert gates.primary_key_problems(bodies) == [], module.id
