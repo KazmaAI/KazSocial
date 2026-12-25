@@ -47,6 +47,7 @@ from kazsocial.modules.networks.x.services.mentions import XMentionService
 from kazsocial.modules.networks.x.services.messages import XDirectMessageService
 from kazsocial.modules.profiles.services.profiles import apply_profile, load_registered
 from kazsocial.modules.storage.adapters.postgres import PostgresDatabase
+from conftest import CheckedDrafts
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
 
 _CONTAINER = f"kazsocial-pg18-path-{uuid4().hex[:10]}"
@@ -263,7 +264,7 @@ async def _walk(ready, ctx, base_url: str, seen: list[bytes]) -> None:
     ollama = OllamaProvider({
         "base_url": base_url, "model": "local", "http": PinnedHttpClient(),
     })
-    drafting = DraftingService(None, ollama)  # type: ignore[arg-type]
+    drafting = CheckedDrafts(DraftingService(None, ollama))  # type: ignore[arg-type]
     rules = _Rules()
     governor = Governor(
         circuits, decisions, switches, rules, None, store, network, rules,  # type: ignore[arg-type]

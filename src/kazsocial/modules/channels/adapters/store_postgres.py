@@ -747,10 +747,10 @@ class PostgresChannelOutbox(Adapter, ChannelOutbox):
         await self._run(
             ctx,
             "insert into channel_outbox (id, tenant_id, connection_id, external_chat_id, "
-            "payload, idempotency_key, member_id) values (%s, %s, %s, %s, %s, %s, %s) "
-            "on conflict do nothing",
+            "payload, idempotency_key, member_id, approval_request_id) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s) on conflict do nothing",
             (item.id, ctx.tenant_id, item.connection_id, item.chat_id, _payload(item),
-             f"outbox:{item.id}", item.member_id),
+             f"outbox:{item.id}", item.member_id, item.approval_request_id),
         )
         return item.id
 
@@ -789,9 +789,19 @@ class PostgresChannelOutbox(Adapter, ChannelOutbox):
             (effect_id, ctx.tenant_id, item_id),
         )
 
+    async def _settle(self, ctx: Context, item_id: OutboxId, sql: str, values: tuple) -> None:
+        """One change that ends a send, with the draft of its words locked first."""
+
+        async def work(session):
+            await session.execute(
+                "select kazsocial_lock_send_source(%s, %s)", (ctx.tenant_id, item_id))
+            await session.execute(sql, values)
+
+        await self._db().transaction(ctx, work)
+
     async def mark_sent(self, ctx: Context, item_id: OutboxId, external_id: str) -> None:
-        await self._run(
-            ctx,
+        await self._settle(
+            ctx, item_id,
             "update channel_outbox set status = 'sent', external_id = %s, sent_at = now(), "
             "payload = '{}', claimed_until = null where tenant_id = %s and id = %s "
             "and status in ('sending', 'unknown')",
@@ -803,8 +813,8 @@ class PostgresChannelOutbox(Adapter, ChannelOutbox):
     ) -> None:
         """With *retry_at* the send waits and keeps its words; without, it has ended."""
         end = "status = 'failed', payload = '{}'" if retry_at is None else "status = 'pending'"
-        await self._run(
-            ctx,
+        await self._settle(
+            ctx, item_id,
             f"update channel_outbox set {end}, detail = %s, claimed_until = null, "
             "next_attempt_at = coalesce(%s, next_attempt_at) where tenant_id = %s and id = %s "
             "and status in ('sending', 'unknown')",
@@ -812,8 +822,8 @@ class PostgresChannelOutbox(Adapter, ChannelOutbox):
         )
 
     async def mark_unknown(self, ctx: Context, item_id: OutboxId, detail: str) -> None:
-        await self._run(
-            ctx,
+        await self._settle(
+            ctx, item_id,
             "update channel_outbox set status = 'unknown', detail = %s, payload = '{}', "
             "claimed_until = null where tenant_id = %s and id = %s and status = 'sending'",
             (detail, ctx.tenant_id, item_id),
@@ -912,7 +922,8 @@ def _item(row) -> OutboxItem:
     return OutboxItem(
         id=row["id"], connection_id=row["connection_id"],
         chat_id=str(row["external_chat_id"]), state=state, created_at=row["created_at"],
-        message=message, card=card, member_id=row["member_id"], attempts=int(row["attempts"]),
+        message=message, card=card, member_id=row["member_id"],
+        approval_request_id=row.get("approval_request_id"), attempts=int(row["attempts"]),
         next_attempt_at=row["next_attempt_at"], external_id=row["external_id"],
         effect_id=row["effect_id"], detail=str(row["detail"] or ""),
     )

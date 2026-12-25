@@ -32,7 +32,6 @@ from kazsocial.modules.tenancy.ports import (
     Scope,
     ScopeKind,
 )
-from kazsocial.modules.tenancy.services.permissions import PERMISSIONS
 
 _EVERYWHERE = Scope(ScopeKind.TENANT)
 
@@ -70,8 +69,7 @@ class AuthzService:
     async def effective_permissions(self, ctx: Context, principal: Principal, scope: Scope) -> frozenset[str]:
         """Every permission a principal holds at a scope, for drawing pages and filling ``Context``."""
         await self._may_see(ctx, principal)
-        return await self.roles.permissions_of(
-            ctx, principal, tuple(PERMISSIONS), scope)
+        return await self.roles.permissions_of(ctx, principal, None, scope)
 
     async def _may_see(self, ctx: Context, principal: Principal) -> None:
         me = _me(ctx, "role.view")

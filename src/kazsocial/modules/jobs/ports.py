@@ -70,6 +70,11 @@ class FairnessPolicy:
     default_weight: int = 1
 
 
+#: How long one job may run. Not a request's time limit, which stays under the
+#: stale mark of a delivery.
+JOB_TIME_LIMIT_S = 300.0
+
+
 @dataclass(frozen=True, slots=True)
 class JobSpec:
     kind: str
@@ -81,7 +86,7 @@ class JobSpec:
     #: The same key enqueued twice in one tenant makes one job.
     idempotency_key: str | None = None
     retry: RetryPolicy = field(default_factory=RetryPolicy)
-    timeout_s: float = 300.0
+    timeout_s: float = JOB_TIME_LIMIT_S
     workspace_id: WorkspaceId | None = None
 
 

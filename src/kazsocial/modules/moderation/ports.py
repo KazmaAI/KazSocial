@@ -152,6 +152,8 @@ class ModerationInput:
     context: str = ""
     #: What is judged, as ``<subject type>:<uuid>``. Empty: the verdict is not kept.
     subject_ref: str = ""
+    #: The agent wrote the words. Not known counts as the agent.
+    by_agent: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,7 +249,8 @@ class PiiFinding:
 @dataclass(frozen=True, slots=True)
 class LinkVerdict:
     url: str
-    safe: bool
+    #: True: passes. False: refused. None: not known, a person decides.
+    safe: bool | None
     categories: tuple[str, ...] = ()
     provider: str = ""
 
@@ -273,6 +276,30 @@ class AccountSignals:
     description: str = ""
     recent_posts_per_day: float | None = None
     extra: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class BotSignals:
+    """What the database counts about one sender over a period. Nothing of it is stored."""
+
+    #: The platform labelled the sender as automated.
+    labelled: bool = False
+    #: The sender is one of the organisation's own connected accounts.
+    own_account: bool = False
+    #: The most messages of the sender that say the same.
+    equal_messages: int = 0
+    #: Answers that came within a second of what we published.
+    fast_answers: int = 0
+    #: What we published to the sender.
+    turns: int = 0
+
+    def as_extra(self) -> dict[str, int]:
+        """The counts as they travel in ``AccountSignals.extra``."""
+        return {
+            "labelled": int(self.labelled), "own_account": int(self.own_account),
+            "equal_messages": self.equal_messages, "fast_answers": self.fast_answers,
+            "turns": self.turns,
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -320,11 +347,20 @@ class PiiDetectorPort(Port):
 
 
 class LinkSafetyPort(Port):
-    """Checking links against malware and phishing lists."""
+    """Checking links against the organisation's sites and malware and phishing lists."""
 
     @abstractmethod
-    async def check_links(self, ctx: Context, urls: tuple[str, ...]) -> tuple[LinkVerdict, ...]:
-        """A verdict per URL, in order."""
+    async def check_links(
+        self, ctx: Context, urls: tuple[str, ...], *, by_agent: bool = True,
+    ) -> tuple[LinkVerdict, ...]:
+        """A verdict per URL, in order. *by_agent*: the agent wrote the text."""
+
+
+class LinkDocuments(Protocol):
+    """The organisation's public documents, asked whether they name an address."""
+
+    async def holds_address(self, ctx: Context, address: str) -> bool:
+        """Whether a live public document or approved answer names exactly *address*."""
 
 
 class InjectionDetectorPort(Port):
@@ -344,7 +380,7 @@ class BotDetectorPort(Port):
 
 
 class ModerationStorePort(Port):
-    """Policies, verdicts and blocklists.
+    """Policies, verdicts, blocklists and the counts for the bot check.
 
     Tables: ``moderation_policies``, ``moderation_results``, ``blocklists``, ``blocklist_entries``.
     """
@@ -386,6 +422,12 @@ class ModerationStorePort(Port):
     @abstractmethod
     async def remove_entries(self, ctx: Context, list_id: BlocklistId, values: tuple[str, ...]) -> int:
         """Remove entries; the count removed."""
+
+    @abstractmethod
+    async def bot_signals(
+        self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str
+    ) -> BotSignals:
+        """What the last day counts about one sender to one account."""
 
     @abstractmethod
     async def match_blocklists(

@@ -423,7 +423,8 @@ class PostgresOrgStore(Adapter, OrgStore):
         return _workspace(rows[0])
 
     async def list_workspaces(
-        self, ctx: Context, page: PageRequest, *, org_unit_id: OrgUnitId | None = None, archived: bool = False
+        self, ctx: Context, page: PageRequest, *, org_unit_id: OrgUnitId | None = None,
+        archived: bool = False, viewer: MemberId | None = None,
     ) -> PageOf[Workspace]:
         after = _cursor(page)
         rows = await read(
@@ -431,9 +432,11 @@ class PostgresOrgStore(Adapter, OrgStore):
             "select id, name_en, name_ar, org_unit_id, status from workspaces "
             "where tenant_id = %s and (%s or status <> 'archived') "
             "and (cast(%s as uuid) is null or org_unit_id = cast(%s as uuid)) "
-            "and (cast(%s as uuid) is null or id > cast(%s as uuid)) order by id limit %s",
+            "and (cast(%s as uuid) is null or id > cast(%s as uuid)) "
+            "and (cast(%s as uuid) is null or kazsocial_member_may("
+            "tenant_id, cast(%s as uuid), 'workspace.view', id)) order by id limit %s",
             (
-                ctx.tenant_id, archived, org_unit_id, org_unit_id, after, after,
+                ctx.tenant_id, archived, org_unit_id, org_unit_id, after, after, viewer, viewer,
                 _limit(page) + 1,
             ),
         )

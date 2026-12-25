@@ -227,6 +227,23 @@ def _account(row: dict) -> ConnectedAccount:
     )
 
 
+async def accounts(adapter, ctx, workspace_id, network, viewer) -> tuple[ConnectedAccount, ...]:
+    async def work(session):
+        return await session.fetch_all(
+            "select * from conv_accounts where tenant_id = %s "
+            "and (cast(%s as uuid) is null or workspace_id = cast(%s as uuid)) "
+            "and (cast(%s as text) is null or network = %s) "
+            "and (cast(%s as uuid) is null or kazsocial_member_may("
+            "tenant_id, cast(%s as uuid), 'network_account.view', workspace_id)) "
+            "order by connected_at, id",
+            (ctx.tenant_id, workspace_id, workspace_id,
+             None if network is None else str(network), None if network is None else str(network),
+             viewer, viewer),
+        )
+
+    return tuple(_account(row) for row in await adapter._database().transaction(ctx, work))
+
+
 def _person(row: dict) -> NetworkPerson:
     tags = row["tags"] or ()
     return NetworkPerson(
@@ -301,6 +318,8 @@ def _version(row: dict) -> DraftVersion:
         extras=extras,
         note=str(row["note"] or ""),
         source_revision=row["source_revision"],
+        needs_person=bool(row["needs_person"]),
+        person_reason=str(row["person_reason"] or ""),
     )
 
 
@@ -1226,12 +1245,13 @@ async def create_draft(adapter, ctx, draft: Draft, first: DraftVersion) -> Draft
 async def _insert_version(session, ctx, version: DraftVersion) -> None:
     await session.execute(
         "insert into conv_draft_versions (id, tenant_id, draft_id, number, text, language, "
-        "written_at, written_by, by_agent, extras, note, source_revision) "
-        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s)",
+        "written_at, written_by, by_agent, extras, note, source_revision, needs_person, person_reason) "
+        "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s, %s)",
         (
             version.id, ctx.tenant_id, version.draft_id, version.number, version.text,
             version.language, version.written_at, version.written_by, version.by_agent,
             json.dumps(dict(version.extras)), version.note, version.source_revision,
+            version.needs_person, version.person_reason,
         ),
     )
 

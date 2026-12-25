@@ -164,7 +164,7 @@ from kazsocial.modules.security.adapters.http import PinnedPageReader, open_loca
 from kazsocial.modules.storage.adapters.objects.scanners import ClamAvScanner
 from kazsocial.modules.moderation.adapters.bots import HeuristicBotDetector
 from kazsocial.modules.moderation.adapters.injection import HeuristicInjectionDetector
-from kazsocial.modules.moderation.adapters.links import UrlhausLinks
+from kazsocial.modules.moderation.adapters.links import BuiltInLinks, GoogleWebRiskLinks
 from kazsocial.modules.moderation.adapters.pii import PatternPiiDetector
 from kazsocial.modules.moderation.services.blocklists import BlocklistService
 from kazsocial.modules.moderation.services.incoming import TriageService
@@ -367,6 +367,7 @@ class _MemoryConsent:
 
 def _agent_runtime(
     needs, models, store, effects, subjects, moderation, behaviour, knowledge, privacy,
+    governor, approvals,
 ) -> AgentRuntime:
     """The checked turn over the composed parts. A part not given makes a draft need a person.
 
@@ -388,6 +389,7 @@ def _agent_runtime(
     }
     registry = ToolRegistry(
         PostgresToolPolicyStore(config), records, tools, None, effects=effects,
+        governor=governor, approvals=approvals,
     )
     return AgentRuntime(
         records, models, registry,
@@ -1194,7 +1196,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     moderation = (
         needs.moderation if needs.moderation is not None else PostgresModerationStore(config)
     )
-    checks = _moderation(moderation, models)
+    checks = _moderation(moderation, models, needs, http, secrets)
     governor = Governor(
         PostgresCircuitStore(config), PostgresDecisionLog(config), switches,
         policies, None, store, None, moderation, needs.registries,
@@ -1254,9 +1256,12 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     privacy = _privacy_parts(needs, store, flow_store)
     if not privacy:
         off["consent and requests"] = "no master key file is given"
+    approvals = ApprovalService(
+        PostgresApprovalStore(config), PostgresRoleStore(config), None, {},
+        database=needs.database, drafts=store, revise=directory._revise, limit=directory._limit)
     agent = _build_part(off, "agent", lambda: _agent_runtime(
         needs, models, store, effects, policies, checks["outgoing"], behaviour, knowledge,
-        privacy,
+        privacy, governor, approvals,
     ))
     if agent is not None:
         drafting.use(agent)
@@ -1304,9 +1309,6 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         pool_limit=getattr(needs.database, "pool_limit", None),
     )
     holder.append(worker)
-    approvals = ApprovalService(
-        PostgresApprovalStore(config), PostgresRoleStore(config), None, {},
-        database=needs.database, drafts=store, revise=directory._revise, limit=directory._limit)
     inbox = {
         "items": InboxService(store, needs.database, flow.reply_now, needs.registries),
         "threads": ThreadService(store, needs.database, needs.registries),
@@ -1405,14 +1407,22 @@ class _OrganisationModels:
         return await (await self._gateway(ctx)).rerank(ctx, *args, **kwargs)
 
 
-def _moderation(store, models) -> dict[str, object]:
-    """The content checks over one store. The link and bot checks are stubs, so they ask a person."""
+def _moderation(store, models, needs, http, secrets) -> dict[str, object]:
+    """The content checks over one store."""
+    settings = OrganisationSettings(
+        {"database": needs.database, "modules": needs.modules, "module_id": "moderation"},
+        registries=needs.registries,
+    )
+    links = BuiltInLinks({
+        "store": store, "documents": PostgresKnowledgeStore({"database": needs.database}),
+        "outside": GoogleWebRiskLinks({"http": http, "secrets": secrets, "settings": settings}),
+    })
     model = ModelClassifier({"models": models})
     rules = ModerationPolicyService(store)
     return {
         "model": model,
         "policies": rules,
-        "outgoing": DraftModeration((model,), PatternPiiDetector({}), UrlhausLinks({}), store, rules),
+        "outgoing": DraftModeration((model,), PatternPiiDetector({}), links, store, rules),
         "incoming": TriageService(
             (model,), (HeuristicInjectionDetector({}),), HeuristicBotDetector({}), store, rules,
         ),

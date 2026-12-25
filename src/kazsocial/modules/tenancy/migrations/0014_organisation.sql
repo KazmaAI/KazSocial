@@ -381,22 +381,19 @@ begin
     perform kazsocial_require_database_owner();
     perform kazsocial_access_lock(p_tenant);
     select status, delete_after into v_status, v_due
-        from tenants where id = p_tenant for update;
+        from kazsocial_locked_tenant(p_tenant);
     -- A suspended organisation is not purged: its members cannot cancel.
     if v_status is distinct from 'deleted'
        and (v_status is distinct from 'active' or v_due is null or v_due > now()) then
         raise exception 'No deletion is due. لا يوجد حذف حان موعده.' using errcode = 'KZ010';
     end if;
-    if kazsocial_tenant_on_hold(p_tenant) then
-        raise exception 'A legal hold keeps this organisation. حجز قانوني يحفظ هذه الجهة.'
-            using errcode = 'KZ009';
-    end if;
+    -- A legal hold refuses this change (privacy's trigger on tenants).
+    update tenants set status = 'deleted', deleted_at = now() where id = p_tenant;
     -- With no object store to empty, stored files would be left behind.
-    if not p_objects and exists (select 1 from media_objects where tenant_id = p_tenant) then
+    if not p_objects and kazsocial_tenant_has_files(p_tenant) then
         raise exception 'No object store to empty. لا يوجد مخزن ملفات لإفراغه.'
             using errcode = 'KZ008';
     end if;
-    update tenants set status = 'deleted', deleted_at = now() where id = p_tenant;
     perform kazsocial_audit_append(
         p_tenant, 'system', null, null, 'tenant.purge_begun', 'tenant', p_tenant::text,
         '{}'::jsonb, p_trace);
@@ -406,6 +403,12 @@ $$;
 -- Every row of the organisation in every table with a tenant_id. The audit log
 -- is append-only and stays, with the tenants row it names, emptied of names.
 -- A person who belonged only here is removed from users. One transaction.
+--
+-- Modules' own guards keep a row while the organisation lives: an approval's
+-- decision, a behaviour version, a released hold, a module another one needs.
+-- Their triggers on an update or a delete are off while the rows go, by the
+-- owner and in this transaction only; a failure turns them on again. Until it
+-- commits, other organisations' writes to those tables wait.
 create function kazsocial_purge_tenant(p_tenant uuid, p_trace text)
     returns void
     language plpgsql
@@ -418,18 +421,37 @@ declare
     v_progress boolean;
     v_count bigint;
     v_pass integer := 0;
+    v_guards text[];
+    v_guard text;
 begin
     perform kazsocial_require_database_owner();
     perform kazsocial_access_lock(p_tenant);
-    if not exists (select 1 from tenants where id = p_tenant and status = 'deleted') then
+    if (kazsocial_locked_tenant(p_tenant)).status is distinct from 'deleted' then
         raise exception 'No deletion is waiting. لا يوجد حذف مجدول.' using errcode = 'KZ010';
     end if;
-    if kazsocial_tenant_on_hold(p_tenant) then
-        raise exception 'A legal hold keeps this organisation. حجز قانوني يحفظ هذه الجهة.'
-            using errcode = 'KZ009';
-    end if;
+    -- Nothing changes here. It asks every guard on a deleted organisation before
+    -- any row goes, the holds themselves among them.
+    update tenants set deleted_at = deleted_at where id = p_tenant;
     select coalesce(array_agg(user_id), '{}') into v_users
         from members where tenant_id = p_tenant;
+    select coalesce(array_agg(format('%s|%I', t.tgrelid::regclass, t.tgname)), '{}')
+        into v_guards
+        from pg_trigger t
+        join pg_class c on c.oid = t.tgrelid
+        join pg_attribute a on a.attrelid = c.oid and a.attname = 'tenant_id'
+            and not a.attisdropped
+        -- tgtype: 8 is delete, 16 is update (a key that sets a column null).
+        where not t.tgisinternal and t.tgparentid = 0 and t.tgenabled = 'O'
+          and t.tgtype & 24 <> 0
+          and c.relnamespace = (select relnamespace from pg_class
+                                where oid = 'tenants'::regclass)
+          and c.oid <> 'audit_log'::regclass;
+    foreach v_guard in array v_guards loop
+        execute format('alter table %s disable trigger %s',
+                       split_part(v_guard, '|', 1), split_part(v_guard, '|', 2));
+    end loop;
+    -- Asked again: legal_holds is locked now, so no new hold can slip in.
+    update tenants set deleted_at = deleted_at where id = p_tenant;
     loop
         v_left := false;
         v_progress := false;
@@ -457,6 +479,12 @@ begin
             raise exception 'Some rows could not be removed. تعذرت إزالة بعض الصفوف.'
                 using errcode = 'KZ008';
         end if;
+    end loop;
+    -- A table with a deferred check still waiting cannot be altered.
+    set constraints all immediate;
+    foreach v_guard in array v_guards loop
+        execute format('alter table %s enable trigger %s',
+                       split_part(v_guard, '|', 1), split_part(v_guard, '|', 2));
     end loop;
     foreach v_user in array v_users loop
         begin

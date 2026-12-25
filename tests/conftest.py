@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import uuid
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -9,6 +10,24 @@ from pathlib import Path
 import pytest
 
 from kazsocial.kernel.loader import ModuleInfo, find_builtin
+
+
+class CheckedDrafts:
+    """A drafter whose checks all passed, for tests of what happens after a draft.
+
+    The plain drafting path checks nothing, so it marks every draft for a
+    person, and a marked draft never leaves unasked.
+    """
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+
+    async def draft_reply(self, ctx, request):
+        found = await self.inner.draft_reply(ctx, request)
+        return dataclasses.replace(found, needs_human=False, escalation_reason=None)
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
 
 
 def manifest_text(module_id: str, *, layer: int = 4, requires: Iterable[str] = (),

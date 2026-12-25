@@ -32,6 +32,7 @@ from kazsocial.modules.networks.x.ports import XAccountId, XPostRef
 from kazsocial.modules.networks.x.services.mentions import XMentionService
 from kazsocial.modules.profiles.services.profiles import add_module, apply_profile, load_registered
 from kazsocial.modules.security.adapters.http import PinnedHttpClient
+from conftest import CheckedDrafts
 from test_personal_path import _Rules, answer_model
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
 
@@ -283,6 +284,7 @@ async def _walk(ready, ctx, other, member, other_member, slack, slack_port, mode
             "base_url": f"http://127.0.0.1:{model_port}", "model": "local", "http": http,
         }), policies=rules, moderation=rules, http=http, allow_private=True,
     ))
+    runtime.flow._drafting = CheckedDrafts(runtime.flow._drafting)
     runtime.registry.channel("slack.channel").config["base_url"] = f"http://127.0.0.1:{slack_port}"
     network = runtime.registry.network("x.network")
     api = FakeX()
