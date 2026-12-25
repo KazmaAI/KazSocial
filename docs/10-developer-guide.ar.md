@@ -2344,6 +2344,23 @@ if __name__ == "guide_example":
 ولا التقييد، والحفظ الذي `last_seen` فيه أقدم لا يغيّر اسم الشخص. والربط الذي أغلقه
 سحب الموافقة لا يُحفظ ثانية أبدا: اربط بمعرّف جديد.
 
+**كيف ترسم الشاشات منصتك.** أعلن `CONNECT` على محولك فتظهر المنصة في شاشة
+الموظفين وحدها: عنوانها هو `title_en` و `title_ar` لوحدتك. ومن دونه لا تعرض
+الشاشة طريقة للربط.
+
+```python
+CONNECT = ConnectForm(
+    sign_in=False,  # True: تعمل start_connect و finish_connect
+    keys=(
+        ConnectField("external_id", Bilingual("Box number", "رقم الصندوق")),
+        ConnectField("token", Bilingual("Token", "الرمز"), secret=True),
+    ),
+)
+```
+
+تسمي `keys` ما تقرؤه `connect_with_keys`. والحقل المعلَّم `secret` يُكتب ككلمة
+مرور، وأنت تضعه في الخزنة. ولا تطلب `verify_token`: تضيفه النواة.
+
 **منصة بلا صفحة دخول** (رمز من لوحتها، أو كلمة مرور بوت). اترك
 `start_connect` و `finish_connect` غير موصلتين، ووصّل `connect_with_keys` و
 `renew_token`. ليستا مجردتين، فلا يعددهما جدول الطرق المولَّد في القسم 5. في

@@ -2621,6 +2621,24 @@ restriction, and a save with an older `last_seen` does not rename the person.
 A connection closed by withdrawn consent is never saved again: connect with a
 new id.
 
+**How the screens draw your platform.** Declare `CONNECT` on your adapter and
+the staff screen shows the platform by itself: its title is your module's
+`title_en` and `title_ar`. Without it the screen offers no way to connect.
+
+```python
+CONNECT = ConnectForm(
+    sign_in=False,  # True: start_connect and finish_connect work
+    keys=(
+        ConnectField("external_id", Bilingual("Box number", "رقم الصندوق")),
+        ConnectField("token", Bilingual("Token", "الرمز"), secret=True),
+    ),
+)
+```
+
+`keys` names what `connect_with_keys` reads. A field marked `secret` is typed as
+a password; you put it in the vault. Do not ask for `verify_token`: the core
+adds it.
+
 **A platform with no sign-in page** (a token from its console, a bot
 password). Leave `start_connect` and `finish_connect` unwired and wire
 `connect_with_keys` and `renew_token`. They are not abstract, so the generated

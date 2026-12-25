@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 7 | 28 |
 | plugins | 11 | 4 | 7 |
-| conversations | 79 | 39 | 40 |
+| conversations | 80 | 40 | 40 |
 | evals | 41 | 0 | 41 |
 | flows | 25 | 14 | 11 |
 | governor | 175 | 55 | 120 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 23 | 582 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2839** | **682** | **2157** |
+| **all** | **2840** | **683** | **2157** |
 
 ## core
 
@@ -2024,6 +2024,7 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
+| `conversations.account.networks` | The networks that can be connected | المنصات التي يمكن ربطها | wired | `py:kazsocial.modules.conversations.services.accounts:AccountConnectService.offered` |
 | `conversations.approval.delete` | Approval of deleting | اعتماد الحذف | stub | `py:kazsocial.modules.conversations.kinds:ACTION_KINDS` |
 | `conversations.approval.follow` | Approval of following | اعتماد المتابعة | stub | `py:kazsocial.modules.conversations.kinds:ACTION_KINDS` |
 | `conversations.approval.publish` | Approval of publishing | اعتماد النشر | stub | `py:kazsocial.modules.conversations.kinds:ACTION_KINDS` |

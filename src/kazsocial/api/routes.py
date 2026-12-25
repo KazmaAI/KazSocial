@@ -586,6 +586,8 @@ EXTRA_ROUTES: tuple[Route, ...] = (
     # --- accounts on any network, and what the screens of an organisation still ask ---
     _x(GET, "network-accounts", "network_account.view", "conversations",
        "The connected accounts", "الحسابات المتصلة"),
+    _x(GET, "networks", "network_account.view", "conversations",
+       "Networks that can be connected", "المنصات التي يمكن ربطها"),
     _x(POST, "networks/{network_id}/accounts/start", "network_account.connect", "conversations",
        "Open the network's sign-in page", "فتح صفحة دخول المنصة"),
     _x(POST, "networks/{network_id}/accounts/finish", "network_account.connect", "conversations",
