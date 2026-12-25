@@ -30,7 +30,7 @@ from kazsocial.modules.channels.ports import (
     Button, Capability, ChannelConnection, ChatType, MessageKind, OutgoingCard, RefusedByApp,
     OutgoingMessage,
 )
-from kazsocial.modules.conversations.ports import ProposedAction
+from kazsocial.modules.conversations.ports import ProposedAction, utf16_units
 from kazsocial.modules.governor.ports import CARD_CLEANUP
 
 logger = logging.getLogger(__name__)
@@ -305,7 +305,7 @@ class ApprovalDesk:
 
     def __init__(
         self, database, channel, opener, executed, links=None, adapters=None, registries=None,
-        effects=None, wake=None, revise=None, limit=None,
+        effects=None, wake=None, revise=None, limit=None, length=None,
     ) -> None:
         self._database = database
         self._channel = channel
@@ -324,6 +324,9 @@ class ApprovalDesk:
         self._revise = revise
         #: ``(ctx, draft_id)``: the longest text the draft's network takes, or None.
         self._limit = limit
+        #: ``(ctx, draft_id, text)``: that length in the network's own units.
+        #: None keeps the UTF-16 count.
+        self._length = length
 
     @property
     def connection(self) -> ChannelConnection | None:
@@ -1147,7 +1150,8 @@ class ApprovalDesk:
     async def _fits(self, ctx, connection, message, text: str) -> bool:
         """Whether the words fit the network. Too long: the limit is named, the edit stays open.
 
-        Counted in UTF-16 units. A limit that cannot be read takes no words.
+        Counted with the network's ``text_length`` when one is given, otherwise
+        in UTF-16 units. A limit that cannot be read takes no words.
         """
         if self._limit is None:
             return True
@@ -1165,7 +1169,11 @@ class ApprovalDesk:
         if draft_id is None:
             return True  # nothing is open, so the claim finds nothing either
         limit = await self._limit(ctx, draft_id)
-        if limit is None or len(text.encode("utf-16-le", "surrogatepass")) // 2 <= limit:
+        if self._length is None:
+            units = utf16_units(text)
+        else:
+            units = await self._length(ctx, draft_id, text)
+        if limit is None or units <= limit:
             return True
         await self._say(
             ctx, connection, str(message.chat_id),

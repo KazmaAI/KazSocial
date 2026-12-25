@@ -772,6 +772,16 @@ def content_digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def utf16_units(text: object) -> int:
+    """UTF-16 code units, unpaired surrogates kept.
+
+    This is how the approval desk counts a draft today. ``NetworkPort.text_length``
+    uses it unless a platform counts in some other unit.
+    """
+    raw = text if isinstance(text, str) else ""
+    return len(raw.encode("utf-16-le", "surrogatepass")) // 2
+
+
 @dataclass(frozen=True, slots=True)
 class FloorVerdict:
     """What one floor says about a proposed action.
@@ -1716,6 +1726,16 @@ class NetworkPort(Port):
     @abstractmethod
     async def capabilities(self, ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities:
         """What the network and the account's plan allow. No outside call."""
+
+    @pure
+    async def text_length(self, ctx: Context, text: str) -> int:
+        """How long *text* is, in the same units as ``max_text_length``.
+
+        The default is UTF-16 code units. A platform that sets nothing keeps
+        this count, which is how the approval desk counts today.
+        """
+        del ctx
+        return utf16_units(text)
 
     @pure
     @abstractmethod

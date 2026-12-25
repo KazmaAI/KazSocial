@@ -14,6 +14,7 @@ import json
 import re
 import unicodedata
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
@@ -33,6 +34,7 @@ from kazsocial.modules.conversations.ports import (
     ConnectedAccount,
     ConnectedAccountId,
     ConnectStart,
+    DeletionKind,
     FetchResult,
     FloorVerdict,
     NetworkCapabilities,
@@ -49,14 +51,15 @@ from kazsocial.modules.conversations.ports import (
     is_opt_out,
 )
 from kazsocial.modules.networks.x.ports import (
-    XAccountId, XDmMessage, XPage, XPostRef, XPostRequest, XPublicationKind, XReadOptions, XUserRef,
+    XAccountId, XAuthCallback, XDmMessage, XPage, XPostRef, XPostRequest, XPublicationKind,
+    XReadOptions, XUserRef,
 )
 from kazsocial.modules.effects.ports import EffectId
 from kazsocial.modules.networks.x.adapters.webhooks import EVENT_EFFECTS
 
 #: X's standard post, in weighted characters. Premium is longer; this module
-#: does not guess a plan. ``NetworkCapabilities.max_text_length`` is a count of
-#: UTF-16 units, which cannot say "an address is 23 and some characters are 2".
+#: does not guess a plan. ``text_length`` counts in these units, so
+#: ``max_text_length`` can be 280 again.
 _WEIGHTED_MAX = 280
 _URL_WEIGHT = 23
 _URL = re.compile(r"https?://[^\s<>]+", re.IGNORECASE)
@@ -72,15 +75,17 @@ _TOO_LONG = (
 _QUOTA_FULL = "No post is left in the ledger. لم تبقَ منشورات في السجل."
 _CANNOT = "It cannot be proved from our posts. لا يُثبَت من منشوراتنا."
 
-_DRAFT_SQL = (
-    "select v.text as text, i.external_id as reply_to "
-    "from conv_publications as p "
-    "join conv_drafts as d on d.tenant_id = p.tenant_id and d.id = p.draft_id "
-    "join conv_draft_versions as v on v.tenant_id = d.tenant_id and v.draft_id = d.id "
-    "and v.number = d.current_version "
-    "left join conv_interactions as i on i.tenant_id = d.tenant_id and i.id = d.in_reply_to_id "
-    "where p.tenant_id = %s and p.effect_id = %s and p.account_id = %s "
-    "limit 1"
+_DRAFT_SQL = "select text, reply_to from kazsocial_draft_of_effect(%s, %s, %s)"
+_STORED_POSTS = (
+    "select x_post_id from x_posts "
+    "where tenant_id = %s and x_account_id = %s and deleted_on_x_at is null "
+    "order by x_post_id"
+)
+_NOT_FOUND = "resource-not-found"
+_READ_BOUND = 100
+_UNKNOWN_CLOSE = (
+    "X did not say whether the account was closed there. "
+    "لم يقل X ما إذا أُغلق الحساب هناك."
 )
 
 
@@ -265,11 +270,39 @@ class XNetwork(Adapter, NetworkPort):
                 del ctx, account_id, opts
                 return XPage()
 
-            async def get_post(self, ctx: Context, account_id: object, post: object, *, fields: object = None):
+            async def get_post(
+                self, ctx: Context, account_id: object, post: object, *, fields: object = None,
+            ):
                 del ctx, account_id, post, fields
                 return None
 
-        return {"api": _Recorded()}
+            async def get_user(
+                self, ctx: Context, account_id: object, user: object, *, fields: object = None,
+            ):
+                del ctx, account_id, user, fields
+                return None
+
+        class _SignIn:
+            async def start_connection(self, ctx: Context, workspace_id: object, **kwargs: object):
+                from kazsocial.modules.networks.x.ports import (
+                    XAppId, XAuthAttemptId, XAuthKind, XAuthorizationStart,
+                )
+
+                del ctx, workspace_id, kwargs
+                return XAuthorizationStart(
+                    "http://127.0.0.1/signin", "check-state", XAuthAttemptId(new_id()),
+                    XAuthKind.OAUTH2_USER, datetime.now(timezone.utc) + timedelta(minutes=10),
+                )
+
+            async def complete_connection(self, ctx: Context, callback: object):
+                from kazsocial.modules.networks.x.ports import XAccountRecord, XAppId
+
+                del ctx, callback
+                return XAccountRecord(id=XAccountId(new_id()), x_app_id=XAppId(new_id()))
+
+        from kazsocial.modules.networks.x.ports import XAppId
+
+        return {"api": _Recorded(), "signin": _SignIn(), "app_id": XAppId(new_id())}
 
     async def capabilities(self, ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities:
         remaining = None
@@ -277,16 +310,19 @@ class XNetwork(Adapter, NetworkPort):
             remaining = await _posts_remaining(self, ctx, account_id)
         extras: dict[str, object] = {
             "intake": "polling",
-            # The desk compares max_text_length as UTF-16 units. X's count is not
-            # that: an address is 23 and some characters are 2, up to weighted_maximum.
             "weighted_maximum": _WEIGHTED_MAX, "url_weight": _URL_WEIGHT,
         }
         if remaining is not None:
             extras["posts_remaining"] = remaining
         return NetworkCapabilities(
             network=NetworkId("x.network"), public_replies=True, private_messages=True,
-            public_posts=True, extras=extras, max_text_length=None,
+            public_posts=True, extras=extras, max_text_length=280,
         )
+
+    async def text_length(self, ctx: Context, text: str) -> int:
+        """X's weighted count, the same units as ``max_text_length``."""
+        del ctx
+        return weighted_length(text if isinstance(text, str) else "")
 
     async def floors(self, ctx: Context) -> tuple[NetworkFloor, ...]:
         del ctx
@@ -308,36 +344,86 @@ class XNetwork(Adapter, NetworkPort):
         return await _check(self, ctx, proposed)
 
     async def start_connect(self, ctx: Context, workspace_id: WorkspaceId, redirect_uri: str) -> ConnectStart:
-        del ctx, redirect_uri
-        state = str(new_id())
-        self.config.setdefault("states", {})[state] = workspace_id
-        return ConnectStart(
-            authorization_url=f"http://127.0.0.1/sim/{state}", state=state,
-            expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
+        if _simulator(self):
+            del ctx, redirect_uri
+            state = str(new_id())
+            self.config.setdefault("states", {})[state] = workspace_id
+            return ConnectStart(
+                authorization_url=f"http://127.0.0.1/sim/{state}", state=state,
+                expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
+            )
+        service = self.config.get("signin")
+        app_id = self.config.get("app_id")
+        if service is None or app_id is None:
+            raise ConfigError("Name the sign-in and the app. حدّد تسجيل الدخول والتطبيق.")
+        started = await service.start_connection(  # type: ignore[attr-defined]
+            ctx, workspace_id, app_id=app_id, redirect_uri=redirect_uri,
         )
+        expires = started.expires_at or datetime.now(timezone.utc) + timedelta(minutes=10)
+        return ConnectStart(started.authorize_url, started.state, expires)
 
     async def finish_connect(self, ctx: Context, state: str, code: str) -> ConnectedAccount:
-        del code
-        workspace_id = self.config.get("states", {}).get(state)
-        if workspace_id is None:
-            raise ConfigError("The connect state is unknown. حالة الربط غير معروفة.")
-        owner = getattr(self.config.get("api"), "_sim", {}).get("owner")
-        if owner is None:
-            raise ConfigError("Seed the simulator account first. ازرع حساب المحاكي أولا.")
-        account = ConnectedAccount(
-            id=ConnectedAccountId(new_id()), workspace_id=workspace_id, network=NetworkId("x.network"),
-            external_id=str(owner.id), handle=owner.username, status=AccountStatus.CONNECTED,
-            connected_at=datetime.now(timezone.utc), display_name=owner.name,
-            # X states no time limit. Its limit is the interaction: _asked.
-            reply_window=ReplyWindow.NONE,
+        if _simulator(self):
+            del code
+            workspace_id = self.config.get("states", {}).get(state)
+            if workspace_id is None:
+                raise ConfigError("The connect state is unknown. حالة الربط غير معروفة.")
+            owner = getattr(self.config.get("api"), "_sim", {}).get("owner")
+            if owner is None:
+                raise ConfigError("Seed the simulator account first. ازرع حساب المحاكي أولا.")
+            account = ConnectedAccount(
+                id=ConnectedAccountId(new_id()), workspace_id=workspace_id,
+                network=NetworkId("x.network"), external_id=str(owner.id), handle=owner.username,
+                status=AccountStatus.CONNECTED, connected_at=datetime.now(timezone.utc),
+                display_name=owner.name,
+                # X states no time limit. Its limit is the interaction: _asked.
+                reply_window=ReplyWindow.NONE,
+            )
+            saved = await self.config["store"].save_account(ctx, account)
+            account = await self.config["store"].get_account(ctx, saved)
+            await _x_details(self, ctx, account)
+            return account
+        service = self.config.get("signin")
+        if service is None:
+            raise ConfigError("Name the sign-in. حدّد تسجيل الدخول.")
+        record = await service.complete_connection(  # type: ignore[attr-defined]
+            ctx, XAuthCallback(state=state, code=code),
         )
-        saved = await self.config["store"].save_account(ctx, account)
-        account = await self.config["store"].get_account(ctx, saved)
-        await _x_details(self, ctx, account)
-        return account
+        return await self.config["store"].get_account(ctx, ConnectedAccountId(record.id))
 
     async def disconnect(self, ctx: Context, account_id: ConnectedAccountId) -> None:
-        self._not_wired()
+        """Close the account here first. X is told after, and an unknown answer is said."""
+        account = await self.config["store"].get_account(ctx, account_id)
+        if account.status is not AccountStatus.DISCONNECTED:
+            await self.config["store"].save_account(
+                ctx, replace(account, status=AccountStatus.DISCONNECTED),
+            )
+        unknown = False
+        activity = self.config.get("activity")
+        if activity is not None:
+            try:
+                held = await activity.activity_subscriptions(ctx, XAccountId(account_id))
+                refs = tuple(item.id for item in held if getattr(item, "id", None) is not None)
+                if refs:
+                    await activity.delete_activity_subscriptions(ctx, XAccountId(account_id), refs)
+            except DeliveryUnknown:
+                unknown = True
+            except (DeliveryNotStarted, RefusedBeforeEffect):
+                pass
+            except Exception:
+                unknown = True
+        auth = self.config.get("auth")
+        if auth is not None:
+            try:
+                await auth.oauth2_revoke(ctx, XAccountId(account_id))
+            except DeliveryUnknown:
+                unknown = True
+            except (DeliveryNotStarted, RefusedBeforeEffect):
+                pass
+            except Exception:
+                unknown = True
+        if unknown:
+            raise DeliveryUnknown(_UNKNOWN_CLOSE)
 
     @tenantless
     async def verify_webhook(self, headers: Mapping[str, str], body: bytes) -> bool:
@@ -381,7 +467,41 @@ class XNetwork(Adapter, NetworkPort):
     async def conversation(
         self, ctx: Context, account_id: ConnectedAccountId, external_id: str,
     ) -> tuple[ReceivedInteraction, ...]:
-        self._not_wired()
+        """The exchange around one post, at most 100 messages, oldest first."""
+        account = await self.config["store"].get_account(ctx, account_id)
+        if account.closed:
+            raise PolicyRefused(
+                "The consent of this account was withdrawn: its platform is not asked. "
+                "سُحبت موافقة هذا الحساب: لا تُسأل منصته.",
+                policy_id="conversations.account.closed",
+            )
+        if account.status is not AccountStatus.CONNECTED:
+            return ()
+        post = await self.config["api"].get_post(ctx, account_id, XPostRef(external_id))
+        if post is None:
+            return ()
+        root = str(post.conversation_id or post.id)
+        response = await self.config["api"].call(
+            ctx, XAccountId(account_id), "searchPostsRecent", {
+                "query": f"conversation_id:{root}", "max_results": _READ_BOUND,
+                "post.fields": "id,text,author_id,created_at,conversation_id",
+                "expansions": "author_id",
+            },
+        )
+        read_at = datetime.now(timezone.utc)
+        data = response.data if isinstance(getattr(response, "data", None), list) else []
+        found: list[ReceivedInteraction] = []
+        seen: set[str] = set()
+        for item in data:
+            if not isinstance(item, Mapping) or not item.get("id"):
+                continue
+            one = _from_map(account, item, read_at)
+            seen.add(one.external_id)
+            found.append(one)
+        if str(post.id) not in seen:
+            found.append(_received_post(account, post, {}, read_at))
+        found.sort(key=lambda item: (item.occurred_at, item.external_id))
+        return tuple(found[:_READ_BOUND])
 
     async def publish(
         self, ctx: Context, permit: Permit, account_id: ConnectedAccountId, content: OutgoingContent,
@@ -479,26 +599,87 @@ class XNetwork(Adapter, NetworkPort):
         found = await _our_post(self, ctx, account, record)
         if found is None:
             return EffectResult(Outcome.UNKNOWN, effect_id, detail=_CANNOT)
+        post_id, text = found
         quota = self.config.get("quota")
         if quota is not None:
+            kind = XPublicationKind.REPLY if "reply" in record.kind else XPublicationKind.POST
             try:
                 await quota.record_external(  # type: ignore[attr-defined]
-                    ctx, XAccountId(account_id), XPublicationKind.POST, XPostRef(found), "",
+                    ctx, XAccountId(account_id), kind, XPostRef(post_id), text,
                     at=datetime.now(timezone.utc),
                 )
             except Exception:
                 pass
-        return EffectResult(Outcome.DONE, effect_id, external_id=found)
+        return EffectResult(Outcome.DONE, effect_id, external_id=post_id)
 
     async def lookup_person(
         self, ctx: Context, account_id: ConnectedAccountId, external_user_id: str,
     ) -> PersonProfile | None:
-        self._not_wired()
+        """What X says about this user id. Nothing is inferred."""
+        account = await self.config["store"].get_account(ctx, account_id)
+        if account.closed or account.status is not AccountStatus.CONNECTED:
+            return None
+        user = await self.config["api"].get_user(ctx, XAccountId(account_id), XUserRef(external_user_id))
+        if user is None:
+            return None
+        kind = str(getattr(user, "verified_type", "") or "")
+        return PersonProfile(
+            external_user_id=str(user.id), handle=str(user.username or ""),
+            display_name=str(user.name or ""), verified=kind not in {"", "none"},
+            suspected_bot=False,
+        )
 
     async def deletions(
         self, ctx: Context, account_id: ConnectedAccountId, since: datetime,
     ) -> tuple[NetworkDeletion, ...]:
-        self._not_wired()
+        """Posts we stored that a successful read proves are gone.
+
+        Batch compliance is an app-bearer job that does not finish in this
+        call, and its adapter is still a stub. A read that fails adds nothing.
+        """
+        read_at = datetime.now(timezone.utc)
+        began = since if since.tzinfo is not None else since.replace(tzinfo=timezone.utc)
+        if read_at < began:
+            return ()
+        database = self.config.get("database")
+        if database is None:
+            return ()
+        account = await self.config["store"].get_account(ctx, account_id)
+        if account.closed or account.status is not AccountStatus.CONNECTED:
+            return ()
+
+        async def work(session):
+            return await session.fetch_all(_STORED_POSTS, (ctx.tenant_id, account_id))
+
+        try:
+            rows = await database.transaction(ctx, work)
+        except (DeliveryNotStarted, DeliveryUnknown, RefusedBeforeEffect):
+            return ()
+        ids = [
+            str(row.get("x_post_id") or "")
+            for row in rows or ()
+            if isinstance(row, Mapping) and row.get("x_post_id")
+        ]
+        gone: list[NetworkDeletion] = []
+        for start in range(0, len(ids), _READ_BOUND):
+            batch = ids[start:start + _READ_BOUND]
+            try:
+                response = await self.config["api"].call(
+                    ctx, XAccountId(account_id), "getPostsByIds", {"ids": batch},
+                )
+            except (DeliveryNotStarted, DeliveryUnknown, RefusedBeforeEffect, ConfigError):
+                continue
+            if getattr(response, "status", 0) != 200:
+                continue
+            for error in getattr(response, "errors", ()) or ():
+                if not isinstance(error, Mapping):
+                    continue
+                if _NOT_FOUND not in str(error.get("type") or ""):
+                    continue
+                post_id = str(error.get("resource_id") or "")
+                if post_id in batch:
+                    gone.append(NetworkDeletion(DeletionKind.CONTENT, post_id, read_at))
+        return tuple(gone)
 
 
 def _as_effect(content: OutgoingContent) -> EffectId | None:
@@ -552,6 +733,8 @@ async def _send(adapter, ctx, permit, account_id, effect, action, kind, text, ca
             reservation = None
         except QuotaExceeded:
             return _refused(effect, _QUOTA_FULL)
+        except RefusedBeforeEffect as exc:
+            return _refused(effect, exc.safe_message)
     try:
         result = await call(effect)
     except (DeliveryNotStarted, RefusedBeforeEffect):
@@ -569,18 +752,30 @@ async def _send(adapter, ctx, permit, account_id, effect, action, kind, text, ca
     return result
 
 
-def _received_post(account, post, names: dict[str, Mapping[str, object]]) -> ReceivedInteraction:
+def _occurred(when: datetime | None, read_at: datetime) -> datetime:
+    """A missing time is when we read it. Nothing is marked older than that."""
+    if isinstance(when, datetime):
+        if when.tzinfo is None:
+            return when.replace(tzinfo=timezone.utc)
+        return when
+    return read_at
+
+
+def _received_post(account, post, names: dict[str, Mapping[str, object]], read_at: datetime):
     author = "" if post.author is None else str(post.author)
     person = names.get(author, {})
     reply_to = None
     kind = "conversations.mention"
     if post.referenced:
         reply_to = str(post.referenced[0].post)
-        kind = "conversations.public_reply" if post.referenced[0].kind == "replied_to" else "conversations.summon"
+        if post.referenced[0].kind == "replied_to":
+            kind = "conversations.public_reply"
+        else:
+            kind = "conversations.summon"
     return ReceivedInteraction(
         network=NetworkId("x.network"), external_account_id=account.external_id, kind=kind,
         external_id=str(post.id), external_user_id=author,
-        occurred_at=post.created_at or account.connected_at, visibility=Visibility.PUBLIC,
+        occurred_at=_occurred(post.created_at, read_at), visibility=Visibility.PUBLIC,
         text=post.text or "", handle=str(person.get("username") or ""),
         display_name=str(person.get("name") or ""), language=post.lang,
         conversation_external_id=None if post.conversation_id is None else str(post.conversation_id),
@@ -588,13 +783,26 @@ def _received_post(account, post, names: dict[str, Mapping[str, object]]) -> Rec
     )
 
 
-def _received_dm(account, event, names: dict[str, Mapping[str, object]]) -> ReceivedInteraction:
+def _from_map(account, item: Mapping[str, object], read_at: datetime) -> ReceivedInteraction:
+    when = _when_post(item.get("created_at"))
+    conversation = item.get("conversation_id")
+    return ReceivedInteraction(
+        network=NetworkId("x.network"), external_account_id=account.external_id,
+        kind="conversations.mention", external_id=str(item.get("id") or ""),
+        external_user_id=str(item.get("author_id") or ""),
+        occurred_at=_occurred(when, read_at), visibility=Visibility.PUBLIC,
+        text=str(item.get("text") or ""),
+        conversation_external_id=None if not conversation else str(conversation),
+    )
+
+
+def _received_dm(account, event, names: dict[str, Mapping[str, object]], read_at: datetime):
     sender = "" if event.sender is None else str(event.sender)
     person = names.get(sender, {})
     return ReceivedInteraction(
         network=NetworkId("x.network"), external_account_id=account.external_id,
         kind="conversations.private_message", external_id=str(event.id), external_user_id=sender,
-        occurred_at=event.created_at or account.connected_at, visibility=Visibility.PRIVATE,
+        occurred_at=_occurred(event.created_at, read_at), visibility=Visibility.PRIVATE,
         text=event.text or "", handle=str(person.get("username") or ""),
         display_name=str(person.get("name") or ""),
         conversation_external_id=None if event.conversation is None else str(event.conversation),
@@ -607,6 +815,7 @@ async def _read_mentions(adapter, ctx, account, stream: dict[str, str]):
     high = stream.get("high") or since
     items = []
     own = account.external_id
+    read_at = datetime.now(timezone.utc)
     start = account.connected_at if not since and not page else None
     for _page in range(20):
         opts = XReadOptions(
@@ -632,7 +841,7 @@ async def _read_mentions(adapter, ctx, account, stream: dict[str, str]):
                 continue
             if post.created_at is not None and post.created_at < account.connected_at:
                 continue
-            items.append(_received_post(account, post, names))
+            items.append(_received_post(account, post, names, read_at))
         nxt = getattr(found, "next_token", None)
         if not nxt:
             return items, {"since": high, "page": "", "high": ""}, True
@@ -645,6 +854,7 @@ async def _read_messages(adapter, ctx, account, stream: dict[str, str]):
     page = stream.get("page") or ""
     high = stream.get("high") or since
     items = []
+    read_at = datetime.now(timezone.utc)
     for _page in range(20):
         opts = XReadOptions(max_results=100, page_token=page or None)
         found = await adapter.config["api"].dm_events(ctx, XAccountId(account.id), opts=opts)
@@ -663,7 +873,7 @@ async def _read_messages(adapter, ctx, account, stream: dict[str, str]):
                 continue
             if event.created_at is not None and event.created_at < account.connected_at:
                 continue
-            items.append(_received_dm(account, event, names))
+            items.append(_received_dm(account, event, names, read_at))
         nxt = getattr(found, "next_token", None)
         if passed or not nxt:
             return items, {"since": high, "page": "", "high": ""}
@@ -683,7 +893,11 @@ def _when_post(value: object) -> datetime | None:
     return found
 
 
-async def _our_post(adapter, ctx, account, record) -> str | None:
+def _simulator(adapter) -> bool:
+    return getattr(adapter.config.get("api"), "_sim", None) is not None
+
+
+async def _our_post(adapter, ctx, account, record) -> tuple[str, str] | None:
     database = adapter.config.get("database")
     if database is None:
         return None
@@ -733,7 +947,7 @@ async def _our_post(adapter, ctx, account, record) -> str | None:
         if post_id:
             matches.append(post_id)
     if len(matches) == 1:
-        return matches[0]
+        return matches[0], str(row["text"])
     return None
 
 

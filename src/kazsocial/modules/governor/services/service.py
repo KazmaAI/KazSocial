@@ -19,7 +19,7 @@ from kazsocial.kernel.errors import ConfigError, NotWired, PolicyRefused, not_wi
 from kazsocial.kernel.ids import MemberId, WorkspaceId, new_id
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.modules.conversations.ports import (
-    ConnectedAccountId, ConversationStorePort, DraftId, DraftVersion,
+    ConnectedAccountId, ConversationStorePort, DraftId, DraftVersion, utf16_units,
 )
 from kazsocial.modules.governor.ports import (
     ApprovalBridgePort,
@@ -114,6 +114,7 @@ class ApprovalService:
         drafts: ConversationStorePort | None = None,
         revise: Callable[..., Awaitable[int | None]] | None = None,
         limit: Callable[..., Awaitable[int | None]] | None = None,
+        length: Callable[..., Awaitable[int]] | None = None,
     ) -> None:
         self.store = store
         self.roles = roles
@@ -125,6 +126,8 @@ class ApprovalService:
         self.revise_words = revise
         #: ``(ctx, draft_id)``: the longest text the draft's network takes, or None.
         self.limit = limit
+        #: ``(ctx, draft_id, text)``: that length in the network's units. None: UTF-16.
+        self.length = length
 
     async def route(
         self,
@@ -279,8 +282,11 @@ class ApprovalService:
                 "You may not edit these words. لا يمكنك تعديل هذا النص.", policy_id="approval.edit",
             )
         longest = None if self.limit is None else await self.limit(ctx, draft_id)
-        # Counted in UTF-16 units, as the chat counts them.
-        if longest is not None and len(text.encode("utf-16-le")) // 2 > longest:
+        if self.length is None:
+            units = utf16_units(text)
+        else:
+            units = await self.length(ctx, draft_id, text)
+        if longest is not None and units > longest:
             raise PolicyRefused(_TOO_LONG, policy_id="approval.edit.length")
         number = await self.revise_words(ctx, draft_id, expected_version, text, member)
         if number is None:

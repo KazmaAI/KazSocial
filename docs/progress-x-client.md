@@ -36,8 +36,8 @@ stopped it.
 `x.network.fetch_new` is wired. It reads mentions and direct messages.
 `publish`, `reply`, `send_private` and `delete` go through `XApiPort`.
 A post or a reply uses `XQuotaPort` when that port works. `reconcile` reads
-our own posts and says only what that read can prove. `max_text_length` is
-`None`; the weighted count is `weighted_length`.
+our own posts and says only what that read can prove. `text_length` is
+`weighted_length`, and `max_text_length` is 280 in those units.
 
 ## What holds
 
@@ -78,7 +78,8 @@ our own posts and says only what that read can prove. `max_text_length` is
 - `reconcile` answers done only when one of our posts is proved to be the
   send. A missing post stays unknown.
 - The class option `x.network` was already wired. `disconnect`,
-  `conversation`, `lookup_person` and `deletions` still raise `NotWired`.
+  `conversation`, `lookup_person` and `deletions` now run. See the section
+  below.
 
 ## Choices
 
@@ -99,19 +100,21 @@ our own posts and says only what that read can prove. `max_text_length` is
   app-only; a 403 comes back as unavailable.
 - `call` returns `XApiResponse` for an answer X gave, and raises
   `CredentialsRefused` on 401. Typed writes return `EffectResult`.
-- `NetworkCapabilities.max_text_length` stays `None`. The desk compares that
-  int as UTF-16 units. X's count is not that: an address counts 23 and some
-  characters count 2. The port needs a counter, the same shape as
-  `weighted_length`, not a number. `extras` carries `weighted_maximum` 280
+- `NetworkPort.text_length` counts UTF-16 code units unless a platform
+  overrides it. X overrides it with `weighted_length` and sets
+  `max_text_length` to 280. `extras` still carries `weighted_maximum` 280
   and `url_weight` 23. Premium's 25,000 is not guessed.
 - A direct message is not a post, so it does not take a post slot.
-- A ledger that still raises `NotWired` is skipped. No slot is held.
-  `PostgresXQuotaLedger` is that stub.
+- A ledger that still raises `NotWired` is skipped. The round-9 ledger does
+  not: `reserve`, `confirm`, `release` and `record_external` use its
+  signatures. `record_external` is given the draft text and `REPLY` or `POST`.
+  A duplicate raises `RefusedBeforeEffect` before the send, and nothing is
+  released. A `NotRecorded` confirm keeps the done result and does not release.
 - Direct messages have no `since_id`. The cursor keeps the newest event id.
-- Reconciliation of a send with no id reads `getUsersPosts` through `call`,
-  and the draft text from `conv_publications`, `conv_drafts.current_version`
-  and `conv_draft_versions`. The reply target is `conv_drafts.in_reply_to_id`
-  joined to `conv_interactions.external_id`.
+- Reconciliation of a send with no id reads `getUsersPosts` through `call`.
+  The draft text comes from `kazsocial_draft_of_effect` in conversations
+  migration `0058_draft_of_effect.sql`. `network.py` does not name a
+  `conv_` table.
 
 ## What composition must pass
 
@@ -123,8 +126,26 @@ does not do these today:
 - `x.auth.oauth2_pkce` and `x.auth.app_bearer` receive
   `xdk_client=client.xdk_client`.
 - `x.network` receives `api=client`.
-- `x.network` receives `quota` once `reserve`, `confirm`, `release`,
-  `mark_post_deleted` and `record_external` work.
+- `x.network` receives `quota` (`PostgresXQuotaLedger`): `reserve`,
+  `confirm`, `release`, `mark_post_deleted` and `record_external`.
+- `XdkApiClient` receives `rate_limit` (`HeaderRateLimiter`) and
+  `accounts.get_account`, so each call can name the app. `before_call` runs
+  before the request leaves. `observe` is given the status and the
+  `x-rate-limit-*` headers after, including when the call failed. A refusal
+  from `before_call` does not send.
+- `x.network` receives `signin` (`XAccountService.start_connection` and
+  `complete_connection`) and `app_id`. These are not `runtime_needs`: that
+  map only accepts `store`, `journal`, `flows` and `objects`, and adding a
+  key makes composition refuse to build.
+- `x.network` receives `activity` (`activity_subscriptions` and
+  `delete_activity_subscriptions`) and `auth` (`oauth2_revoke`).
+- `ApprovalDesk` and `ApprovalService` receive `length(ctx, draft_id, text)`
+  which loads the draft's account and calls `network.text_length`.
+  `_limit` keeps returning `capabilities.max_text_length`.
+- `DraftingService` receives `length(ctx, account_id, text)` as
+  `network.text_length` and `limit(ctx, account_id)` as
+  `capabilities.max_text_length`. `modules/flows` was not edited.
+  `FlowService.draft_thread` is still `NotWired`.
 - Shutdown calls `client.close()`.
 - Sign-in still runs the SDK on `asyncio.to_thread`. That is the default
   executor, and the transport's name lookup uses it too. `oauth2_pkce.py`
@@ -132,16 +153,45 @@ does not do these today:
 
 ## Still open
 
-- Every other `XApiPort` method is still `NotWired`, so the option stays a stub.
-- `quota_ledger.py` and `rate_limit.py` were not changed. The ledger is a stub.
+- Every `XApiPort` method outside `_XDK_RUNNING` is still `NotWired`, so
+  `x.api.client.xdk` stays a stub. `user_posts` and `search_recent` are
+  among them. The network's exchange uses `call` (`searchPostsRecent`).
+- `x.api.compliance.batch` stays a stub. `deletions` re-reads stored posts.
+- `x.api.rate_limit.shared` stays a stub. The local limiter is called when
+  `config["rate_limit"]` is set.
 - The Postgres token lookup was checked against `0001_x_accounts.sql` and was
   not executed. The reconcile SQL was checked against the conversation
   migrations and was not executed.
 - Media on `OutgoingContent` is not uploaded. A send is the text.
 - `user_posts` on the client is still `NotWired`.
 - A draft edited after the send no longer matches, and reconcile stays unknown.
-- `disconnect`, `conversation`, `lookup_person` and `deletions` are not built.
 - The stand-in tests were not run on this PC.
+- The web draft answer does not state a length. Nothing there was changed.
+
+## Finishing the network
+
+- `0058_draft_of_effect.sql` adds `kazsocial_draft_of_effect`. It is the next
+  conversations migration after `0057_running_counts.sql`.
+- A missing `created_at` on a post or a direct message is the time of the
+  reading. It is not `connected_at`, and the item is not dropped as old.
+- `disconnect` saves the account disconnected, then deletes activity
+  subscriptions and revokes the token. An unknown answer from X is raised
+  after the local save. The local save does not wait for X.
+- `start_connect` and `finish_connect` call the sign-in service. The
+  simulator path runs only when the API object carries `_sim`.
+- `conversation` is at most 100 posts, oldest first.
+  `lookup_person` returns what X says and infers no bot.
+- `deletions` asks for stored `x_posts` ids in batches of 100. Only an error
+  whose type contains `resource-not-found` on a status-200 read is a
+  deletion. A failed read adds none.
+- Batch compliance was read on docs.x.com on 25 December 2026. It is an
+  asynchronous app-bearer job (create, upload, wait, download). The plan
+  keeps that job on `x.api.compliance.batch`, which is still a stub, so
+  `deletions` does not start one.
+- The approval desk and the governor use `length` when composition passes
+  it, and UTF-16 otherwise. A platform that sets nothing is unchanged.
+- The limiter is asked inside `_invoke`, before `_call_sdk`, and told the
+  headers in a `finally`. No limiter in config leaves the old path.
 
 ## X's counting page, read on 25 December 2026
 
