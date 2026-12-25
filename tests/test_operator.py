@@ -15,10 +15,13 @@ from kazsocial.composition import policy_from
 from kazsocial.config import deployment
 from kazsocial.kernel import loader
 from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.effects import Outcome
 from kazsocial.kernel.errors import ConfigError, RefusedBeforeEffect
 from kazsocial.kernel.jobs import JobRun
 from kazsocial.kernel.webhooks import challenge_headers, challenged_with
 from kazsocial.modules.audit import jobs as audit_jobs
+from kazsocial.modules.channels.notifications import NotificationPreferences
+from kazsocial.modules.channels.services.notifications import NotificationService
 from kazsocial.modules.conversations.ports import Visibility
 from kazsocial.modules.events import jobs
 from kazsocial.modules.storage.adapters.objects.local import LocalObjectStore
@@ -203,3 +206,73 @@ def test_a_persons_request_about_their_data_is_recorded_before_the_agent() -> No
     run(reader.read(_ctx(), item))
     assert seen == [
         ("answer", "instagram.network:made-up", ""), ("request", "delete", "private_message")]
+
+
+class _Chat:
+    """The member's linked chat: every send arrives."""
+
+    async def send_to_member(self, ctx, member_id, message, once):
+        return SimpleNamespace(outcome=Outcome.DONE)
+
+
+class _NoticeStore:
+    """The rules of one organisation, the members each reference names, and what was stored."""
+
+    def __init__(self, rules=(), members=()) -> None:
+        self.rules, self.members = tuple(rules), tuple(members)
+        self.asked, self.made = [], {}
+
+    async def rules_for(self, ctx, event_type, *, workspace_id, account_id):
+        return self.rules
+
+    async def recipients(self, ctx, ref, *, request_id, workspace_id, account_id):
+        self.asked.append((str(ref.kind), ref.ref, request_id))
+        return self.members
+
+    async def get_preferences(self, ctx, member_id):
+        return NotificationPreferences()
+
+    async def create(self, ctx, notification):
+        key = (notification.member_id, notification.message.data["dedupe_key"])
+        return self.made.setdefault(key, notification)
+
+    async def set_state(self, ctx, notice_id, state):
+        return None
+
+
+@pytest.mark.parametrize(("event", "kind", "ref"), [
+    ("approvals.requested", "approvers", ""),
+    ("governor.escalation_raised", "permission", "escalation.view"),
+    ("governor.crisis_changed", "permission", "escalation.view"),
+])
+def test_what_waits_for_a_person_is_told_once_also_with_no_rule(event, kind, ref) -> None:
+    store = _NoticeStore(members=(uuid4(),))
+    service = NotificationService(store, {}, None)
+    payload = {"event_id": str(uuid4()), "request_id": str(uuid4())}
+
+    async def check():
+        service.channels = _Chat()
+        assert await service.on_event(_ctx(), event, payload) == 1
+        assert await service.on_event(_ctx(), event, payload) == 0
+
+    run(check())
+    assert [(k, r) for k, r, _ in store.asked][0] == (kind, ref)
+    assert len(store.made) == 1
+
+
+def test_an_event_nobody_is_told_of_by_default_stays_quiet() -> None:
+    store = _NoticeStore(members=(uuid4(),))
+    service = NotificationService(store, {}, None)
+    assert run(service.on_event(_ctx(), "audit.appended", {"event_id": str(uuid4())})) == 0
+    assert store.asked == []
+
+
+def test_a_waiting_approval_is_written_as_an_event_by_the_database() -> None:
+    found = (Path(composition.__file__).parent / "modules" / "governor" / "migrations"
+             / "0035_approval_requested.sql").read_text(encoding="utf-8")
+    assert "approvals.requested" in found and "after insert on approval_requests" in found
+
+
+def test_the_rules_of_an_organisation_can_be_written() -> None:
+    built = composition._rule_services(object(), object(), object(), None)
+    assert set(built) == {"approvals", "timing", "engagement", "escalation", "crisis"}
