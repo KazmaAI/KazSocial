@@ -205,7 +205,7 @@ def test_the_reader_keeps_the_visible_text_and_asks_safely() -> None:
     page = run(PinnedPageReader({"http": http}).read_url(context(), "https://example.org/a", 1000))
     assert page.title == "ساعات" and page.text == "نفتح" and page.mime_type == "text/html"
     asked = http.asked[0]
-    assert asked.method == "GET" and asked.follow_checked_redirects
+    assert asked.method == "GET" and not asked.follow_checked_redirects  # the reader follows them
     assert not (asked.allow_http or asked.allow_private or asked.local_only)
 
 
@@ -273,3 +273,19 @@ def test_an_internal_passage_is_never_offered_as_a_quote() -> None:
     search = KnowledgeSearch(None, None, None)
     assert run(search.cite(context(), hit)).quote == ""
     assert run(search.as_fenced(context(), (hit,)))[0].origin.endswith(":internal:do-not-quote")
+
+
+def test_the_reader_follows_redirects_and_says_where_it_ended() -> None:
+    class Moved:
+        def __init__(self) -> None:
+            self.asked: list = []
+
+        async def request(self, ctx, request):
+            self.asked.append(request.url)
+            if request.url.endswith("/a"):
+                return OutboundResponse(302, {"location": "/b"}, b"")
+            return OutboundResponse(200, {"content-type": "text/plain"}, b"here")
+
+    http = Moved()
+    page = run(PinnedPageReader({"http": http}).read_url(context(), "https://example.org/a", 10))
+    assert page.final_url == "https://example.org/b" and page.text == "here"
