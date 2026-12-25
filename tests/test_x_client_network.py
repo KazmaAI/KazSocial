@@ -1431,6 +1431,21 @@ def test_only_org_only_marks_the_sender_automated() -> None:
     assert "org_only" in _query(http)["user.fields"][0]
 
 
+def test_the_adapters_do_not_keep_a_second_re_or_a_line_that_lapsed() -> None:
+    """Comments and a second import that four rounds left behind."""
+    from pathlib import Path
+
+    import kazsocial.modules.networks.x.adapters.network as network
+    import kazsocial.modules.networks.x.adapters.webhooks as webhooks
+
+    text = Path(network.__file__).read_text(encoding="utf-8")
+    hooks = Path(webhooks.__file__).read_text(encoding="utf-8")
+    assert '__import__("re")' not in text
+    assert "Personal path" not in text
+    assert "still raises ``NotWired``" not in text
+    assert "Every call goes through" not in hooks
+
+
 def test_posts_left_come_from_the_quota_port_the_composition_gives() -> None:
     """The ledger composition passes is the cap. The old window table is not that ledger."""
     from types import SimpleNamespace
