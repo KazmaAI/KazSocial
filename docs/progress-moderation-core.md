@@ -162,3 +162,36 @@ Still open:
 - The moderation reads behind `publish=` and `triage=` are still on no built path, so
   `tests/test_could_not_tell.py` does not list them.
 
+
+## The staff screens, second half
+
+Not run: tests are forbidden on this PC. `tests/test_staff_screens_2.py` collects only.
+The screens were looked at in a browser on 127.0.0.1 with made-up data from a script
+outside the repository: English dark, Arabic light, and a phone width.
+
+Built in `ui/web/pages`: `accounts`, `chat`, `models`, `knowledge`, `voice`, `rules`,
+`organisation` (members and roles, invitations, workspaces, settings, API keys),
+`privacy` (with the audit record), and `more.js` with the parts they share. Thirteen
+`ui.page.*` options are wired. One line of `app.js` changed: `/me` also marked
+`/members` in the menu.
+
+`more.js` keeps `LATER`, the changes with no handler: their buttons are not shown.
+The test fails when a handler arrives, so that line is taken out. A provider's key,
+a route and a cost limit have their forms ready behind it.
+
+What the routes lack:
+
+- WhatsApp, Instagram and Messenger have no route: no screen connects them, so no
+  webhook address or word is shown.
+- `x-apps` has no handler, so connecting an X account stays hidden. `x-accounts` gives
+  no handle or name (the screen shows the end of the id). The X callback answers JSON,
+  not a page.
+- No route lists which members linked a chat app.
+- `brand-voices` has no handler (words never to say stay hidden). No route tries a
+  text or gives an example answer, and circuits have no preview: the screen writes the
+  sentence itself. Block-list words cannot be listed or removed; content checks are
+  shown only.
+- No route lists permissions for a key, or says what a setting means.
+- A privacy export and an audit export are files; `api.js` reads JSON only, so neither
+  is offered. A correction needs its field names. Consents and deletion receipts are
+  not shown (a consent lookup puts the person's identifier in the address).
