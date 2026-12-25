@@ -13,8 +13,10 @@ from kazsocial.api import common
 from kazsocial.api.decode import build, fields
 from kazsocial.api.handlers import _need, _reads, route
 from kazsocial.api.http import ApiError, Response, reply
+from kazsocial.kernel.errors import KazSocialError, NotPermitted
 from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.ids import new_id
+from kazsocial.modules.audit.ports import AuditEntry
 from kazsocial.modules.governor.ports import ToolDecision, ToolPolicy, ToolTier
 from kazsocial.modules.knowledge.ports import (
     AnswerState, Collection, DocumentFormat, DocumentState, SearchMode,
@@ -209,24 +211,84 @@ async def withdraw_answer(deps, r):
 # --- what is remembered about one person -------------------------------------
 
 
-def _without_private_words(found):
-    """A private message's words are read in its conversation only, where the right is asked."""
-    if found.provenance is Provenance.PRIVATE_MESSAGE:
-        return replace(found, quote="", source_ref=None)
-    return found
+async def _may_private(deps, r) -> bool:
+    """Words from a private message take the right that reads private messages."""
+    return await deps.may(r.ctx, r.ctx.actor.id, "dm.view", None) is True
+
+
+async def _read_private(deps, r, person_id) -> bool:
+    """Whether private words may be shown now. The reading is recorded, or they are not."""
+    if deps.audit is None or not await _may_private(deps, r):
+        return False
+    await deps.audit.append(r.ctx, AuditEntry(
+        "private.read", "person", str(person_id), r.ctx.actor, datetime.now(timezone.utc)))
+    return True
+
+
+async def _shown(deps, r, found, without) -> list:
+    """*found*, with what came from a private message only for who may read one."""
+    private = [one for one in found if one.provenance is Provenance.PRIVATE_MESSAGE]
+    if not private or await _read_private(deps, r, private[0].person_id):
+        return list(found)
+    return [replace(one, **without) if one.provenance is Provenance.PRIVATE_MESSAGE else one
+            for one in found]
+
+
+async def _shown_facts(deps, r, found) -> list:
+    return await _shown(deps, r, found, {
+        "value": "", "subject": "", "predicate": "", "quote": "", "source_ref": None,
+        "polarity": None})
+
+
+async def _shown_episodes(deps, r, found) -> list:
+    return await _shown(deps, r, found, {"text": "", "content_id": None})
+
+
+async def _shown_history(deps, r, fact_id, found) -> list:
+    """Old values are the fact's own words; a new value is the words of the fact after it.
+    A later fact that cannot be read counts as private."""
+    if not found:
+        return []
+
+    async def is_private(one) -> bool:
+        try:
+            later = await deps.memory_store.get_fact(r.ctx, one)
+        except KazSocialError:
+            return True
+        return later.provenance is Provenance.PRIVATE_MESSAGE
+
+    fact = await deps.memory_store.get_fact(r.ctx, fact_id)
+    old = fact.provenance is Provenance.PRIVATE_MESSAGE
+    later = {one.new_fact_id for one in found if one.new_fact_id is not None}
+    hidden = {one for one in later if await is_private(one)}
+    if not (old or hidden) or await _read_private(deps, r, fact.person_id):
+        return list(found)
+    return [replace(
+        one, old_value=None if old else one.old_value,
+        new_value=None if one.new_fact_id in hidden or (old and one.new_fact_id is None)
+        else one.new_value) for one in found]
 
 
 @route("GET", "memory/facts")
 async def facts(deps, r):
+    person_id = common.given(r, "person_id", required=False)
+    if person_id is None:  # the menu asks only whether memory is open to this member
+        await _reads(deps, r).of(r.ctx, "memory.view", _nothing)
+        return reply({"items": []})
     found = await _ask(
-        deps, r, "memory.view", "memory_store", "facts", common.given(r, "person_id"), None,
+        deps, r, "memory.view", "memory_store", "facts", person_id, None,
         r.query.get("include_ended") == "true")
-    return common.paged(r, [_without_private_words(one) for one in found])
+    return common.paged(r, await _shown_facts(deps, r, found))
+
+
+async def _nothing(ctx) -> None:
+    return None
 
 
 async def _fact(deps, r):
-    return _without_private_words(
-        await _ask(deps, r, "memory.view", "memory_store", "get_fact", r.id()))
+    found = await _ask(deps, r, "memory.view", "memory_store", "get_fact", r.id())
+    [shown] = await _shown_facts(deps, r, [found])
+    return shown
 
 
 @route("GET", "memory/facts/{id}")
@@ -237,7 +299,7 @@ async def fact(deps, r):
 @route("GET", "memory/facts/{fact_id}/history")
 async def fact_history(deps, r):
     found = await _ask(deps, r, "memory.view", "memory_store", "fact_history", r.id("fact_id"))
-    return common.paged(r, found)
+    return common.paged(r, await _shown_history(deps, r, r.id("fact_id"), found))
 
 
 async def _fact_version(deps, r) -> str:
@@ -249,6 +311,9 @@ async def correct(deps, r):
     """A member's correction, kept with the history and past the same guards."""
     writer = _need(deps, r, "writer")
     old = await _fact(deps, r)
+    # Its subject goes into the new fact: without the right to read it, it is not rewritten.
+    if old.provenance is Provenance.PRIVATE_MESSAGE and not await _may_private(deps, r):
+        raise NotPermitted("dm.view")
     value = r.text("value", 2000)
     new = await writer.apply_change(r.ctx, old, FactCandidate(
         old.topic, old.subject, old.predicate, value, value, Speaker("a_member"),
@@ -273,7 +338,7 @@ async def forget_fact(deps, r):
 async def episodes(deps, r):
     found = await _ask(deps, r, "memory.view", "memory_store", "episodes",
                        common.given(r, "person_id"), None, r.page().limit)
-    return reply({"items": found, "next_cursor": None})
+    return reply({"items": await _shown_episodes(deps, r, found), "next_cursor": None})
 
 
 @route("DELETE", "memory/episodes/{id}")
@@ -354,6 +419,9 @@ async def fulfil(deps, r):
     kind = (await _request(deps, r)).kind
     if kind is DsrKind.EXPORT:
         data = await gathered(service.export(r.ctx, r.id()))
+        # The file holds everything kept: with private words in it, it takes their right too.
+        if b'"private_message"' in data and not await _may_private(deps, r):
+            raise NotPermitted("dm.view")
         return Response(200, data, "application/octet-stream", secret=True)
     if kind is DsrKind.ACCESS:
         return reply({"items": await service.access(r.ctx, r.id())}, secret=True)

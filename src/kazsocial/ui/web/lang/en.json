@@ -1287,6 +1287,7 @@
   "consent.not_given": "Not given",
   "memory.about": "Only what a person consented to have remembered. Nothing sensitive is kept.",
   "memory.from": "From",
+  "memory.from_private": "From a private conversation",
   "memory.value": "What is true",
   "memory.correct": "Correct",
   "memory.end": "No longer true",

@@ -15,7 +15,7 @@ function source(fact) {
     word("speaker", fact.speaker), " · ", date(fact.recorded_at));
 }
 
-function actions(fact, again) {
+function actions(fact, again, hidden) {
   const correct = button(t("memory.correct"), async () => {
     let etag;
     try {
@@ -46,19 +46,22 @@ function actions(fact, again) {
       again();
     },
   }));
-  return h("div", { class: "row wrap" }, correct,
+  return h("div", { class: "row wrap" }, hidden ? null : correct,
     ask("memory.end", "POST", `/v1/memory/facts/${fact.id}/end`),
     ask("memory.forget", "DELETE", `/v1/memory/facts/${fact.id}`, true));
 }
 
 function factCard(fact, again) {
   const current = fact.status === "current";
+  // Words from a private message that this member may not read arrive empty.
+  const hidden = fact.provenance === "private_message" && !fact.value;
   return card(h("div", { class: "row wrap" }, badge(word("topic", fact.topic)),
     current ? null : badge(word("status", fact.status), "warning")),
-  h("p", { class: "words", dir: "auto" }, fact.value),
+  hidden ? h("p", { class: "muted" }, t("memory.from_private"))
+    : h("p", { class: "words", dir: "auto" }, fact.value),
   fact.quote ? h("p", { class: "muted", dir: "auto" }, "“", fact.quote, "”") : null,
   source(fact),
-  current ? actions(fact, again) : null);
+  current ? actions(fact, again, hidden) : null);
 }
 
 let ended = false;
