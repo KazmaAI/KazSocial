@@ -456,7 +456,6 @@ _ERASER_MODULES = (
 #: With the question, a reply stays within the shortest limit of a private message.
 _REPLY_ROOM = 1000
 #: How far back the message that carried the question is looked for.
-_LOOK_BACK = 100
 
 
 def _check_erasers(modules, erasers) -> None:
@@ -498,22 +497,17 @@ class _Privacy:
             SubjectKind.AUDIENCE_PERSON, f"{item.network}:{person.external_user_id}")
 
     async def _asked_in(self, ctx, item):
-        """The draft that carried the question to this person and was sent, or None."""
-        page = await self._conversations.interactions(
-            ctx, item.account_id, PageRequest(limit=_LOOK_BACK), frozenset({item.kind}))
-        for other in page.items:
-            if other.person_id != item.person_id or other.id == item.id:
-                continue
-            for run in await self._flows._runs_for_interaction(ctx, other.id):
-                if run.draft_id is None:
-                    continue
-                draft = await self._conversations.get_draft(ctx, run.draft_id)
-                if draft.state is not DraftState.PUBLISHED:
-                    continue
-                words = (await self._conversations.versions(ctx, draft.id))[-1].text
-                if question().en in words or question().ar in words:
-                    return draft.id
-        return None
+        """The draft that carried the question to this person and was sent, or None.
+
+        A sent reply's words may be erased by now: then the note is what is known.
+        """
+        found = await self._conversations.consent_question_sent(ctx, item.person_id)
+        if found is None:
+            return None
+        draft, words = found
+        if words and question().en not in words and question().ar not in words:
+            return None  # a person took the question out before it was sent
+        return draft
 
     async def read(self, ctx, item) -> None:
         """Before the agent sees a private message. The words are never logged."""
@@ -528,7 +522,8 @@ class _Privacy:
             question_ref="" if asked is None else str(asked), answer_ref=str(item.id))
         wanted = read_request(item.text)
         if wanted is not None:
-            await self._requests.receive(ctx, wanted, subject, channel="private_message")
+            await self._requests.receive(
+                ctx, wanted, subject, channel="private_message", source_ref=item.id)
 
     async def ask(self, ctx, request, output):
         """Add the question to the reply of a person's first private message, once.
@@ -552,7 +547,10 @@ class _Privacy:
         words = question()
         asked = words.ar if str(output.language or "").startswith("ar") else words.en
         text = f"{output.text}\n\n{asked}"
-        return output if len(text) > _REPLY_ROOM else replace(output, text=text)
+        if len(text) > _REPLY_ROOM:
+            return output
+        await self._conversations.mark_consent_asked(ctx, item.id)
+        return replace(output, text=text)
 
 
 def _privacy_parts(
