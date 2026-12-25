@@ -215,3 +215,18 @@ def test_only_a_published_post_is_deleted(state, policy) -> None:
     with pytest.raises(PolicyRefused) as refused:
         run(deleting(state).delete_post(CTX, uuid4()))
     assert refused.value.policy_id == policy
+
+
+def test_an_approval_of_a_deletion_is_about_that_publication() -> None:
+    publication, draft = uuid4(), uuid4()
+    proposed = ProposedAction(
+        action="conversations.delete", account_id=uuid4(), text="made up", draft_id=draft,
+        draft_version=1, subject_id=publication,
+    )
+    assert _approval_args(proposed, "digest")[:3] == (publication, draft, 1)
+
+
+def test_the_card_of_a_deletion_says_so_in_both_languages() -> None:
+    version = SimpleNamespace(text="made up post", needs_person=False)
+    assert card_words(version, Locale.EN, delete=True) == "made up post\n\nDelete this post"
+    assert card_words(version, Locale.AR, delete=True) == "made up post\n\nحذف هذا المنشور"
