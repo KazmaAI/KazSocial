@@ -1036,6 +1036,9 @@ class Runtime:
     privacy: Mapping[str, object] = field(default_factory=dict)
     #: The services that write approval, timing, engagement, escalation and crisis rules.
     rules: Mapping[str, object] = field(default_factory=dict)
+    #: The stores the rules are read from, and the file store, when there is one.
+    policy_store: object = None
+    objects: object = None
     #: X's API client, closed with the runtime.
     x_client: object = None
     #: X's parts by name; empty when X is off.
@@ -1226,7 +1229,6 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         ) or {}
     if needs.objects is None:
         off["files"] = "no object store is configured"
-    off["staff services"] = "no staff service is built yet"
     for part, why in off.items():
         logger.warning("Off: %s. %s.", part, why)
     behaviour = _build_part(off, "behaviour", lambda: _behaviour(needs, models))
@@ -1291,7 +1293,8 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         maintenance=maintenance, channels=channel_service, connections=channel_store,
         notifications=notifications, jobs=jobs, models=models, moderation=checks,
         knowledge=knowledge, behaviour=behaviour, audit=audit,
-        privacy=privacy, x=x, x_client=x_client, off=off, rules=_build_part(off, "rules", lambda: _rule_services(
+        privacy=privacy, x=x, x_client=x_client, off=off, policy_store=policies,
+        objects=needs.objects, rules=_build_part(off, "rules", lambda: _rule_services(
             policies, moderation, store, needs.registries, PostgresApprovalStore(config),
         )) or {},
     )
@@ -1358,6 +1361,12 @@ class _OrganisationModels:
 
     async def complete(self, ctx, request):
         return await (await self._gateway(ctx)).complete(ctx, request)
+
+    async def call_with_fallbacks(self, ctx, route, request):
+        return await (await self._gateway(ctx)).call_with_fallbacks(ctx, route, request)
+
+    async def usage_report(self, ctx, start, end, group_by):
+        return await (await self._gateway(ctx)).usage_report(ctx, start, end, group_by)
 
     async def embed(self, ctx, request):
         return await (await self._gateway(ctx)).embed(ctx, request)
@@ -1427,6 +1436,7 @@ def _model_policy(needs: RuntimeNeeds):
 def _knowledge(needs: RuntimeNeeds, models, http) -> dict[str, object]:
     store = PostgresKnowledgeStore({"database": needs.database})
     parts: dict[str, object] = {
+        "store": store,
         "collections": CollectionService(store),
         "answers": ApprovedAnswerService(store, store),
         "search": KnowledgeSearch(store, models, models),

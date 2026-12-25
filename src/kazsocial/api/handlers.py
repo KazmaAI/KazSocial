@@ -48,6 +48,8 @@ class Deps:
     conversations: object = None
     x_accounts: object = None
     session_service: object = None
+    #: Connects a network account: sign-in with the network, or keys.
+    account_connect: object = None
     #: ``(ctx)``, may be a coroutine: look for new work now. None is fine.
     wake: Callable[..., object] | None = None
     knowledge_store: object = None

@@ -16,6 +16,25 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
+from kazsocial.modules.tenancy.adapters.tenancy_postgres import PostgresSettingsStore
+from kazsocial.modules.tenancy.adapters.tenancy_postgres import PostgresOrgStore
+from kazsocial.modules.channels.notifiers.store_postgres import PostgresNotificationStore
+from kazsocial.modules.memory.services.writer import MemoryWriter
+from kazsocial.modules.memory.services.sensitive import SensitiveTraitGuard
+from kazsocial.modules.memory.adapters.sensitive import LexiconSensitiveGuard
+from kazsocial.modules.memory.adapters.sensitive import ModelSensitiveGuard
+from kazsocial.modules.profiles.adapters.settings import OrganisationSettingsChange
+from kazsocial.modules.tenancy.adapters.tenancy_flags import BuiltinFeatureFlags
+from kazsocial.modules.identity.services.sessions import SessionService
+from kazsocial.modules.privacy.services.holds import LegalHoldService
+from kazsocial.modules.behaviour.adapters.behaviour_store import PostgresBehaviourStore
+from kazsocial.modules.moderation.adapters.store import PostgresModerationStore
+from kazsocial.modules.tenancy.services.org import OrgService
+from kazsocial.modules.tenancy.services.settings import SettingsService
+from kazsocial.modules.identity.services.access import AuthzService
+from kazsocial.modules.tenancy.adapters.authz_engines import BuiltinRbacEngine
+from kazsocial.modules.tenancy.adapters.authz_postgres import PostgresAccessGovernance
+from kazsocial.modules.conversations.services.accounts import AccountConnectService
 from kazsocial.kernel.errors import ConfigError, PolicyRefused
 from kazsocial.kernel.ids import new_id
 from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
@@ -243,6 +262,57 @@ def _x_accounts(runtime: Runtime, vault):
         conversations=runtime.store)
 
 
+def _screen_parts(runtime: Runtime, database, vault, members, sessions, totp, tokens) -> dict:
+    """What the staff screens' routes read and write. A part that is off stays None."""
+    base = {"database": database}
+    roles, settings = PostgresRoleStore(base), PostgresSettingsStore(base)
+    orgs, tenants = PostgresOrgStore(base), PostgresTenantStore(base)
+    notices = PostgresNotificationStore(base)
+    knowledge = runtime.knowledge or {}
+    privacy, behaviour = runtime.privacy, runtime.behaviour or {}
+    memory, store = privacy.get("memory"), privacy.get("store")
+    writer = None
+    if memory is not None:
+        writer = MemoryWriter(
+            memory, memory, memory, memory, SensitiveTraitGuard((
+                LexiconSensitiveGuard({}), ModelSensitiveGuard({"chat": runtime.models}),
+            )), runtime.models)
+    changer = OrganisationSettingsChange(
+        {**base, "modules": tuple(loader.find_modules()), "store": settings},
+        registries=registries_at_start(tuple(loader.find_modules())))
+    flags = BuiltinFeatureFlags(base)
+    return {
+        "session_service": SessionService(
+            sessions, PostgresAccessPolicies(base), totp, None, tokens, members),
+        "wake": runtime.worker.wake,
+        "knowledge_store": knowledge.get("store"), "collections": knowledge.get("collections"),
+        "ingest": knowledge.get("ingest"), "search": knowledge.get("search"),
+        "answers": knowledge.get("answers"), "objects": runtime.objects,
+        "memory_store": memory, "writer": writer, "forget": privacy.get("forget"),
+        "privacy_store": store, "subjects": privacy.get("requests"),
+        "consent": privacy.get("consent"), "retention": privacy.get("retention"),
+        "holds": None if store is None else LegalHoldService(store),
+        "behaviour_store": PostgresBehaviourStore(base), "behaviour": behaviour.get("profile"),
+        "stances": behaviour.get("stances"), "audit": runtime.audit,
+        "model_store": PostgresModelStore(base), "gateway": runtime.models,
+        "moderation_store": PostgresModerationStore(base),
+        "moderation_policies": runtime.moderation["policies"],
+        "blocklists": runtime.moderation["blocklists"],
+        "approval_policies": runtime.rules.get("approvals"), "governor": runtime.governor,
+        "policy_store": runtime.policy_store, "timing": runtime.rules.get("timing"),
+        "engagement": runtime.rules.get("engagement"),
+        "escalations": runtime.rules.get("escalation"), "crisis": runtime.rules.get("crisis"),
+        "tenant_store": tenants, "org_store": orgs, "org": OrgService(orgs, settings),
+        "tenants": TenantService(
+            tenants, orgs, members, roles, settings, flags, vault, runtime.objects),
+        "settings": SettingsService(settings, flags, changer, notices),
+        "access": AuthzService(roles, BuiltinRbacEngine({}), PostgresAccessGovernance(base)),
+        "role_store": roles, "machine_access": PostgresMachineAccess(base),
+        "account_connect": AccountConnectService(
+            runtime.registry, runtime.store, runtime.host.open_webhook),
+    }
+
+
 def web_parts(config: Mapping) -> dict[str, object]:
     """What ``api.handlers.Deps`` is built from."""
     public = urlsplit(str(config.get("public_url", "")))
@@ -263,6 +333,7 @@ def web_parts(config: Mapping) -> dict[str, object]:
             "users": users,
         })
     return {
+        **_screen_parts(runtime, database, vault, members, sessions, totp, tokens),
         "public_origin": f"{public.scheme}://{public.netloc}",
         "limiter": limiter, "sessions": sessions, "members": members,
         "may": _member_may(database),
