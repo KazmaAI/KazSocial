@@ -1,302 +1,321 @@
 """X's post ledger in Postgres: reserve, confirm, release, duplicates.
 
-Needs a Postgres with pgvector: ``KAZSOCIAL_TEST_DATABASE`` names a server,
-otherwise the fixture starts its own container on 127.0.0.1 and removes it.
-A fresh ``kazsocial_test_*`` database is made for the module and dropped
-afterwards. These tests are not run on this PC (the owner forbids it); they
-run in January, and every one of them is traced by hand through the adapter.
+Uses the shared ``ready`` database of ``test_runtime_repair`` and its
+organisation of ``_access_world``; each test connects a made-up X account of
+its own. These tests are not run on this PC (the owner forbids it); they run
+in January.
 """
 
 from __future__ import annotations
 
 import asyncio
-import os
-import subprocess
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
-import psycopg
-from psycopg.conninfo import make_conninfo
 import pytest
 
-from kazsocial.kernel.context import Actor, ActorKind, Context
-from kazsocial.kernel.errors import KazSocialError, QuotaExceeded
-from kazsocial.kernel.ids import TenantId
+from kazsocial.kernel.errors import (
+    ConfigError, KazSocialError, NotRecorded, QuotaExceeded, RefusedBeforeEffect,
+)
+from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.paging import PageRequest
+from kazsocial.modules.conversations.ports import (
+    AccountStatus, ConnectedAccount, ConnectedAccountId, NetworkId,
+)
 from kazsocial.modules.networks.x.adapters.quota_ledger import PostgresXQuotaLedger
 from kazsocial.modules.networks.x.ports import (
     XPostRef, XPublicationKind, XQuotaPolicy, XQuotaReservation,
 )
-from kazsocial.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator
-from test_start import MemoryVault, _as_role, run
+from test_runtime_repair import _access_world, ready, run  # noqa: F401  (the module fixture)
 
-_REF = "secret://00000000-0000-7000-8000-0000000000e1"
-_APP_REF = "secret://00000000-0000-7000-8000-0000000000e2"
-_PASSWORD = "x-ledger-test-password"
-
-_TENANT = TenantId(UUID("00000000-0000-7000-8000-0000000000a1"))
-_APP = UUID("00000000-0000-7000-8000-0000000000a2")
 _POST_1 = XPostRef("1800000000000000001")
 _POST_2 = XPostRef("1800000000000000002")
+_ARABIC = "إِدَارَةُ المُسْتَشْفَى أَجَابَت"
+_ARABIC_PLAIN = "اداره المستشفي اجابت"
 
 
-def _ctx() -> Context:
-    return Context(tenant_id=_TENANT, actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="x-ledger-test")
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
-@pytest.fixture(scope="module")
-def database():
-    named = os.environ.get("KAZSOCIAL_TEST_DATABASE")
-    container = None
-    if not named:
-        container = f"kazsocial-x-ledger-{uuid4().hex[:8]}"
-        proc = subprocess.run(
-            ["docker", "run", "-d", "--name", container, "--rm", "-p", "127.0.0.1::5432",
-             "-e", f"POSTGRES_PASSWORD={_PASSWORD}", "pgvector/pgvector:pg18"],
-            capture_output=True, text=True, check=False,
+@pytest.fixture
+def ledger(ready: SimpleNamespace) -> SimpleNamespace:  # noqa: F811
+    """One X account of the shared organisation, and the ledger over the app role."""
+
+    async def build() -> SimpleNamespace:
+        ctx, store = await _access_world(ready)
+        label = uuid4().hex[:10]
+        account = await store.save_account(ctx, ConnectedAccount(
+            id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+            network=NetworkId("x.network"), external_id=f"ledger-{label}", handle="ledger",
+            status=AccountStatus.CONNECTED, connected_at=_now(),
+        ))
+        app = new_id()
+
+        async def work(session):
+            await session.execute(
+                "insert into x_apps (id, tenant_id, name) values (%s, %s, %s)",
+                (app, ctx.tenant_id, f"ledger-{label}"),
+            )
+            await session.execute(
+                "insert into x_account_details (id, tenant_id, x_app_id) values (%s, %s, %s)",
+                (account, ctx.tenant_id, app),
+            )
+
+        await ready.app.transaction(ctx, work)
+        return SimpleNamespace(ctx=ctx, account=account)
+
+    made = run(build())
+    made.adapter = PostgresXQuotaLedger({"database": ready.app})
+    made.migrator = ready.migrator
+    return made
+
+
+def _reserve(ledger, text: str, at: datetime | None = None,
+             kind: XPublicationKind = XPublicationKind.POST) -> XQuotaReservation:
+    return run(ledger.adapter.reserve(ledger.ctx, ledger.account, kind, text, at=at or _now()))
+
+
+def _confirm(ledger, reservation_id, post=_POST_1, publication_id=None) -> None:
+    run(ledger.adapter.confirm(ledger.ctx, reservation_id, post, publication_id))
+
+
+def _policy(ledger, **caps) -> None:
+    run(ledger.adapter.set_quota_policy(ledger.ctx, ledger.account, XQuotaPolicy(**caps)))
+
+
+def _used(ledger) -> int:
+    return run(ledger.adapter.quota_status(ledger.ctx, ledger.account)).used
+
+
+def _history(ledger, **page):
+    return run(ledger.adapter.quota_history(ledger.ctx, ledger.account, PageRequest(**page)))
+
+
+def test_a_reservation_lasts_as_long_as_the_policy_says(ledger) -> None:
+    now = _now()
+    first = _reserve(ledger, "made-up one", now)  # no policy row: the defaults
+    assert first.expires_at == now + timedelta(minutes=10)
+    _policy(ledger, reservation_ttl=timedelta(minutes=3))
+    second = _reserve(ledger, "made-up two", now)
+    assert second.expires_at == now + timedelta(minutes=3)
+    assert _used(ledger) == 2
+
+
+def test_the_24h_and_monthly_caps_stop_at_the_limit(ledger) -> None:
+    _policy(ledger, posts_per_24h=1)
+    first = _reserve(ledger, "post one")
+    with pytest.raises(QuotaExceeded) as day:
+        _reserve(ledger, "post two")
+    assert day.value.quota == "posts_per_24h"
+    run(ledger.adapter.release(ledger.ctx, first.id, "nothing was sent"))
+    _confirm(ledger, _reserve(ledger, "post two").id)
+    _policy(ledger, posts_per_month=1)
+    with pytest.raises(QuotaExceeded) as month:
+        _reserve(ledger, "post three")
+    assert month.value.quota == "posts_per_month"
+
+
+def test_a_caller_with_an_earlier_clock_still_counts_the_later_row(ledger) -> None:
+    _policy(ledger, posts_per_24h=1)
+    now = _now()
+    _reserve(ledger, "first", now + timedelta(seconds=2))
+    with pytest.raises(QuotaExceeded):
+        _reserve(ledger, "second", now)
+
+
+def test_an_overdue_reservation(ledger) -> None:
+    """It stops counting, still counts as a duplicate, and may be confirmed late."""
+    _policy(ledger, posts_per_24h=1)
+    old = _reserve(ledger, "late words", _now() - timedelta(hours=1))
+    assert _used(ledger) == 0
+    assert run(ledger.adapter.count_since(ledger.ctx, ledger.account, _now() - timedelta(days=1))) == 0
+    with pytest.raises(RefusedBeforeEffect) as dup:
+        _reserve(ledger, "late words")
+    assert dup.value.reason == "duplicate_post"
+    assert run(ledger.adapter.find_duplicate(
+        ledger.ctx, ledger.account, "late words", timedelta(days=1))) is not None
+    _reserve(ledger, "other words")
+    assert [e.released for e in _history(ledger).items] == [False, False]  # nothing was rewritten
+    _confirm(ledger, old.id)
+    assert _used(ledger) == 2
+
+
+def test_a_reply_may_repeat_words_and_a_post_may_not(ledger) -> None:
+    words = "Thank you, we will look into it"
+    _reserve(ledger, words, kind=XPublicationKind.REPLY)
+    _reserve(ledger, words, kind=XPublicationKind.REPLY)
+    with pytest.raises(RefusedBeforeEffect):
+        _reserve(ledger, words)
+
+
+def test_a_post_without_words_is_no_duplicate(ledger) -> None:
+    _reserve(ledger, "", kind=XPublicationKind.REPOST)
+    _reserve(ledger, "", kind=XPublicationKind.REPOST)
+    assert _used(ledger) == 2
+
+
+@pytest.mark.parametrize(
+    ("first", "again"), [("Made Up  Words", "made up words"), (_ARABIC, _ARABIC_PLAIN)],
+)
+def test_folded_text_is_a_duplicate(ledger, first: str, again: str) -> None:
+    then = _now() - timedelta(days=3)
+    _confirm(ledger, _reserve(ledger, first, then).id)
+    match = run(ledger.adapter.find_duplicate(ledger.ctx, ledger.account, again, timedelta(days=7)))
+    assert match is not None and match.post == _POST_1 and match.created_at == then
+    assert run(ledger.adapter.find_duplicate(
+        ledger.ctx, ledger.account, again, timedelta(days=1))) is None
+    with pytest.raises(RefusedBeforeEffect):
+        _reserve(ledger, again)
+
+
+def test_confirm_repeats_and_refusals(ledger) -> None:
+    publication, other = uuid4(), uuid4()
+    one = _reserve(ledger, "text one")
+    _confirm(ledger, one.id)
+    _confirm(ledger, one.id, publication_id=publication)  # learned later: stored
+    _confirm(ledger, one.id)  # without it: accepted, the stored one stays
+    _confirm(ledger, one.id, publication_id=publication)
+    assert _history(ledger).items[0].publication_id == publication
+    with pytest.raises(NotRecorded):
+        _confirm(ledger, one.id, publication_id=other)
+    with pytest.raises(NotRecorded):
+        _confirm(ledger, one.id, post=_POST_2)
+    with pytest.raises(NotRecorded):
+        _confirm(ledger, _reserve(ledger, "text two").id)  # the post of another reservation
+    with pytest.raises(NotRecorded):
+        _confirm(ledger, UUID(int=0))
+
+
+def test_release_rules(ledger) -> None:
+    sent = _reserve(ledger, "text one")
+    _confirm(ledger, sent.id)
+    other = _reserve(ledger, "text two")
+    run(ledger.adapter.release(ledger.ctx, other.id, "never sent"))
+    run(ledger.adapter.release(ledger.ctx, other.id, "never sent"))  # safe to repeat
+    with pytest.raises(KazSocialError):
+        run(ledger.adapter.release(ledger.ctx, sent.id, "no"))
+    with pytest.raises(KazSocialError):
+        run(ledger.adapter.release(ledger.ctx, UUID(int=0), "no"))
+    with pytest.raises(NotRecorded):
+        _confirm(ledger, other.id, post=_POST_2)
+    assert _used(ledger) == 1
+    _reserve(ledger, "text two")  # released words are free again
+
+
+def test_a_post_found_on_x_is_counted_once(ledger) -> None:
+    reservation = _reserve(ledger, "found words")
+
+    async def twice() -> None:
+        await asyncio.gather(*(
+            ledger.adapter.record_external(
+                ledger.ctx, ledger.account, XPublicationKind.POST, _POST_1, "found words", at=_now())
+            for _ in range(2)
+        ))
+
+    run(twice())
+    assert run(ledger.adapter.mark_post_deleted(ledger.ctx, ledger.account, _POST_1)) is True
+    publication = uuid4()
+    _confirm(ledger, reservation.id, publication_id=publication)
+    _confirm(ledger, reservation.id, publication_id=publication)
+    entries = _history(ledger).items
+    assert [(e.id, e.post, e.publication_id) for e in entries] == [(reservation.id, _POST_1, publication)]
+    assert entries[0].deleted_at is not None  # the deletion was not lost
+    run(ledger.adapter.record_external(
+        ledger.ctx, ledger.account, XPublicationKind.POST, _POST_1, "found words", at=_now()))
+    assert _used(ledger) == 1
+
+
+def test_the_database_refuses_a_second_row_for_one_post(ledger, ready) -> None:  # noqa: F811
+    run(ledger.adapter.record_external(
+        ledger.ctx, ledger.account, XPublicationKind.POST, _POST_1, "words", at=_now()))
+
+    async def second(session):
+        await session.execute(
+            "insert into x_quota_entries (id, tenant_id, x_account_id, kind, state, post) "
+            "values (%s, %s, %s, 'post', 'confirmed', %s)",
+            (new_id(), ledger.ctx.tenant_id, ledger.account, _POST_1),
         )
-        if proc.returncode != 0:
-            raise AssertionError((proc.stderr or proc.stdout)[-500:])
-        binding = subprocess.run(
-            ["docker", "port", container, "5432"], capture_output=True, text=True, check=False,
-        ).stdout.strip().splitlines()[0]
-        if not binding.startswith("127.0.0.1:"):
-            raise AssertionError(f"the database port is not bound to 127.0.0.1 only: {binding}")
-        port = binding.rsplit(":", 1)[1]
-        named = f"host=127.0.0.1 port={port} dbname=postgres user=postgres password={_PASSWORD}"
-    admin = psycopg.connect(named, autocommit=True)
-    database_name = f"kazsocial_test_x_ledger_{uuid4().hex[:8]}"
-    assert "test" in database_name.lower()
-    try:
-        admin.execute(f"create database {database_name}")
-        test_dsn = make_conninfo(named, dbname=database_name)
-        vault = MemoryVault({_REF: test_dsn})
-        migrator = PostgresMigrator({"dsn_ref": _REF, "secrets": vault})
-        run(migrator.apply())
-        exists = run(migrator.fetch_text("select 1 from pg_roles where rolname = 'kazsocial_app'"))
-        role = (
-            f"alter role kazsocial_app password '{_PASSWORD}' nosuperuser nobypassrls"
-            if exists == "1"
-            else f"create role kazsocial_app login password '{_PASSWORD}' nosuperuser nobypassrls"
-        )
-        run(migrator.execute(role))
-        run(migrator.execute("grant usage on schema public to kazsocial_app"))
-        run(migrator.execute("grant select, insert, update, delete on all tables in schema public to kazsocial_app"))
-        run(migrator.execute("grant execute on all functions in schema public to kazsocial_app"))
-        app_dsn = _as_role(test_dsn, "kazsocial_app", _PASSWORD)
-        vault._values[_APP_REF] = app_dsn
-        db = PostgresDatabase({"dsn_ref": _APP_REF, "secrets": vault})
-        adapter = PostgresXQuotaLedger({"database": db})
 
-        async def install():
-            async def work(session):
-                await session.execute(
-                    "insert into x_apps (id, tenant_id, name, workspace_id, environment, api_plan) "
-                    "values (%s, %s, %s, null, 'development', 'basic') "
-                    "on conflict (tenant_id, id) do nothing",
-                    (_APP, _TENANT, "x-ledger test app"),
-                )
-            await db.transaction(_ctx(), work)
-
-        run(install())
-
-        def new_account() -> UUID:
-            account = uuid4()
-
-            async def work(session):
-                await session.execute(
-                    "insert into x_account_details (id, tenant_id, network, x_app_id, automated_label) "
-                    "values (%s, %s, 'x.network', %s, 'unknown')",
-                    (account, _TENANT, _APP),
-                )
-            run(db.transaction(_ctx(), work))
-            return account
-
-        try:
-            yield SimpleNamespace(database=db, adapter=adapter, tenant=_TENANT, app=_APP,
-                                  new_account=new_account)
-        finally:
-            run(db.close())
-            admin.execute(f'drop database {database_name} with (force)')
-    finally:
-        admin.close()
-        if container:
-            subprocess.run(["docker", "stop", container], capture_output=True, check=False)
+    with pytest.raises(Exception, match="x_quota_entries_post_once_idx"):
+        run(ready.app.transaction(ledger.ctx, second))
 
 
-def _reserve(adapter, account, text: str, at: datetime,
-             kind: XPublicationKind = XPublicationKind.POST):
-    return run(adapter.reserve(_ctx(), account, kind, text, at=at))
+def test_a_deleted_post_still_counts(ledger) -> None:
+    _confirm(ledger, _reserve(ledger, "text one").id)
+    assert run(ledger.adapter.mark_post_deleted(ledger.ctx, ledger.account, _POST_1)) is True
+    assert run(ledger.adapter.mark_post_deleted(ledger.ctx, ledger.account, _POST_1)) is False
+    assert run(ledger.adapter.mark_post_deleted(ledger.ctx, ledger.account, _POST_2)) is False
+    assert _used(ledger) == 1
+    since = _now() - timedelta(hours=1)
+    count = ledger.adapter.count_since
+    assert run(count(ledger.ctx, ledger.account, since)) == 1
+    assert run(count(ledger.ctx, ledger.account, since, frozenset({XPublicationKind.POST}))) == 1
+    assert run(count(ledger.ctx, ledger.account, since, frozenset({XPublicationKind.REPLY}))) == 0
 
 
-def test_reserve_holds_a_slot_and_counts_it(database: SimpleNamespace) -> None:
-    adapter = database.adapter
-    account = database.new_account()
-    now = datetime.now(timezone.utc)
-    reservation = _reserve(adapter, account, "made-up post one", now)
-    assert isinstance(reservation, XQuotaReservation)
-    assert reservation.reserved_at == now
-    assert reservation.expires_at == now + timedelta(minutes=10)
-    # A reservation holds capacity: it counts as used.
-    status = run(adapter.quota_status(_ctx(), account))
-    assert status.used == 1
-    assert status.limit is None
-    assert status.near_limit is False
-    assert run(adapter.count_since(_ctx(), account, now - timedelta(hours=1))) == 1
+def test_two_reservations_for_the_last_place(ledger) -> None:
+    _policy(ledger, posts_per_24h=1)
+    now = _now()
 
-
-def test_quota_cap_stops_at_the_limit(database: SimpleNamespace) -> None:
-    adapter = database.adapter
-    account = database.new_account()
-    now = datetime.now(timezone.utc)
-    run(adapter.set_quota_policy(_ctx(), account, XQuotaPolicy(posts_per_24h=1)))
-    first = _reserve(adapter, account, "post one", now)
-    run(adapter.confirm(_ctx(), first.id, _POST_1))
-    status = run(adapter.quota_status(_ctx(), account))
-    assert status.used == 1
-    assert status.limit == 1
-    assert status.monthly_posts_cap is None
-    with pytest.raises(QuotaExceeded) as exc:
-        _reserve(adapter, account, "post two", now)
-    assert exc.value.quota == "posts_per_24h"
-    # The refused reservation kept nothing: releasing frees the slot.
-    run(adapter.release(_ctx(), first.id, "changed my mind"))
-    second = _reserve(adapter, account, "post two", now)
-    assert isinstance(second, XQuotaReservation)
-
-
-def test_confirm_and_release_rules(database: SimpleNamespace) -> None:
-    adapter = database.adapter
-    account = database.new_account()
-    now = datetime.now(timezone.utc)
-    reservation = _reserve(adapter, account, "text one", now)
-    run(adapter.confirm(_ctx(), reservation.id, _POST_1))
-    run(adapter.confirm(_ctx(), reservation.id, _POST_1))  # safe to repeat
-    with pytest.raises(KazSocialError):
-        run(adapter.confirm(_ctx(), reservation.id, _POST_2))  # another post id
-    other = _reserve(adapter, account, "text two", now)
-    run(adapter.release(_ctx(), other.id, "never sent"))  # safe to repeat
-    run(adapter.release(_ctx(), other.id, "never sent"))
-    with pytest.raises(KazSocialError):
-        run(adapter.release(_ctx(), reservation.id, "no"))  # confirmed is never released
-    assert run(adapter.count_since(_ctx(), account, now - timedelta(hours=1))) == 1
-    with pytest.raises(KazSocialError):
-        run(adapter.confirm(_ctx(), UUID(int=0), _POST_1))  # no such reservation
-    with pytest.raises(KazSocialError):
-        run(adapter.release(_ctx(), UUID(int=0), "no"))  # no such reservation
-
-
-def test_deleted_post_still_counts(database: SimpleNamespace) -> None:
-    adapter = database.adapter
-    account = database.new_account()
-    now = datetime.now(timezone.utc)
-    reservation = _reserve(adapter, account, "text one", now)
-    run(adapter.confirm(_ctx(), reservation.id, _POST_1))
-    assert run(adapter.mark_post_deleted(_ctx(), account, _POST_1)) is True
-    assert run(adapter.mark_post_deleted(_ctx(), account, _POST_1)) is False
-    assert run(adapter.count_since(_ctx(), account, now - timedelta(hours=1))) == 1
-    status = run(adapter.quota_status(_ctx(), account))
-    assert status.used == 1  # a deleted post still counts
-
-
-def test_record_external_counts(database: SimpleNamespace) -> None:
-    adapter = database.adapter
-    account = database.new_account()
-    now = datetime.now(timezone.utc)
-    run(adapter.record_external(_ctx(), account, XPublicationKind.REPLY, _POST_1,
-                                "a made-up reply", at=now))
-    assert run(adapter.count_since(_ctx(), account, now - timedelta(hours=1))) == 1
-    run(adapter.record_external(_ctx(), account, XPublicationKind.REPLY, _POST_1,
-                                "a made-up reply", at=now))  # same post: no second count
-    assert run(adapter.count_since(_ctx(), account, now - timedelta(hours=1))) == 1
-
-
-def test_duplicate_detection(database: SimpleNamespace) -> None:
-    adapter = database.adapter
-    account = database.new_account()
-    now = datetime.now(timezone.utc)
-    old = now - timedelta(days=3)
-    first = _reserve(adapter, account, "\u0645\u0631\u062d\u0628\u0627 \u0628\u0644\u0627\u062f\u064a\u0646", old)
-    run(adapter.confirm(_ctx(), first.id, _POST_1))
-    # Folded text matches across case and Arabic letter forms, inside the window.
-    match = run(adapter.find_duplicate(_ctx(), account,
-                                       "\u0645\u0631\u062d\u062a\u062b\u0627 \u0628\u0644\u0627\u062f\u064a\u0646",
-                                       timedelta(days=7)))
-    assert match is not None
-    assert match.post == _POST_1
-    assert match.created_at == old
-    # The same text is too old for a one-day window.
-    assert run(adapter.find_duplicate(_ctx(), account,
-                                      "\u0645\u0631\u062d\u0628\u0627 \u0628\u0644\u0627\u062f\u064a\u0646",
-                                      timedelta(days=1))) is None
-    assert run(adapter.find_duplicate(_ctx(), account, "something else entirely",
-                                      timedelta(days=7))) is None
-
-
-def test_two_reservations_for_the_last_place(database: SimpleNamespace) -> None:
-    # Two reservations at once can never both take the last place.
-    adapter = database.adapter
-    account = database.new_account()
-    now = datetime.now(timezone.utc)
-    run(adapter.set_quota_policy(_ctx(), account, XQuotaPolicy(posts_per_24h=1)))
-
-    async def both() -> tuple[object, ...]:
-        return await asyncio.gather(
-            adapter.reserve(_ctx(), account, XPublicationKind.POST, "first", at=now),
-            adapter.reserve(_ctx(), account, XPublicationKind.POST, "second", at=now),
-            return_exceptions=True,
-        )
+    async def both() -> list[object]:
+        return await asyncio.gather(*(
+            ledger.adapter.reserve(ledger.ctx, ledger.account, XPublicationKind.POST, text, at=now)
+            for text in ("first", "second")
+        ), return_exceptions=True)
 
     results = run(both())
-    successes = [result for result in results if isinstance(result, XQuotaReservation)]
-    failures = [result for result in results if isinstance(result, QuotaExceeded)]
-    assert len(successes) == 1 and len(failures) == 1, results
-    assert failures[0].quota == "posts_per_24h"
-    run(adapter.release(_ctx(), successes[0].id, "free it"))
-    third = _reserve(adapter, account, "third", now)
-    assert isinstance(third, XQuotaReservation)
+    assert sum(isinstance(r, XQuotaReservation) for r in results) == 1, results
+    assert [r.quota for r in results if isinstance(r, QuotaExceeded)] == ["posts_per_24h"], results
 
 
-def test_quota_history_pages(database: SimpleNamespace) -> None:
-    adapter = database.adapter
-    account = database.new_account()
-    now = datetime.now(timezone.utc)
-    ids = []
-    for offset, text in enumerate(("one", "two", "three")):
-        reservation = _reserve(adapter, account, text, now + timedelta(seconds=offset))
-        run(adapter.confirm(_ctx(), reservation.id, XPostRef(f"180000000000000001{offset}")))
-        ids.append(reservation.id)
-    page = run(adapter.quota_history(_ctx(), account, PageRequest(limit=2)))
-    assert len(page.items) == 2
-    assert page.next_cursor is not None
-    assert page.items[0].created_at > page.items[1].created_at
-    second = run(adapter.quota_history(_ctx(), account,
-                                       PageRequest(cursor=page.next_cursor, limit=2)))
-    assert len(second.items) == 1
-    assert second.next_cursor is None
-    assert {item.id for item in second.items} == {ids[0]}
+def test_history_pages_lines_of_the_same_moment(ledger) -> None:
+    now = _now()
+    made = {_reserve(ledger, text, now).id for text in ("one", "two", "three")}
+    first = _history(ledger, limit=2)
+    assert len(first.items) == 2 and first.next_cursor is not None
+    second = _history(ledger, cursor=first.next_cursor, limit=2)
+    assert len(second.items) == 1 and second.next_cursor is None
+    assert {e.id for e in (*first.items, *second.items)} == made
+    with pytest.raises(RefusedBeforeEffect):
+        _history(ledger, cursor="not a cursor")
 
 
-def test_reads_are_counted(database: SimpleNamespace) -> None:
-    adapter = database.adapter
-    account = database.new_account()
-    now = datetime.now(timezone.utc)
-    run(adapter.record_read(_ctx(), account, "timeline", 4))
-    run(adapter.record_read(_ctx(), account, "timeline", 6))
-    assert run(adapter.reads_since(_ctx(), account, now - timedelta(hours=1))) == 10
-    assert run(adapter.reads_since(_ctx(), account, now + timedelta(hours=1))) == 0
-    status = run(adapter.quota_status(_ctx(), account))
-    assert status.reads_used == 10
-    assert status.reads_cap is None
+def test_reads_are_counted(ledger) -> None:
+    run(ledger.adapter.record_read(ledger.ctx, ledger.account, "getUsersMentions", 4))
+    run(ledger.adapter.record_read(ledger.ctx, ledger.account, "getUsersMentions", 6))
+    since = ledger.adapter.reads_since
+    assert run(since(ledger.ctx, ledger.account, _now() - timedelta(hours=1))) == 10
+    assert run(since(ledger.ctx, ledger.account, _now() + timedelta(hours=1))) == 0
+    status = run(ledger.adapter.quota_status(ledger.ctx, ledger.account))
+    assert status.reads_used == 10 and status.reads_cap is None
 
 
-def test_failed_read_raises(database: SimpleNamespace) -> None:
-    # A failed read raises: it is never "quota is free".
+@pytest.mark.parametrize("caps", [
+    {"posts_per_24h": -1}, {"near_limit_ratio": 0.0}, {"reservation_ttl": timedelta(0)},
+])
+def test_a_policy_outside_its_bounds_is_refused(ledger, caps) -> None:
+    with pytest.raises(ConfigError):
+        _policy(ledger, **caps)
+
+
+def test_erasing_the_account_erases_its_ledger(ledger) -> None:
+    _policy(ledger, posts_per_24h=5)
+    _reserve(ledger, "gone with the account")
+    run(ledger.adapter.record_read(ledger.ctx, ledger.account, "getUsersMentions", 1))
+    run(ledger.migrator.execute(f"delete from conv_accounts where id = '{ledger.account}'"))
+    for table in ("x_quota_entries", "x_quota_reads", "x_quota_policies"):
+        left = run(ledger.migrator.fetch_text(
+            f"select count(*) from {table} where x_account_id = '{ledger.account}'"))
+        assert left == "0", table
+
+
+def test_a_failed_read_raises() -> None:
     class _Gone:
         async def transaction(self, ctx, work):
             raise OSError("the database is gone")
 
     adapter = PostgresXQuotaLedger({"database": _Gone()})
     with pytest.raises(OSError):
-        _reserve(adapter, database.new_account(), "text", datetime.now(timezone.utc))
+        run(adapter.quota_status(None, uuid4()))
