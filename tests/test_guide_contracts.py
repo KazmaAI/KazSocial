@@ -63,3 +63,25 @@ def test_the_guides_answer_the_channel_questions() -> None:
         text = generator._read(path)
         missing = [anchor for anchor in _ANCHORS[lang] if anchor not in text]
         assert missing == [], (path.name, missing)
+
+
+def test_a_marked_default_is_listed_whatever_its_name() -> None:
+    """The generator does not know one method's name. The port marks it."""
+    import inspect
+
+    from kazsocial.modules.conversations.ports import NetworkPort
+
+    generator = _generator()
+    assert "text_length" not in inspect.getsource(generator.port_methods)
+    assert "text_length" in generator.port_methods(NetworkPort)
+
+    class Box:
+        def skipped(self) -> None:
+            """A default the contract does not name."""
+
+        def kept(self) -> int:
+            """A default the port marks."""
+            return 1
+
+    Box.kept.__kazsocial_contract__ = True  # type: ignore[attr-defined]
+    assert generator.port_methods(Box) == ["kept"]
