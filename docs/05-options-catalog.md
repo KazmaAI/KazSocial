@@ -13,7 +13,7 @@ calling it raises `NotWired`.
 |---|---:|---:|---:|
 | core | 19 | 17 | 2 |
 | tenancy | 152 | 61 | 91 |
-| identity | 158 | 35 | 123 |
+| identity | 158 | 36 | 122 |
 | agent | 75 | 53 | 22 |
 | behaviour | 54 | 25 | 29 |
 | memory | 102 | 50 | 52 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 23 | 582 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2842** | **686** | **2156** |
+| **all** | **2842** | **687** | **2155** |
 
 ## core
 
@@ -330,7 +330,7 @@ calling it raises `NotWired`.
 | `identity.password_reset.complete` | Set a password from a reset link | ضبط كلمة المرور من رابط الاستعادة | wired | `py:kazsocial.modules.identity.services.sign_in:SignInService.reset_password` |
 | `identity.policy.ip_allowlist` | IP allowlists | قوائم عناوين IP المسموحة | stub | `py:kazsocial.modules.identity.services.policies:AccessPolicyService.save_ip_allowlist` |
 | `identity.policy.methods` | Allowed sign-in methods | طرق الدخول المسموحة | stub | `py:kazsocial.modules.identity.services.policies:AccessPolicyService.set_allowed_methods` |
-| `identity.policy.mfa` | Two-step sign-in policy | سياسة التحقق بخطوتين | stub | `py:kazsocial.modules.identity.services.policies:AccessPolicyService.set_mfa_policy` |
+| `identity.policy.mfa` | Two-step sign-in policy | سياسة التحقق بخطوتين | wired | `py:kazsocial.modules.identity.services.policies:AccessPolicyService.set_mfa_policy` |
 | `identity.policy.network_check` | Network check on every request | فحص الشبكة في كل طلب | stub | `py:kazsocial.modules.identity.services.policies:AccessPolicyService.check_network` |
 | `identity.policy.password` | Password policy | سياسة كلمات المرور | stub | `py:kazsocial.modules.identity.services.policies:AccessPolicyService.set_password_policy` |
 | `identity.policy.self_sign_up` | Self sign-up into an organisation | التسجيل الذاتي في الجهة | stub | `py:kazsocial.modules.identity.services.policies:AccessPolicyService.set_self_sign_up` |

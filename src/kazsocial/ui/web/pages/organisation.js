@@ -307,6 +307,14 @@ export function settings() {
         body: (values) => values,
         done: draw,
       }))]),
+    section(t("org.second_step"), "/v1/organisation/second-step", ({ required }) => [
+      h("p", null, t(required ? "org.second_step_on" : "org.second_step_off")),
+      row(act(t(required ? "org.second_step_stop" : "org.second_step_start"), {
+        body: t(required ? "org.second_step_stop_body" : "org.second_step_body"), quiet: true,
+        run: () => request("POST", "/v1/organisation/second-step",
+          { body: { required: !required } }),
+        done: draw,
+      }))]),
     section(t("org.values"), "/v1/settings/definitions", async ({ items }) => {
       const data = (await request("GET", "/v1/settings")).data;
       return items.filter((s) => !INSTALL.test(s.id) || data[s.id] !== undefined)

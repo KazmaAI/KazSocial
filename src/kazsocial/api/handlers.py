@@ -301,6 +301,9 @@ async def change_me(deps, r):
 @route("DELETE", "me/totp", secret_body=True)
 async def remove_totp(deps, r):
     service = _need(deps, r, "accounts")
+    policies = getattr(deps.sign_in, "policies", None)
+    if policies is not None and (await policies.get_policies(r.ctx)).mfa.required:
+        raise ApiError(409, "second_step_required")
     await service.remove_totp(r.ctx, r.text("password", 1024), r.text("code", 10))
     return reply()
 
