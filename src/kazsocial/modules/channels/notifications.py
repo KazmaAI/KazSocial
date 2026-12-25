@@ -73,6 +73,7 @@ class RecipientKind(StrEnum):
     ROLE = "role"
     APPROVERS = "approvers"  # whoever may decide the request the event is about
     ACCOUNT_OWNERS = "account_owners"
+    PERMISSION = "permission"  # whoever holds this permission, such as escalation.view
     WEBHOOK = "webhook"
 
 

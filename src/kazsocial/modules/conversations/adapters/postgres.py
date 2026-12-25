@@ -231,6 +231,14 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     ) -> int:
         return await store_sql.person_interactions(self, ctx, person_id, kinds)
 
+    async def mark_consent_asked(self, ctx: Context, interaction_id: InteractionId) -> None:
+        await store_sql.mark_consent_asked(self, ctx, interaction_id)
+
+    async def consent_question_sent(
+        self, ctx: Context, person_id: NetworkPersonId,
+    ) -> tuple[DraftId, str] | None:
+        return await store_sql.consent_question_sent(self, ctx, person_id)
+
     async def take_reply_token(
         self, ctx: Context, account_id: ConnectedAccountId, interaction_id: InteractionId,
         opener: Callable[[UUID, bytes], Awaitable[str]],

@@ -109,6 +109,9 @@ class PostgresNotificationStore(Adapter, NotificationStore):
         elif ref.kind is RecipientKind.ROLE:
             where = "kazsocial_member_holds_role(m.tenant_id, m.id, %s, %s, %s, null)"
             values = (UUID(ref.ref), workspace_id, account_id)
+        elif ref.kind is RecipientKind.PERMISSION:
+            where = "kazsocial_member_may(m.tenant_id, m.id, %s, %s, %s)"
+            values = (ref.ref, workspace_id, account_id)
         elif ref.kind is RecipientKind.APPROVERS and request_id is not None:
             where = "kazsocial_approval_block(m.tenant_id, m.id, %s) is null"
             values = (request_id,)

@@ -1356,6 +1356,16 @@ class ConversationStorePort(Port):
         """How many interactions of *kinds* (all when empty) a person had: "you summoned me 11 times"."""
 
     @abstractmethod
+    async def mark_consent_asked(self, ctx: Context, interaction_id: InteractionId) -> None:
+        """Note that the reply to this message carries the consent question."""
+
+    @abstractmethod
+    async def consent_question_sent(
+        self, ctx: Context, person_id: NetworkPersonId,
+    ) -> tuple[DraftId, str] | None:
+        """The sent reply that carried the question to this person, and its words if still kept."""
+
+    @abstractmethod
     async def take_reply_token(
         self, ctx: Context, account_id: ConnectedAccountId, interaction_id: InteractionId,
         opener: Callable[[UUID, bytes], Awaitable[str]],
