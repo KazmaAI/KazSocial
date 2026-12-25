@@ -87,6 +87,9 @@ def _message(phone: str, value: dict, message: dict) -> ReceivedInteraction | No
     else:
         more["reply_window_ends_at"] = at + WINDOW
         text = _words(message)
+    said = message["edit"]["message"] if kind == "edit" else message
+    if said.get("type") not in ("text", "button", "interactive"):
+        more["has_attachment"] = True
     if text is None:
         more["unreadable"] = True
     else:

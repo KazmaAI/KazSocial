@@ -94,12 +94,16 @@ def _message(page: str, item: dict, standby: bool) -> ReceivedInteraction | None
     message, edit = graph.inner(item, "message"), graph.inner(item, "message_edit")
     found = edit or message
     external, text = graph.text_of(found.get("mid")), found.get("text")
+    attached = bool(graph.objects(found.get("attachments")))
+    if text is None and attached:
+        text = ""
     if not external or not isinstance(text, str) or message.get("is_echo"):
         return None
     return ReceivedInteraction(
         network=NetworkId(_NETWORK), external_account_id=page, kind="messenger.message",
         external_id=external, external_user_id=user, occurred_at=at,
         visibility=Visibility.PRIVATE, text=text,
+        has_attachment=attached, unreadable=attached and not text,
         conversation_external_id=None if standby else user,
         reply_window_ends_at=None if standby else at + STANDARD_WINDOW,
         edited_at=at if edit else None, withdrawals_only=standby,

@@ -528,6 +528,8 @@ class Interaction:
     #: It arrived and cannot be read. Staff see that it came; it has no words,
     #: no flow runs for it and no model is given it.
     unreadable: bool = False
+    #: A picture, a file or a recording came with it, which nothing here can see.
+    has_attachment: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -968,6 +970,8 @@ class ReceivedInteraction:
     #: The message arrived and cannot be read, as under end-to-end encryption.
     #: It carries no words: ``text`` is dropped.
     unreadable: bool = False
+    #: A picture, a file or a recording came with it. Nothing of it is kept or read.
+    has_attachment: bool = False
     #: The account saw this but is not the one to handle it, as while another
     #: service holds the chat. Only what it withdraws is honoured: a request to
     #: stop, an edit, a deletion, a block. Nothing is stored or answered.

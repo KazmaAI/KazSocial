@@ -113,6 +113,11 @@ _TERMINAL = frozenset({
     RunStatus.LIMIT_REACHED, RunStatus.ESCALATED,
 })
 _REPLY_KINDS = frozenset({DraftKind.REPLY, DraftKind.QUOTE, DraftKind.DM})
+UNSEEN = (
+    "The message came with a picture, a file or a recording that you cannot see. "
+    "Never answer as if you had seen or heard it. Say that you cannot. "
+    "في الرسالة مرفق لا يمكنك الاطلاع عليه، فلا تجب كأنك رأيته."
+)
 _KNOWLEDGE_TOOL = "search_knowledge"
 _NO_TRIGGER = "The run has no trigger. التشغيل بلا محفّز."
 _NOT_ALLOWED = "The tool is not allowed. الأداة غير مسموحة."
@@ -477,6 +482,8 @@ class AgentRuntime:
             texts.append(text)
             blocks.append(await self._fence.fence(ctx, replace(item, text=text)))
         earlier = await self._history(ctx, opened)
+        if request.unseen_attachment:
+            opened.reasons.add("attachment_unseen")
         if opened.findings:
             opened.reasons.add("injection")
         opened.message = "\n".join(texts)
@@ -496,7 +503,9 @@ class AgentRuntime:
         opened.sources += [knowledge, persona, stances, request.instructions or "", template or ""]
         sections = {
             ContextSectionKind.SYSTEM: "\n".join(
-                line for line in (_SYSTEM, _language_line(opened.language), opened.register) if line),
+                line for line in (
+                    _SYSTEM, _language_line(opened.language), opened.register,
+                    UNSEEN if request.unseen_attachment else "") if line),
             ContextSectionKind.POLICY: never,
             ContextSectionKind.PERSONA: persona,
             ContextSectionKind.STANCES: stances,

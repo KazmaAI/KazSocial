@@ -838,6 +838,7 @@ class FlowService:
             person_id=interaction.person_id,
             conversation_id=getattr(interaction, "conversation_id", None),
             history=await self._exchange(ctx, interaction),
+            unseen_attachment=getattr(interaction, "has_attachment", False),
         )
         try:
             return await self._drafting.draft_reply(
