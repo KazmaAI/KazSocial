@@ -401,21 +401,28 @@ class _Quota:
 
 
 class _Rows:
-    """The publication's draft, as the real tables would return it."""
+    """The publication's draft, as the real tables would return it.
 
-    def __init__(self, text: str, reply_to: str | None = None) -> None:
+    The text is the version the call names. Another version is not this text.
+    """
+
+    def __init__(self, text: str, reply_to: str | None = None, version: int = 1) -> None:
         self.text = text
         self.reply_to = reply_to
+        self.version = version
         self.sql: list[str] = []
+        self.params: list[object] = []
 
     async def transaction(self, ctx: object, work: object) -> object:
         del ctx
         return await work(self)  # type: ignore[operator]
 
     async def fetch_one(self, sql: str, params: object = ()) -> dict[str, object] | None:
-        del params
         self.sql.append(sql)
+        self.params.append(params)
         if "kazsocial_draft_of_effect" not in sql:
+            return None
+        if not isinstance(params, tuple) or len(params) < 4 or params[3] != self.version:
             return None
         return {"text": self.text, "reply_to": self.reply_to}
 
@@ -742,8 +749,8 @@ def test_reconcile_says_only_what_a_read_of_our_posts_can_prove() -> None:
 
     record = EffectRecord(
         id=effect, kind="conversations.publish", target=str(account.id),
-        status=EffectStatus.UNKNOWN, idempotency_key="made-up-key", attempt=1,
-        created_at=when,
+        status=EffectStatus.UNKNOWN, idempotency_key="conversations.publish:made-up:1",
+        attempt=1, created_at=when,
     )
     rows = _Rows("A made-up harbour note")
     api.timeline = [{
@@ -821,8 +828,8 @@ def test_reconcile_counts_the_proved_post_with_its_text_and_kind() -> None:
     when = datetime(2026, 6, 2, tzinfo=timezone.utc)
     record = EffectRecord(
         id=effect, kind="conversations.reply", target=str(account.id),
-        status=EffectStatus.UNKNOWN, idempotency_key="made-up-key", attempt=1,
-        created_at=when,
+        status=EffectStatus.UNKNOWN, idempotency_key="conversations.reply:made-up:1",
+        attempt=1, created_at=when,
     )
     rows = _Rows("A made-up harbour note", reply_to="7000")
     api = _Api()
@@ -838,6 +845,53 @@ def test_reconcile_counts_the_proved_post_with_its_text_and_kind() -> None:
     assert proved.outcome is Outcome.DONE and proved.external_id == "9002"
     assert quota.external == [(XPublicationKind.REPLY, "A made-up harbour note", "9002")]
     assert quota.released == []
+    assert rows.params and rows.params[0][3] == 1
+
+
+def test_reconcile_uses_the_version_that_was_sent() -> None:
+    """A later edit of the draft is not what went out."""
+    account = _connected("100")
+    ctx = _ctx()
+    effect = _effect()
+    when = datetime(2026, 6, 2, tzinfo=timezone.utc)
+    record = EffectRecord(
+        id=effect, kind="conversations.publish", target=str(account.id),
+        status=EffectStatus.UNKNOWN, idempotency_key="conversations.publish:made-up:1:e2",
+        attempt=1, created_at=when,
+    )
+    rows = _Rows("the sent words", version=1)
+    api = _Api()
+    api.timeline = [{
+        "id": "9002", "text": "the sent words", "author_id": "100",
+        "created_at": "2026-06-02T00:00:01Z",
+    }, {
+        "id": "9003", "text": "edited later", "author_id": "100",
+        "created_at": "2026-06-02T00:00:02Z",
+    }]
+    proved = asyncio.run(_network(
+        account, api, journal=_Journal(record), rows=rows,
+    ).reconcile(ctx, account.id, effect))
+    assert proved.outcome is Outcome.DONE and proved.external_id == "9002"
+    assert rows.params and rows.params[0][3] == 1
+
+    bare = EffectRecord(
+        id=effect, kind="conversations.publish", target=str(account.id),
+        status=EffectStatus.UNKNOWN, idempotency_key="made-up-key", attempt=1,
+        created_at=when,
+    )
+    missed = asyncio.run(_network(
+        account, api, journal=_Journal(bare), rows=rows,
+    ).reconcile(ctx, account.id, effect))
+    assert missed.outcome is Outcome.UNKNOWN
+
+    from pathlib import Path
+
+    sql = Path(
+        "src/kazsocial/modules/conversations/migrations/0065_sent_version.sql",
+    ).read_text(encoding="utf-8")
+    assert "v.number = p_version" in sql
+    assert "current_version" not in sql
+
 
 
 def test_a_duplicate_and_a_lost_confirm_do_not_release() -> None:
