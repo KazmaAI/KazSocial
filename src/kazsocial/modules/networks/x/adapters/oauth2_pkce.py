@@ -3,18 +3,16 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import hashlib
-import json
 import re
 import secrets
+import types
 from collections.abc import Mapping
 from contextlib import suppress
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from urllib.parse import quote, urlencode
-from uuid import UUID
 
-from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.context import ActorKind, Context
 from kazsocial.kernel.errors import (
     ConfigError, CredentialsRefused, DeliveryUnknown, KazSocialError,
     PolicyRefused, RefusedBeforeEffect,
@@ -25,26 +23,25 @@ from kazsocial.modules.conversations.ports import (
     AccountStatus, ConnectedAccount, ConnectedAccountId, NetworkId, ReplyWindow,
 )
 from kazsocial.modules.networks.x.ports import (
-    XAccountId, XAppId, XAuthAttemptId, XAuthCallback, XAuthKind, XAuthorizationStart, XAuthPort,
-    XSecretRef, XTokenGrant, XUser, XUserRef,
+    XAccountId, XAccountRecord, XAccountStatus, XAppId, XAppRecord, XAuthAttemptId,
+    XAuthAttemptRecord, XAuthAttemptStatus, XAuthCallback, XAuthKind, XAuthorizationStart,
+    XAuthPort, XRestriction, XSecretRef, XTokenGrant, XTokenId, XTokenRecord, XUser, XUserRef,
 )
-from kazsocial.modules.security.ports import (
-    OutboundRequest, OutboundResponse, SecretRef, SecretRefId, SecretValue,
-)
-from kazsocial.modules.storage.ports import RouteKind
+from kazsocial.modules.security.ports import SecretValue, parse_secret_uri
 
-_AUTHORIZE_URL = "https://x.com/i/oauth2/authorize"
-_TOKEN_URL = "https://api.x.com/2/oauth2/token"
 _REVOKE_URL = "https://api.x.com/2/oauth2/revoke"
-_ME_URL = "https://api.x.com/2/users/me?user.fields=protected,verified_type"
+_ME_URL = "https://api.x.com/2/users/me"
 #: The only addresses the account's token is given out for.
 _API = "https://api.x.com/"
+_TIMEOUT = 30.0
 #: Needed to read who signed in, and to stay signed in past two hours.
 _REQUIRED_SCOPES = frozenset({"tweet.read", "users.read", "offline.access"})
 _SCOPE = re.compile(r"[a-z]+(\.[a-z]+)+")
 _ATTEMPT_LIFE = timedelta(minutes=10)
 _STATE_MAX = 500  # X's own limit
 _EARLY = timedelta(seconds=60)
+#: How long a refresh token that is out may still be on its way back.
+_IN_FLIGHT = timedelta(minutes=5)
 
 _BAD_STATE = (
     "This sign-in link expired or was already used. Start again. "
@@ -54,6 +51,10 @@ _SIGN_IN_AGAIN = "Sign in with X again. سجّل الدخول عبر X من جد
 _BUSY = (
     "This account's tokens are being changed. Try again shortly. "
     "رموز هذا الحساب قيد التغيير. حاول بعد قليل."
+)
+_NOT_YOURS = (
+    "Only the member who started this sign-in can finish it. "
+    "لا يُنهي تسجيل الدخول هذا إلا العضو الذي بدأه."
 )
 _UNKNOWN = "X's answer could not be read. تعذرت قراءة رد X."
 _BAD_APP = (
@@ -66,48 +67,97 @@ def _digest(state: str) -> bytes:
     return hashlib.sha256(state.encode("utf-8")).digest()
 
 
-def _ref(ref_id: object) -> SecretRef:
-    return SecretRef(SecretRefId(ref_id if isinstance(ref_id, UUID) else UUID(str(ref_id))))
-
-
-def _member(ctx: Context) -> UUID | None:
+def _member(ctx: Context):
     return ctx.actor.id if ctx.actor.kind is ActorKind.MEMBER else None
 
 
-def _json(response: OutboundResponse) -> dict:
-    try:
-        found = json.loads(response.body)
-    except ValueError:
-        return {}
-    return found if isinstance(found, dict) else {}
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
 
 
-def _tokens(response: OutboundResponse) -> tuple[str, str, frozenset[str], datetime] | None:
-    """(access, refresh, scopes, expiry) from X's token answer, or None when it is not whole."""
-    data = _json(response)
-    access, refresh, life = data.get("access_token"), data.get("refresh_token"), data.get("expires_in")
-    scope = data.get("scope", "")
-    if not (isinstance(access, str) and access and isinstance(refresh, str) and refresh
-            and type(life) is int and 0 < life < 10**8 and isinstance(scope, str)):
+def _recent(held: XTokenRecord) -> bool:
+    return held.refreshed_at is not None and held.refreshed_at > _utcnow() - _IN_FLIGHT
+
+
+def _tokens(data: object, spent: str = "") -> tuple[str, str, frozenset[str], datetime] | None:
+    """(access, refresh, scopes, expiry) from the SDK's token, or None when it is not whole.
+
+    The SDK keeps the refresh token it sent when X gave no new one. X replaces it
+    at each use, so the spent one coming back is not whole either.
+    """
+    if not isinstance(data, dict):
         return None
-    expires = datetime.now(timezone.utc) + timedelta(seconds=life)
-    return access, refresh, frozenset(scope.split()), expires
+    access, refresh, life = data.get("access_token"), data.get("refresh_token"), data.get("expires_in")
+    scope = data.get("scope") or ""
+    if not (isinstance(access, str) and access and isinstance(refresh, str) and refresh
+            and refresh != spent and type(life) is int and 0 < life < 10**8
+            and isinstance(scope, str)):
+        return None
+    return access, refresh, frozenset(scope.split()), _utcnow() + timedelta(seconds=life)
+
+
+def _grant(account, held: XTokenRecord) -> XTokenGrant:
+    return XTokenGrant(
+        XAuthKind.OAUTH2_USER, held.access_ref, x_user=XUserRef(account.external_id),
+        username=account.handle, refresh_ref=held.refresh_ref, scopes=held.scopes,
+        expires_at=held.expires_at,
+    )
+
+
+async def _locked(session, ctx: Context, account_id: XAccountId) -> None:
+    """One change of an account's tokens at a time, between processes, until commit."""
+    await session.execute(
+        "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+        (f"kazsocial-x-tokens:{ctx.tenant_id}:{account_id}",),
+    )
+
+
+class _Requests:
+    """What the SDK's two token functions see under the name ``requests``, for one call.
+
+    One ``post``, over the SDK client's own session, so it leaves through the
+    transport mounted there. It always has a timeout and follows no redirect.
+    """
+
+    def __init__(self, session) -> None:
+        self.session, self.response = session, None
+
+    def post(self, url: str, **kwargs):
+        self.response = self.session.post(
+            url, timeout=_TIMEOUT, allow_redirects=False, **kwargs)
+        return self.response
 
 
 class OAuth2PkceAuth(Adapter, XAuthPort):
-    """OAuth 2.0 authorization code with PKCE (RFC 6749, RFC 7636).
+    """OAuth 2.0 authorization code with PKCE (RFC 6749, RFC 7636), through X's SDK.
 
     Access tokens last two hours; with ``offline.access`` X issues a refresh
     token and replaces it at each use. The OAuth 1.0a and app-only methods are
     other options' and are not wired here.
 
-    Config: ``database``, ``secrets``, ``http`` (the pinned client, the one
-    seam every call leaves through), ``store`` (conversations' accounts) and
-    ``routes`` (the organisation of a returning ``state``).
+    The SDK builds the sign-in address and reads ``/2/users/me``. Its
+    ``exchange_code`` and ``refresh_token`` run unchanged, with only the name
+    ``requests`` in their globals replaced for that one call (XDK 0.19.0 calls
+    ``requests.post`` with no session and no timeout; a test fails when a new
+    version changes that). Its error text holds X's answer, so only the status is
+    kept. **The SDK has no method to revoke** a token: that one POST goes over the
+    same client's session.
 
-    XDK 0.19.0's ``oauth2_auth`` is not used: its exchange and refresh call
-    ``requests.post`` with no session to pin and no timeout, and put X's answer
-    body in the error.
+    A member begins a sign-in and only that member finishes it. The web route
+    that receives X's callback must ask for that member's own signed-in session,
+    name the organisation with :meth:`attempt_tenant`, check the session belongs
+    to it and may connect accounts, and build ``ctx`` with that session's member:
+    never from the address, and never from the stored attempt. It keeps ``code``
+    and ``state`` out of logs and referrers.
+
+    Config: ``database``, ``secrets``, ``records`` (``XAccountRecordsPort``),
+    ``store`` (conversations' accounts) and ``xdk_client``, the one seam every
+    call leaves through: ``xdk_client(ctx, *, access_token="",
+    delivers_nothing=False)`` gives a new ``xdk.Client`` with ``max_retries=0``,
+    a timeout and KazSocial's transport mounted on its session. It is made on the
+    event loop, used for one call in a worker thread, and its session is then
+    closed. The transport raises ``DeliveryNotStarted``, ``DeliveryUnknown`` or
+    ``RefusedBeforeEffect`` as the pinned client does.
     """
 
     option_id = "x.auth.oauth2_pkce"
@@ -135,22 +185,11 @@ class OAuth2PkceAuth(Adapter, XAuthPort):
 
     @tenantless
     async def attempt_tenant(self, state: str) -> TenantId | None:
-        database, routes = self._part("database"), self._part("routes")
+        records = self._part("records")
         if not state or len(state) > _STATE_MAX:
             return None
-        tenant = await routes.resolve(RouteKind.NETWORK_AUTH_STATE, _digest(state).hex())
-        if tenant is None:
-            return None
-        ctx = Context(tenant_id=tenant, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="x.sign_in")
-
-        async def work(session):
-            return await session.fetch_value(
-                "select 1 from x_auth_attempts where tenant_id = %s and state_hash = %s "
-                "and kind = 'oauth2_pkce' and status = 'pending' and expires_at > now()",
-                (tenant, _digest(state)),
-            )
-
-        return None if await database.transaction(ctx, work) is None else tenant
+        found = await records.auth_attempt_by_state(_digest(state))
+        return None if found is None or found[1].kind is not XAuthKind.OAUTH2_USER else found[0]
 
     async def oauth1_request_token(
         self, ctx: Context, app_id: XAppId, callback_url: str,
@@ -170,10 +209,17 @@ class OAuth2PkceAuth(Adapter, XAuthPort):
         *, account_id: XAccountId | None = None,
     ) -> XAuthorizationStart:
         """*account_id*: signing in again to that account; another X account is then refused."""
-        database, vault, routes = self._part("database"), self._part("secrets"), self._part("routes")
+        records, vault = self._part("records"), self._part("secrets")
         workspace = ctx.require_workspace()
+        member = _member(ctx)
+        if member is None:
+            raise PolicyRefused(
+                "Only a signed-in member can start signing in with X. "
+                "لا يبدأ تسجيل الدخول عبر X إلا عضو مسجّل دخوله.",
+                policy_id="x.auth.oauth2_pkce",
+            )
         app = await self._app(ctx, app_id)
-        if redirect_uri not in (app["callback_urls"] or ()):
+        if redirect_uri not in app.callback_urls:
             raise PolicyRefused(
                 "That callback address is not one the app lists. "
                 "عنوان العودة هذا ليس من عناوين التطبيق.",
@@ -187,97 +233,69 @@ class OAuth2PkceAuth(Adapter, XAuthPort):
         if account_id is not None:
             await self._account(ctx, account_id)
         state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
-        attempt_id, expires = XAuthAttemptId(new_id()), datetime.now(timezone.utc) + _ATTEMPT_LIFE
+        sdk = self._sdk()(
+            client_id=app.client_id, redirect_uri=redirect_uri, scope=" ".join(sorted(asked)))
+        sdk.set_pkce_parameters(verifier)
+        url = sdk.get_authorization_url(state)
+        attempt_id, expires = XAuthAttemptId(new_id()), _utcnow() + _ATTEMPT_LIFE
         held = await vault.put(
             ctx, f"x.pkce.{attempt_id}", SecretValue(verifier), purpose="x.oauth2.pkce_verifier")
-
-        async def work(session):
-            await session.execute(
-                "insert into x_auth_attempts (id, tenant_id, x_app_id, workspace_id, kind, "
-                "state_hash, pkce_verifier_ref_id, redirect_uri, requested_scopes, initiated_by, "
-                "x_account_id, expires_at) "
-                "values (%s, %s, %s, %s, 'oauth2_pkce', %s, %s, %s, %s, %s, %s, %s)",
-                (attempt_id, ctx.tenant_id, app_id, workspace, _digest(state), held.id,
-                 redirect_uri, sorted(asked), _member(ctx), account_id, expires),
-            )
-
-        await database.transaction(ctx, work)
-        await routes.add(ctx, RouteKind.NETWORK_AUTH_STATE, _digest(state).hex())
-        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest())
-        query = urlencode({
-            "response_type": "code", "client_id": app["client_id"], "redirect_uri": redirect_uri,
-            "scope": " ".join(sorted(asked)), "state": state,
-            "code_challenge": challenge.decode("ascii").rstrip("="), "code_challenge_method": "S256",
-        }, quote_via=quote)
-        return XAuthorizationStart(
-            f"{_AUTHORIZE_URL}?{query}", state, attempt_id, XAuthKind.OAUTH2_USER, expires)
+        await records.save_auth_attempt(ctx, XAuthAttemptRecord(
+            id=attempt_id, app_id=app_id, kind=XAuthKind.OAUTH2_USER, state_hash=_digest(state),
+            redirect_uri=redirect_uri, expires_at=expires, workspace_id=workspace,
+            pkce_verifier_ref=XSecretRef(held.uri()), scopes=asked, initiated_by=member,
+            account_id=account_id,
+        ))
+        return XAuthorizationStart(url, state, attempt_id, XAuthKind.OAUTH2_USER, expires)
 
     async def oauth2_exchange(self, ctx: Context, callback: XAuthCallback) -> XTokenGrant:
-        database, vault, routes = self._part("database"), self._part("secrets"), self._part("routes")
-        self._part("store")
-        self._part("http")
-        digest = _digest(callback.state)
-
-        async def claim(session):
-            # One update: of two callbacks with one state, one gets the row.
-            return await session.fetch_one(
-                "update x_auth_attempts set status = 'completed', completed_at = now() "
-                "where tenant_id = %s and state_hash = %s and kind = 'oauth2_pkce' "
-                "and status = 'pending' and expires_at > now() "
-                "returning id, x_app_id, workspace_id, pkce_verifier_ref_id, redirect_uri, "
-                "initiated_by, x_account_id",
-                (ctx.tenant_id, digest),
-            )
-
-        attempt = await database.transaction(ctx, claim) if callback.state else None
-        if attempt is None:
+        records = self._part("records")
+        for name in ("secrets", "store", "database", "xdk_client"):
+            self._part(name)
+        found = await records.auth_attempt_by_state(_digest(callback.state)) if callback.state else None
+        if found is None or found[0] != ctx.tenant_id or found[1].kind is not XAuthKind.OAUTH2_USER:
             raise PolicyRefused(_BAD_STATE, policy_id="x.auth.oauth2_pkce")
+        attempt = found[1]
+        # Before the claim: another member's try does not spend the state.
+        if _member(ctx) is None or attempt.initiated_by != _member(ctx):
+            raise PolicyRefused(_NOT_YOURS, policy_id="x.auth.oauth2_pkce")
+        # Of two callbacks with one state, one gets past this.
+        await records.finish_auth_attempt(ctx, attempt.id, XAuthAttemptStatus.COMPLETED)
         try:
             return await self._finish(ctx, callback, attempt)
         except BaseException as exc:
             code = exc.code if isinstance(exc, KazSocialError) else "failed"
-
-            async def failed(session):
-                await session.execute(
-                    "update x_auth_attempts set status = 'failed', error_code = %s "
-                    "where tenant_id = %s and id = %s",
-                    (code, ctx.tenant_id, attempt["id"]),
-                )
-
-            await database.transaction(ctx, failed)
+            await records.finish_auth_attempt(
+                ctx, attempt.id, XAuthAttemptStatus.FAILED, error_code=code)
             raise
-        finally:
-            await routes.remove(ctx, RouteKind.NETWORK_AUTH_STATE, digest.hex())
-            if attempt["pkce_verifier_ref_id"] is not None:
-                await vault.delete(ctx, _ref(attempt["pkce_verifier_ref_id"]))
 
-    async def _finish(self, ctx: Context, callback: XAuthCallback, attempt: Mapping) -> XTokenGrant:
-        database, vault, accounts = self._part("database"), self._part("secrets"), self._part("store")
-        if (callback.error or not callback.code or attempt["workspace_id"] is None
-                or attempt["pkce_verifier_ref_id"] is None):
+    async def _finish(
+        self, ctx: Context, callback: XAuthCallback, attempt: XAuthAttemptRecord,
+    ) -> XTokenGrant:
+        database, vault = self._part("database"), self._part("secrets")
+        records, accounts = self._part("records"), self._part("store")
+        if (callback.error or not callback.code or attempt.workspace_id is None
+                or attempt.pkce_verifier_ref is None):
             raise PolicyRefused(
                 "X did not approve this sign-in. لم يوافق X على تسجيل الدخول هذا.",
                 policy_id="x.auth.oauth2_pkce",
             )
-        app = await self._app(ctx, XAppId(attempt["x_app_id"]))
-        verifier = await vault.resolve(ctx, _ref(attempt["pkce_verifier_ref_id"]))
-        response = await self._form(ctx, app, _TOKEN_URL, {
-            "grant_type": "authorization_code", "code": callback.code,
-            "redirect_uri": attempt["redirect_uri"], "code_verifier": verifier.reveal(),
-        })
-        granted = _tokens(response) if response.status == 200 else None
+        app = await self._app(ctx, attempt.app_id)
+        verifier = await vault.resolve(ctx, parse_secret_uri(attempt.pkce_verifier_ref))
+        status, token = await self._sdk_token(
+            ctx, app, "exchange_code", (callback.code, verifier.reveal()), attempt.redirect_uri)
+        granted = _tokens(token)
         if granted is None:
-            if 400 <= response.status < 500:
+            if status is not None and 400 <= status < 500:
                 raise RefusedBeforeEffect(
                     "X refused the sign-in code. Start again. رفض X رمز الدخول. ابدأ من جديد.",
                     reason="x_refused_code",
-                )
-            raise DeliveryUnknown(_UNKNOWN)
+                ) from None
+            raise DeliveryUnknown(_UNKNOWN) from None
         access, refresh, scopes, expires = granted
-        user = await self._me(ctx, f"Bearer {access}")
-        wanted = attempt["x_account_id"]
-        if wanted is not None:
-            known = await accounts.get_account(ctx, ConnectedAccountId(wanted))
+        user = await self._me(ctx, access)
+        if attempt.account_id is not None:
+            known = await accounts.get_account(ctx, ConnectedAccountId(attempt.account_id))
             if known.external_id != user.id:
                 raise PolicyRefused(
                     "You signed in as a different X account. Sign in as the one you are renewing. "
@@ -285,236 +303,154 @@ class OAuth2PkceAuth(Adapter, XAuthPort):
                     policy_id="x.auth.oauth2_pkce",
                 )
         fresh = await self._keep(ctx, access, refresh)
-        old: list[UUID] = []
+        old: list[XSecretRef | None] = []
 
         async def work(session):
             # First: it takes the platform account's lock before any other.
-            account_id = await accounts.save_account(ctx, ConnectedAccount(
-                id=ConnectedAccountId(new_id()), workspace_id=attempt["workspace_id"],
+            account_id = XAccountId(await accounts.save_account(ctx, ConnectedAccount(
+                id=ConnectedAccountId(new_id()), workspace_id=attempt.workspace_id,
                 network=NetworkId("x.network"), external_id=str(user.id), handle=user.username,
                 display_name=user.name, status=AccountStatus.CONNECTED,
-                connected_at=datetime.now(timezone.utc),
-                reply_window=ReplyWindow.NONE,  # X states no time limit
+                connected_at=_utcnow(), reply_window=ReplyWindow.NONE,  # X states no time limit
+            )))
+            await _locked(session, ctx, account_id)
+            before = await records.current_token(ctx, account_id, XAuthKind.OAUTH2_USER)
+            if before is not None:
+                old.extend((before.access_ref, before.refresh_ref))
+            known = await records.get_account(ctx, account_id)
+            record = known or XAccountRecord(id=account_id, x_app_id=attempt.app_id)
+            await records.save_account(ctx, replace(
+                record, x_app_id=attempt.app_id, scopes=scopes, connected_by=attempt.initiated_by,
+                verified_type=user.verified_type, protected=user.protected,
+                x_status=XRestriction.NONE, disconnected_at=None,
             ))
-            await session.execute(
-                "insert into x_account_details (id, tenant_id, network, x_app_id, auth_kind, "
-                "scopes, connected_by, verified_type, protected) "
-                "values (%s, %s, 'x.network', %s, 'oauth2_pkce', %s, %s, %s, %s) "
-                "on conflict (id) do update set x_app_id = excluded.x_app_id, "
-                "auth_kind = excluded.auth_kind, scopes = excluded.scopes, "
-                "connected_by = excluded.connected_by, verified_type = excluded.verified_type, "
-                "protected = excluded.protected, x_status = '', disconnected_at = null",
-                (account_id, ctx.tenant_id, attempt["x_app_id"], sorted(scopes),
-                 attempt["initiated_by"], user.verified_type, user.protected),
-            )
-            for kind, ref, life in (("oauth2_access", fresh[0], expires),
-                                    ("oauth2_refresh", fresh[1], None)):
-                before = await session.fetch_value(
-                    "select secret_ref_id from x_tokens where tenant_id = %s "
-                    "and x_account_id = %s and kind = %s for update",
-                    (ctx.tenant_id, account_id, kind),
-                )
-                if before is not None:
-                    old.append(before)
-                await session.execute(
-                    "insert into x_tokens (id, tenant_id, x_account_id, kind, secret_ref_id, "
-                    "scopes, expires_at) values (%s, %s, %s, %s, %s, %s, %s) "
-                    "on conflict (tenant_id, x_account_id, kind) do update set "
-                    "secret_ref_id = excluded.secret_ref_id, scopes = excluded.scopes, "
-                    "expires_at = excluded.expires_at, failure_count = 0, "
-                    "last_failure_code = null, revoked_at = null",
-                    (new_id(), ctx.tenant_id, account_id, kind, ref.id, sorted(scopes), life),
-                )
-            await session.execute(
-                "update x_auth_attempts set x_account_id = %s where tenant_id = %s and id = %s",
-                (account_id, ctx.tenant_id, attempt["id"]),
-            )
+            await records.save_token(ctx, XTokenRecord(
+                id=XTokenId(new_id()), account_id=account_id, kind=XAuthKind.OAUTH2_USER,
+                access_ref=fresh[0], refresh_ref=fresh[1], scopes=scopes, expires_at=expires,
+            ))
+            await records.finish_auth_attempt(
+                ctx, attempt.id, XAuthAttemptStatus.COMPLETED, account_id=account_id)
 
         try:
             await database.transaction(ctx, work)
         except BaseException:
-            await self._drop(ctx, [ref.id for ref in fresh])
+            await self._drop(ctx, list(fresh))
             raise
         await self._drop(ctx, old)
         return XTokenGrant(
-            XAuthKind.OAUTH2_USER, XSecretRef(fresh[0].uri()), x_user=user.id,
-            username=user.username, refresh_ref=XSecretRef(fresh[1].uri()), scopes=scopes,
-            expires_at=expires,
+            XAuthKind.OAUTH2_USER, fresh[0], x_user=user.id, username=user.username,
+            refresh_ref=fresh[1], scopes=scopes, expires_at=expires,
         )
 
     async def oauth2_refresh(self, ctx: Context, account_id: XAccountId) -> XTokenGrant:
-        seen = await self._token(ctx, account_id, "oauth2_refresh")
+        records = self._part("records")
+        seen = await records.current_token(ctx, account_id, XAuthKind.OAUTH2_USER)
         async with self._lock(ctx, account_id):
             account, details = await self._usable(ctx, account_id)
-            held = await self._token(ctx, account_id, "oauth2_refresh")
-            if held is None or held["revoked_at"] is not None:
+            held = await records.current_token(ctx, account_id, XAuthKind.OAUTH2_USER)
+            if held is None:
                 raise CredentialsRefused(_SIGN_IN_AGAIN)
-            if seen is not None and seen["secret_ref_id"] != held["secret_ref_id"]:
-                # Refreshed while this call waited: the new tokens are the answer.
-                access = await self._token(ctx, account_id, "oauth2_access")
-                return XTokenGrant(
-                    XAuthKind.OAUTH2_USER, XSecretRef(_ref(access["secret_ref_id"]).uri()),
-                    x_user=XUserRef(account.external_id), username=account.handle,
-                    refresh_ref=XSecretRef(_ref(held["secret_ref_id"]).uri()),
-                    scopes=frozenset(access["scopes"] or ()), expires_at=access["expires_at"],
-                )
-            return await self._spend(ctx, account, details, held["secret_ref_id"])
+            if held.refresh_ref is not None and seen is not None and seen.access_ref != held.access_ref:
+                return _grant(account, held)  # refreshed while this call waited
+            return await self._spend(ctx, account, details)
 
-    async def _spend(self, ctx: Context, account, details: Mapping, old_ref: UUID) -> XTokenGrant:
-        """Use the refresh token once. Its row says it is out until the answer is saved."""
+    async def _spend(self, ctx: Context, account, details: XAccountRecord) -> XTokenGrant:
+        """Use the refresh token once. It is out of the records until the answer is saved."""
         database, vault = self._part("database"), self._part("secrets")
+        records = self._part("records")
         account_id = XAccountId(account.id)
-
-        async def claim(session):
-            # The lock between processes: one update takes the row, or none does.
-            return await session.execute(
-                "update x_tokens set last_failure_code = 'in_flight' where tenant_id = %s "
-                "and x_account_id = %s and kind = 'oauth2_refresh' and secret_ref_id = %s "
-                "and last_failure_code is null",
-                (ctx.tenant_id, account_id, old_ref),
-            )
-
-        async def release(session):
-            await session.execute(
-                "update x_tokens set last_failure_code = null where tenant_id = %s "
-                "and x_account_id = %s and kind = 'oauth2_refresh' and secret_ref_id = %s",
-                (ctx.tenant_id, account_id, old_ref),
-            )
-
-        if not await database.transaction(ctx, claim):
-            async def why(session):
-                return await session.fetch_one(
-                    "select last_failure_code, "
-                    "(updated_at < now() - interval '5 minutes') as stale from x_tokens "
-                    "where tenant_id = %s and x_account_id = %s and kind = 'oauth2_refresh'",
-                    (ctx.tenant_id, account_id),
-                )
-
-            row = await database.transaction(ctx, why)
-            if row is not None and row["last_failure_code"] == "in_flight" and not row["stale"]:
-                raise RefusedBeforeEffect(_BUSY, reason="refresh_in_progress")
+        state, taken = await self._take(ctx, account_id)
+        if state == "busy":
+            raise RefusedBeforeEffect(_BUSY, reason="refresh_in_progress")
+        if state:
             # A process died with the request out, or an answer was lost.
             await self._needs_sign_in(ctx, account_id)
             raise CredentialsRefused(_SIGN_IN_AGAIN)
 
         try:
-            app = await self._app(ctx, XAppId(details["x_app_id"]))
-            token = await vault.resolve(ctx, _ref(old_ref))
-            response = await self._form(
-                ctx, app, _TOKEN_URL,
-                {"grant_type": "refresh_token", "refresh_token": token.reveal()},
-            )
+            app = await self._app(ctx, details.x_app_id)
+            spent = (await vault.resolve(ctx, parse_secret_uri(taken.refresh_ref))).reveal()
+            status, token = await self._sdk_token(ctx, app, "refresh_token", (spent,))
         except DeliveryUnknown:
-            await self._lost(ctx, account_id, old_ref)
+            await self._lost(ctx, taken)
             raise
         except (ConfigError, RefusedBeforeEffect):  # nothing left
-            await database.transaction(ctx, release)
+            await self._put_back(ctx, taken)
             raise
         except BaseException:
-            await self._lost(ctx, account_id, old_ref)
+            await self._lost(ctx, taken)
             raise
 
-        granted = _tokens(response) if response.status == 200 else None
+        granted = _tokens(token, spent)
         if granted is None:
-            error = _json(response).get("error")
-            if response.status in (401, 403) or error in ("invalid_client", "unauthorized_client"):
-                await database.transaction(ctx, release)  # the app was refused, not the token
-                raise ConfigError(_BAD_APP)
-            if response.status == 429:
-                await database.transaction(ctx, release)
-                raise RefusedBeforeEffect(_BUSY, reason="rate_limited")
-            await self._lost(ctx, account_id, old_ref)
-            if 400 <= response.status < 500:
-                raise CredentialsRefused(_SIGN_IN_AGAIN)
-            raise DeliveryUnknown(_UNKNOWN)
+            if status in (401, 403):  # the app was refused, not the token
+                await self._put_back(ctx, taken)
+                raise ConfigError(_BAD_APP) from None
+            if status == 429:
+                await self._put_back(ctx, taken)
+                raise RefusedBeforeEffect(_BUSY, reason="rate_limited") from None
+            await self._lost(ctx, taken)
+            if status is not None and 400 <= status < 500:
+                raise CredentialsRefused(_SIGN_IN_AGAIN) from None
+            raise DeliveryUnknown(_UNKNOWN) from None
         access, refresh, scopes, expires = granted
-        scopes = scopes or frozenset(details["scopes"] or ())
-        replaced: list[UUID] = [old_ref]
+        scopes = scopes or details.scopes
         try:
             fresh = await self._keep(ctx, access, refresh)
+            kept = replace(
+                taken, access_ref=fresh[0], refresh_ref=fresh[1], scopes=scopes,
+                expires_at=expires, refreshed_at=_utcnow())
 
             async def save(session):
-                changed = await session.execute(
-                    "update x_tokens set secret_ref_id = %s, refreshed_at = now(), "
-                    "last_failure_code = null where tenant_id = %s and x_account_id = %s "
-                    "and kind = 'oauth2_refresh' and secret_ref_id = %s",
-                    (fresh[1].id, ctx.tenant_id, account_id, old_ref),
-                )
-                if not changed:  # a new sign-in replaced the tokens: its own stand
-                    return False
-                before = await session.fetch_value(
-                    "select secret_ref_id from x_tokens where tenant_id = %s "
-                    "and x_account_id = %s and kind = %s for update",
-                    (ctx.tenant_id, account_id, "oauth2_access"),
-                )
-                if before is not None:
-                    replaced.append(before)
-                await session.execute(
-                    "update x_tokens set secret_ref_id = %s, expires_at = %s, refreshed_at = now() "
-                    "where tenant_id = %s and x_account_id = %s and kind = 'oauth2_access'",
-                    (fresh[0].id, expires, ctx.tenant_id, account_id),
-                )
+                await _locked(session, ctx, account_id)
+                if not await self._still_out(ctx, taken):
+                    return False  # a new sign-in replaced the tokens: its own stand
+                await records.save_token(ctx, kept)
                 return True
 
             saved = await database.transaction(ctx, save)
         except BaseException:
             # X may have replaced the token and it is not kept.
-            await self._lost(ctx, account_id, old_ref)
+            await self._lost(ctx, taken)
             raise
         if not saved:
-            await self._drop(ctx, [ref.id for ref in fresh])
+            await self._drop(ctx, list(fresh))
             raise RefusedBeforeEffect(_BUSY, reason="signed_in_again")
-        await self._drop(ctx, replaced)
-        return XTokenGrant(
-            XAuthKind.OAUTH2_USER, XSecretRef(fresh[0].uri()),
-            x_user=XUserRef(account.external_id), username=account.handle,
-            refresh_ref=XSecretRef(fresh[1].uri()), scopes=scopes, expires_at=expires,
-        )
+        await self._drop(ctx, [taken.access_ref, taken.refresh_ref])
+        return _grant(account, kept)
 
     async def oauth2_revoke(self, ctx: Context, account_id: XAccountId) -> None:
-        database, vault = self._part("database"), self._part("secrets")
+        records, vault = self._part("records"), self._part("secrets")
         async with self._lock(ctx, account_id):
             details = await self._account(ctx, account_id)
-            held = await self._token(ctx, account_id, "oauth2_refresh")
-            access = await self._token(ctx, account_id, "oauth2_access")
-            live = [row for row in (held, access) if row is not None and row["revoked_at"] is None]
-            if not live:
+            if await records.current_token(ctx, account_id, XAuthKind.OAUTH2_USER) is None:
                 return
-            app = await self._app(ctx, XAppId(details["x_app_id"]))
-
-            async def claim(session):
-                return await session.execute(
-                    "update x_tokens set last_failure_code = 'revoking' where tenant_id = %s "
-                    "and x_account_id = %s and kind = 'oauth2_refresh' "
-                    "and (last_failure_code is distinct from 'in_flight' "
-                    "or updated_at < now() - interval '5 minutes')",
-                    (ctx.tenant_id, account_id),
-                )
-
-            if held is not None and not await database.transaction(ctx, claim):
+            app = await self._app(ctx, details.x_app_id)
+            state, taken = await self._take(ctx, account_id)
+            if state == "busy" and details.x_status is not XRestriction.TOKEN_FAILED:
                 raise RefusedBeforeEffect(_BUSY, reason="refresh_in_progress")
+            if taken is None:
+                return
             # Local use stops first, whatever X answers.
             await self._needs_sign_in(ctx, account_id)
-            for row in live:
-                token = await vault.resolve(ctx, _ref(row["secret_ref_id"]))
-                response = await self._form(ctx, app, _REVOKE_URL, {"token": token.reveal()})
-                if response.status != 200:
-                    if 400 <= response.status < 500:
-                        raise RefusedBeforeEffect(
-                            "X refused to revoke the access. رفض X إبطال الوصول.",
-                            reason="x_refused_revoke",
-                        )
-                    raise DeliveryUnknown(_UNKNOWN)
-
-            async def revoked(session):
-                await session.execute(
-                    "update x_tokens set revoked_at = now() where tenant_id = %s "
-                    "and x_account_id = %s",
-                    (ctx.tenant_id, account_id),
-                )
-
-            await database.transaction(ctx, revoked)
-            await self._drop(ctx, [row["secret_ref_id"] for row in live])
+            try:
+                for ref in (taken.refresh_ref, taken.access_ref):
+                    if ref is None:
+                        continue
+                    token = await vault.resolve(ctx, parse_secret_uri(ref))
+                    status = await self._revoke_one(ctx, app, token.reveal())
+                    if status != 200:
+                        if 400 <= status < 500:
+                            raise RefusedBeforeEffect(
+                                "X refused to revoke the access. رفض X إبطال الوصول.",
+                                reason="x_refused_revoke",
+                            )
+                        raise DeliveryUnknown(_UNKNOWN)
+            except BaseException:
+                await self._put_back(ctx, taken)  # so it can be revoked again
+                raise
+            await records.revoke_tokens(ctx, account_id)
+            await self._drop(ctx, [taken.refresh_ref])
 
     async def app_bearer(self, ctx: Context, app_id: XAppId) -> XSecretRef:
         self._not_wired()
@@ -528,27 +464,26 @@ class OAuth2PkceAuth(Adapter, XAuthPort):
     ) -> str:
         if kind is not XAuthKind.OAUTH2_USER:
             self._not_wired()
-        vault = self._part("secrets")
+        vault, records = self._part("secrets"), self._part("records")
         if not url.startswith(_API):
             raise PolicyRefused(
                 "A token is only sent to X's API. لا يُرسل الرمز إلا إلى واجهة X البرمجية.",
                 policy_id="x.auth.oauth2_pkce",
             )
         await self._usable(ctx, account_id)
-        row = await self._token(ctx, account_id, "oauth2_access")
-        if row is None or row["revoked_at"] is not None:
+        held = await records.current_token(ctx, account_id, XAuthKind.OAUTH2_USER)
+        if held is None:
             raise CredentialsRefused(_SIGN_IN_AGAIN)
-        ref = _ref(row["secret_ref_id"])
-        if row["expires_at"] is None or row["expires_at"] <= datetime.now(timezone.utc) + _EARLY:
-            grant = await self.oauth2_refresh(ctx, account_id)
-            ref = _ref(grant.access_ref.removeprefix("secret://"))
-        return f"Bearer {(await vault.resolve(ctx, ref)).reveal()}"
+        ref = held.access_ref
+        if held.expires_at is None or held.expires_at <= _utcnow() + _EARLY:
+            ref = (await self.oauth2_refresh(ctx, account_id)).access_ref
+        return f"Bearer {(await vault.resolve(ctx, parse_secret_uri(ref))).reveal()}"
 
     async def verify_credentials(self, ctx: Context, account_id: XAccountId) -> XUser:
         header = await self.authorization_header(
             ctx, account_id, XAuthKind.OAUTH2_USER, "GET", _ME_URL, {})
         try:
-            user = await self._me(ctx, header)
+            user = await self._me(ctx, header.removeprefix("Bearer "))
         except CredentialsRefused:
             await self._needs_sign_in(ctx, account_id)
             raise
@@ -564,28 +499,14 @@ class OAuth2PkceAuth(Adapter, XAuthPort):
         locks = self.__dict__.setdefault("_locks", {})
         return locks.setdefault((ctx.tenant_id, account_id), asyncio.Lock())
 
-    async def _app(self, ctx: Context, app_id: XAppId) -> Mapping:
-        async def work(session):
-            return await session.fetch_one(
-                "select client_id, client_secret_ref_id, callback_urls, status from x_apps "
-                "where tenant_id = %s and id = %s",
-                (ctx.tenant_id, app_id),
-            )
-
-        app = await self._part("database").transaction(ctx, work)
-        if app is None or app["status"] != "active" or not app["client_id"]:
+    async def _app(self, ctx: Context, app_id: XAppId) -> XAppRecord:
+        app = await self._part("records").get_app(ctx, app_id)
+        if app is None or not app.client_id:
             raise ConfigError(_BAD_APP)
         return app
 
-    async def _account(self, ctx: Context, account_id: XAccountId) -> Mapping:
-        async def work(session):
-            return await session.fetch_one(
-                "select x_app_id, scopes, x_status from x_account_details "
-                "where tenant_id = %s and id = %s",
-                (ctx.tenant_id, account_id),
-            )
-
-        details = await self._part("database").transaction(ctx, work)
+    async def _account(self, ctx: Context, account_id: XAccountId) -> XAccountRecord:
+        details = await self._part("records").get_account(ctx, account_id)
         if details is None:
             raise ConfigError("The X account is not stored. حساب X غير مخزن.")
         return details
@@ -594,102 +515,162 @@ class OAuth2PkceAuth(Adapter, XAuthPort):
         """(the shared account, X's details), refusing one that must sign in again."""
         details = await self._account(ctx, account_id)
         account = await self._part("store").get_account(ctx, ConnectedAccountId(account_id))
-        if (details["x_status"] == "token_failed" or account.closed
+        if (details.x_status is XRestriction.TOKEN_FAILED or account.closed
                 or account.status in (AccountStatus.NEEDS_REAUTH, AccountStatus.DISCONNECTED)):
             raise CredentialsRefused(_SIGN_IN_AGAIN)
         return account, details
 
-    async def _token(self, ctx: Context, account_id: XAccountId, kind: str) -> Mapping | None:
+    async def _take(
+        self, ctx: Context, account_id: XAccountId,
+    ) -> tuple[str, XTokenRecord | None]:
+        """Take the refresh token out of the records, in one transaction under the lock.
+
+        ``""``: it is this caller's. ``busy``: it is out, and may still come back.
+        ``lost``: it is not coming back. The record is what was held before.
+        """
+        records = self._part("records")
+
         async def work(session):
-            return await session.fetch_one(
-                "select secret_ref_id, scopes, expires_at, revoked_at from x_tokens "
-                "where tenant_id = %s and x_account_id = %s and kind = %s",
-                (ctx.tenant_id, account_id, kind),
-            )
+            await _locked(session, ctx, account_id)
+            held = await records.current_token(ctx, account_id, XAuthKind.OAUTH2_USER)
+            if held is None:
+                return "lost", None
+            if held.refresh_ref is None:
+                return ("busy" if _recent(held) else "lost"), held
+            await records.save_token(ctx, replace(held, refresh_ref=None, refreshed_at=_utcnow()))
+            return "", held
 
         return await self._part("database").transaction(ctx, work)
 
-    async def _keep(self, ctx: Context, access: str, refresh: str) -> tuple[SecretRef, SecretRef]:
+    async def _still_out(self, ctx: Context, taken: XTokenRecord) -> bool:
+        """Whether the records are as :meth:`_take` left them. Ask under the lock."""
+        now = await self._part("records").current_token(
+            ctx, taken.account_id, XAuthKind.OAUTH2_USER)
+        return now is not None and now.access_ref == taken.access_ref and now.refresh_ref is None
+
+    async def _put_back(self, ctx: Context, taken: XTokenRecord) -> None:
+        """The token was not used: its reference goes back, unless a new sign-in came."""
+        async def work(session):
+            await _locked(session, ctx, taken.account_id)
+            if await self._still_out(ctx, taken):
+                await self._part("records").save_token(ctx, taken)
+
+        await self._part("database").transaction(ctx, work)
+
+    async def _lost(self, ctx: Context, taken: XTokenRecord) -> None:
+        """The refresh token may be spent: never send it again."""
+        async def work(session):
+            await _locked(session, ctx, taken.account_id)
+            return await self._still_out(ctx, taken)
+
+        if await self._part("database").transaction(ctx, work):
+            await self._needs_sign_in(ctx, taken.account_id)
+            await self._drop(ctx, [taken.refresh_ref])
+
+    async def _keep(self, ctx: Context, access: str, refresh: str) -> tuple[XSecretRef, XSecretRef]:
         vault, name = self._part("secrets"), new_id()
         first = await vault.put(
             ctx, f"x.oauth2.access.{name}", SecretValue(access), purpose="x.oauth2")
         second = await vault.put(
             ctx, f"x.oauth2.refresh.{name}", SecretValue(refresh), purpose="x.oauth2")
-        return first, second
+        return XSecretRef(first.uri()), XSecretRef(second.uri())
 
-    async def _drop(self, ctx: Context, ref_ids: list[UUID]) -> None:
+    async def _drop(self, ctx: Context, refs: list) -> None:
         """Erase secrets no row points to. A leftover one is not worth failing a sign-in for."""
-        for ref_id in ref_ids:
-            with suppress(Exception):
-                await self._part("secrets").delete(ctx, _ref(ref_id))
-
-    async def _lost(self, ctx: Context, account_id: XAccountId, old_ref: UUID) -> None:
-        """The refresh token may be spent: never send it again."""
-        async def work(session):
-            return await session.execute(
-                "update x_tokens set last_failure_code = 'outcome_unknown' where tenant_id = %s "
-                "and x_account_id = %s and kind = 'oauth2_refresh' and secret_ref_id = %s",
-                (ctx.tenant_id, account_id, old_ref),
-            )
-
-        if await self._part("database").transaction(ctx, work):
-            await self._needs_sign_in(ctx, account_id)
+        for ref in refs:
+            if ref is not None:
+                with suppress(Exception):
+                    await self._part("secrets").delete(ctx, parse_secret_uri(ref))
 
     async def _needs_sign_in(self, ctx: Context, account_id: XAccountId) -> None:
-        async def work(session):
-            await session.execute(
-                "update x_account_details set x_status = 'token_failed' "
-                "where tenant_id = %s and id = %s",
-                (ctx.tenant_id, account_id),
-            )
+        await self._part("records").set_account_status(
+            ctx, account_id, XAccountStatus.NEEDS_REAUTH)
 
-        await self._part("database").transaction(ctx, work)
-        store = self._part("store")
-        account = await store.get_account(ctx, ConnectedAccountId(account_id))
-        await store.require_sign_in(ctx, ConnectedAccountId(account_id), account.connected_at)
-
-    async def _form(
-        self, ctx: Context, app: Mapping, url: str, form: dict[str, str],
-    ) -> OutboundResponse:
-        """One POST to X's token endpoints. Nothing is retried."""
-        headers = {"content-type": "application/x-www-form-urlencoded"}
-        if app["client_secret_ref_id"] is None:  # a public client names itself in the body
-            form = {**form, "client_id": app["client_id"]}
-        else:
-            secret = await self._part("secrets").resolve(ctx, _ref(app["client_secret_ref_id"]))
-            pair = f"{quote(app['client_id'], safe='')}:{quote(secret.reveal(), safe='')}"
-            headers["authorization"] = "Basic " + base64.b64encode(pair.encode()).decode("ascii")
-        return await self._send(ctx, OutboundRequest(
-            "POST", url, headers=headers, body=urlencode(form).encode("ascii"),
-            max_bytes=64 * 1024, delivers_nothing=True,
-        ))
-
-    async def _send(self, ctx: Context, request: OutboundRequest) -> OutboundResponse:
-        http = self._part("http")
+    def _sdk(self):
         try:
-            return await http.request(ctx, request)
+            from xdk.oauth2_auth import OAuth2PKCEAuth
+        except ImportError:
+            raise ConfigError(
+                "X's SDK (xdk 0.19.0) is not installed. حزمة X البرمجية غير مثبتة.") from None
+        return OAuth2PKCEAuth
+
+    async def _sdk_token(
+        self, ctx: Context, app: XAppRecord, name: str, args: tuple[str, ...],
+        redirect_uri: str | None = None,
+    ) -> tuple[int | None, dict | None]:
+        """Run the SDK's *name* once. (X's status, the token), either None when unknown."""
+        sdk = self._sdk()
+        secret = None
+        if app.client_secret_ref is not None:
+            secret = (await self._part("secrets").resolve(
+                ctx, parse_secret_uri(app.client_secret_ref))).reveal()
+        client = self._part("xdk_client")(ctx, delivers_nothing=True)
+        sent = _Requests(client.session)
+        function = getattr(sdk, name)
+        run = types.FunctionType(
+            function.__code__, {**function.__globals__, "requests": sent}, name,
+            function.__defaults__)
+        token = None
+        try:
+            token = await asyncio.to_thread(
+                run, sdk(client_id=app.client_id, client_secret=secret, redirect_uri=redirect_uri),
+                *args)
         except (ConfigError, RefusedBeforeEffect):
             raise  # DeliveryNotStarted and DeliveryUnknown are ConfigError
         except Exception:
-            raise DeliveryUnknown(_UNKNOWN) from None
+            pass  # The SDK's message holds X's answer body. Only the status is kept.
+        finally:
+            client.session.close()
+        return (None if sent.response is None else sent.response.status_code), token
 
-    async def _me(self, ctx: Context, header: str) -> XUser:
-        response = await self._send(ctx, OutboundRequest(
-            "GET", _ME_URL, headers={"authorization": header}, max_bytes=64 * 1024,
-        ))
-        if response.status == 401:
+    async def _revoke_one(self, ctx: Context, app: XAppRecord, token: str) -> int:
+        """The SDK has no revoke: one POST over its client's session. Nothing is retried."""
+        form, auth = {"token": token}, None
+        if app.client_secret_ref is None:  # a public client names itself in the body
+            form["client_id"] = app.client_id
+        else:
+            secret = await self._part("secrets").resolve(
+                ctx, parse_secret_uri(app.client_secret_ref))
+            auth = (app.client_id, secret.reveal())
+        client = self._part("xdk_client")(ctx, delivers_nothing=True)
+        try:
+            response = await asyncio.to_thread(
+                client.session.post, _REVOKE_URL, data=form, auth=auth,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                timeout=_TIMEOUT, allow_redirects=False)
+        except (ConfigError, RefusedBeforeEffect):
+            raise
+        except Exception:
+            raise DeliveryUnknown(_UNKNOWN) from None
+        finally:
+            client.session.close()
+        return response.status_code
+
+    async def _me(self, ctx: Context, access: str) -> XUser:
+        """``GET /2/users/me`` through the SDK, as the holder of *access*."""
+        client = self._part("xdk_client")(ctx, access_token=access)
+        status, data = None, None
+        try:
+            answer = await asyncio.to_thread(
+                client.users.get_me, user_fields=["protected", "verified_type"])
+            data = None if answer.data is None else answer.data.model_dump()
+        except (ConfigError, RefusedBeforeEffect):
+            raise
+        except Exception as exc:
+            status = getattr(exc, "status_code", None)  # its message holds X's answer
+        finally:
+            client.session.close()
+        if status == 401:
             raise CredentialsRefused(_SIGN_IN_AGAIN)
-        data = _json(response).get("data") if response.status == 200 else None
-        if not (isinstance(data, dict) and isinstance(data.get("id"), str) and data["id"].isdigit()
-                and isinstance(data.get("username"), str) and data["username"]):
-            if 400 <= response.status < 500:
+        if not (data and str(data.get("id") or "").isdigit() and data.get("username")):
+            if status is not None and 400 <= status < 500:
                 raise RefusedBeforeEffect(
                     "X did not say who signed in. لم يحدد X من سجّل الدخول.", reason="x_refused",
                 )
             raise DeliveryUnknown(_UNKNOWN)
         verified = data.get("verified_type")
         return XUser(
-            XUserRef(data["id"]), data["username"], name=str(data.get("name") or ""),
+            XUserRef(str(data["id"])), str(data["username"]), name=str(data.get("name") or ""),
             protected=data.get("protected") is True,
-            verified_type=verified if isinstance(verified, str) else None,
+            verified_type=None if verified is None else str(verified),
         )
