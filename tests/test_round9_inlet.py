@@ -248,7 +248,8 @@ def test_a_message_only_seen_is_read_for_its_request_to_stop_alone(ready) -> Non
         assert await _texts(ready, at.world) == "m3=for us"
         assert await _count(ready, "conv_intake_work", at.world) == 1
         people = await _people(ready, at.world)
-        assert "never_reply" in people and people.startswith("p1/") and "p2" not in people
+        # The platform's id and the request alone: no handle or name.
+        assert people == "p1/p1//never_reply,p3/their-handle/Their Name/"
 
     run(body())
 
