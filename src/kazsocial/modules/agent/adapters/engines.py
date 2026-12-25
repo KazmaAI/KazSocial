@@ -95,6 +95,7 @@ class OwnLoopEngine(Adapter, AgentEnginePort):
             if response.text.strip():
                 draft = DraftOutput(
                     kind=request.kind, text=response.text, language=request.language or "en",
+                    needs_human=True,  # nothing here checked it
                 )
                 return _done(request, started, usage, draft)
         return _stopped(request, started, usage, LimitKind.STEPS)
