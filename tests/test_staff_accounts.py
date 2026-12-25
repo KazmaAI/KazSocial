@@ -27,6 +27,12 @@ from test_setup_calls import _actions, _as, _grant, _member, _organisation, _sto
 from test_start import run
 
 
+async def _proved(s, address: str):
+    """The invited account, with its address proved as a reset link would."""
+    user = await s.users.find_by_email(address)
+    return await s.users.update_user(user.id, {"email_verified": True})
+
+
 def _email() -> str:
     return f"i-{uuid4().hex[:12]}@example.test"
 
@@ -118,7 +124,7 @@ def test_an_invitation_token_is_found_once_redeemed_once_and_kept_as_a_digest(re
         assert (found_tenant, found.id) == (tenant.id, invitation.id)
         assert await s.members.find_invitation(token + "x") is None
         assert await s.members.find_invitation("not a token") is None
-        user = await s.users.create_user(address, "lee", Locale.EN)
+        user = await _proved(s, address)
         member = await s.members.redeem_invitation(ctx, invitation.id, user.id)
         assert member.status is MemberStatus.ACTIVE
         with pytest.raises(PolicyRefused):
@@ -140,7 +146,7 @@ def test_an_invitation_is_for_its_address_and_stops_when_revoked(ready) -> None:
             await s.members.redeem_invitation(ctx, invitation.id, other.id)
         await s.members.set_invitation_status(owner, invitation.id, InvitationStatus.REVOKED)
         assert await s.members.find_invitation(token) is None
-        user = await s.users.create_user(address, "lee", Locale.EN)
+        user = await _proved(s, address)
         with pytest.raises(PolicyRefused):
             await s.members.redeem_invitation(ctx, invitation.id, user.id)
 
@@ -159,7 +165,7 @@ def test_nobody_invites_to_a_right_they_lack_and_the_inviter_is_checked_again(re
             await _invite(s, _as(ctx, admin.id), role_keys=("owner",))
         address, invitation, _ = await _invite(s, _as(ctx, admin.id), role_keys=("viewer",))
         await s.members.set_member_status(owner, admin.id, MemberStatus.REMOVED, "left")
-        user = await s.users.create_user(address, "lee", Locale.EN)
+        user = await _proved(s, address)
         with pytest.raises(NotPermitted):
             await s.members.redeem_invitation(ctx, invitation.id, user.id)
 
@@ -177,7 +183,7 @@ def test_an_invitation_names_an_ending_a_use_limit_and_no_other_organisation(rea
             await _invite(s, owner, max_uses=2)
         address, invitation, _ = await _invite(s, owner)
         assert invitation.expires_at <= datetime.now(timezone.utc) + timedelta(days=4)
-        user = await s.users.create_user(address, "lee", Locale.EN)
+        user = await _proved(s, address)
         with pytest.raises(PolicyRefused):
             await s.members.redeem_invitation(other_ctx, invitation.id, user.id)
         with pytest.raises(NotPermitted):
