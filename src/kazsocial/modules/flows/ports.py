@@ -27,6 +27,7 @@ from uuid import UUID
 
 from kazsocial.kernel.base import Port
 from kazsocial.kernel.context import Context
+from kazsocial.kernel.errors import not_wired
 from kazsocial.kernel.ids import WorkspaceId
 from kazsocial.modules.conversations.ports import (
     ConnectedAccountId,
@@ -278,6 +279,11 @@ class FlowStorePort(Port):
     @abstractmethod
     async def get_run(self, ctx: Context, run_id: FlowRunId) -> FlowRun | None:
         """One run."""
+
+    async def unsettled(self, ctx: Context, effect_ids: list) -> dict:
+        """For each of these sends the network was asked about: how often, when the
+        asking ended, and the draft that was sent."""
+        not_wired("flows.store.unsettled")
 
     @abstractmethod
     async def runs_for_interaction(self, ctx: Context, interaction_id: InteractionId) -> list[FlowRun]:

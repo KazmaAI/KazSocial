@@ -130,6 +130,19 @@ class PostgresFlowStore(Adapter, FlowStorePort, ErasurePort):
     async def runs_for_interaction(self, ctx: Context, interaction_id: InteractionId) -> list[FlowRun]:
         return await flow_sql.runs_for_interaction(self, ctx, interaction_id)
 
+    async def unsettled(self, ctx: Context, effect_ids: list) -> dict:
+        async def work(session):
+            return await session.fetch_all(
+                "select r.effect_id, r.attempts, r.ended_at, run.draft_id "
+                "from flow_reconciliations r "
+                "left join flow_answers a on a.tenant_id = r.tenant_id and a.effect_id = r.effect_id "
+                "left join flow_runs run on run.tenant_id = a.tenant_id and run.answer_id = a.id "
+                "where r.tenant_id = %s and r.effect_id = any(%s::uuid[])",
+                (ctx.tenant_id, list(effect_ids)),
+            )
+
+        return {row["effect_id"]: dict(row) for row in await self._run(ctx, work)}
+
     async def _run(self, ctx: Context, work):
         return await flow_sql._db(self).transaction(ctx, work)
 

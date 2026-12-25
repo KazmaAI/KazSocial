@@ -22,6 +22,7 @@ from typing import Any, ClassVar, Final, NewType, Protocol
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
+from kazsocial.kernel.errors import not_wired
 from kazsocial.kernel.fence import FencedText, FenceSource
 from kazsocial.kernel.i18n import Bilingual, Locale
 from kazsocial.kernel.i18n import Bilingual as B
@@ -362,6 +363,10 @@ class AgentEnginePort(Port):
 
 class AgentRecordPort(Port):
     """Runs, steps and tool calls (``agent_runs``, ``agent_steps``, ``tool_calls``)."""
+
+    async def tool_calls(self, ctx: Context, run_id: AgentRunId) -> tuple[dict, ...]:
+        """What the run asked each tool for and what came of it, oldest first."""
+        not_wired("agent.records.tool_calls")
 
     @abstractmethod
     async def start_run(self, ctx: Context, run: AgentRun) -> AgentRunId:

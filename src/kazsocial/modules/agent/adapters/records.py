@@ -128,7 +128,7 @@ def _run(row: dict) -> AgentRun:
 
 def _step(row: dict) -> AgentStep:
     raw = str(row.get("kind") or "")
-    kind = _STEP_IN.get(raw, StepKind(raw))
+    kind = _STEP_IN.get(raw) or StepKind(raw)
     usage = None
     if row.get("input_tokens") or row.get("output_tokens"):
         usage = TokenUsage(
@@ -325,6 +325,24 @@ class PostgresAgentRecords(Adapter, AgentRecordPort):
         except Exception as exc:
             raise ConfigError(_MISSING) from exc
         return tuple(_step(row) for row in rows)
+
+    async def tool_calls(self, ctx: Context, run_id: AgentRunId) -> tuple[dict, ...]:
+        database = _database(self)
+
+        async def work(session):
+            return await session.fetch_all(
+                "select tool, decision, outcome, result_summary, arguments, started_at "
+                "from tool_calls where tenant_id = %s and run_id = %s order by started_at, id",
+                (ctx.tenant_id, run_id),
+            )
+
+        try:
+            rows = await database.transaction(ctx, work)
+        except ConfigError:
+            raise
+        except Exception as exc:
+            raise ConfigError(_MISSING) from exc
+        return tuple(dict(row) for row in rows)
 
     async def find_runs(self, ctx: Context, query: RunQuery) -> tuple[AgentRun, ...]:
         database = _database(self)
