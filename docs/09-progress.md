@@ -11,8 +11,8 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 25 Dec 2026. `main` is the last version with a clean full run; the
-work since then is on `round9`, which has 5,063 tests that were not run and
-2,802 options. The full run of `main` is on GitHub Actions:
+work since then is on `round9`, which has 5,134 tests that were not run and
+2,823 options. The full run of `main` is on GitHub Actions:
 4,065 tests in 32 independent parts (4,069 on Windows, which has two event
 loops to try). The catalogue is 2,710 options. Finish line (the owner,
 24 Dec 2026): two proof rounds in a row with no serious problem, each an outside
@@ -155,13 +155,14 @@ Being built, each on its own branch:
 | Branch | What |
 |---|---|
 | `agent-core` | The agent's tool policies; no draft can leave unasked until they are read |
-| `x-signin` | The guide, templates and examples follow the core as it is now |
-| `knowledge-core` | **Serious:** words erased after a backup come back with a restore, unless on its list; uploaded files in backups |
-| `telegram-desk` | The composition that connects every part, and a test of the whole path |
+| `x-signin` | What a new platform still could not do without a change to the core |
+| `knowledge-core` | A person's own posts, from the draft to the platform |
+| `telegram-desk` | A language detector, and the whole path traced through the real code |
 | `x-client` | The rest of X as a network, and a text length each network counts itself |
-| `staff-accounts`, `memory-core` | The remaining routes, and the services they need |
-| `web-pages`, `moderation-core` | The remaining staff screens |
-| `link-checks` | Joined: links and bots. Now: what is left of them |
+| `staff-accounts` | The remaining web routes |
+| `memory-core` | The seams between parts that different builders wrote |
+| `web-pages`, `moderation-core` | The inbox for real, numbers, first use, and every platform's connection |
+| `link-checks` | What is left of the link and bot checks; attachments nobody read |
 
 The structure rules that only read code find four faults in the joined tree, all in
 `networks/x/adapters/network.py`, which `x-client` repairs; until then those gates

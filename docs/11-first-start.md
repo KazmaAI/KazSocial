@@ -13,7 +13,8 @@ Nothing in it has been run yet: no test or installation was made while it was wr
 - A Meta app with Instagram messaging, and the professional account it serves.
 - A model: an OpenAI-compatible, Anthropic or Google Gemini key, or a local server.
 
-X cannot be connected yet: the X client factory is not built, so X stays off.
+X is not connected by these commands. It is connected through the web API
+(`x-accounts/connect`), which this path does not cover.
 
 ## 1. Secrets and configuration
 
@@ -53,8 +54,9 @@ docker compose run --rm operator first-org --name "My company" --email you@examp
 docker compose run --rm operator set-password
 ```
 
-`first-org` prints a link once. It works for one hour. There is no web page for it yet, so paste
-the link into `set-password`, which asks for the password without showing it.
+`first-org` prints a link once. It works for one hour. With the TLS proxy in place, open it in a
+browser and choose the password there; then sign in at your address. Without a browser, run
+`set-password` and paste the link: it asks for the password without showing it.
 
 ## 4. A model
 
@@ -95,17 +97,18 @@ app_secret_ref = "secret://..."
 verify_token_ref = "secret://..."
 ```
 
-In the Meta app, allow the return address `https://your.domain/connected`. Then:
+In the Meta app, allow the return address `https://your.domain/`, with the last slash. Then:
 
 ```sh
 docker compose restart api worker
 docker compose run --rm operator add-account --network instagram
 ```
 
-Open the printed address and sign in. Your browser lands on a page that does not exist: copy the
-whole address from the address bar and paste it at the prompt. The command then prints a
-callback address once. Register it in the Meta app with your verify token and subscribe to
-messages.
+Open the printed address and sign in. Your browser lands on your KazSocial start page: copy the
+whole address from the address bar, before you click anything, and paste it at the prompt. The
+command then prints a callback address once. Register it in the Meta app with your verify token
+and subscribe to messages. It also makes the account's first rule: a reply to a private message
+waits for a person.
 
 Messenger is the same with `--network messenger`. WhatsApp is
 `add-account --network whatsapp --phone-id ID --messaging-id ID --handle NAME`, and asks for the
@@ -122,4 +125,7 @@ If no card arrives, `docker compose logs api worker` says why. No secret is writ
 
 `kazsocial-deployment` takes the same commands with `--config FILE`: `migrate`, `check`,
 `first-org`, `set-password`, `add-secret`, `add-model`, `add-bot`, `add-account`, `worker`,
-`api`, and `all` (web service and worker together). For Windows see `deploy/windows`.
+`api`, and `all` (web service and worker together). `purge-organisation --organisation ID`
+removes an organisation whose deletion is due, and `restore-forgets` is what the restore script
+runs. For Windows see `deploy/windows`, for systemd `deploy/systemd`, for Kubernetes
+`deploy/helm`.

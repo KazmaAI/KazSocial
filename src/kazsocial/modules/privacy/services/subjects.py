@@ -63,11 +63,18 @@ class DataSubjectService:
                 reason="not_verified")
         return record
 
-    async def receive(self, ctx: Context, kind: DsrKind, subject: DataSubject, *, channel: str) -> DsrId:
-        """Record a request with its due date; write ``dsr.received``."""
+    async def receive(
+        self, ctx: Context, kind: DsrKind, subject: DataSubject, *, channel: str,
+        source_ref: UUID | None = None,
+    ) -> DsrId:
+        """Record a request with its due date; write ``dsr.received``.
+
+        ``source_ref`` is the message it came in: that message makes one request.
+        """
         now = datetime.now(timezone.utc)
         return await self._store.create_dsr(
-            ctx, kind, subject, due_at=await self.due_date(ctx, kind, now), channel=channel)
+            ctx, kind, subject, due_at=await self.due_date(ctx, kind, now), channel=channel,
+            source_ref=source_ref)
 
     async def verify_identity(self, ctx: Context, dsr_id: DsrId, *, evidence: str) -> bool:
         """Confirm the requester is the subject (for an X user: a DM from the same X user id)."""

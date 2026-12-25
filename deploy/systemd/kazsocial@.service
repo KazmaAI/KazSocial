@@ -1,6 +1,11 @@
-# One KazSocial process role per unit: kazsocial@api, kazsocial@worker, kazsocial@scheduler, kazsocial@dispatcher.
-# Run the migrate step first: `systemctl start kazsocial@migrate` (Type=oneshot is set per instance
-# with a drop-in). Secrets come from systemd credentials, never the environment.
+# One KazSocial process role per unit: kazsocial@api and kazsocial@worker, or kazsocial@all.
+# Settings are /etc/kazsocial/kazsocial.toml (copy kazsocial.example.toml from this folder).
+# Secrets are files the settings name, never the environment: owned root:kazsocial, mode 0640.
+# The owner's password file stays root:root 0600, so the services cannot read it. Run migrate and
+# the operator's commands as root:
+#   sudo /opt/kazsocial/.venv/bin/python -m kazsocial.config.deployment migrate \
+#       --config /etc/kazsocial/kazsocial.toml
+# Then: systemctl enable --now kazsocial@api kazsocial@worker
 [Unit]
 Description=KazSocial (%i)
 After=network-online.target postgresql.service
@@ -12,11 +17,7 @@ User=kazsocial
 Group=kazsocial
 WorkingDirectory=/var/lib/kazsocial
 Environment=KAZSOCIAL_DEPLOYMENT__MODE=systemd
-EnvironmentFile=-/etc/kazsocial/kazsocial.env
-LoadCredential=master_key:/etc/kazsocial/credentials/master_key
-LoadCredential=db_password:/etc/kazsocial/credentials/db_password
-Environment=KAZSOCIAL_SECRETS__MASTER_KEY_PATH=%d/master_key
-Environment=KAZSOCIAL_DATABASE__PASSWORD_FILE=%d/db_password
+Environment=KAZSOCIAL_CONFIG=/etc/kazsocial/kazsocial.toml
 ExecStart=/opt/kazsocial/.venv/bin/python -m kazsocial.config.deployment %i
 Restart=on-failure
 RestartSec=5

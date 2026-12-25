@@ -187,6 +187,12 @@ class InMemoryConversationStore(Adapter, ConversationStorePort):
     ) -> int:
         self._not_wired()
 
+    async def mark_consent_asked(self, ctx: Context, interaction_id: InteractionId) -> None:
+        self._not_wired()
+
+    async def consent_question_sent(self, ctx: Context, person_id: NetworkPersonId):
+        self._not_wired()
+
     async def take_reply_token(
         self, ctx: Context, account_id: ConnectedAccountId, interaction_id: InteractionId,
         opener,
