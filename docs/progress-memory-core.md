@@ -209,10 +209,11 @@ and auditing a privacy request raised on a wrong argument; the web got the
 machine-access store and service the wrong way round; a member's chat links were
 taken from the organisation's first 200; Home counted a revoked link as set up.
 
-Open: Home counts unread notices on the first page of 25 only. The approval and
-inbox screens call routes with no handler (`/v1/mentions/{id}`, `/v1/inbox`).
-`FlowStorePort` and `ModelStorePort` do not declare `finish_waiting` and
-`write_event`, which their Postgres stores have. Some test fakes return a string
-or a namespace where the real vault returns a `SecretRef`.
-`import_settings` still applies one setting at a time; a special day cannot be
-changed or removed; behaviour and word-list writes name no version.
+Since: settings import writes all or nothing; a special day is changed and
+removed (`OccasionService.change`, `remove`); behaviour records and lists carry
+`version` (their `updated_at`), checked in the writing transaction; unread
+notices are read past the first page; the two ports and the fakes are repaired;
+changing a model route no longer raises.
+
+Open: the approval and inbox screens call routes with no handler
+(`/v1/mentions/{id}`, `/v1/inbox`). No route yet changes or removes a special day.
