@@ -11,7 +11,7 @@ from kazsocial.api import common
 from kazsocial.api.handlers import _need, _x_complete, route
 from kazsocial.api.http import ApiError, reply
 
-_X = "x"
+_X = "x.network"
 
 
 def _account(account) -> dict:
@@ -43,6 +43,15 @@ def _started(url: str, state: str | None, expires_at):
     if state is not None:
         found["state"] = state
     return reply(found, secret=True)
+
+
+@route("GET", "networks")
+async def networks(deps, r):
+    """Drawn by the screen as it stands: a network added later needs no change there."""
+    found = await _need(deps, r, "account_connect").offered(r.ctx)
+    return reply({"items": [
+        {"id": n.id, "title": n.title, "sign_in": n.form.sign_in, "keys": n.form.keys}
+        for n in found], "next_cursor": None})
 
 
 @route("GET", "network-accounts")

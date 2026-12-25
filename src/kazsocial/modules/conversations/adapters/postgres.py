@@ -13,6 +13,7 @@ from kazsocial.kernel.context import ActorKind, Context
 from kazsocial.kernel.errors import NotPermitted, PolicyRefused
 from kazsocial.kernel.ids import MemberId, WorkspaceId
 from kazsocial.kernel.paging import PageOf, PageRequest
+from kazsocial.modules.profiles.ports import operation_open
 from kazsocial.modules.conversations.ports import (
     AccountStatus,
     ConnectedAccount,
@@ -60,6 +61,9 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     """Conversations kept in Postgres. The Personal path's methods run; the rest raise NotWired."""
 
     option_id = "conversations.store.postgres"
+
+    async def network_open(self, ctx: Context, module_id: str) -> bool:
+        return await operation_open(self.config.get("database"), ctx, module_id)
 
     async def note_account_action(
         self, ctx: Context, permission: str, workspace_id: WorkspaceId, account_id: UUID | None,

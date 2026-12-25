@@ -1124,6 +1124,10 @@ class ConversationStorePort(Port):
         self._not_wired()
 
     @abstractmethod
+    async def network_open(self, ctx: Context, module_id: str) -> bool:
+        """Whether the organisation has the module that brings a network switched on."""
+
+    @abstractmethod
     async def save_account(self, ctx: Context, account: ConnectedAccount) -> ConnectedAccountId:
         """Add or change a connected account. The stored id is returned.
 
@@ -1717,6 +1721,35 @@ def answering_with(secret: str) -> Iterator[None]:
         _CHALLENGE_SECRET.reset(token)
 
 
+@dataclass(frozen=True, slots=True)
+class ConnectField:
+    """One value the person types to connect an account. A secret goes to the vault."""
+
+    name: str
+    title: Bilingual
+    secret: bool = False
+    required: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectForm:
+    """How an account of a network is connected. The screens are drawn from it."""
+
+    #: ``start_connect`` and ``finish_connect`` send the person to the platform.
+    sign_in: bool = False
+    #: What ``connect_with_keys`` asks for. ``verify_token`` is added by the core.
+    keys: tuple[ConnectField, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class NetworkOffer:
+    """A network the organisation can use."""
+
+    id: str
+    title: Bilingual
+    form: ConnectForm
+
+
 class NetworkPort(Port):
     """The contract every public network implements.
 
@@ -1734,6 +1767,9 @@ class NetworkPort(Port):
     :attr:`EVENT_EFFECTS`. For a deletion its ``external_id`` is the id of the
     deleted message.
     """
+
+    #: How an account is connected. The default offers no way from the screens.
+    CONNECT: ClassVar[ConnectForm] = ConnectForm()
 
     #: The kinds this network reports that are events, and what each does.
     EVENT_EFFECTS: ClassVar[Mapping[str, EventEffect]] = MappingProxyType({})

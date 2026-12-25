@@ -32,6 +32,7 @@ from kazsocial.composition import RuntimeNeeds, build_runtime, prepare_runtime_r
 from kazsocial.kernel.context import Actor, ActorKind, Context  # noqa: E402
 from kazsocial.kernel.i18n import Locale  # noqa: E402
 from kazsocial.kernel.ids import new_id  # noqa: E402
+from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
 from kazsocial.modules.channels.ports import ChannelConnection, ChannelConnectionId  # noqa: E402
 from kazsocial.modules.conversations.ports import (  # noqa: E402
     AccountStatus, ConnectedAccount, ConnectedAccountId, Draft, DraftId, DraftState, DraftVersion,
@@ -159,6 +160,13 @@ class World:
         first = await members.member_for_user(ctx, owner.id)
         admin = Context(
             tenant_id=tenant.id, actor=Actor(ActorKind.MEMBER, first.id), trace_id="line")
+        # A new organisation starts held: nothing is sent until someone starts it.
+        async def held(session):
+            return await session.fetch_value(
+                "select id from kill_switches where tenant_id = %s and scope = 'tenant'", (tenant.id,))
+
+        await PostgresKillSwitch(stores).release(
+            admin, await database.transaction(admin, held), "Start")
         workspace = await org.create_workspace(admin, "Main", name_ar="الرئيسي")
         ctx = self.ctx = ctx.in_workspace(workspace.id)
         person = await users.create_user("reviewer@example.test", "Reviewer", Locale.EN)

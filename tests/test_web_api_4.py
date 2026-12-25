@@ -121,7 +121,7 @@ def test_a_sign_in_returns_only_to_this_site() -> None:
 def test_x_keys_are_never_taken_by_the_generic_route() -> None:
     async def scenario() -> None:
         status, _, body = await _call(
-            _app(account_connect=object()), "POST", "/v1/networks/x/accounts/keys",
+            _app(account_connect=object()), "POST", "/v1/networks/x.network/accounts/keys",
             {"workspace_id": str(uuid4()), "keys": {"token": "made up"}}, headers=_key(4))
         assert (status, body["code"]) == (409, "use_sign_in")
 

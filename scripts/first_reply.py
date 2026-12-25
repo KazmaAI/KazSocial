@@ -25,6 +25,7 @@ from kazsocial.composition import RuntimeNeeds, build_runtime, prepare_runtime_r
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.i18n import Locale
 from kazsocial.kernel.ids import new_id
+from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
 from kazsocial.modules.channels.ports import ChannelConnection, ChannelConnectionId
 from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 from kazsocial.modules.identity.adapters.users_postgres import PostgresUserStore
@@ -160,6 +161,13 @@ async def main(owner: str, key_file: Path) -> None:
     first = await members.member_for_user(ctx, person.id)
     admin = Context(
         tenant_id=tenant.id, actor=Actor(ActorKind.MEMBER, first.id), trace_id="first-reply")
+    # A new organisation starts held: nothing is sent until someone starts it.
+    async def held(session):
+        return await session.fetch_value(
+            "select id from kill_switches where tenant_id = %s and scope = 'tenant'", (tenant.id,))
+
+    await PostgresKillSwitch(stores).release(
+        admin, await database.transaction(admin, held), "Start")
     workspace = await org.create_workspace(admin, "Main", name_ar="الرئيسي")
     ctx = ctx.in_workspace(workspace.id)
     person = await users.create_user("reviewer@example.test", "Reviewer", Locale.EN)

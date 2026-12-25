@@ -9,11 +9,6 @@ import { button, card, dialog, empty, failed, loading, name, notice } from "../p
 // tests/test_staff_screens_2.py fails when a handler arrives, so the line is taken out.
 const LATER = new Set([
   "POST /v1/tenant/export",
-  "DELETE /v1/moderation/policies/{id}",
-  "DELETE /v1/blocklists/{id}",
-  "PATCH /v1/members/{id}",
-  "POST /v1/invitations/{id}/resend",
-  "POST /v1/privacy/requests/{id}/refuse",
 ]);
 
 export const offered = (key) => !LATER.has(key);
