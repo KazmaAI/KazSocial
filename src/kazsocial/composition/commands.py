@@ -321,7 +321,8 @@ def _screen_parts(runtime: Runtime, database, vault, members, sessions, totp, to
             tenants, orgs, members, roles, settings, flags, vault, runtime.objects),
         "settings": SettingsService(settings, flags, changer, notices),
         "access": AuthzService(roles, BuiltinRbacEngine({}), PostgresAccessGovernance(base)),
-        "role_store": roles, "machine_access": PostgresMachineAccess(base),
+        "role_store": roles,
+        "machine_access": MachineAccessService(PostgresMachineAccess(base), roles),
         "health": _Health(database, vault), "inbox": runtime.inbox, "metrics": runtime.metrics,
         "account_connect": AccountConnectService(
             runtime.registry, runtime.store, runtime.host.open_webhook),
@@ -411,7 +412,8 @@ def web_parts(config: Mapping) -> dict[str, object]:
             users, passwords, tokens, sessions, totp, None, recovery, members, limiter),
         "member_service": MemberService(
             members, PostgresRoleStore(base), PostgresOutbox(base), mail),
-        "machine": MachineAccessService(PostgresMachineAccess(base), PostgresRoleStore(base)),
+        # A bearer key is checked and its use recorded by the store itself.
+        "machine": PostgresMachineAccess(base),
         "channel_service": runtime.channels, "channel_store": runtime.connections,
         "channel_links": PostgresChannelLinks(base), "secrets": vault,
         "notifications": runtime.notifications, "conversations": runtime.store,
