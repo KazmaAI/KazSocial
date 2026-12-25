@@ -1613,6 +1613,27 @@ def test_a_reply_or_a_quote_is_one_read_and_its_posts_are_counted() -> None:
     assert quiet.calls == []
 
 
+def test_composition_does_not_build_a_second_ledger() -> None:
+    """The network's quota is the ledger. The service keeps the arguments it stores."""
+    import inspect
+    from types import SimpleNamespace
+
+    from kazsocial.composition.parts import _x_network, _x_parts
+    from kazsocial.modules.networks.x.services.accounts import XAccountService
+
+    names = inspect.signature(XAccountService.__init__).parameters
+    for name in ("api", "capabilities", "secrets", "outbox", "alerts", "webhooks", "conversations"):
+        assert name in names
+    needs = SimpleNamespace(
+        database=object(),
+        modules=(SimpleNamespace(package="kazsocial.modules.networks.x"),),
+    )
+    parts = _x_parts(needs, object(), object(), object(), lambda *args, **kwargs: None, object())
+    assert "ledger" not in parts and "accounts" in parts and "records" in parts
+    given = _x_network(parts, object(), {"database": object()})
+    assert given["quota"] is not None
+
+
 def test_each_billed_read_is_counted_once_and_a_failure_is_not() -> None:
     """Mentions, messages, a conversation, reconcile and a person. Not a failed read."""
     from kazsocial.modules.networks.x.ports import XApiResponse, XUser
