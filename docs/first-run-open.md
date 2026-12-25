@@ -109,9 +109,7 @@ walked once and the tables still name exactly the reads found). Repaired: a draf
 whose read failed (voice, subjects, knowledge, tools, the words a post answers); it is made later now.
 Critical and high: none found open.
 
-<<<<<<< HEAD
 - `test_a_failed_read_neither_ends_nor_releases_nor_sends`: the test was out of date. `get_account` reads `kazsocial_platform_noted`, so the sweep names that function. The same reads stay gates or asides. Part 1 of each phase passed, faults included. The unread note that `embed` swallows a failed database read was not what failed, and it was left.
-=======
 - medium, from reading, not reproduced: `knowledge/services/search.py` catches every KazSocialError from
   `embed`, a failed database read included, so the search goes on by words only and the draft is not marked.
   Claims are still checked. Repair: re-raise when `could_not_tell(exc)` and it is not a ConnectionError.
@@ -144,4 +142,3 @@ Critical and high: none found open.
   clock was fixed when the file was imported, so a sign-in expired later in the day. Expiry is
   measured from the moment the test runs. A late finish is still refused, and only the person who
   began it in that session can finish it.
->>>>>>> later-4
