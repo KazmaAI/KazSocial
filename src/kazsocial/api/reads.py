@@ -50,18 +50,16 @@ class Reads:
         return await self.channel_store.get_connection(ctx, connection_id)
 
     async def draft_head(self, ctx: Context, draft_id):
-        """The draft without words, by the right over its account's workspace."""
-        found = await self.conversations.get_draft(ctx, draft_id)
-        account = await self.conversations.get_account(ctx, found.account_id)
-        await self._require(ctx, "draft.view", account.workspace_id)
-        return found
+        """The draft without words. The service asks the member's right on the account,
+        ``dm.view`` too for a private one; without it the draft is not stored."""
+        if self.drafts is None:
+            raise NotWired("conversations.draft.get")
+        return await self.drafts.get(ctx, draft_id)
 
     async def draft(self, ctx: Context, draft_id):
-        """The draft and its versions. The service asks ``dm.view`` of a private one
-        and writes the audit line of its reading."""
+        """The draft and its versions. The service writes the audit line of a private
+        one's reading."""
         found = await self.draft_head(ctx, draft_id)
-        if self.drafts is None:
-            raise NotWired("conversations.draft.versions")
         return found, await self.drafts.versions(ctx, found.id)
 
     async def account(self, ctx: Context, account_id):

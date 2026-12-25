@@ -4,13 +4,16 @@ person's consents (asked for in a body, so no identifier stands in an address)."
 
 from __future__ import annotations
 
+import asyncio
+
 from kazsocial.api.handlers import _need, _reads, route
 from kazsocial.api.http import ApiError, reply
 from kazsocial.api.library import _ask, _subject
-from kazsocial.api.setting_words import ABOUT, SETTINGS
+from kazsocial.api.setting_words import ABOUT
 from kazsocial.kernel.errors import NotPermitted, NotWired
 from kazsocial.kernel.paging import PageRequest
-from kazsocial.modules.tenancy.services.permissions import OPERATOR_PERMISSIONS, PERMISSIONS
+from kazsocial.kernel.registry import RegistryKind, registries_at_start
+from kazsocial.modules.tenancy.ports import PERMISSIONS
 
 # --- what is still to set up -------------------------------------------------
 
@@ -73,10 +76,13 @@ async def setup_state(deps, r):
 
 @route("GET", "settings/definitions", asks=("settings.view",))
 async def setting_definitions(deps, r):
+    """Every setting a module declares. Reading the declarations reads files."""
+    found = await asyncio.to_thread(registries_at_start)
+    settings = [e.value for e in found.entries if e.kind is RegistryKind.SETTINGS]
     return reply({"items": [
-        {"id": s.id, "name": s.title, "about": ABOUT[s.id], "type": s.value_type,
+        {"id": s.id, "name": s.title, "about": ABOUT.get(s.id), "type": s.value_type,
          "choices": getattr(s, "choices", ())}
-        for s in SETTINGS], "next_cursor": None})
+        for s in settings], "next_cursor": None})
 
 
 @route("GET", "permissions")
@@ -84,7 +90,7 @@ async def permissions(deps, r):
     """The rights a role or an API key can name. The installation's own are not listed."""
     return reply({"items": [
         {"id": name, "name": words} for name, words in PERMISSIONS.items()
-        if name not in OPERATOR_PERMISSIONS], "next_cursor": None})
+        if not name.startswith("operator.")], "next_cursor": None})
 
 
 # --- X apps ------------------------------------------------------------------

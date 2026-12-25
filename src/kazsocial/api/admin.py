@@ -325,7 +325,7 @@ async def remove_word(deps, r):
 async def check_draft(deps, r):
     """What the outgoing checks say of the newest words. Nothing is kept or sent."""
     checks = _need(deps, r, "draft_moderation")
-    _, versions = await _reads(deps, r, "conversations").draft(r.ctx, r.id())
+    _, versions = await _reads(deps, r, "drafts").draft(r.ctx, r.id())
     if not versions:
         raise ApiError(404, "not_found")
     newest = max(versions, key=lambda v: v.number)

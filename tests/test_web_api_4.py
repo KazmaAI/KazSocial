@@ -7,6 +7,8 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from kazsocial.api.reads import Reads
+from kazsocial.api.setting_words import ABOUT
+from kazsocial.kernel.registry import RegistryKind, registries_at_start
 from test_start import run
 from test_web_api import _app, _call
 from test_web_api_2 import CTX
@@ -39,29 +41,24 @@ def test_a_write_to_the_inbox_names_what_was_read() -> None:
 
 
 def test_the_words_of_a_draft_come_only_from_its_service() -> None:
-    async def may(ctx, member_id, permission, workspace_id):
-        return True
-
-    class Conversations:
-        async def get_draft(self, ctx, draft_id):
-            return SimpleNamespace(id=draft_id, account_id=uuid4())
-
-        async def get_account(self, ctx, account_id):
-            return SimpleNamespace(workspace_id=uuid4())
-
-        async def versions(self, ctx, draft_id):
-            raise AssertionError("the store gives no words to the web")
-
     class Drafts:
+        async def get(self, ctx, draft_id):
+            return SimpleNamespace(id=draft_id)
+
         async def versions(self, ctx, draft_id):
             return ("from the service",)
 
     async def scenario() -> None:
-        reads = Reads(may, conversations=Conversations(), drafts=Drafts())
-        _, versions = await reads.draft(CTX, uuid4())
+        _, versions = await Reads(None, drafts=Drafts()).draft(CTX, uuid4())
         assert versions == ("from the service",)
 
     run(scenario())
+
+
+def test_the_desks_services_arrive_together() -> None:
+    service = object()
+    app = _app(inbox={"items": service, "threads": service, "drafts": service})
+    assert app.deps.inbox is service and app.deps.drafts is service
 
 
 def test_readiness_is_one_word_for_anyone() -> None:
@@ -166,5 +163,19 @@ def test_a_blocked_word_is_not_put_in_an_address() -> None:
         _, _, body = await _call(app, "GET", path)
         status, _, _ = await _call(app, "DELETE", f"{path}/{body['items'][0]['id']}")
         assert removed == [("a made up word",)]
+
+    run(scenario())
+
+
+def test_every_setting_has_words_in_both_languages() -> None:
+    declared = {entry.id for entry in registries_at_start().entries
+                if entry.kind is RegistryKind.SETTINGS}
+    assert declared == set(ABOUT)
+
+
+def test_setting_up_shows_unknown_where_a_part_is_missing() -> None:
+    async def scenario() -> None:
+        status, _, body = await _call(_app(), "GET", "/v1/setup")
+        assert status == 200 and {step["done"] for step in body["items"]} == {None}
 
     run(scenario())

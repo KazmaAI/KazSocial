@@ -6,7 +6,7 @@ from __future__ import annotations
 import html
 import inspect
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from uuid import UUID
@@ -112,6 +112,13 @@ class Deps:
     metrics: object = None
     health: object = None
     alerts: object = None
+
+    def __post_init__(self) -> None:
+        # The composition hands the three desk services over together, under ``inbox``.
+        if isinstance(self.inbox, Mapping):
+            desk = self.inbox
+            for name, key in (("inbox", "items"), ("threads", "threads"), ("drafts", "drafts")):
+                object.__setattr__(self, name, desk.get(key))
     approvals: object = None
     x_auth: object = None
     kill_switch: object = None
@@ -592,7 +599,8 @@ async def x_callback(deps, r):
         "<!doctype html><html><head><meta charset=utf-8>"
         f'<meta http-equiv="refresh" content="3;url={back}"><title>KazSocial</title></head>'
         f'<body><p>The account is connected. <a href="{back}">Go back to your accounts</a>.</p>'
-        f'<p dir="rtl" lang="ar">تم ربط الحساب. <a href="{back}">العودة إلى حساباتكم</a>.</p>'
+        '<p dir="rtl" lang="ar">تم ربط الحساب. '
+        f'<a href="{back}">العودة إلى حساباتكم</a>.</p>'
         "</body></html>")
     return Response(200, page.encode(), "text/html; charset=utf-8", [])
 
@@ -703,12 +711,12 @@ def _draft_tag(found) -> str:
 
 @route("GET", "drafts/{id}")
 async def draft(deps, r):
-    found, versions = await _reads(deps, r, "conversations").draft(r.ctx, r.id())
+    found, versions = await _reads(deps, r, "drafts").draft(r.ctx, r.id())
     return reply({"draft": found, "versions": versions}, headers=[("etag", _draft_tag(found))])
 
 
 async def _draft_version(deps, r) -> str:
-    return _draft_tag(await _reads(deps, r, "conversations").draft_head(r.ctx, r.id()))
+    return _draft_tag(await _reads(deps, r, "drafts").draft_head(r.ctx, r.id()))
 
 
 @route("PATCH", "drafts/{id}", version=_draft_version)
@@ -716,7 +724,7 @@ async def edit_draft(deps, r):
     """New words. A draft that waits for approval is asked about again."""
     text = r.text("text", 25000)
     seen = int(r.headers["if-match"].strip('"').split("-")[0])
-    found = await _reads(deps, r, "conversations").draft_head(r.ctx, r.id())
+    found = await _reads(deps, r, "drafts").draft_head(r.ctx, r.id())
     if found.state is DraftState.SUBMITTED:
         service = _need(deps, r, "approvals")
         number = await service.revise(r.ctx, r.id(), text, expected_version=seen)

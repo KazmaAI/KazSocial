@@ -3,18 +3,6 @@
 from __future__ import annotations
 
 from kazsocial.kernel.i18n import Bilingual
-from kazsocial.modules.conversations.settings import SETTINGS as _CONVERSATIONS
-from kazsocial.modules.governor.settings import SETTINGS as _GOVERNOR
-from kazsocial.modules.moderation.settings import SETTINGS as _MODERATION
-from kazsocial.modules.privacy.settings import SETTINGS as _PRIVACY
-from kazsocial.modules.runtime.settings import SETTINGS as _RUNTIME
-from kazsocial.modules.storage.settings import SETTINGS as _STORAGE
-from kazsocial.modules.tenancy.settings import SETTINGS as _TENANCY
-
-SETTINGS = (
-    *_CONVERSATIONS, *_GOVERNOR, *_MODERATION, *_PRIVACY,
-    *_RUNTIME, *_STORAGE, *_TENANCY,
-)
 
 ABOUT: dict[str, Bilingual] = {
     "conversations.private_text.max_days": Bilingual(
@@ -71,4 +59,64 @@ ABOUT: dict[str, Bilingual] = {
     "tenancy.contact.email": Bilingual(
         "An address someone reads, for notices about your organisation.",
         "عنوان يقرؤه شخص ما، للإشعارات الخاصة بجهتكم."),
+    "bluesky.write.points_per_hour": Bilingual(
+        "The most Bluesky writing allowance used in an hour.",
+        "أقصى ما يستهلك من رصيد الكتابة في Bluesky خلال ساعة."),
+    "bluesky.write.points_per_day": Bilingual(
+        "The most Bluesky writing allowance used in a day.",
+        "أقصى ما يستهلك من رصيد الكتابة في Bluesky خلال يوم."),
+    "bluesky.api.requests_per_5_min": Bilingual(
+        "The most requests to Bluesky in five minutes.",
+        "أقصى عدد من الطلبات إلى Bluesky خلال خمس دقائق."),
+    "bluesky.session.per_5_min": Bilingual(
+        "The most sign-ins to Bluesky in five minutes.",
+        "أقصى عدد من مرات الدخول إلى Bluesky خلال خمس دقائق."),
+    "bluesky.session.per_day": Bilingual(
+        "The most sign-ins to Bluesky in a day.",
+        "أقصى عدد من مرات الدخول إلى Bluesky خلال يوم."),
+    "bluesky.image.max_bytes": Bilingual(
+        "The largest image Bluesky is sent.",
+        "أكبر صورة ترسل إلى Bluesky."),
+    "bluesky.post.max_images": Bilingual(
+        "The most images in one Bluesky post.",
+        "أكبر عدد من الصور في منشور واحد على Bluesky."),
+    "bluesky.thread_gate.max_rules": Bilingual(
+        "The most rules on who may answer a Bluesky thread.",
+        "أكبر عدد من قواعد من يحق له الرد على سلسلة في Bluesky."),
+    "bluesky.blob.max_bytes": Bilingual(
+        "The largest file Bluesky is sent.",
+        "أكبر ملف يرسل إلى Bluesky."),
+    "discord.message.max_length": Bilingual(
+        "The longest message sent on Discord.",
+        "أطول رسالة ترسل على Discord."),
+    "discord.custom_id.max_length": Bilingual(
+        "The longest inner name of a button on Discord.",
+        "أطول اسم داخلي لزر على Discord."),
+    "discord.button.label.max_length": Bilingual(
+        "The longest words on a Discord button.",
+        "أطول نص على زر في Discord."),
+    "mastodon.contact.email": Bilingual(
+        "An address someone reads, given to the Mastodon server.",
+        "عنوان يقرؤه شخص ما، يعطى لخادم Mastodon."),
+    "mastodon.rate.max_per_5_min": Bilingual(
+        "The most requests to a Mastodon server in five minutes.",
+        "أقصى عدد من الطلبات إلى خادم Mastodon خلال خمس دقائق."),
+    "mastodon.account.bot": Bilingual(
+        "Set to true once the account is marked as a bot on Mastodon. Required before it answers.",
+        "يكتب true بعد تعليم الحساب على Mastodon بأنه آلي. لا يرد قبل ذلك."),
+    "mastodon.server.rules_ack": Bilingual(
+        "What you type after reading the server's rules. Required before it answers.",
+        "ما تكتبه بعد قراءة قواعد الخادم. لا يرد قبل ذلك."),
+    "whatsapp.contact.email": Bilingual(
+        "The person to reach about automated replies on WhatsApp.",
+        "الشخص الذي يرجع إليه بشأن الردود الآلية على WhatsApp."),
+    "whatsapp.policy.acknowledged": Bilingual(
+        "Type yes after reading Meta's WhatsApp business terms. Required before connecting.",
+        "اكتب yes بعد قراءة شروط Meta للأعمال على WhatsApp. لا يربط الحساب قبل ذلك."),
+    "slack.link.code_minutes": Bilingual(
+        "How long a code to link a Slack account stays valid, at most thirty minutes.",
+        "مدة صلاحية رمز ربط حساب Slack، وأقصاها ثلاثون دقيقة."),
+    "slack.message.max_chars": Bilingual(
+        "The longest message sent on Slack.",
+        "أطول رسالة ترسل على Slack."),
 }

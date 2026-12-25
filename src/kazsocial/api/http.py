@@ -211,7 +211,8 @@ def _status_of(exc: errors.KazSocialError) -> int:
     if isinstance(exc, (errors.RefusedBeforeEffect, errors.KillSwitchEngaged)):
         return 409
     if isinstance(exc, errors.ConfigError):
-        return 400
+        # What is not there and what may not be seen are said with the same words.
+        return 404 if " is not stored." in exc.safe_message else 400
     return 500
 
 
