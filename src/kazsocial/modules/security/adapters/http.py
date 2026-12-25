@@ -348,6 +348,66 @@ async def _exchange(
                 departure.withdrawn()
 
 
+async def _open_socket(request: OutboundRequest):
+    """The upgrade, over a connection to the checked address. httpx hands it over."""
+    import httpx
+
+    from kazsocial.modules.security.adapters import websocket
+
+    parsed = _split(request.url)
+    scheme = "" if parsed is None else {"wss": "https", "ws": "http"}.get(parsed.scheme, "")
+    if not scheme or callguard.current() is not None or request.timeout_s <= 0:
+        raise DeliveryNotStarted("The connection was refused. رُفض الاتصال.")
+    if scheme == "http" and not request.allow_http:
+        raise DeliveryNotStarted("Plain ws is not allowed. لا يُسمح بـ ws دون تشفير.")
+    url = parsed._replace(scheme=scheme).geturl()
+    key = websocket.new_key()
+    log = _arm_logs()
+    log.info("socket %s", safe_url(url))
+    client = None
+    try:
+        async with asyncio.timeout(request.timeout_s):
+            verdict = await _verdict(
+                url, allow_private=request.allow_private, local_only=request.local_only)
+            if not verdict.allowed or not verdict.addresses:
+                raise DeliveryNotStarted("The address was refused. رُفض العنوان.")
+            address = verdict.addresses[0]
+
+            class _Pin(httpx.AsyncHTTPTransport):
+                async def handle_async_request(self, outgoing):
+                    _retarget(outgoing, address)
+                    return await super().handle_async_request(outgoing)
+
+            client = httpx.AsyncClient(
+                transport=_Pin(verify=True, retries=0, trust_env=False),
+                timeout=httpx.Timeout(request.timeout_s), follow_redirects=False, trust_env=False,
+            )
+            headers = {
+                **dict(request.headers), "connection": "Upgrade", "upgrade": "websocket",
+                "sec-websocket-version": "13", "sec-websocket-key": key,
+            }
+            response = await client.send(client.build_request("GET", url, headers=headers), stream=True)
+            if (
+                response.status_code != 101
+                or response.headers.get("sec-websocket-accept") != websocket.accept_for(key)
+            ):
+                raise DeliveryNotStarted("The platform refused the connection. رفضت المنصة الاتصال.")
+            opened = websocket.Socket(
+                response.extensions["network_stream"], max_bytes=request.max_bytes,
+                closers=(response, client),
+            )
+            client = None
+            return opened
+    except (DeliveryNotStarted, asyncio.CancelledError):
+        raise
+    except Exception as exc:
+        _scrub(exc)
+        raise DeliveryNotStarted("The connection failed. فشل الاتصال.") from None
+    finally:
+        if client is not None:
+            await client.aclose()
+
+
 class PinnedHttpClient(Adapter, HttpClientPort):
     """HTTP client pinned to the address ``check_address`` allowed.
 
@@ -370,6 +430,10 @@ class PinnedHttpClient(Adapter, HttpClientPort):
         view = response.body
         for start in range(0, len(view), 65536):
             yield view[start:start + 65536]
+
+    async def socket(self, ctx: Context, request: OutboundRequest):
+        del ctx
+        return await _open_socket(request)
 
     async def fetch_public(self, request: OutboundRequest) -> OutboundResponse:
         public = replace(request, allow_private=False, local_only=False)

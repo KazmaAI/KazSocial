@@ -101,6 +101,7 @@ channel_connections = "kind=org name=org app_id=org external_tenant_ref=org webh
 channel_link_attempts = "kind=code chat_user_id=id"
 channel_links = "external_user_id=id external_chat_id=id display_name=member verification_code_hash=digest"
 channel_messages = "direction=code external_chat_id=id external_message_id=id kind=code callback_data=code"
+channel_streams = "cursor=id"
 channel_outbox = "external_chat_id=id idempotency_key=id status=code error_code=error external_id=id detail=error"
 consent_records = "subject_kind=code subject_key_hash=digest purpose=code method=code evidence_ref=id policy_version=code"
 conv_account_holders = "account_key=digest"

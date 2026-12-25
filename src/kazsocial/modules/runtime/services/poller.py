@@ -113,6 +113,10 @@ class _Turns:
 class Poller:
     """The loop that calls ``Host.poll`` for every account that is due."""
 
+    #: How many run at once, and how many of them one organisation may have.
+    MAX = MAX_POLLS
+    ORGANISATION_MAX = _ORGANISATION_POLLS
+
     def __init__(
         self, host, organisations, *, interval_s: float | None = None,
         look_s: float = 30.0, deadline_s: float | None = None,
@@ -208,12 +212,12 @@ class Poller:
 
     def _free(self) -> int:
         """The places no poll runs in and no claim has reserved."""
-        return MAX_POLLS - len(self._polls) - sum(self._reserved.values())
+        return self.MAX - len(self._polls) - sum(self._reserved.values())
 
     def _room(self, key: str, now: float) -> int:
         """How many accounts this organisation may claim now."""
         organisations = [str(ctx.tenant_id) for ctx in self._organisations()]
-        limit = MAX_POLLS if len(organisations) <= 1 else _ORGANISATION_POLLS
+        limit = self.MAX if len(organisations) <= 1 else self.ORGANISATION_MAX
         mine = sum(1 for organisation, _account in self._polls if organisation == key)
         # The free places are split between those waiting for one.
         waiting = sum(

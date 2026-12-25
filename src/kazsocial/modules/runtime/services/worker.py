@@ -64,6 +64,7 @@ from kazsocial.kernel.errors import KillSwitchEngaged
 from kazsocial.kernel.ids import TenantId
 from kazsocial.modules.runtime.services.host import ITEM_DEADLINE_S
 from kazsocial.modules.runtime.services.poller import Poller
+from kazsocial.modules.runtime.services.streams import NetworkStreams, Streamer
 from kazsocial.modules.storage.ports import could_not_tell
 
 logger = logging.getLogger(__name__)
@@ -171,7 +172,7 @@ class RuntimeWorker:
         maintenance_timeout_s: float | None = None, reconcile_timeout_s: float | None = None,
         stalled_after_s: float | None = None, read_timeout_s: float | None = None,
         poll_s: float | None = None, poll_deadline_s: float | None = None,
-        pool_limit: int | None = None,
+        pool_limit: int | None = None, streams=(),
     ) -> None:
         from kazsocial.modules.runtime.settings import (
             idle_seconds,
@@ -243,6 +244,14 @@ class RuntimeWorker:
             host, lambda: [organisation.ctx for organisation in self._organisations.values()],
             interval_s=poll_s, look_s=self._idle_s, deadline_s=poll_deadline_s,
             pool_limit=pool_limit,
+        )
+        #: Connections held open, for ``stream`` networks and the chat sources given.
+        self._streamers = tuple(
+            Streamer(
+                source, lambda: [item.ctx for item in self._organisations.values()],
+                pool_limit=pool_limit,
+            )
+            for source in (NetworkStreams(host), *streams)
         )
 
     def wake(self, ctx, account_id=None) -> None:
@@ -793,6 +802,8 @@ class RuntimeWorker:
         self._first_pass = True
         self._task = asyncio.get_running_loop().create_task(self._run())
         self._poller.start()
+        for streamer in self._streamers:
+            streamer.start()
 
     @tenantless
     async def stop(self) -> None:
@@ -801,6 +812,8 @@ class RuntimeWorker:
         self._wakeup.set()
         task, self._task = self._task, None
         await self._poller.stop()
+        for streamer in self._streamers:
+            await streamer.stop()
         # The work beside the units first: what it holds goes back to them.
         await self._stop_beside(self._housekeeping_tasks, "housekeeping")
         await self._stop_beside(self._reconcile_tasks, "reconciliation")

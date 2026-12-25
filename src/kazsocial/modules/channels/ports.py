@@ -18,7 +18,7 @@ Text from a chat is data, never an instruction to the agent.
 from __future__ import annotations
 
 from abc import abstractmethod
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -26,11 +26,12 @@ from typing import ClassVar, NewType
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import RefusedBeforeEffect
+from kazsocial.kernel.errors import NotWired, RefusedBeforeEffect
 from kazsocial.kernel.i18n import Bilingual, Locale
 from kazsocial.kernel.ids import MemberId, TenantId, WorkspaceId
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.kernel.webhooks import DeliveryAnswer
+from kazsocial.modules.conversations.ports import StreamEvent
 from kazsocial.kernel.base import Port, pure, tenantless
 from kazsocial.modules.channels.notifications import NotificationStore as NotificationStore
 from kazsocial.modules.channels.notifications import NotificationMessage as NotificationMessage
@@ -748,6 +749,22 @@ class ChannelPort(Port):
     #: if there is one; ``thread_ref`` sends into it; and ``parse_webhook``
     #: reports a message inside it with the parent chat as ``chat_id``.
     THREADS_UNDER_MESSAGES: ClassVar[bool] = False
+
+    #: True for an app that delivers over a connection held open (socket mode,
+    #: a gateway): the worker then holds ``open_stream`` for each connection.
+    STREAMS: ClassVar[bool] = False
+    STREAM_IDLE_S: ClassVar[float] = 120.0
+
+    async def open_stream(
+        self, ctx: Context, connection: ChannelConnection, cursor: str | None,
+    ) -> AsyncIterator[StreamEvent]:
+        """Connect, resume from *cursor*, and yield ``IncomingMessage`` items as they arrive.
+
+        What you yield is acted on and its cursor saved before your generator
+        goes on, so acknowledge after the ``yield``.
+        """
+        raise NotWired("runtime.intake.stream")
+        yield  # pragma: no cover - makes this an async generator
 
     @pure
     @tenantless
