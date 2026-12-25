@@ -149,4 +149,4 @@ walked once and the tables still name exactly the reads found). Repaired: a draf
 whose read failed (voice, subjects, knowledge, tools, the words a post answers); it is made later now.
 Critical and high: none found open.
 
-- No failing test in this section. The unread note that `embed` swallows a failed database read was not reproduced, so it was left. The sweep is slow; that is not a fault in the tests.
+- `test_a_failed_read_neither_ends_nor_releases_nor_sends`: the test was out of date. `get_account` reads `kazsocial_platform_noted`, so the sweep names that function. The same reads stay gates or asides. Part 1 of each phase passed, faults included. The unread note that `embed` swallows a failed database read was not what failed, and it was left.

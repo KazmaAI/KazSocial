@@ -19,4 +19,5 @@ Repairs from `docs/first-run-open.md`, sections fix-rest7 and fix-sweep. Nothing
 ## Still open
 
 - `test_every_network_module_matches_the_contract` still fails on WhatsApp: `send_private` refuses with no recipient, and an approved template is not sent. That was already there. Instagram, Messenger and X are clear.
-- The unread note in fix-sweep, that a failed `embed` is swallowed, was not reproduced and was left.
+- The sweep's `get_account` reads are named `kazsocial_platform_noted`, which is the function that statement calls. Part 1 of each of the three phases passed after that rename, faults included. The other seven parts were not run again.
+- The unread note that a failed `embed` is swallowed was not the failure, and it was left.
