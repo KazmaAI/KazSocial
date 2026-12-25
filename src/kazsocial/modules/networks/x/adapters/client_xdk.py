@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import json
+import weakref
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlsplit
 
@@ -32,7 +34,15 @@ from kazsocial.modules.networks.x.ports import (
 
 #: Shorter than a stale delivery, so a request cannot still be open when one is.
 _TIMEOUT_S = 20.0
+#: SDK calls wait here, not on the loop's default executor. The pinned client
+#: looks names up on that one, and a full default pool would wait on itself.
+_SDK_WORKERS = 4
 _BASE = "https://api.x.com"
+#: Set around the one call that builds a client, so its transport accepts only
+#: that operation. Sign-in leaves it unset and may post wherever the SDK posts.
+_EXPECTED: contextvars.ContextVar[tuple[str, str] | None] = contextvars.ContextVar(
+    "kazsocial_xdk_expected", default=None,
+)
 _NOT_FOUND = "https://api.x.com/2/problems/resource-not-found"
 _TOKEN_KIND = {XAuthKind.OAUTH2_USER: "oauth2_access", XAuthKind.OAUTH1_USER: "oauth1_access"}
 
@@ -45,6 +55,28 @@ _UNAVAILABLE = "X is unavailable. X غير متاح."
 _GONE = "X says the post being answered is gone. يقول X إن المنشور الذي يُرد عليه لم يعد موجودا."
 _OPERATION = "That operation is not in X's catalogue. هذه العملية ليست في فهرس X."
 _PATH = "The request does not match the operation. الطلب لا يطابق العملية."
+_STOPPED = "The request was not sent. لم يُرسَل الطلب."
+_CLOSED = "The X client is closed. عميل X مغلق."
+_NO_SDK = "X's SDK (xdk 0.19.0) is not installed. حزمة X البرمجية غير مثبتة."
+
+#: What a post record reads. ``author_id`` and the references are expansions:
+#: X does not return them unless they are asked for.
+_POST_FIELDS = (
+    "attachments", "community_id", "conversation_id", "created_at", "entities", "lang",
+    "possibly_sensitive", "public_metrics", "reply_settings", "text",
+)
+_POST_EXPANSIONS = (
+    "attachments.media_keys", "attachments.poll_ids", "author_id", "edit_history_post_ids",
+    "in_reply_to_user_id", "referenced_posts",
+)
+_POST_USER_FIELDS = ("id", "name", "username")
+#: What a user record reads.
+_USER_FIELDS = (
+    "created_at", "description", "id", "location", "name", "parody", "profile_image_url",
+    "protected", "public_metrics", "url", "username", "verified_type",
+)
+_DM_FIELDS = ("attachments", "created_at", "dm_conversation_id", "event_type", "id", "text")
+_DM_EXPANSIONS = ("attachments.media_keys", "referenced_posts", "sender_id")
 
 _OPS: dict[str, dict[str, object]] | None = None
 
@@ -327,12 +359,16 @@ class _Hit:
     """What one SDK call came back with. It holds no token and no request."""
 
     def __init__(self, kind: str, status: int = 0, payload: dict[str, object] | None = None,
-                 model: object = None, headers: Mapping[str, str] | None = None) -> None:
+                 model: object = None, headers: Mapping[str, str] | None = None, *,
+                 stopped: str = "", stopped_reason: str = "") -> None:
         self.kind = kind
         self.status = status
         self.payload = payload or {}
         self.model = model
         self.headers = dict(headers or {})
+        #: Why a request that never left was stopped, in both languages.
+        self.stopped = stopped
+        self.stopped_reason = stopped_reason
 
 
 class _Holder:
@@ -415,7 +451,7 @@ def _one(generator: object) -> object:
 
 
 def _mount(client: object, bridge: _Bridge, http: object, ctx: Context, holder: _Holder,
-           method: str, path: str) -> None:
+           expected: tuple[str, str] | None, *, delivers_nothing: bool) -> None:
     """Mount a transport that sends nothing itself. Retries and proxies stay off."""
     import requests
     from requests.adapters import HTTPAdapter
@@ -430,7 +466,7 @@ def _mount(client: object, bridge: _Bridge, http: object, ctx: Context, holder: 
             del stream, timeout, verify, cert, proxies
             outgoing = str(getattr(request, "method", "")).upper()
             url = str(getattr(request, "url", ""))
-            if outgoing != method or urlsplit(url).path != path:
+            if expected is not None and (outgoing != expected[0] or urlsplit(url).path != expected[1]):
                 raise DeliveryNotStarted(_PATH, reason="operation")
             body = getattr(request, "body", None)
             if isinstance(body, str):
@@ -441,7 +477,7 @@ def _mount(client: object, bridge: _Bridge, http: object, ctx: Context, holder: 
             outbound = OutboundRequest(
                 method=outgoing, url=url, headers=headers,
                 body=body if isinstance(body, bytes) else None, timeout_s=_TIMEOUT_S,
-                follow_checked_redirects=False,
+                follow_checked_redirects=False, delivers_nothing=delivers_nothing,
             )
             holder.handed = True
             answer = bridge.run(http.request(ctx, outbound))  # type: ignore[attr-defined]
@@ -470,6 +506,26 @@ def _mount(client: object, bridge: _Bridge, http: object, ctx: Context, holder: 
     session.hooks.setdefault("response", []).append(holder.hook)
 
 
+def _open_xdk_client(http: object, ctx: Context, *, access_token: str, delivers_nothing: bool) -> object:
+    """The one place an ``xdk.Client`` is made.
+
+    ``max_retries`` is 0, a timeout is set, and KazSocial's transport is mounted
+    on the session. Called on the event loop. The caller uses the client for
+    one call in a worker thread and then closes the session.
+    """
+    try:
+        from xdk import Client
+    except ImportError:
+        raise DeliveryNotStarted(_NO_SDK, reason="sdk") from None
+    loop = asyncio.get_running_loop()
+    holder = _Holder()
+    bridge = _Bridge(loop, contextvars.copy_context())
+    client = Client(base_url=_BASE, access_token=access_token or None, timeout=_TIMEOUT_S, max_retries=0)
+    _mount(client, bridge, http, ctx, holder, _EXPECTED.get(), delivers_nothing=delivers_nothing)
+    client._kazsocial_holder = holder  # type: ignore[attr-defined]
+    return client
+
+
 def _hit_from(exc: BaseException, holder: _Holder) -> _Hit:
     import requests
 
@@ -478,7 +534,7 @@ def _hit_from(exc: BaseException, holder: _Holder) -> _Hit:
     except Exception:
         ApiError = ()  # type: ignore[assignment,misc]
     if isinstance(exc, DeliveryNotStarted):
-        return _Hit("not_sent")
+        return _Hit("not_sent", stopped=exc.safe_message, stopped_reason=exc.reason or "not_sent")
     if isinstance(exc, RefusedBeforeEffect):
         return _Hit("guard", payload={"message": exc.safe_message, "reason": exc.reason,
                                       "not_before": exc.not_before})
@@ -491,7 +547,7 @@ def _hit_from(exc: BaseException, holder: _Holder) -> _Hit:
         return _Hit("http", status, _payload_of(exc), None, holder.headers)
     if holder.handed:
         return _Hit("unknown", status, {}, None, holder.headers)
-    return _Hit("not_sent")
+    return _Hit("not_sent", stopped=_STOPPED, stopped_reason="not_sent")
 
 
 def _create_body(post: XPostRequest, reply_to: XPostRef | None) -> object:
@@ -541,31 +597,89 @@ def _refused_text(status: int) -> str:
     return f"X refused this ({status}). رفض X هذا ({status})."
 
 
+def _asked(fields: XFieldSet | None) -> bool:
+    if fields is None:
+        return False
+    return bool(
+        fields.post_fields or fields.user_fields or fields.media_fields or fields.poll_fields
+        or fields.place_fields or fields.expansions or fields.list_fields or fields.space_fields
+    )
+
+
+def _chosen(fields: XFieldSet | None, default: XFieldSet) -> XFieldSet:
+    """The caller's set when it names anything, otherwise the record's own defaults."""
+    return fields if fields is not None and _asked(fields) else default
+
+
+def _pairs(source: XFieldSet) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for name, values in (
+        ("post_fields", source.post_fields), ("user_fields", source.user_fields),
+        ("media_fields", source.media_fields), ("poll_fields", source.poll_fields),
+        ("place_fields", source.place_fields), ("expansions", source.expansions),
+    ):
+        if values:
+            out[name] = list(values)
+    return out
+
+
+_POST_DEFAULT = XFieldSet(
+    post_fields=_POST_FIELDS, user_fields=_POST_USER_FIELDS, expansions=_POST_EXPANSIONS,
+)
+_USER_DEFAULT = XFieldSet(user_fields=_USER_FIELDS)
+
+
+def _post_kwargs(fields: XFieldSet | None) -> dict[str, list[str]]:
+    return _pairs(_chosen(fields, _POST_DEFAULT))
+
+
+def _user_kwargs(fields: XFieldSet | None) -> dict[str, list[str]]:
+    return _pairs(_chosen(fields, _USER_DEFAULT))
+
+
 def _fields(opts: XReadOptions | None) -> dict[str, object]:
-    if opts is None:
-        return {}
     out: dict[str, object] = {}
+    if opts is not None:
+        if opts.max_results is not None:
+            out["max_results"] = opts.max_results
+        if opts.page_token is not None:
+            out["pagination_token"] = opts.page_token
+        if opts.since_id:
+            out["since_id"] = str(opts.since_id)
+        if opts.until_id:
+            out["until_id"] = str(opts.until_id)
+        if opts.start_time is not None:
+            out["start_time"] = _when(opts.start_time)
+        if opts.end_time is not None:
+            out["end_time"] = _when(opts.end_time)
+    out.update(_post_kwargs(None if opts is None else opts.fields))
+    return out
+
+
+def _dm_kwargs(opts: XReadOptions | None) -> dict[str, object]:
+    """Direct-message events have no since/until window. A page token is sent as it is."""
+    out: dict[str, object] = {
+        "dm_event_fields": list(_DM_FIELDS),
+        "expansions": list(_DM_EXPANSIONS),
+        "user_fields": list(_POST_USER_FIELDS),
+    }
+    if opts is None:
+        return out
     if opts.max_results is not None:
         out["max_results"] = opts.max_results
     if opts.page_token is not None:
         out["pagination_token"] = opts.page_token
-    if opts.since_id:
-        out["since_id"] = str(opts.since_id)
-    if opts.until_id:
-        out["until_id"] = str(opts.until_id)
-    if opts.start_time is not None:
-        out["start_time"] = _when(opts.start_time)
-    if opts.end_time is not None:
-        out["end_time"] = _when(opts.end_time)
     fields = opts.fields
-    if fields is not None:
-        for name, values in (
-            ("post_fields", fields.post_fields), ("user_fields", fields.user_fields),
-            ("media_fields", fields.media_fields), ("poll_fields", fields.poll_fields),
-            ("place_fields", fields.place_fields), ("expansions", fields.expansions),
-        ):
-            if values:
-                out[name] = list(values)
+    if _asked(fields):
+        assert fields is not None
+        if fields.expansions:
+            out["expansions"] = list(fields.expansions)
+        if fields.user_fields:
+            out["user_fields"] = list(fields.user_fields)
+        if fields.post_fields:
+            out["post_fields"] = list(fields.post_fields)
+        if fields.media_fields:
+            out["media_fields"] = list(fields.media_fields)
     return out
 
 
@@ -575,10 +689,37 @@ class XdkApiClient(Adapter, XApiPort):
     The named methods run. The class option stays a stub until every method
     does, and the rest raise NotWired. ``xdk`` is imported inside the call,
     and only in this adapter package. One client is built per call, with
-    ``max_retries=0``, and it is not kept.
+    ``max_retries=0``, and it is not kept. SDK calls run on this adapter's
+    own pool, which :meth:`close` shuts.
     """
 
     option_id = "x.api.client.xdk"
+
+    def __init__(self, config: Mapping[str, object] | None = None, *, registries: object | None = None) -> None:
+        super().__init__(config, registries=registries)
+        self._workers = ThreadPoolExecutor(max_workers=_SDK_WORKERS, thread_name_prefix="kazsocial-xdk")
+        self._closed = False
+        weakref.finalize(self, self._workers.shutdown, wait=False)
+
+    def close(self) -> None:
+        """Stop the SDK pool. A later call is not sent."""
+        self._closed = True
+        self._workers.shutdown(wait=False)
+
+    def xdk_client(self, ctx: Context, *, access_token: str = "", delivers_nothing: bool = False) -> object:
+        """A new ``xdk.Client`` for one call. Sign-in is given this callable.
+
+        ``max_retries`` is 0, the timeout is set, and KazSocial's transport is
+        on the session. ``delivers_nothing`` is for a token or a revoke, which
+        posts and changes nothing a person sees.
+        """
+        if self._closed:
+            raise DeliveryNotStarted(_CLOSED, reason="closed")
+        if self.config.get("http") is None:
+            self._not_wired()
+        return _open_xdk_client(
+            self.config["http"], ctx, access_token=access_token, delivers_nothing=delivers_nothing,
+        )
 
     def _ready(self) -> None:
         """NotWired until the pinned client and the vault are both here.
@@ -656,25 +797,22 @@ class XdkApiClient(Adapter, XApiPort):
         auth: XAuthKind | None, work: object, *, write: bool,
     ) -> _Hit:
         self._ready()
+        if self._closed:
+            raise DeliveryNotStarted(_CLOSED, reason="closed")
         method, concrete, _query_rest = _expect(operation_id, path)
         del _query_rest
         token = await self._token(ctx, account_id, auth)
         loop = asyncio.get_running_loop()
-        copied = contextvars.copy_context()
-        holder = _Holder()
-        bridge = _Bridge(loop, copied)
-        held = {"token": token}
+        marker = _EXPECTED.set((method, concrete))
+        try:
+            client = self.xdk_client(ctx, access_token=token)
+        finally:
+            _EXPECTED.reset(marker)
+            token = ""
+        holder = client._kazsocial_holder  # type: ignore[attr-defined]
 
         def thread() -> _Hit:
-            access = held.pop("token", "")
-            client = None
             try:
-                from xdk import Client
-
-                client = Client(
-                    base_url=_BASE, access_token=access, timeout=_TIMEOUT_S, max_retries=0,
-                )
-                _mount(client, bridge, self.config["http"], ctx, holder, method, concrete)
                 try:
                     model = work(client)  # type: ignore[operator]
                 except Exception as exc:
@@ -687,40 +825,37 @@ class XdkApiClient(Adapter, XApiPort):
             except Exception as exc:
                 return _hit_from(exc, holder)
             finally:
-                access = ""
-                if client is not None:
-                    client._access_token = None
-                    client.bearer_token = None
-                    try:
-                        client.session.close()
-                    except Exception:
-                        pass
+                client._access_token = None
+                client.bearer_token = None
+                try:
+                    client.session.close()
+                except Exception:
+                    pass
 
-        future = loop.run_in_executor(None, thread)
+        future = loop.run_in_executor(self._workers, contextvars.copy_context().run, thread)
         wrapped = asyncio.wrap_future(future)
         try:
+            return await wrapped
+        except asyncio.CancelledError:
+            if not write:
+                raise
+            # A cancel is not proof the write never left. Wait for the
+            # thread, and do not report "not sent" from that wait.
+            _clear_cancel()
             try:
-                return await wrapped
-            except asyncio.CancelledError:
-                if not write:
-                    raise
-                # A cancel is not proof the write never left. Wait for the
-                # thread, and do not report "not sent" from that wait.
-                _clear_cancel()
-                try:
-                    hit = await wrapped
-                except (asyncio.CancelledError, DeliveryNotStarted, RefusedBeforeEffect):
-                    raise asyncio.CancelledError()
-                if hit.kind in {"not_sent", "guard"}:
-                    raise asyncio.CancelledError()
-                return hit
-        finally:
-            held.clear()
-            del token
+                hit = await wrapped
+            except (asyncio.CancelledError, DeliveryNotStarted, RefusedBeforeEffect):
+                raise asyncio.CancelledError()
+            if hit.kind in {"not_sent", "guard"}:
+                raise asyncio.CancelledError()
+            return hit
+
+    def _stopped(self, hit: _Hit) -> None:
+        raise DeliveryNotStarted(hit.stopped or _STOPPED, reason=hit.stopped_reason or "not_sent")
 
     def _raise_read(self, hit: _Hit, *, missing_is_none: bool) -> object | None:
         if hit.kind == "not_sent":
-            raise DeliveryNotStarted(_UNAVAILABLE, reason="not_sent")
+            self._stopped(hit)
         if hit.kind == "guard":
             when = hit.payload.get("not_before")
             raise RefusedBeforeEffect(
@@ -745,7 +880,7 @@ class XdkApiClient(Adapter, XApiPort):
     def _effect(self, hit: _Hit, effect_id: EffectId, *, reply: bool = False, deleted_id: str | None = None,
                 ) -> EffectResult:
         if hit.kind == "not_sent":
-            raise DeliveryNotStarted(_PATH if hit.status == 0 else _UNAVAILABLE, reason="not_sent")
+            self._stopped(hit)
         if hit.kind == "guard":
             when = hit.payload.get("not_before")
             raise RefusedBeforeEffect(
@@ -811,7 +946,7 @@ class XdkApiClient(Adapter, XApiPort):
             write=method not in {"GET", "HEAD", "OPTIONS"},
         )
         if hit.kind == "not_sent":
-            raise DeliveryNotStarted(_PATH, reason="not_sent")
+            self._stopped(hit)
         if hit.kind == "guard":
             when = hit.payload.get("not_before")
             raise RefusedBeforeEffect(
@@ -918,9 +1053,10 @@ class XdkApiClient(Adapter, XApiPort):
         self, ctx: Context, account_id: XAccountId, post_ref: XPostRef, *, fields: XFieldSet | None = None,
     ) -> XPost | None:
         self._ready()
+        kwargs = _post_kwargs(fields)
 
         def work(client: object) -> object:
-            return client.posts.get_by_id(str(post_ref))  # type: ignore[attr-defined]
+            return client.posts.get_by_id(str(post_ref), **kwargs)  # type: ignore[attr-defined]
 
         hit = await self._invoke(
             ctx, account_id, "getPostsById", {"id": str(post_ref)}, None, work, write=False,
@@ -939,9 +1075,10 @@ class XdkApiClient(Adapter, XApiPort):
             return ()
         if len(refs) > 100:
             raise DeliveryNotStarted(_OPERATION, reason="operation")
+        kwargs = _post_kwargs(fields)
 
         def work(client: object) -> object:
-            return client.posts.get_by_ids([str(item) for item in refs])  # type: ignore[attr-defined]
+            return client.posts.get_by_ids([str(item) for item in refs], **kwargs)  # type: ignore[attr-defined]
 
         hit = await self._invoke(ctx, account_id, "getPostsByIds", None, None, work, write=False)
         model = self._raise_read(hit, missing_is_none=True)
@@ -1210,9 +1347,7 @@ class XdkApiClient(Adapter, XApiPort):
 
     async def me(self, ctx: Context, account_id: XAccountId, *, fields: XFieldSet | None = None) -> XUser:
         self._ready()
-        kwargs: dict[str, object] = {}
-        if fields is not None and fields.user_fields:
-            kwargs["user_fields"] = list(fields.user_fields)
+        kwargs = _user_kwargs(fields)
 
         def work(client: object) -> object:
             return client.users.get_me(**kwargs)  # type: ignore[attr-defined]
@@ -1228,9 +1363,10 @@ class XdkApiClient(Adapter, XApiPort):
         self, ctx: Context, account_id: XAccountId, user: XUserRef, *, fields: XFieldSet | None = None,
     ) -> XUser | None:
         self._ready()
+        kwargs = _user_kwargs(fields)
 
         def work(client: object) -> object:
-            return client.users.get_by_id(str(user))  # type: ignore[attr-defined]
+            return client.users.get_by_id(str(user), **kwargs)  # type: ignore[attr-defined]
 
         hit = await self._invoke(
             ctx, account_id, "getUsersById", {"id": str(user)}, None, work, write=False,
@@ -1252,9 +1388,10 @@ class XdkApiClient(Adapter, XApiPort):
         self._ready()
         if not username.strip():
             return None
+        kwargs = _user_kwargs(fields)
 
         def work(client: object) -> object:
-            return client.users.get_by_username(username)  # type: ignore[attr-defined]
+            return client.users.get_by_username(username, **kwargs)  # type: ignore[attr-defined]
 
         hit = await self._invoke(
             ctx, account_id, "getUsersByUsername", {"username": username}, None, work, write=False,
@@ -1428,11 +1565,7 @@ class XdkApiClient(Adapter, XApiPort):
         self, ctx: Context, account_id: XAccountId, *, opts: XReadOptions | None = None,
     ) -> XPage[XDmEvent]:
         self._ready()
-        # Direct-message events have no since/until window. A page token is sent as it is.
-        kwargs = {
-            key: value for key, value in _fields(opts).items()
-            if key in {"max_results", "pagination_token", "expansions", "user_fields"}
-        }
+        kwargs = _dm_kwargs(opts)
 
         def work(client: object) -> object:
             return _one(client.direct_messages.get_events(**kwargs))  # type: ignore[attr-defined]
