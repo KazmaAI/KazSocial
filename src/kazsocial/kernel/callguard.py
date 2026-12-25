@@ -52,12 +52,15 @@ _NAMING = frozenset({
     "content-range", "soapaction", "upload-offset", "x-amz-target", "x-http-method-override",
 })
 
-#: Query, form and JSON names that carry a credential.
+#: Query, form and JSON names that always carry a credential.
 _CREDENTIALS = frozenset({
     "access_token", "api_key", "apikey", "authorization", "client_secret", "password",
-    "refresh_token", "secret", "sig", "signature", "token",
+    "refresh_token",
 })
-_BOT_TOKEN = re.compile(r"/bot[^/]+")
+#: Names one platform uses for a credential and another for an operation.
+_MAY_BE = frozenset({"secret", "sig", "signature", "token"})
+#: A bot's token in a path, as Telegram writes it: the bot's number stays.
+_BOT_TOKEN = re.compile(r"/(bot[0-9]+)(?::|%3[Aa])[^/]+")
 #: The longest "still allowed?" may take.
 _ASK_S = 5.0
 
@@ -87,36 +90,63 @@ def writes(method: str, delivers_nothing: bool = False) -> bool:
     return method.upper() not in _READS and not delivers_nothing
 
 
-def _plain_pairs(text: str) -> str:
+def _pair(pair: str) -> tuple[str, str]:
+    name, _, value = pair.partition("=")
+    return unquote_plus(name).lower(), unquote_plus(value)
+
+
+def _object(body: bytes) -> dict | None:
+    """The JSON object *body* is, if it is one."""
+    if body[:1] != b"{":
+        return None
+    try:
+        return json.loads(body)
+    except (ValueError, RecursionError):
+        return None
+
+
+def _credential(headers: Mapping[str, str], url_path: str, query: str, body: bytes):
+    """Whether a field of this request is a credential.
+
+    Its name may say so. A name that may mean either is one only where the
+    request shows no other credential, so it is how the request signs in, or
+    where its value is the one in ``Authorization``.
+    """
+    authorization = next(
+        (value for name, value in headers.items() if name.lower() == "authorization"), "")
+    found = _object(body)
+    names = {name.lower() for name in found} if found is not None else {
+        _pair(pair)[0] for pair in body.decode("latin-1").split("&")
+    }
+    names.update(_pair(pair)[0] for pair in query.split("&"))
+    elsewhere = bool(
+        authorization or _BOT_TOKEN.search(url_path) or names & _CREDENTIALS)
+    said = authorization.split()
+
+    def is_one(name: str, value: object) -> bool:
+        name = name.lower()
+        return name in _CREDENTIALS or (
+            name in _MAY_BE and (not elsewhere or value in said))
+
+    return is_one
+
+
+def _plain_pairs(text: str, is_one) -> str:
     """A query or a form body without its credentials."""
-    return "&".join(
-        pair for pair in text.split("&")
-        if unquote_plus(pair.split("=", 1)[0]).lower() not in _CREDENTIALS
-    )
+    return "&".join(pair for pair in text.split("&") if not is_one(*_pair(pair)))
 
 
-def _plain_url(url: str) -> str:
-    try:
-        parts = urlsplit(url)
-    except ValueError:
-        return url
-    host = parts.netloc.rpartition("@")[2]
-    path = _BOT_TOKEN.sub("/bot", parts.path)
-    return f"{parts.scheme}://{host}{path}?{_plain_pairs(parts.query)}"
-
-
-def _plain_body(body: bytes) -> bytes:
+def _plain_body(body: bytes, is_one) -> bytes:
     """*body* without its credentials, where it is a JSON object or a form."""
-    try:
-        if body[:1] == b"{":
-            found = json.loads(body)
-            if not any(name.lower() in _CREDENTIALS for name in found):
-                return body
-            return json.dumps({
-                name: value for name, value in found.items() if name.lower() not in _CREDENTIALS
-            }, sort_keys=True).encode("ascii")
+    found = _object(body)
+    if found is None:
         # latin-1 keeps every byte, so what is no credential stays as it was.
-        return _plain_pairs(body.decode("latin-1")).encode("latin-1")
+        return _plain_pairs(body.decode("latin-1"), is_one).encode("latin-1")
+    kept = {name: value for name, value in found.items() if not is_one(name, value)}
+    if len(kept) == len(found):
+        return body
+    try:
+        return json.dumps(kept, sort_keys=True).encode("ascii")
     except (ValueError, RecursionError):
         return body
 
@@ -126,8 +156,19 @@ def _identity(method: str, url: str, headers: Mapping[str, str], body: bytes | N
     named = sorted(
         f"{name.lower()}:{value}" for name, value in headers.items() if name.lower() in _NAMING
     )
+    body = body or b""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        parts = None
+    is_one = _credential(
+        headers, parts.path if parts else "", parts.query if parts else "", body)
+    if parts:
+        host = parts.netloc.rpartition("@")[2]
+        path = _BOT_TOKEN.sub(r"/\1", parts.path)
+        url = f"{parts.scheme}://{host}{path}?{_plain_pairs(parts.query, is_one)}"
     found = hashlib.sha256()
-    for part in (method.upper(), _plain_url(url), "\n".join(named), _plain_body(body or b"")):
+    for part in (method.upper(), url, "\n".join(named), _plain_body(body, is_one)):
         raw = part.encode("utf-8", "surrogatepass") if isinstance(part, str) else bytes(part)
         found.update(len(raw).to_bytes(8, "big"))
         found.update(raw)

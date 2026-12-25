@@ -453,9 +453,6 @@ _AT = 1_700_000_000_000
 _MALFORMED = [
     ("message", "type", []),
     ("message", "type", {}),
-    ("message", "mode", ["standby"]),
-    ("message", "timestamp", "1700000000000"),
-    ("message", "timestamp", True),
     ("message", "replyToken", 7),
     ("message", "webhookEventId", None),
     ("message", "source", ["user"]),
@@ -472,6 +469,28 @@ def test_a_wrongly_typed_line_event_is_dropped_alone(builder: str, field: str, v
         bad[field] = 7
     found = _received(bad, simulator.unsend("made-up-message-1", _AT))
     assert [item.kind for item in found] == ["line.unsend"], found
+
+
+def test_a_line_message_in_a_mode_that_is_not_text_is_read_for_withdrawals_only() -> None:
+    _network_cls, simulator = _line()
+    odd = simulator.message("made up", _AT, number=7)
+    odd["mode"] = ["standby"]
+    found = _received(odd, simulator.unsend("made-up-message-1", _AT))
+    assert [item.kind for item in found] == ["line.message", "line.unsend"], found
+    assert found[0].withdrawals_only and found[0].reply_token is None, found
+
+
+@pytest.mark.parametrize("value", ["1700000000000", True])
+def test_a_line_message_first_sent_with_a_wrong_time_counts_as_now(value) -> None:
+    from datetime import datetime, timezone
+
+    _network_cls, simulator = _line()
+    odd = simulator.message("made up", _AT, number=7)
+    odd["timestamp"] = value
+    before = datetime.now(timezone.utc)
+    found = _received(odd, simulator.unsend("made-up-message-1", _AT))
+    assert [item.kind for item in found] == ["line.message", "line.unsend"], found
+    assert found[0].occurred_at >= before and not found[0].withdrawals_only, found
 
 
 @pytest.mark.parametrize("value", [None, 7, ["made up"], {"a": 1}])

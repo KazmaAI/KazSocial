@@ -615,8 +615,16 @@ def test_the_shorter_of_the_two_limits_wins(ready, role, configured, wanted) -> 
 
 async def _until(ready, sql: str, wanted: str) -> None:
     async def poll() -> None:
-        while await ready.migrator.fetch_text(sql) != wanted:
-            await asyncio.sleep(0.2)
+        import psycopg
+
+        # A connection of its own: what it waits for may hold the administrator's.
+        async with await psycopg.AsyncConnection.connect(
+                ready.vault._values[repair._REF], autocommit=True) as watcher:
+            while True:
+                row = await (await watcher.execute(sql)).fetchone()
+                if str(row[0]) == wanted:
+                    return
+                await asyncio.sleep(0.2)
 
     await asyncio.wait_for(poll(), _HANGS_S)
 

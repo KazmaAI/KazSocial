@@ -756,7 +756,7 @@ CODES: dict[str, Code] = {
         'تحقق بـ webhook_secret(self.config) في كل نداء، ولا تحتفظ بأي سر.',
     ),
     'sent_an_unavailable_template': Code(
-        'أُرسل قالب لم يعد معتمدا.',
+        'لم يُرفض قالب لم يعد معتمدا.',
         'When template_name returns None, raise RefusedBeforeEffect and send nothing.',
         'عندما ترجع template_name القيمة None ارفع RefusedBeforeEffect ولا ترسل شيئا.',
     ),

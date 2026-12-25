@@ -809,8 +809,7 @@ async def _drive(
             out.append(coded("role_fixtures", f"{module.id}: the role fixtures are not distinct"))
         for action, method, role in actions:
             wired = _method_is_wired(adapter, method, registries)
-            covered = None
-            refused = False
+            covered, raised = None, None
             before = len(calls)
             fn = getattr(adapter, method, None)
             arguments = tuple(object() for _ in _ROLE_NAMES.get(role, ()))
@@ -846,7 +845,7 @@ async def _drive(
                 if wired:
                     out.append(failed(exc))
             except RefusedBeforeEffect as exc:
-                refused = True
+                raised = exc
                 # At the strictest setting, keeping it may mean refusing the sample text.
                 if wired and not strict:
                     out.append(failed(exc))
@@ -861,19 +860,11 @@ async def _drive(
             except Exception as exc:
                 if wired:
                     out.append(failed(exc))
-            # At the strictest setting a refusal keeps the limit, however it is
-            # said, and only while nothing was written to the platform.
-            refused = refused or (
-                isinstance(covered, EffectResult) and covered.outcome is Outcome.REFUSED
-            )
-            if strict and refused and _sends(calls[before:]):
-                out.append(coded(
-                    "sent_before_refusing",
-                    f"{module.id}: {method} called the platform and then refused",
-                ))
+            kept = _kept_by_refusing(
+                module, method, covered, raised, calls[before:], strict, out)
             if (
                 isinstance(covered, EffectResult) and covered.outcome is not Outcome.DONE
-                and not (strict and refused)
+                and not kept
             ):
                 en, ar = _call_report(
                     module, adapter, calls[before:], covered.outcome.value, covered.detail,
@@ -962,6 +953,34 @@ def _sends(made: Sequence[object]) -> bool:
         writes(str(getattr(item, "method", "")), bool(getattr(item, "delivers_nothing", False)))
         for item in made
     )
+
+
+def _said_no(result: object, raised: BaseException | None) -> bool:
+    """Whether the adapter refused, raised or returned."""
+    from kazsocial.kernel.effects import EffectResult, Outcome
+    from kazsocial.kernel.errors import RefusedBeforeEffect
+
+    return isinstance(raised, RefusedBeforeEffect) or (
+        isinstance(result, EffectResult) and result.outcome is Outcome.REFUSED
+    )
+
+
+def _kept_by_refusing(
+    module: ModuleInfo, method: str, result: object, raised: BaseException | None,
+    made: Sequence[object], strict: bool, out: list[str],
+) -> bool:
+    """Whether a refusal keeps the limit, for a send that may be refused for it.
+
+    At the strictest setting it does, however it is said, and only while nothing
+    was written to the platform: a write before it is reported.
+    """
+    kept = strict and _said_no(result, raised)
+    if kept and _sends(made):
+        out.append(coded(
+            "sent_before_refusing",
+            f"{module.id}: {method} called the platform and then refused",
+        ))
+    return kept
 
 
 def _refused_intake(module: ModuleInfo, entry: str, raised: str) -> str:
@@ -1403,7 +1422,6 @@ async def _template_sends(
     from uuid import uuid4
 
     from kazsocial.kernel.effects import EffectResult, Outcome
-    from kazsocial.kernel.errors import RefusedBeforeEffect
 
     for template_id, approved in ((uuid4(), True), (UNAVAILABLE_TEMPLATE, False)):
         sent = len(calls)
@@ -1413,7 +1431,10 @@ async def _template_sends(
         except Exception as exc:  # noqa: BLE001 - a refusal or a fault, told apart below
             failed = exc
         done = isinstance(result, EffectResult) and result.outcome is Outcome.DONE
-        if approved and not done and not (strict and isinstance(failed, RefusedBeforeEffect)):
+        if (
+            approved and not done
+            and not _kept_by_refusing(module, method, result, failed, calls[sent:], strict, out)
+        ):
             if isinstance(result, EffectResult):
                 said = (result.outcome.value, result.detail)
             else:
@@ -1424,9 +1445,11 @@ async def _template_sends(
                 f"{module.id}: {method} does not send an approved template. {en}",
                 detail=ar,
             ))
-        if not approved and (done or _sends(calls[sent:])):
+        # A fault of another kind is no refusal, though nothing was sent.
+        if not approved and (done or _sends(calls[sent:]) or not _said_no(result, failed)):
+            did = "sent" if done or _sends(calls[sent:]) else "did not refuse"
             out.append(coded(
                 "sent_an_unavailable_template",
-                f"{module.id}: {method} sent a template that template_name no longer returns",
+                f"{module.id}: {method} {did} a template that template_name no longer returns",
             ))
 

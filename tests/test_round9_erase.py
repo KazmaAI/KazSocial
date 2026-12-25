@@ -81,16 +81,25 @@ async def _named(ready, account) -> str:  # noqa: F811
 
 
 async def _waits(ready, task, what: str) -> None:  # noqa: F811
-    """Until *task*'s statement is seen waiting for a database lock."""
-    for _ in range(1200):
-        found = await ready.migrator.fetch_text(
-            "select count(*)::text from pg_stat_activity where datname = current_database() "
-            f"and wait_event_type = 'Lock' and query like '%%{what}%%'")
-        if found not in (None, "", "0"):
-            return
-        assert not task.done(), "it ended and never waited"
-        await asyncio.sleep(0.05)
-    raise AssertionError(f"nothing waits on {what}")
+    """Until *task*'s statement is seen waiting for a database lock.
+
+    It looks over a connection of its own: the statement it looks for may hold
+    the administrator connection's lock until it ends.
+    """
+    import psycopg
+
+    async with asyncio.timeout(60):
+        async with await psycopg.AsyncConnection.connect(
+                ready.vault._values[repair._REF], autocommit=True) as watcher:
+            while True:
+                found = await (await watcher.execute(
+                    "select count(*) from pg_stat_activity "
+                    "where datname = current_database() and wait_event_type = 'Lock' "
+                    "and query like %s", (f"%{what}%",))).fetchone()
+                if found[0]:
+                    return
+                assert not task.done(), "it ended and never waited"
+                await asyncio.sleep(0.05)
 
 
 def _break_erasing(monkeypatch):
@@ -514,9 +523,16 @@ def test_a_message_answered_before_gets_no_work_and_no_second_answer(
         assert _delivery_key(answered, copy) == key == await _one(ready, (
             f"select kazsocial_answer_key('{world.ctx.tenant_id}', '{answered.id}')"))
         slot = (
-            "insert into flow_answers (id, tenant_id, account_id, post_key) values "
-            f"('{{}}', '{world.ctx.tenant_id}', '{{}}', '{key}')")
-        await ready.migrator.execute(slot.format(new_id(), copy.id))
+            "insert into flow_answers (id, tenant_id, account_id, post_key, effect_id) "
+            f"values ('{{}}', '{world.ctx.tenant_id}', '{{}}', '{key}', {{}})")
+        # The answer went out: a reservation with nothing behind it is let go.
+        effect = new_id()
+        await ready.migrator.execute(
+            "insert into effect_journal (id, tenant_id, kind, target, idempotency_key, "
+            "request_digest, status, started_at) values "
+            f"('{effect}', '{world.ctx.tenant_id}', 'conversations.reply', '{copy.id}', "
+            f"'conversations.reply:{new_id()}:{new_id()}:1', 'd', 'done', now())")
+        await ready.migrator.execute(slot.format(new_id(), copy.id, f"'{effect}'"))
         await _close(world, copy)
         world.account = await _again(world, copy)
         await inbound._deliver(
@@ -529,7 +545,7 @@ def test_a_message_answered_before_gets_no_work_and_no_second_answer(
         assert await _one(ready, work + "'m1'") == "cancelled"
         assert await _one(ready, work + "'m5'") == "pending"
         with pytest.raises(Exception, match="flow_answers_message_idx"):
-            await ready.migrator.execute(slot.format(new_id(), world.account.id))
+            await ready.migrator.execute(slot.format(new_id(), world.account.id, "null"))
 
     run(body())
 
@@ -1198,6 +1214,8 @@ def test_a_release_waits_for_the_intake_that_saw_the_reservation(ready) -> None:
             await asyncio.wait_for(settling, 60)
         finally:
             await holder.close()
+            if settling is not None:
+                settling.cancel()
         assert await _one(ready, _work(world.account.id)) == "pending"
 
     run(body())
