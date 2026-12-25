@@ -431,7 +431,8 @@ def test_open_allowlist_and_closed_follow_the_documented_modes() -> None:
             circuits=_Circuits((opened,)), moderation=_Moderation(), database=database,
         )
         past = await limited.check_circuit(_ctx(), _proposed(account, person), UseKind.MENTION)
-        blocked = _governor(circuits=_Circuits((opened,)), moderation=_Moderation(hits=(SimpleNamespace(list_id=1),)))
+        listed = _Moderation(hits=(SimpleNamespace(list_id=1),))
+        blocked = _governor(circuits=_Circuits((opened,)), moderation=listed)
         held = await blocked.check_circuit(_ctx(), _proposed(account, person), UseKind.MENTION)
         default = _governor(database=database, moderation=_Moderation())
         government = await default.check_circuit(_ctx(), _proposed(account, other), UseKind.MENTION)
