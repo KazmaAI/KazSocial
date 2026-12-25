@@ -102,3 +102,11 @@ keys page and the Google Cloud Service Specific Terms, section 44.
 - A route and a command for `WebRiskService` (staff-accounts, command line).
 - Run the tests and `tests/test_schema_postgres.py` in January: the new
   migrations and SQL functions never ran.
+
+## The watching screens (25 Dec)
+
+`/operations/outcomes`, `/governance/approval-policies`, `/agent/runs` and `/agent/runs/{id}`.
+Routes in `api/oversight.py`. A finding goes through `EffectService.resolve_by_person`.
+Open: no chat notice for an unknown outcome; a run records no sources; a policy has no
+version history, only the `If-Match` check; chat-channel sends are not on the outcomes screen.
+Looked at with made-up data against a stand-in server, never against a database.

@@ -47,7 +47,7 @@ async function allNotices(get) {
 async function parts() {
   const failures = [];
   const get = (path) => read(path, failures);
-  const [approvals, waiting, stopped, alerts, notices, chats, accounts, apps] = await Promise.all([
+  const [approvals, waiting, stopped, alerts, notices, chats, accounts, apps, unknown] = await Promise.all([
     get("/v1/approval-requests?limit=25"),
     get("/v1/inbox?limit=25&state=open,assigned,escalated"),
     get("/v1/kill-switches"),
@@ -56,6 +56,7 @@ async function parts() {
     get("/v1/me/channel-links"),
     get("/v1/x-accounts"),
     get("/v1/channels"),
+    get("/v1/effects?state=unknown"),
   ]);
 
   const mine = [];
@@ -64,6 +65,11 @@ async function parts() {
   }
   if (waiting && waiting.items.length) {
     mine.push(line(counted("home.messages", waiting), "/inbox", t("home.open_inbox")));
+  }
+
+  if (unknown && unknown.items.length) {
+    mine.push(line(t("home.outcomes", { count: unknown.items.length }), "/operations/outcomes",
+      t("home.open_outcomes")));
   }
 
   const wrong = (alerts ? alerts.items : []).length

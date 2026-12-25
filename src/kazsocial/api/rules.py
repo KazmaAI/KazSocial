@@ -59,8 +59,9 @@ async def approval_policies(deps, r):
 
 @route("GET", "approval-policies/templates", asks=("approval.view",))
 async def approval_templates(deps, r):
-    found = await _need(deps, r, "approval_policies").templates(r.ctx)
-    return reply({"items": found, "next_cursor": None})
+    service = _need(deps, r, "approval_policies")
+    return reply({"items": await service.templates(r.ctx), "floors": await service.floors(r.ctx),
+                  "next_cursor": None})
 
 
 @route("POST", "approval-policies/simulate", asks=("approval.view",))

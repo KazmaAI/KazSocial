@@ -8,6 +8,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import ConfigError
 from kazsocial.kernel.ids import WorkspaceId, new_id
+from kazsocial.kernel.registry import RegistryKind
 from kazsocial.modules.conversations.ports import ConnectedAccountId
 from kazsocial.modules.governor.kinds import require_action, require_tool
 from kazsocial.modules.governor.ports import (
@@ -115,6 +116,15 @@ class ApprovalPolicyService:
                     (ApproverRef(ApproverKind.ROLE, role),) if role else (), required),),
             )
             for key, name, mode, required, role in _TEMPLATES for action in _TEMPLATE_ACTIONS
+        )
+
+    async def floors(self, ctx: Context) -> tuple[dict, ...]:
+        """The floors that hold whatever a policy says. They are shown, never changed."""
+        ctx.require("approval.view")
+        entries = getattr(self._registries, "entries", ())
+        return tuple(
+            {"id": entry.id, "title": entry.value.title} for entry in entries
+            if entry.kind is RegistryKind.FLOORS and getattr(entry.value, "title", None) is not None
         )
 
     async def apply_template(self, ctx: Context, template_key: str) -> tuple[ApprovalPolicy, ...]:
