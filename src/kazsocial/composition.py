@@ -94,6 +94,7 @@ from kazsocial.modules.governor.adapters.postgres import (
     PostgresPolicyStore,
 )
 from kazsocial.modules.governor.services.decide import Governor
+from kazsocial.modules.moderation.adapters.classifiers import ModelClassifier
 from kazsocial.modules.moderation.adapters.store import PostgresModerationStore
 from kazsocial.modules.runtime.services import host as intake
 from kazsocial.modules.runtime.services.host import Host
@@ -745,7 +746,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     governor = Governor(
         PostgresCircuitStore(config), PostgresDecisionLog(config), switches,
         policies, None, store, None, moderation, needs.registries,
-        needs.database, registry,
+        needs.database, registry, words=ModelClassifier({"models": needs.models}),
     )
     effects = EffectService(  # type: ignore[arg-type]
         journal, _SwitchesWhileActive(switches, needs.database), None,

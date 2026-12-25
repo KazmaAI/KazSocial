@@ -1,7 +1,8 @@
 """One verdict for every floor, from the facts storage gives and two settings. Pure.
 
-A rule about the words of a reply cannot be judged from anything stored, so a
-person judges it: ``needs_person``. A rule about the organisation is its own
+A rule about the words of a reply cannot be judged from anything stored, so it
+is ``needs_person`` and names the moderation check of those words: only a clear
+answer spares the person. A rule about the organisation is its own
 stored statement. Anything missing refuses.
 """
 
@@ -12,12 +13,14 @@ from kazsocial.modules.conversations.ports import FloorVerdict, ProposedAction
 from ..kinds import FLOORS, INTERACTION_KINDS
 
 _ANSWERABLE = frozenset(item.id for item in INTERACTION_KINDS)
-#: About what the reply says.
-_WORDS = frozenset({
-    "whatsapp.floor.no_general_assistant", "whatsapp.floor.no_impersonation",
-    "whatsapp.floor.no_sensitive_identifiers", "whatsapp.floor.no_health",
-    "whatsapp.floor.no_forward_chat",
-})
+#: About what the reply says, with the moderation check that can judge the words.
+_WORDS = {
+    "whatsapp.floor.no_general_assistant": "general_assistant",
+    "whatsapp.floor.no_impersonation": "impersonation",
+    "whatsapp.floor.no_sensitive_identifiers": "sensitive_id_request",
+    "whatsapp.floor.no_health": "health_information",
+    "whatsapp.floor.no_forward_chat": "third_party_conversation",
+}
 
 
 def verdicts(proposed: object, contact: object, acknowledged: object) -> tuple[FloorVerdict, ...]:
@@ -44,9 +47,11 @@ def verdicts(proposed: object, contact: object, acknowledged: object) -> tuple[F
     found = []
     for floor in FLOORS:
         yes = bool(allowed.get(floor.id, False))
+        waits = floor.id in _WORDS and stated and in_window
         found.append(FloorVerdict(
             floor.id, yes,
             None if yes else floor.title,
-            needs_person=floor.id in _WORDS and stated and in_window,
+            needs_person=waits,
+            check=_WORDS[floor.id] if waits else "",
         ))
     return tuple(found)

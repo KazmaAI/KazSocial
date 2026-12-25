@@ -775,12 +775,18 @@ class FloorVerdict:
     is True: then it is neither, and it waits until a person approves this
     exact reply, whatever the organisation's own setting, profile or flow says.
     ``needs_person`` with ``allowed`` True is not a verdict.
+
+    ``check`` names a moderation check of the reply's words, for a floor that
+    waits for a person only because nothing stored can judge them. The
+    governor asks moderation about exactly the words to be sent, and only a
+    clear "no problem" lets them go without a person.
     """
 
     floor_id: str
     allowed: bool
     reason: Bilingual | None = None
     needs_person: bool = False
+    check: str = ""
 
 
 def floor_verdict_problem(verdict: object) -> str | None:
@@ -797,6 +803,8 @@ def floor_verdict_problem(verdict: object) -> str | None:
         return "allowed"
     if type(verdict.needs_person) is not bool or (verdict.allowed and verdict.needs_person):
         return "needs_person"
+    if type(verdict.check) is not str or (verdict.check and not verdict.needs_person):
+        return "check"
     return None
 
 

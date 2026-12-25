@@ -53,7 +53,10 @@ from kazsocial.modules.governor.ports import (
 from kazsocial.modules.governor.services.subjects import SubjectPolicyService
 from kazsocial.modules.profiles.ports import SettingRefused
 from kazsocial.modules.storage.ports import could_not_tell, is_answer
-from kazsocial.modules.moderation.ports import ModerationStage, ModerationStorePort
+from kazsocial.modules.moderation.ports import (
+    Check, ModerationClassifierPort, ModerationInput, ModerationStage, ModerationStorePort,
+    clear_checks,
+)
 
 _MODES = {CircuitMode.OPEN.value, CircuitMode.ALLOWLIST.value, CircuitMode.CLOSED.value}
 
@@ -132,7 +135,11 @@ class Governor:
         registries: object,
         database: object,
         adapters: object | None = None,
+        *,
+        words: ModerationClassifierPort | None = None,
     ) -> None:
+        #: Judges a reply's words for a floor that names a check. None: a person does.
+        self._words = words
         self._circuits = circuits
         self._decisions = decisions
         self._switches = switches
@@ -437,6 +444,8 @@ class Governor:
                     self._floor_title(verdict.floor_id), (verdict.floor_id,),
                 )
             if asks:
+                asks = await self._still_asking(ctx, proposed, asks)
+            if asks:
                 return self._decision(
                     ctx, proposed, None, Outcome.ASK, CheckStep.NETWORK_FLOOR,
                     self._floor_title(asks[0].floor_id),
@@ -450,6 +459,41 @@ class Governor:
                 "The network rules could not be read.", "تعذّر قراءة قواعد الشبكة.",
             )
         return None
+
+    async def _still_asking(self, ctx: Context, proposed: ProposedAction, asks: list) -> list:
+        """The floors of *asks* that a person must still answer.
+
+        A floor that names a check is answered by moderation, on exactly the
+        words to be sent, asked again every time. Anything but a clear answer
+        leaves every floor with the person.
+        """
+        if self._words is None or not all(item.check for item in asks):
+            return asks
+        try:
+            checks = frozenset(Check(item.check) for item in asks)
+            if not await self._text_is_all_of_it(ctx, proposed):
+                return asks
+            results = await self._words.classify(
+                ctx, ModerationInput(ModerationStage.BEFORE_PUBLISH, proposed.text), checks,
+            )
+            clear = clear_checks(results, checks)
+            return [item for item in asks if Check(item.check) not in clear]
+        except Exception:
+            return asks
+
+    async def _text_is_all_of_it(self, ctx: Context, proposed: ProposedAction) -> bool:
+        """Whether ``proposed.text`` is all the draft would send.
+
+        A version with extras sends something else or more, such as a template
+        by its name or a poll's choices, so judging the text would not judge it.
+        """
+        if proposed.draft_id is None or proposed.draft_version is None:
+            return False
+        found = [
+            item for item in await self._people.versions(ctx, proposed.draft_id)
+            if item.number == proposed.draft_version
+        ]
+        return len(found) == 1 and found[0].text == proposed.text and not found[0].extras
 
     def _floor_title(self, floor_id: str) -> Bilingual:
         """What is stored, told and logged of a floor, to refuse or to ask.
