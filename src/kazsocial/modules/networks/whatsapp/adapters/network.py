@@ -33,7 +33,7 @@ from kazsocial.kernel.effects import EffectResult, Outcome
 from kazsocial.kernel.errors import (
     ConfigError, CredentialsRefused, DeliveryNotStarted, RefusedBeforeEffect,
 )
-from kazsocial.kernel.ids import WorkspaceId
+from kazsocial.kernel.ids import WorkspaceId, new_id
 from kazsocial.kernel.permit import Permit
 from kazsocial.modules.conversations.ports import (
     AccountStatus,
@@ -51,12 +51,14 @@ from kazsocial.modules.conversations.ports import (
     PersonProfile,
     ProposedAction,
     ReceivedInteraction,
+    ReplyWindow,
+    require_open,
     challenge_secret,
     webhook_secret,
 )
 from kazsocial.modules.effects.ports import EffectId
 from kazsocial.modules.security.ports import (
-    OutboundRequest, SecretRef, SecretRefId, SignatureEncoding, SignatureScheme,
+    OutboundRequest, SecretRef, SecretRefId, SecretValue, SignatureEncoding, SignatureScheme,
     verify_signed_request,
 )
 from kazsocial.modules.storage.ports import is_answer
@@ -82,6 +84,7 @@ _UNSURE = frozenset({2, 131000, 131016})
 #: business-scoped-user-ids: country, a period, up to 128 alphanumerics.
 _USER_ID = re.compile(r"[A-Z]{2}\.(ENT\.)?[A-Za-z0-9]{1,128}")
 _PHONE = re.compile(r"[1-9][0-9]{6,14}")
+_KEYS = ("external_id", "messaging_account_id", "access_token", "app_secret", "verify_token")
 
 SCHEME = SignatureScheme(
     signature_header="x-hub-signature-256",
@@ -203,6 +206,97 @@ class WhatsAppNetwork(Adapter, NetworkPort, WhatsAppPort):
         if row is None or row["access_token_ref"] is None:
             return None
         return SecretRef(SecretRefId(row["access_token_ref"]))
+
+    async def connect_with_keys(
+        self, ctx: Context, workspace_id: WorkspaceId, keys: Mapping[str, str]
+    ) -> ConnectedAccount:
+        """``external_id`` (the phone number id), ``messaging_account_id``,
+        ``access_token``, ``app_secret`` and ``verify_token``."""
+        given = {name: str(keys.get(name) or "").strip() for name in _KEYS}
+        if not all(given.values()):
+            raise ConfigError(
+                "Give every value: " + ", ".join(_KEYS) + ". أدخل كل القيم المطلوبة.")
+        number, holder = given["external_id"], given["messaging_account_id"]
+        if not number.isdigit() or not holder.isdigit():
+            raise ConfigError("Both ids are digits. المعرفان أرقام.")
+        name = await self._checked_number(ctx, holder, number, given["access_token"])
+        secrets = self.config["secrets"]
+        refs: list[SecretRef] = []
+        saved = None
+        try:
+            for key in ("app_secret", "verify_token", "access_token"):
+                refs.append(await secrets.put(
+                    ctx, f"whatsapp-{key}", SecretValue(given[key]), purpose=f"whatsapp.{key}"))
+            account = ConnectedAccount(
+                id=ConnectedAccountId(new_id()), workspace_id=workspace_id,
+                network=NetworkId(_NETWORK), external_id=number, handle=name,
+                status=AccountStatus.CONNECTED, connected_at=datetime.now(timezone.utc),
+                display_name=name, reply_window=ReplyWindow.TIMED,
+                webhook_secret_ref=refs[0].id, webhook_challenge_ref=refs[1].id,
+            )
+            saved = await self.config["store"].save_account(ctx, account)
+            await self.save_account_details(ctx, saved, holder, refs[2])
+        except Exception:
+            if saved is not None:
+                await self.config["store"].save_account(
+                    ctx, replace(account, id=saved, status=AccountStatus.DISCONNECTED))
+            for ref in refs:
+                await secrets.delete(ctx, ref)
+            raise
+        return replace(account, id=saved)
+
+    async def renew_token(self, ctx: Context, account_id: ConnectedAccountId, token: str) -> None:
+        """Check the new token with Meta, store it, then destroy the old one."""
+        store = self.config["store"]
+        account = await store.get_account(ctx, account_id)
+        if account.network != _NETWORK:
+            raise ConfigError("Not a WhatsApp account. ليس حساب واتساب.")
+        require_open(account)
+
+        async def work(session):
+            return await session.fetch_one(
+                "select messaging_account_id, access_token_ref from whatsapp_account_details "
+                "where tenant_id = %s and id = %s", (ctx.tenant_id, account_id))
+
+        row = await self.config["database"].transaction(ctx, work)
+        if row is None or not str(token).strip():
+            raise ConfigError("Connect the account first and give the token. اربط الحساب أولًا.")
+        holder = str(row["messaging_account_id"])
+        await self._checked_number(ctx, holder, account.external_id, str(token).strip())
+        secrets = self.config["secrets"]
+        ref = await secrets.put(
+            ctx, "whatsapp-access_token", SecretValue(str(token).strip()),
+            purpose="whatsapp.access_token")
+        try:
+            await self.save_account_details(ctx, account_id, holder, ref)
+        except Exception:
+            await secrets.delete(ctx, ref)
+            raise
+        if row["access_token_ref"] is not None:
+            await secrets.delete(ctx, SecretRef(SecretRefId(row["access_token_ref"])))
+        await store.save_account(ctx, replace(
+            account, status=AccountStatus.CONNECTED, connected_at=datetime.now(timezone.utc)))
+
+    async def _checked_number(self, ctx: Context, holder: str, number: str, token: str) -> str:
+        """The number's display form, when the token lists it under *holder*. A read."""
+        base = str(self.config.get("base_url") or HOST).rstrip("/")
+        request = OutboundRequest(
+            method="GET", url=f"{base}/{holder}/phone_numbers",
+            headers={"Authorization": f"Bearer {token}"},
+            allow_http=base.startswith("http://127.0.0.1"),
+            allow_private=bool(self.config.get("allow_private")),
+        )
+        refused = ConfigError(
+            "Meta did not confirm this number and token. لم تؤكد ميتا هذا الرقم والرمز.")
+        try:
+            response = await self.config["http"].request(ctx, request)
+            listed = json.loads(response.body)["data"] if response.status == 200 else []
+            for item in listed:
+                if str(item.get("id")) == number:
+                    return str(item.get("display_phone_number") or number)
+        except Exception:
+            raise refused from None
+        raise refused
 
     async def disconnect(self, ctx: Context, account_id: ConnectedAccountId) -> None:
         """Stop the account and destroy its token here.

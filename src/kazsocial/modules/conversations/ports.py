@@ -1083,6 +1083,13 @@ class ConversationStorePort(Port):
     ``conv_inbox_items``, ``conv_intake_cursors``, ``conv_intake_work``.
     """
 
+    async def note_account_action(
+        self, ctx: Context, permission: str, workspace_id: WorkspaceId, account_id: UUID | None,
+        action: str,
+    ) -> None:
+        """Refuse unless the member holds *permission* there; then one audit line."""
+        self._not_wired()
+
     @abstractmethod
     async def save_account(self, ctx: Context, account: ConnectedAccount) -> ConnectedAccountId:
         """Add or change a connected account. The stored id is returned.
@@ -1712,6 +1719,19 @@ class NetworkPort(Port):
     @abstractmethod
     async def check(self, ctx: Context, proposed: ProposedAction) -> tuple[FloorVerdict, ...]:
         """What each floor says about *proposed*. No outside call. The governor refuses on any refusal."""
+
+    async def connect_with_keys(
+        self, ctx: Context, workspace_id: WorkspaceId, keys: Mapping[str, str]
+    ) -> ConnectedAccount:
+        """Connect from values a member copied from the platform, for a network with no
+        sign-in page. The platform is asked first; a failure keeps nothing."""
+        self._not_wired()
+
+    async def renew_token(
+        self, ctx: Context, account_id: ConnectedAccountId, token: str
+    ) -> None:
+        """Replace the token of an account connected with :meth:`connect_with_keys`."""
+        self._not_wired()
 
     @abstractmethod
     async def start_connect(self, ctx: Context, workspace_id: WorkspaceId, redirect_uri: str) -> ConnectStart:

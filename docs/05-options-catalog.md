@@ -12,8 +12,8 @@ calling it raises `NotWired`.
 | Area | Options | Wired | Stub |
 |---|---:|---:|---:|
 | core | 19 | 17 | 2 |
-| tenancy | 139 | 26 | 113 |
-| identity | 149 | 19 | 130 |
+| tenancy | 139 | 45 | 94 |
+| identity | 149 | 23 | 126 |
 | agent | 74 | 4 | 70 |
 | behaviour | 54 | 25 | 29 |
 | memory | 102 | 50 | 52 |
@@ -46,11 +46,11 @@ calling it raises `NotWired`.
 | governor | 174 | 50 | 124 |
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
-| networks.whatsapp | 24 | 20 | 4 |
+| networks.whatsapp | 26 | 22 | 4 |
 | networks.x | 605 | 21 | 584 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2791** | **480** | **2311** |
+| **all** | **2793** | **505** | **2288** |
 
 ## core
 
@@ -81,7 +81,7 @@ calling it raises `NotWired`.
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
 | `authz.access_review` | Access reviews | مراجعات الصلاحيات | stub | `py:kazsocial.modules.identity.services.access:AuthzService.start_access_review` |
-| `authz.check` | Access decision | قرار الوصول | stub | `py:kazsocial.modules.identity.services.access:AuthzService.check` |
+| `authz.check` | Access decision | قرار الوصول | wired | `py:kazsocial.modules.identity.services.access:AuthzService.check` |
 | `authz.conditions.ip_range` | Grants limited to networks | صلاحيات مقيّدة بشبكات | stub | `py:kazsocial.modules.tenancy.ports:ConditionKind.IP_RANGE` |
 | `authz.conditions.risk` | Grants up to a risk level | صلاحيات حتى مستوى مخاطر محدد | stub | `py:kazsocial.modules.tenancy.ports:ConditionKind.RISK_AT_MOST` |
 | `authz.conditions.second_factor` | Grants that need a recent second step | صلاحيات تتطلب تحققًا حديثًا بخطوتين | stub | `py:kazsocial.modules.tenancy.ports:ConditionKind.SECOND_FACTOR_WITHIN` |
@@ -89,16 +89,16 @@ calling it raises `NotWired`.
 | `authz.conditions.trusted_device` | Grants for trusted devices only | صلاحيات للأجهزة الموثوقة فقط | stub | `py:kazsocial.modules.tenancy.ports:ConditionKind.TRUSTED_DEVICE` |
 | `authz.conditions.validity` | Grants with start and end dates | صلاحيات بتاريخ بدء وانتهاء | stub | `py:kazsocial.modules.tenancy.ports:ConditionKind.VALID_UNTIL` |
 | `authz.directory_groups` | Roles held by directory groups | أدوار تحملها مجموعات الدليل | stub | `py:kazsocial.modules.tenancy.ports:PrincipalKind.DIRECTORY_GROUP` |
-| `authz.effective_permissions` | Effective permissions | الصلاحيات الفعلية | stub | `py:kazsocial.modules.identity.services.access:AuthzService.effective_permissions` |
+| `authz.effective_permissions` | Effective permissions | الصلاحيات الفعلية | wired | `py:kazsocial.modules.identity.services.access:AuthzService.effective_permissions` |
 | `authz.elevation` | Just-in-time elevated access | صلاحيات أعلى مؤقتة عند الحاجة | stub | `py:kazsocial.modules.identity.services.access:AuthzService.request_elevation` |
 | `authz.engine.builtin` | Built-in role-based decisions | قرارات مدمجة قائمة على الأدوار | stub | `py:kazsocial.modules.tenancy.adapters.authz_engines:BuiltinRbacEngine` |
 | `authz.engine.cedar` | Decisions by Cedar policies | القرارات عبر سياسات Cedar | stub | `py:kazsocial.modules.tenancy.adapters.authz_engines:CedarEngine` |
 | `authz.engine.opa` | Decisions by Open Policy Agent | القرارات عبر محرك السياسات المفتوح (OPA) | stub | `py:kazsocial.modules.tenancy.adapters.authz_engines:OpaEngine` |
 | `authz.engine.openfga` | Decisions by OpenFGA relationships | القرارات عبر علاقات OpenFGA | stub | `py:kazsocial.modules.tenancy.adapters.authz_engines:OpenFgaEngine` |
 | `authz.engine.spicedb` | Decisions by SpiceDB relationships | القرارات عبر علاقات SpiceDB | stub | `py:kazsocial.modules.tenancy.adapters.authz_engines:SpiceDbEngine` |
-| `authz.explain` | Explain an access decision | شرح قرار الوصول | stub | `py:kazsocial.modules.identity.services.access:AuthzService.explain` |
+| `authz.explain` | Explain an access decision | شرح قرار الوصول | wired | `py:kazsocial.modules.identity.services.access:AuthzService.explain` |
 | `authz.four_eyes` | Four-eyes rules | قواعد العينين الأربع | stub | `py:kazsocial.modules.identity.services.access:AuthzService.four_eyes_needed` |
-| `authz.grants` | Role grants at a scope | منح الأدوار على نطاق محدد | stub | `py:kazsocial.modules.identity.services.access:AuthzService.grant_role` |
+| `authz.grants` | Role grants at a scope | منح الأدوار على نطاق محدد | wired | `py:kazsocial.modules.identity.services.access:AuthzService.grant_role` |
 | `authz.permissions` | Permission catalogue | فهرس الصلاحيات | wired | `py:kazsocial.modules.tenancy.services.permissions:PERMISSIONS` |
 | `authz.role.admin` | Administrator | المسؤول | wired | `py:kazsocial.modules.tenancy.services.roles:BuiltinRoles.admin` |
 | `authz.role.analyst` | Analyst | المحلّل | wired | `py:kazsocial.modules.tenancy.services.roles:BuiltinRoles.analyst` |
@@ -113,7 +113,7 @@ calling it raises `NotWired`.
 | `authz.role.security_officer` | Security officer | مسؤول الأمن | wired | `py:kazsocial.modules.tenancy.services.roles:BuiltinRoles.security_officer` |
 | `authz.role.viewer` | Viewer | المطّلع | wired | `py:kazsocial.modules.tenancy.services.roles:BuiltinRoles.viewer` |
 | `authz.roles.builtin` | Built-in roles | الأدوار المدمجة | wired | `py:kazsocial.modules.tenancy.services.roles:BUILTIN_ROLES` |
-| `authz.roles.custom` | Custom roles | الأدوار المخصّصة | stub | `py:kazsocial.modules.identity.services.access:AuthzService.create_custom_role` |
+| `authz.roles.custom` | Custom roles | الأدوار المخصّصة | wired | `py:kazsocial.modules.identity.services.access:AuthzService.create_custom_role` |
 | `authz.scope.account` | Permissions per connected account | صلاحيات لكل حساب متصل | stub | `py:kazsocial.modules.tenancy.ports:ScopeKind.ACCOUNT` |
 | `authz.scope.org_unit` | Roles for one unit and everything under it | أدوار لوحدة واحدة وما يتبعها | stub | `py:kazsocial.modules.tenancy.ports:ScopeKind.ORG_UNIT` |
 | `authz.scope.tenant` | Roles across the whole organisation | أدوار على مستوى الجهة كلها | stub | `py:kazsocial.modules.tenancy.ports:ScopeKind.TENANT` |
@@ -171,7 +171,7 @@ calling it raises `NotWired`.
 | `tenancy.org_units.move` | Move units within the tree | نقل الوحدات داخل الهيكل | stub | `py:kazsocial.modules.tenancy.services.org:OrgService.move_unit` |
 | `tenancy.org_units.tree` | Organisation tree (ministries, departments, teams) | الهيكل التنظيمي (وزارات وإدارات وفرق) | stub | `py:kazsocial.modules.tenancy.services.org:OrgService.tree` |
 | `tenancy.org_units.update` | Rename organisational units | إعادة تسمية الوحدات التنظيمية | stub | `py:kazsocial.modules.tenancy.services.org:OrgService.update_unit` |
-| `tenancy.preferences` | Member preferences | تفضيلات الأعضاء | stub | `py:kazsocial.modules.tenancy.services.settings:SettingsService.update_preferences` |
+| `tenancy.preferences` | Member preferences | تفضيلات الأعضاء | wired | `py:kazsocial.modules.tenancy.services.settings:SettingsService.update_preferences` |
 | `tenancy.preferences.accessibility` | Text size, reduced motion and screen-reader hints | حجم النص وتقليل الحركة وتلميحات قارئ الشاشة | stub | `py:kazsocial.modules.tenancy.ports:MemberPreferences.text_scale` |
 | `tenancy.preferences.calendar` | Calendar per member (Gregorian or Hijri) | التقويم لكل عضو (ميلادي أو هجري) | stub | `py:kazsocial.modules.tenancy.ports:MemberPreferences.calendar` |
 | `tenancy.preferences.hour_cycle` | 12- or 24-hour clock per member | نظام ١٢ أو ٢٤ ساعة لكل عضو | stub | `py:kazsocial.modules.tenancy.ports:MemberPreferences.hour_cycle` |
@@ -183,8 +183,8 @@ calling it raises `NotWired`.
 | `tenancy.resolve.host` | Organisation by its address (subdomain or own domain) | تحديد الجهة من عنوانها (نطاق فرعي أو نطاق خاص) | stub | `py:kazsocial.modules.tenancy.ports:TenantStore.resolve_host` |
 | `tenancy.settings.export` | Export settings | تصدير الإعدادات | stub | `py:kazsocial.modules.tenancy.services.settings:SettingsService.export_settings` |
 | `tenancy.settings.import` | Import settings | استيراد الإعدادات | stub | `py:kazsocial.modules.tenancy.services.settings:SettingsService.import_settings` |
-| `tenancy.settings.tenant` | Organisation settings | إعدادات الجهة | stub | `py:kazsocial.modules.tenancy.services.settings:SettingsService.update_tenant_settings` |
-| `tenancy.settings.workspace` | Workspace settings | إعدادات مساحة العمل | stub | `py:kazsocial.modules.tenancy.services.settings:SettingsService.update_workspace_settings` |
+| `tenancy.settings.tenant` | Organisation settings | إعدادات الجهة | wired | `py:kazsocial.modules.tenancy.services.settings:SettingsService.update_tenant_settings` |
+| `tenancy.settings.workspace` | Workspace settings | إعدادات مساحة العمل | wired | `py:kazsocial.modules.tenancy.services.settings:SettingsService.update_workspace_settings` |
 | `tenancy.store.members` | Members and invitations in Postgres | الأعضاء والدعوات في Postgres | wired | `py:kazsocial.modules.tenancy.adapters.tenancy_postgres:PostgresMemberStore` |
 | `tenancy.store.org` | Organisation tree and workspaces in Postgres | الهيكل التنظيمي ومساحات العمل في Postgres | wired | `py:kazsocial.modules.tenancy.adapters.tenancy_postgres:PostgresOrgStore` |
 | `tenancy.store.settings` | Settings and preferences in Postgres | الإعدادات والتفضيلات في Postgres | wired | `py:kazsocial.modules.tenancy.adapters.tenancy_postgres:PostgresSettingsStore` |
@@ -202,23 +202,23 @@ calling it raises `NotWired`.
 | `tenancy.table.workspace_settings` | Table: workspace settings | جدول: إعدادات مساحات العمل | stub | `table:workspace_settings` |
 | `tenancy.table.workspaces` | Table: workspaces | جدول: مساحات العمل | stub | `table:workspaces` |
 | `tenancy.tenant.branding` | Logo and colours | الشعار والألوان | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.set_branding` |
-| `tenancy.tenant.cancel_deletion` | Cancel a scheduled deletion | إلغاء حذف مجدول | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.cancel_deletion` |
+| `tenancy.tenant.cancel_deletion` | Cancel a scheduled deletion | إلغاء حذف مجدول | wired | `py:kazsocial.modules.tenancy.services.tenants:TenantService.cancel_deletion` |
 | `tenancy.tenant.data_region` | Data residency region | منطقة حفظ البيانات | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.set_data_region` |
-| `tenancy.tenant.delete` | Delete an organisation under retention | حذف جهة وفق قواعد الاحتفاظ | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.schedule_deletion` |
+| `tenancy.tenant.delete` | Delete an organisation under retention | حذف جهة وفق قواعد الاحتفاظ | wired | `py:kazsocial.modules.tenancy.services.tenants:TenantService.schedule_deletion` |
 | `tenancy.tenant.export` | Export all of an organisation's data | تصدير جميع بيانات الجهة | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.export_all` |
 | `tenancy.tenant.kind_defaults` | Defaults by kind of organisation | إعدادات افتراضية حسب نوع الجهة | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.apply_kind_defaults` |
-| `tenancy.tenant.profile` | Organisation profile in both languages | ملف الجهة باللغتين | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.update_profile` |
+| `tenancy.tenant.profile` | Organisation profile in both languages | ملف الجهة باللغتين | wired | `py:kazsocial.modules.tenancy.services.tenants:TenantService.update_profile` |
 | `tenancy.tenant.provision` | Create an organisation | إنشاء جهة | wired | `py:kazsocial.modules.tenancy.services.tenants:TenantService.provision` |
-| `tenancy.tenant.purge` | Purge a deleted organisation | الإزالة النهائية لبيانات جهة محذوفة | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.purge_due` |
-| `tenancy.tenant.resume` | Resume an organisation | استئناف جهة | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.resume` |
-| `tenancy.tenant.suspend` | Suspend an organisation | تعليق جهة | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.suspend` |
-| `tenancy.tenant.transfer_ownership` | Transfer ownership | نقل الملكية | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.transfer_ownership` |
+| `tenancy.tenant.purge` | Purge a deleted organisation | الإزالة النهائية لبيانات جهة محذوفة | wired | `py:kazsocial.modules.tenancy.services.tenants:TenantService.purge_due` |
+| `tenancy.tenant.resume` | Resume an organisation | استئناف جهة | wired | `py:kazsocial.modules.tenancy.services.tenants:TenantService.resume` |
+| `tenancy.tenant.suspend` | Suspend an organisation | تعليق جهة | wired | `py:kazsocial.modules.tenancy.services.tenants:TenantService.suspend` |
+| `tenancy.tenant.transfer_ownership` | Transfer ownership | نقل الملكية | wired | `py:kazsocial.modules.tenancy.services.tenants:TenantService.transfer_ownership` |
 | `tenancy.tenant.trial` | Trials | الفترات التجريبية | stub | `py:kazsocial.modules.tenancy.services.tenants:TenantService.convert_trial` |
-| `tenancy.workspaces.archive` | Archive workspaces | أرشفة مساحات العمل | stub | `py:kazsocial.modules.tenancy.services.org:OrgService.archive_workspace` |
+| `tenancy.workspaces.archive` | Archive workspaces | أرشفة مساحات العمل | wired | `py:kazsocial.modules.tenancy.services.org:OrgService.archive_workspace` |
 | `tenancy.workspaces.clone` | Workspace templates | قوالب مساحات العمل | stub | `py:kazsocial.modules.tenancy.services.org:OrgService.clone_workspace` |
-| `tenancy.workspaces.create` | Create workspaces | إنشاء مساحات العمل | stub | `py:kazsocial.modules.tenancy.services.org:OrgService.create_workspace` |
-| `tenancy.workspaces.delete` | Delete workspaces | حذف مساحات العمل | stub | `py:kazsocial.modules.tenancy.services.org:OrgService.delete_workspace` |
-| `tenancy.workspaces.restore` | Restore archived workspaces | استعادة مساحات العمل المؤرشفة | stub | `py:kazsocial.modules.tenancy.services.org:OrgService.restore_workspace` |
+| `tenancy.workspaces.create` | Create workspaces | إنشاء مساحات العمل | wired | `py:kazsocial.modules.tenancy.services.org:OrgService.create_workspace` |
+| `tenancy.workspaces.delete` | Delete workspaces | حذف مساحات العمل | wired | `py:kazsocial.modules.tenancy.services.org:OrgService.delete_workspace` |
+| `tenancy.workspaces.restore` | Restore archived workspaces | استعادة مساحات العمل المؤرشفة | wired | `py:kazsocial.modules.tenancy.services.org:OrgService.restore_workspace` |
 
 ## identity
 
@@ -234,11 +234,11 @@ calling it raises `NotWired`.
 | `identity.account.recovery_codes` | Make new recovery codes | إنشاء رموز استرداد جديدة | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.new_recovery_codes` |
 | `identity.account.totp` | Add an authenticator app | إضافة تطبيق مصادقة | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.enrol_totp` |
 | `identity.account.totp.confirm` | Confirm an authenticator app | تأكيد تطبيق المصادقة | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.confirm_totp` |
-| `identity.api_keys` | API keys with scopes | مفاتيح الواجهة البرمجية مع النطاقات | stub | `py:kazsocial.modules.identity.services.machine:MachineAccessService.create_api_key` |
+| `identity.api_keys` | API keys with scopes | مفاتيح الواجهة البرمجية مع النطاقات | wired | `py:kazsocial.modules.identity.services.machine:MachineAccessService.create_api_key` |
 | `identity.api_keys.expiry` | API key expiry | انتهاء صلاحية مفاتيح الواجهة البرمجية | stub | `py:kazsocial.modules.identity.services.machine:MachineAccessService.expire_due_keys` |
-| `identity.api_keys.personal` | Personal API keys | مفاتيح واجهة برمجية شخصية | stub | `py:kazsocial.modules.identity.services.machine:MachineAccessService.create_personal_key` |
-| `identity.api_keys.revoke` | Revoke API keys | إلغاء مفاتيح الواجهة البرمجية | stub | `py:kazsocial.modules.identity.services.machine:MachineAccessService.revoke_api_key` |
-| `identity.api_keys.rotate` | Rotate API keys | تدوير مفاتيح الواجهة البرمجية | stub | `py:kazsocial.modules.identity.services.machine:MachineAccessService.rotate_api_key` |
+| `identity.api_keys.personal` | Personal API keys | مفاتيح واجهة برمجية شخصية | wired | `py:kazsocial.modules.identity.services.machine:MachineAccessService.create_personal_key` |
+| `identity.api_keys.revoke` | Revoke API keys | إلغاء مفاتيح الواجهة البرمجية | wired | `py:kazsocial.modules.identity.services.machine:MachineAccessService.revoke_api_key` |
+| `identity.api_keys.rotate` | Rotate API keys | تدوير مفاتيح الواجهة البرمجية | wired | `py:kazsocial.modules.identity.services.machine:MachineAccessService.rotate_api_key` |
 | `identity.break_glass` | Emergency (break-glass) access, audited | الوصول الطارئ مع التدقيق | stub | `py:kazsocial.modules.identity.services.admin_access:AdminAccessService.open_break_glass` |
 | `identity.break_glass.setup` | Prepare emergency access | تهيئة الوصول الطارئ | stub | `py:kazsocial.modules.identity.services.admin_access:AdminAccessService.prepare_break_glass` |
 | `identity.code.email` | One-time codes by email | رموز لمرة واحدة عبر البريد | stub | `py:kazsocial.modules.identity.ports:CodeDelivery.EMAIL` |
@@ -2374,6 +2374,8 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
+| `whatsapp.account.connect` | Connect an account with its keys | ربط حساب بمفاتيحه | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.connect_with_keys` |
+| `whatsapp.account.renew` | Renew an account's token | تجديد رمز الحساب | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.renew_token` |
 | `whatsapp.account.token` | Save an account's token reference | حفظ مرجع رمز الحساب | wired | `py:kazsocial.modules.networks.whatsapp.adapters.network:WhatsAppNetwork.save_account_details` |
 | `whatsapp.approval.send_template` | Approval: Send an approved template | اعتماد: إرسال قالب معتمد | stub | `py:kazsocial.modules.networks.whatsapp.kinds:ACTION_KINDS` |
 | `whatsapp.deletion` | Clear a deletion on WhatsApp | مسح حذف على واتساب | stub | `py:kazsocial.modules.networks.whatsapp.kinds:on_network_deletion` |

@@ -975,6 +975,13 @@ class MachineAccessStore(Port):
     ) -> PageOf[ApiKey]:
         """API keys, optionally of one member or service account."""
 
+    async def update_api_key(
+        self, ctx: Context, key_id: ApiKeyId, name: str, scopes: frozenset[str],
+        expires_at: datetime,
+    ) -> ApiKey:
+        """Change a live key's name, scopes and end date."""
+        self._not_wired()
+
     @abstractmethod
     async def rotate_api_key(self, ctx: Context, key_id: ApiKeyId, overlap: timedelta) -> tuple[ApiKey, str]:
         """A replacement key; the old one keeps working for *overlap*."""

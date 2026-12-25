@@ -221,6 +221,16 @@ class Workspace:
 
 
 @dataclass(frozen=True, slots=True)
+class WorkspaceContent:
+    """Rows of one table that name a workspace."""
+
+    table: str
+    count: int
+    #: They must be removed by their own module before the workspace is deleted.
+    blocks: bool
+
+
+@dataclass(frozen=True, slots=True)
 class Member:
     """``members``: a user's membership of one organisation."""
 
@@ -381,6 +391,14 @@ class TenantStore(Port):
     async def purge(self, ctx: Context) -> None:
         """Delete every row of the organisation once its deletion is due and no hold stops it."""
 
+    async def begin_purge(self, ctx: Context, *, has_object_store: bool) -> None:
+        """Refuse a purge that is not due or is held; after it nothing is cancelled."""
+        self._not_wired()
+
+    async def transfer_ownership(self, ctx: Context, to_member: MemberId) -> None:
+        """The acting owner gives ownership to another active member."""
+        self._not_wired()
+
     @abstractmethod
     async def add_domain(self, ctx: Context, domain: str, check: DomainCheck) -> TenantDomain:
         """Add an email domain to verify."""
@@ -472,8 +490,14 @@ class OrgStore(Port):
         """Archive a workspace (read-only, nothing posts) or bring it back."""
 
     @abstractmethod
-    async def delete_workspace(self, ctx: Context, workspace_id: WorkspaceId) -> None:
-        """Delete an archived workspace, under the retention rules."""
+    async def delete_workspace(self, ctx: Context, workspace_id: WorkspaceId, name: str) -> None:
+        """Delete an archived workspace. *name* is its own name, typed again."""
+
+    async def workspace_contents(
+        self, ctx: Context, workspace_id: WorkspaceId
+    ) -> tuple[WorkspaceContent, ...]:
+        """What goes with a workspace, and what stops its deletion."""
+        self._not_wired()
 
 
 class MemberStore(Port):
@@ -876,6 +900,18 @@ class RoleStore(Port):
     @abstractmethod
     async def revoke(self, ctx: Context, grant_id: GrantId) -> None:
         """Take a grant back."""
+
+    async def may(
+        self, ctx: Context, principal: Principal, permission: str, scope: Scope
+    ) -> bool:
+        """Whether the principal holds the permission at the scope, now."""
+        self._not_wired()
+
+    async def permissions_of(
+        self, ctx: Context, principal: Principal, permissions: tuple[str, ...], scope: Scope
+    ) -> frozenset[str]:
+        """Which of *permissions* the principal holds at the scope, now."""
+        self._not_wired()
 
     @abstractmethod
     async def grants_of(self, ctx: Context, principal: Principal) -> tuple[RoleGrant, ...]:
