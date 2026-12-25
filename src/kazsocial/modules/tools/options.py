@@ -6,7 +6,7 @@ Moved from ``kazsocial/options/areas/intelligence.py`` (areas tools); the ids ke
 from __future__ import annotations
 
 from kazsocial.kernel.i18n import Bilingual as B
-from kazsocial.kernel.options import Option
+from kazsocial.kernel.options import Option, Status
 
 _M = "tools"
 
@@ -16,8 +16,9 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Knowledge search', 'البحث في المعرفة'),
         'py:kazsocial.modules.tools.adapters.knowledge_search:KnowledgeSearchTool',
-        notes=("Wraps the knowledge module's KnowledgeSearchService (given by wiring); public and "
-               'internal collections only, never restricted ones. Tier: safe.'),
+        notes=("Searches the knowledge module's KnowledgeSearchService (given by wiring); never "
+               'restricted words, and internal ones are marked not to be quoted. Tier: safe.'),
+        status=Status.WIRED,
     ),
     Option(
         'tool.approved_answers',
@@ -31,8 +32,9 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Audience memory recall', 'استرجاع ذاكرة الجمهور'),
         'py:kazsocial.modules.tools.adapters.memory_recall:MemoryRecallTool',
-        notes=("Wraps memory's MemoryRecallService (given by wiring) for the person in the "
-               'conversation only; results are fenced as memory. Tier: safe.'),
+        notes=("Wraps memory's MemoryRecallService (given by wiring) for the person the run is "
+               'about, with consent; results are fenced. Tier: safe.'),
+        status=Status.WIRED,
     ),
     Option(
         'tool.web_search.searxng',
@@ -292,14 +294,18 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Hand to a person', 'الإحالة إلى شخص'),
         'py:kazsocial.modules.tools.adapters.escalate:EscalateTool',
-        notes="Raises an escalation through the governor's escalation service (given by wiring). Tier: safe.",
+        notes=("Marks the run so that its draft needs a person. It raises no escalation record. "
+               'Tier: safe.'),
+        status=Status.WIRED,
     ),
     Option(
         'tool.read',
         _M,
         B('Read a conversation', 'قراءة محادثة'),
         'py:kazsocial.modules.tools.adapters.shared:ReadConversationTool',
-        notes='Any network. thread_id is a ConversationId. Messages are FencedText. Tier: safe.',
+        notes=('Any network. The conversation the run is about, oldest first, read from the '
+               'stored interactions. Tier: safe.'),
+        status=Status.WIRED,
     ),
     Option(
         'tool.person',
