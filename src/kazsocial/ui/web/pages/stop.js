@@ -1,5 +1,6 @@
 // Stopping everything: always one press and one confirmation away. And what is stopped now.
 
+import { may } from "../rights.js";
 import { request } from "../api.js";
 import { h } from "../dom.js";
 import { has, t } from "../i18n.js";
@@ -55,7 +56,9 @@ export function stopPage() {
         h("h2", null, scopeName(item)),
         h("p", { class: "muted" }, t("stop.since"), " ", date(item.at)),
         h("p", { class: "words", dir: "auto" }, item.reason),
-        h("div", { class: "row" }, button(t("stop.release"), () => release(item))))));
+        may("kill_switch.release")
+          ? h("div", { class: "row" }, button(t("stop.release"), () => release(item))) : null)));
     }),
-  h("div", { class: "row" }, button(t("stop.everything"), stopDialog, { class: "danger" })));
+  may("kill_switch.engage")
+    ? h("div", { class: "row" }, button(t("stop.everything"), stopDialog, { class: "danger" })) : null);
 }

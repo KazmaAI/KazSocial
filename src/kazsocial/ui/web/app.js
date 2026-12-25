@@ -1,5 +1,6 @@
 // The frame around every screen: menu, top bar, moving between screens, the session.
 
+import { may } from "./rights.js";
 import { onLostSession, request } from "./api.js";
 import { h, link } from "./dom.js";
 import { chosen, language, setLanguage, t } from "./i18n.js";
@@ -32,7 +33,7 @@ function notFound() {
 
 // An entry is shown when its screen is built and this person may open it: its
 // first reading answers. A refusal and "not built yet" both leave it out.
-function may(route) {
+function mayOpen(route) {
   if (!route.probe) return Promise.resolve(true);
   if (!allowed.has(route.path)) {
     allowed.set(route.path, request("GET", route.probe, { quiet: true }).then(
@@ -45,7 +46,7 @@ function menu(current) {
   const list = h("ul", null);
   const node = h("nav", { class: "menu", id: "menu", "aria-label": t("menu.label") }, list);
   const entries = ROUTES.filter((route) => route.menu);
-  Promise.all(entries.map(may)).then((shown) => {
+  Promise.all(entries.map(mayOpen)).then((shown) => {
     entries.forEach((route, index) => {
       if (!shown[index]) return;
       // A screen under an entry marks it, unless that screen has an entry of its own.
@@ -70,7 +71,9 @@ function topBar(nav) {
   }
   bar.append(h("span", { class: "brand" }, t("app.name")));
   if (state.session === "in") {
-    bar.append(button(t("stop.button"), () => stopDialog(), { class: "danger" }));
+    if (may("kill_switch.engage")) {
+      bar.append(button(t("stop.button"), () => stopDialog(), { class: "danger" }));
+    }
   }
   bar.append(
     button(t("language.other"), () => switchLanguage(other),
@@ -114,7 +117,7 @@ function draw(moved) {
 async function welcome() {
   welcomed = true;
   const first = ROUTES.find((route) => route.path === "/onboarding");
-  if (await may(first) && location.pathname === "/") replace("/onboarding");
+  if (await mayOpen(first) && location.pathname === "/") replace("/onboarding");
 }
 
 // The code of a sign-in that came back is only in this tab's memory: say so until the
@@ -179,6 +182,12 @@ async function refreshSession() {
     const { data } = await request("GET", "/v1/me", { quiet: true });
     state.session = "in";
     state.member = data;
+    try {
+      const rights = await request("GET", "/v1/me/rights", { quiet: true });
+      state.rights = new Set(rights.data.items);
+    } catch (unread) {
+      state.rights = null;
+    }
   } catch (failure) {
     state.session = failure.status === 403 ? "choose" : "out";
     if (failure.status !== 401 && failure.status !== 403) throw failure;
@@ -188,6 +197,7 @@ async function refreshSession() {
 function forget() {
   state.session = "out";
   state.member = null;
+  state.rights = null;
   state.after = "";
   state.challenge = null;
   state.tokens = {};

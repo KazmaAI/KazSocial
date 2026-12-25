@@ -1,6 +1,7 @@
 // What the inbox, the private conversations and the drafts share: how a message
 // looks, and how an answer is saved and sent.
 
+import { may } from "../rights.js";
 import { request } from "../api.js";
 import { h } from "../dom.js";
 import { has, language, t } from "../i18n.js";
@@ -58,7 +59,9 @@ export async function send(interactionId, draftId) {
 
 // The box an answer is written in. draft(text, language) saves it and gives the
 // draft's id; with an interaction to answer, it can be sent at once.
-export function answerForm({ draft, interactionId, done }) {
+export function answerForm({ draft, interactionId: asked, done }) {
+  // Without the right to send, the words are only saved.
+  const interactionId = may("reply.publish") ? asked : null;
   const save = interactionId ? h("button", { type: "submit" }, t("answer.save")) : null;
   return form({
     label: interactionId ? t("answer.send") : t("answer.save"),

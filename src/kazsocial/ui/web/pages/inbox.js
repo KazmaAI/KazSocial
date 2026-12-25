@@ -1,5 +1,6 @@
 // What people sent that waits for the team, and one exchange with what to do about it.
 
+import { may } from "../rights.js";
 import { request } from "../api.js";
 import { h, link } from "../dom.js";
 import { has, t } from "../i18n.js";
@@ -196,6 +197,8 @@ function actions(item, etag, again) {
   });
 
   const closed = item.status === "handled" || item.status === "ignored";
+  if (!may("mention.manage")) return null;
+
   return card(h("h2", null, t("item.actions")), h("div", { class: "row wrap" },
     item.assignee === state.member.id
       ? press("item.release", "POST", "/assign", { member_id: null })
@@ -262,7 +265,7 @@ export function conversation({ id }) {
       unknown ? h("p", { class: "notice warning", role: "status" }, t("answer.unknown")) : null,
       waiting ? h("p", { class: "notice", role: "status" }, t("item.waiting")) : null,
       draftLines(entry),
-      blocked ? null : card(h("h2", null, t("answer.title")), answerForm({
+      !may("draft.create") ? null : blocked ? null : card(h("h2", null, t("answer.title")), answerForm({
         interactionId: item.interaction_id,
         draft: async (text, language) => (await request(
           "POST", `/v1/mentions/${item.interaction_id}/reply`, { body: { text, language } }))

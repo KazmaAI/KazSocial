@@ -1,5 +1,6 @@
 // The accounts the organisation connected: X here, the other networks in networks.js.
 
+import { may } from "../rights.js";
 import { request } from "../api.js";
 import { h } from "../dom.js";
 import { t } from "../i18n.js";
@@ -12,7 +13,7 @@ export function accounts() {
     h("p", null, t("acc.intro")),
     section(t("acc.yours"), "/v1/x-accounts", (data, reload) => records(
       data.items, (account) => one(account, reload), t("acc.none"))),
-    connect(),
+    may("network_account.connect") ? connect() : null,
     networks()];
 }
 
@@ -28,12 +29,12 @@ function one(account, reload) {
       [t("acc.may"), (account.scopes || []).join(" ")],
     ]),
     !off && row(
-      offered("POST /v1/x-accounts/{id}/refresh-token") && act(t("acc.renew"), {
+      offered("POST /v1/x-accounts/{id}/refresh-token") && may("network_account.connect") && act(t("acc.renew"), {
         body: t("acc.renew_body"),
         run: () => request("POST", `/v1/x-accounts/${account.id}/refresh-token`),
         done: reload,
       }),
-      act(t("acc.disconnect"), {
+      may("network_account.connect") && act(t("acc.disconnect"), {
         body: t("acc.disconnect_body"), danger: true,
         run: () => request("POST", `/v1/x-accounts/${account.id}/disconnect`),
         done: reload,

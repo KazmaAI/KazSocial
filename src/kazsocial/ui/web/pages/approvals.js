@@ -1,5 +1,6 @@
 // What waits for a person's yes or no, and one request with its words.
 
+import { may } from "../rights.js";
 import { request } from "../api.js";
 import { h, link } from "../dom.js";
 import { has, language, t } from "../i18n.js";
@@ -194,7 +195,7 @@ function draw(found, again) {
       pending && view.can_decide && shown && !moved
         ? button(t("approval.approve"), approve, { class: "primary" }) : null,
       pending && editable ? button(t("approval.edit"), edit) : null,
-      keepable ? button(t("approval.keep"), keep) : null,
+      keepable && may("knowledge.manage") ? button(t("approval.keep"), keep) : null,
       pending && view.can_decide && shown && !moved
         ? button(t("approval.reject"), reject, { class: "danger" }) : null));
 

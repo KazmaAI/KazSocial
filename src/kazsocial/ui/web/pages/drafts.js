@@ -1,5 +1,6 @@
 // Drafts of one account, and one draft: read it, change it, send it or remove it.
 
+import { may } from "../rights.js";
 import { request } from "../api.js";
 import { h, link } from "../dom.js";
 import { has, t } from "../i18n.js";
@@ -131,10 +132,10 @@ export function draft({ id }) {
         last.by_agent ? t("approval.by_agent") : t("approval.by_member"), " · ",
         t("approval.version", { number: last.number })) : null,
       h("div", { class: "row wrap" },
-        sendable ? button(t("answer.send"), answer, { class: "primary" }) : null,
-        askable ? button(t("drafts.ask"), ask) : null,
-        editable ? button(t("approval.edit"), edit) : null,
-        found.state !== "published" ? button(t("drafts.remove"), remove, { class: "danger" })
+        sendable && may("reply.publish") ? button(t("answer.send"), answer, { class: "primary" }) : null,
+        askable && may("approval.request") ? button(t("drafts.ask"), ask) : null,
+        editable && may("draft.edit") ? button(t("approval.edit"), edit) : null,
+        found.state !== "published" && may("draft.delete") ? button(t("drafts.remove"), remove, { class: "danger" })
           : null)),
       h("p", null, link("/drafts", t("drafts.back")))];
   });
