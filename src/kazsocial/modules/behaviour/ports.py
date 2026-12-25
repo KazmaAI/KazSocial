@@ -154,6 +154,7 @@ class Persona:
     """Who an account is (``personas``)."""
 
     __columns__: ClassVar[dict[str, object]] = {
+        "version": "updated_at",
         "description": ("description_en", "description_ar"),
         "automation_disclosure": ("automation_disclosure_en", "automation_disclosure_ar")}
 
@@ -178,7 +179,7 @@ class Persona:
 class BrandVoice:
     """How the organisation writes (``brand_voices``); a variant may hold for one occasion."""
 
-    __columns__: ClassVar[dict[str, object]] = {"guidelines": ("guidelines_en", "guidelines_ar")}
+    __columns__: ClassVar[dict[str, object]] = {"version": "updated_at", "guidelines": ("guidelines_en", "guidelines_ar")}
 
     id: BrandVoiceId
     name: str
@@ -202,7 +203,7 @@ class BrandVoice:
 class Stance:
     """A subject and the view the organisation declared on it (``stances``)."""
 
-    __columns__: ClassVar[dict[str, object]] = {"view": ("view_en", "view_ar")}
+    __columns__: ClassVar[dict[str, object]] = {"version": "updated_at", "view": ("view_en", "view_ar")}
 
     id: StanceId
     subject: str
@@ -221,7 +222,7 @@ class Stance:
 class ReplyStyle:
     """The shape of a reply (``reply_styles``)."""
 
-    __columns__: ClassVar[dict[str, object]] = {"max_chars": "max_length"}
+    __columns__: ClassVar[dict[str, object]] = {"version": "updated_at", "max_chars": "max_length"}
 
     id: ReplyStyleId
     name: str
@@ -239,7 +240,7 @@ class ReplyStyle:
 class ResponseTemplate:
     """A ready text with blanks (``response_templates``); disclaimers are templates too."""
 
-    __columns__: ClassVar[dict[str, object]] = {"text": ("text_en", "text_ar")}
+    __columns__: ClassVar[dict[str, object]] = {"version": "updated_at", "text": ("text_en", "text_ar")}
 
     id: ResponseTemplateId
     kind: TemplateKind
