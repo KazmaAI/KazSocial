@@ -165,6 +165,10 @@ def _refusal(en: str, ar: str, reason: str) -> RefusedBeforeEffect:
 class MessengerNetwork(Adapter, NetworkPort):
     """Messenger, behind NetworkPort."""
 
+    #: Meta asks that an automated experience says it is one. Every message here is
+    #: private, so there is no post to read: the exchange comes from the record.
+    asks_disclosure = True
+
     option_id = _NETWORK
     CONNECT = ConnectForm(sign_in=True)
     runtime_needs = {"store": ("get_account", "save_account")}
