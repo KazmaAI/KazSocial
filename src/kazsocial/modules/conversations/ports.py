@@ -972,6 +972,8 @@ class ReceivedInteraction:
     #: service holds the chat. Only what it withdraws is honoured: a request to
     #: stop, an edit, a deletion, a block. Nothing is stored or answered.
     withdrawals_only: bool = False
+    #: The platform itself says the sender is automated. Never a guess.
+    automated: bool = False
 
     def __post_init__(self) -> None:
         if self.unreadable:

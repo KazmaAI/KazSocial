@@ -6,6 +6,7 @@ Every address, name and key here is made up. Nothing is fetched.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,6 +18,8 @@ from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import ConfigError
 from kazsocial.kernel.ids import TenantId
 from kazsocial.kernel.options import Status
+from kazsocial.modules.conversations.ports import ReceivedInteraction
+from kazsocial.modules.runtime.services.host import Host
 from kazsocial.modules.conversations.options import OPTIONS as CONVERSATION_OPTIONS
 from kazsocial.modules.conversations.services.private import ThreadService
 from kazsocial.modules.knowledge.adapters.postgres import names_address
@@ -366,6 +369,15 @@ def test_allowing_more_turns_is_a_members_wired_action() -> None:
     status = {item.id: item.status for item in CONVERSATION_OPTIONS}
     assert status["conversations.thread.allow_turns"] is Status.WIRED
     assert callable(ThreadService.allow_turns)
+
+
+# -- what a platform states itself ------------------------------------------------------
+
+def test_a_platforms_statement_fills_the_person_and_is_not_taken_back() -> None:
+    assert ReceivedInteraction.__dataclass_fields__["automated"].default is False
+    assert "suspected_bot=item.automated" in inspect.getsource(Host._keep)
+    source = (SRC / "conversations" / "adapters" / "store_sql.py").read_text(encoding="utf-8")
+    assert "suspected_bot = conv_people.suspected_bot or excluded.suspected_bot" in source
 
 
 # -- what is declared and stored ---------------------------------------------------------
