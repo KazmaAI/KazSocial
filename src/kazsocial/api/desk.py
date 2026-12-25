@@ -60,11 +60,14 @@ def _states(r, kind: type) -> frozenset:
 
 
 def _filter(r) -> InboxFilter:
+    if r.query.get("private", "") not in ("true", "false", ""):
+        raise ApiError(400, "field.private")
     account = common.given(r, "account_id", required=False)
     mine = r.query.get("mine") == "true"
     return InboxFilter(
         account_ids=(account,) if account else (), statuses=_states(r, InboxStatus),
-        assignee=r.ctx.actor.id if mine else None, label=r.query.get("label") or None)
+        assignee=r.ctx.actor.id if mine else None, label=r.query.get("label") or None,
+        private={"true": True, "false": False, "": None}[r.query.get("private", "")])
 
 
 # --- the inbox ---------------------------------------------------------------
@@ -215,6 +218,13 @@ async def add_draft(deps, r):
             written_at=now)
         found = (await service.create(r.ctx, draft, first)).id
     return reply({"id": found}, 201)
+
+
+@route("POST", "drafts/{id}/submit")
+async def submit_draft(deps, r):
+    """Ask for approval. Asking again for the same words gives the request that waits."""
+    service = _need(deps, r, "drafts")
+    return reply({"approval_request_id": await service.submit(r.ctx, r.id())})
 
 
 @route("DELETE", "drafts/{id}")

@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 7 | 28 |
 | plugins | 11 | 4 | 7 |
-| conversations | 78 | 37 | 41 |
+| conversations | 78 | 38 | 40 |
 | evals | 41 | 0 | 41 |
 | flows | 25 | 14 | 11 |
 | governor | 175 | 54 | 121 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 23 | 582 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2837** | **677** | **2160** |
+| **all** | **2837** | **678** | **2159** |
 
 ## core
 
@@ -2039,7 +2039,7 @@ calling it raises `NotWired`.
 | `conversations.draft.restore` | Restore an earlier version | استعادة نسخة سابقة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.restore` |
 | `conversations.draft.schedule` | Schedule a draft | جدولة مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.schedule` |
 | `conversations.draft.state` | Move a draft's state | تغيير حالة مسودة | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.set_state` |
-| `conversations.draft.submit` | Send a draft for approval | إرسال مسودة للموافقة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.submit` |
+| `conversations.draft.submit` | Send a draft for approval | إرسال مسودة للموافقة | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.submit` |
 | `conversations.draft.unschedule` | Cancel a draft's schedule | إلغاء جدولة مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.unschedule` |
 | `conversations.draft.versions` | Draft version history | سجل نسخ المسودة | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.versions` |
 | `conversations.draft.withdraw` | Withdraw a draft | سحب مسودة | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.withdraw` |
