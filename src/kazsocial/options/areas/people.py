@@ -1044,7 +1044,8 @@ _FROM_CODE: tuple[Option, ...] = (
     _o("ui.page.conversation", UI, B("Conversation", "المحادثة"), "py:kazsocial.ui.pages:Pages.conversation",
         status=W),
     _o("ui.page.audience", UI, B("Audience", "الجمهور"), "py:kazsocial.ui.pages:Pages.audience", status=W),
-    _o("ui.page.person", UI, B("Person profile", "ملف الشخص"), "py:kazsocial.ui.pages:Pages.person", status=W),
+    _o("ui.page.person", UI, B("Person profile", "ملف الشخص"),
+        "py:kazsocial.ui.pages:Pages.person", status=W),
     _o("ui.page.monitors", UI, B("Monitors", "قواعد الرصد"), "py:kazsocial.ui.pages:Pages.monitors"),
     _o("ui.page.lists", UI, B("X lists", "قوائم إكس"), "py:kazsocial.ui.pages:Pages.lists"),
     _o(
