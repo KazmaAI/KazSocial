@@ -122,40 +122,48 @@ and no user field returns the account's limit.
   `network.py` does not name a `conv_` table. A key with no version
   proves nothing and does not fall back to the draft's current text.
 
-## What composition must pass
+## What composition gives each X class
 
-The runtime builder is the only one that may change `composition.py`. It
-does not do these today:
+Read against `composition` on 25 December 2026. The registry also gives every
+adapter `database`, `http`, `secrets`, `allow_private` and `settings`.
 
-- `XdkApiClient` is built with `http`, `secrets`, and `accounts`
-  (`current_token`) or a database that can read `x_tokens` and `x_apps`.
-- `x.auth.oauth2_pkce` and `x.auth.app_bearer` receive
-  `xdk_client=client.xdk_client`.
-- `x.network` receives `api=client`.
-- `x.network` receives `quota` (`PostgresXQuotaLedger`): `reserve`,
-  `confirm`, `release`, `mark_post_deleted` and `record_external`.
-- `XdkApiClient` receives `rate_limit` (`HeaderRateLimiter`) and
-  `accounts.get_account`, so each call can name the app. `before_call` runs
-  before the request leaves. `observe` is given the status and the
-  `x-rate-limit-*` headers after, including when the call failed. A refusal
-  from `before_call` does not send.
-- `x.network` receives `signin` (`XAccountService.start_connection` and
-  `complete_connection`) and `app_id`. These are not `runtime_needs`: that
-  map only accepts `store`, `journal`, `flows` and `objects`, and adding a
-  key makes composition refuse to build.
-- `x.network` receives `activity` (`activity_subscriptions` and
-  `delete_activity_subscriptions`) and `auth` (`oauth2_revoke`).
-- `ApprovalDesk` and `ApprovalService` receive `length(ctx, draft_id, text)`
-  which loads the draft's account and calls `network.text_length`.
-  `_limit` keeps returning `capabilities.max_text_length`.
-- `DraftingService` receives `length(ctx, account_id, text)` as
-  `network.text_length` and `limit(ctx, account_id)` as
-  `capabilities.max_text_length`. `modules/flows` was not edited.
-  `FlowService.draft_thread` is still `NotWired`.
-- Shutdown calls `client.close()`.
-- Sign-in still runs the SDK on `asyncio.to_thread`. That is the default
-  executor, and the transport's name lookup uses it too. `oauth2_pkce.py`
-  was not changed.
+| Class | Given | Read |
+| --- | --- | --- |
+| `XdkApiClient` | `database`, `http`, `secrets`, `rate_limit`, then `accounts` = records | those keys |
+| `HeaderRateLimiter` | `{}` | no config key |
+| `PostgresXAccountRecords` | `database`, `routes`, `secrets`, `store` | those keys |
+| `OAuth2PkceAuth` | the shared dict: those four, plus `records`, `xdk_client` | `database`, `secrets`, `records`, `store`, `xdk_client` |
+| `AppBearerAuth` | the same shared dict | `database`, `secrets`, `records`, `xdk_client` |
+| `AccountActivityWebhooks` | shared, plus `integration`, `auth` = the app bearer | those, including `routes` and `store` |
+| `PostgresXIntegrationRecords` | `database` | `database` |
+| `PostgresXQuotaLedger` | `database`, twice | `database` |
+| `DeclaredXPlan` | the shared dict | nothing: every method is `NotWired` |
+| `XAccountService` | sign-in, client, records, the plan, secrets, outbox, alerts, webhooks, conversations | sign-in, records, webhooks, conversations |
+| `XNetwork` | `api`, `quota`, `signin`, `app_id`, `activity`, `auth`, and lent `store`, `journal`, `flows` | those. `states` and `automated_label` are the simulator only |
+
+`x.network` does not read `http`, `secrets`, `allow_private` or `settings`.
+The client holds the first two. App bearer does not read `store` or `routes`;
+they ride on the shared dict. Desks and drafting take `text_length` and
+`max_text_length`. `stop` closes the client. Jobs receive `x_records` and
+`x_sign_in`.
+
+The post floor and `capabilities` read `quota.quota_status` when that method
+is there: the 24-hour cap and the monthly cap, whichever leaves fewer posts.
+With no quota port, the old `x_quota_ledger` row is still the number.
+
+## What the composition must change
+
+- `runtime.x["ledger"]` is a second `PostgresXQuotaLedger`. Nothing reads it.
+  The network's `quota` is the one that counts. Pass that instance, or drop
+  the unused key.
+- `XAccountService` is given the client, `DeclaredXPlan`, the vault, a
+  `PostgresOutbox` and `PostgresAlerts`. No wired method reads them.
+  `DeclaredXPlan` and the outbox are stubs. The service's `disconnect` calls
+  `unsubscribe_account`, which is still `NotWired`. The network's own
+  `disconnect` uses `activity_subscriptions` and
+  `delete_activity_subscriptions`, which run. Do not pass the unused objects
+  until a wired method reads them.
+- `PostgresXContentRecords` is not built. The network reads `x_posts` itself.
 
 ## Still open
 

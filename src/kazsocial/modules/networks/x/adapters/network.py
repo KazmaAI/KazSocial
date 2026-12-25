@@ -307,9 +307,7 @@ class XNetwork(Adapter, NetworkPort, AnsweredWordsPort):
         return {"api": _Recorded(), "signin": _SignIn(), "app_id": XAppId(new_id())}
 
     async def capabilities(self, ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities:
-        remaining = None
-        if self.config.get("database") is not None:
-            remaining = await _posts_remaining(self, ctx, account_id)
+        remaining = await _posts_remaining(self, ctx, account_id)
         extras: dict[str, object] = {
             "intake": "polling",
             "weighted_maximum": _WEIGHTED_MAX, "url_weight": _URL_WEIGHT,
@@ -1150,6 +1148,21 @@ async def _count_read(adapter, ctx, account_id, units: int) -> None:
 
 
 async def _posts_remaining(adapter, ctx, account_id):
+    """Posts still allowed. The quota port wins: it is the ledger composition gives."""
+    quota = adapter.config.get("quota")
+    ask = None if quota is None else getattr(quota, "quota_status", None)
+    if ask is not None:
+        status = await ask(ctx, XAccountId(account_id))
+        left: list[int] = []
+        if getattr(status, "limit", None) is not None:
+            left.append(int(status.limit) - int(status.used))
+        cap, month = getattr(status, "monthly_posts_cap", None), getattr(status, "monthly_posts_used", None)
+        if cap is not None and month is not None:
+            left.append(int(cap) - int(month))
+        return None if not left else max(0, min(left))
+    if adapter.config.get("database") is None:
+        return None
+
     async def work(session):
         return await session.fetch_value(
             "select remaining from x_quota_ledger where x_account_id = %s and kind = 'post_cap' "
