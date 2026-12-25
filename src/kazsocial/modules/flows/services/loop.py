@@ -23,7 +23,7 @@ from kazsocial.kernel.context import ActorKind, Context
 from kazsocial.kernel.registry import RegistryKind
 from kazsocial.kernel.effects import EffectResult, Outcome, MAX_DEFER_S
 from kazsocial.kernel.errors import (
-    ConfigError, ConsentWithdrawn, ContentGone, CredentialsRefused, DeliveryNotStarted,
+    ConfigError, ConsentWithdrawn, ContentGone, KazSocialError, CredentialsRefused, DeliveryNotStarted,
     DeliveryUnknown, KillSwitchEngaged,
     NotPermitted, NotRecorded, NotWired, PolicyRefused, RefusedBeforeEffect, not_wired,
 )
@@ -34,6 +34,7 @@ from kazsocial.kernel.paging import PageRequest
 from kazsocial.modules.agent.ports import AgentRequest
 from kazsocial.modules.behaviour.ports import DraftKind
 from kazsocial.modules.conversations.ports import (
+    AnsweredWordsPort,
     AccountStatus, ConnectedAccount, ConnectedAccountId, Conversation, ConversationStorePort,
     Draft, DraftBrief,
     DraftId, DraftState, DraftVersion, Interaction, InteractionId, MessageTemplateId,
@@ -361,6 +362,8 @@ _NO_DRAFT = (
 #: How far back the exchange sent to the agent goes.
 _LOOKED_AT = 100
 _EARLIER = 6
+#: The most texts taken of what a message answers.
+_ANSWERED = 4
 _EARLIER_CHARS = 500
 
 
@@ -886,7 +889,9 @@ class FlowService:
             account_id=interaction.account_id, language=interaction.language,
             person_id=interaction.person_id,
             conversation_id=getattr(interaction, "conversation_id", None),
-            history=await self._exchange(ctx, interaction),
+            history=(await self._answered(ctx, interaction)
+                     + await self._exchange(ctx, interaction)),
+            **self._style_of(interaction),
             unseen_attachment=getattr(interaction, "has_attachment", False),
         )
         try:
@@ -905,6 +910,34 @@ class FlowService:
                         raise
                     raise CouldNotTell("the agent's draft") from exc
             raise PolicyRefused(_NO_DRAFT, policy_id="flows.agent") from exc
+
+    async def _answered(self, ctx, interaction) -> tuple[FencedText, ...]:
+        """What a public message answers: our post from the record, else what the network says."""
+        if interaction.visibility is Visibility.PRIVATE:
+            return ()
+        parent = interaction.in_reply_to_external_id
+        if parent:
+            ours = await self._conversations.publication_by_external_id(
+                ctx, interaction.account_id, parent)
+            if ours is not None and ours.draft_id is not None:
+                versions = await self._conversations.versions(ctx, ours.draft_id)
+                if versions and versions[-1].text:
+                    return (FencedText(
+                        FenceSource.NETWORK_POST, versions[-1].text[:_EARLIER_CHARS],
+                        origin="our-post"),)
+        adapter = self._adapter_if_known(interaction)
+        if not isinstance(adapter, AnsweredWordsPort):
+            return ()
+        try:
+            said = await adapter.answered(ctx, interaction.account_id, interaction.external_id)
+        except KazSocialError as exc:  # the draft is made without it
+            logger.warning("What a message answers was not read: %s", type(exc).__name__)
+            return ()
+        return tuple(
+            FencedText(
+                FenceSource.NETWORK_POST if item.ours else FenceSource.NETWORK_MENTION,
+                item.text[:_EARLIER_CHARS], origin="answered")
+            for item in said[:_ANSWERED] if item.text)
 
     async def _exchange(self, ctx, interaction) -> tuple[FencedText, ...]:
         """What was said in this conversation before this message, oldest first.
@@ -4087,6 +4120,21 @@ class FlowService:
                 policy_id="runtime.dispatch",
             )
         return adapter, method, role
+
+    def _style_of(self, interaction) -> dict[str, object]:
+        """How the account's network counts a text, and whether it asks for the automation notice."""
+        adapter = self._adapter_if_known(interaction)
+        return {
+            "text_length": getattr(adapter, "text_length", None),
+            "disclose": bool(getattr(adapter, "asks_disclosure", False)),
+        }
+
+    def _adapter_if_known(self, interaction):
+        """The adapter to ask about a message, or None: the draft is made either way."""
+        try:
+            return self._adapter_for(str(interaction.network))
+        except KazSocialError:
+            return None
 
     def _adapter_for(self, network_id: str):
         """The account's adapter. A registry wins. One injected adapter is the step 9 path."""

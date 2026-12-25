@@ -185,6 +185,7 @@ def _interaction(**over):
     values = dict(
         id=uuid4(), account_id=uuid4(), person_id=uuid4(), conversation_id=uuid4(),
         text="a made up question", language="en", external_id="m-2", unreadable=False,
+        network="made-up", in_reply_to_external_id=None,
         visibility="public", occurred_at=datetime.now(timezone.utc))
     values.update(over)
     return SimpleNamespace(**values)
@@ -235,6 +236,7 @@ def _flows(drafting, conversations=None, store=None):
     flows._drafting = drafting
     flows._conversations = conversations or _Conversations()
     flows._store = store or _Store()
+    flows._adapters = flows._network = None
     return flows
 
 
