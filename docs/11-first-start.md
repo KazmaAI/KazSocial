@@ -1,0 +1,125 @@
+# First start: from an empty machine to the first approved reply
+
+[العربية](11-first-start.ar.md)
+
+This path uses Docker Compose, a Telegram bot for approvals and one Instagram account.
+Nothing in it has been run yet: no test or installation was made while it was written.
+
+## What you need
+
+- A machine with Docker Compose, and a domain name with a TLS proxy that forwards to port 8080.
+  Telegram and Meta deliver to your server, so it must be reachable over https.
+- A Telegram bot token from BotFather.
+- A Meta app with Instagram messaging, and the professional account it serves.
+- A model: an OpenAI-compatible, Anthropic or Google Gemini key, or a local server.
+
+X cannot be connected yet: the X client factory is not built, so X stays off.
+
+## 1. Secrets and configuration
+
+In `deploy/compose`:
+
+```sh
+cp .env.example .env
+mkdir -p secrets config && chmod 700 secrets
+for name in postgres_password kazsocial_owner_db_password kazsocial_app_db_password \
+    kazsocial_dispatcher_db_password; do
+  openssl rand -hex 32 > "secrets/$name"
+done
+openssl rand -out secrets/kazsocial_master_key 32   # exactly 32 bytes
+chmod 644 secrets/*
+cp config/kazsocial.example.toml config/kazsocial.toml
+```
+
+Edit `config/kazsocial.toml`: set `public_url` to your https address. No secret goes into this
+file.
+
+## 2. Build, migrate and start
+
+```sh
+docker build -t kazsocial:latest ../..
+docker compose up -d
+docker compose run --rm operator check
+```
+
+The database is migrated before anything serves. `check` says in English and Arabic what is
+still missing.
+
+## 3. The organisation and its owner
+
+```sh
+docker compose run --rm operator first-org --name "My company" --email you@example.org \
+  --kind company --profile profiles.company
+docker compose run --rm operator set-password
+```
+
+`first-org` prints a link once. It works for one hour. There is no web page for it yet, so paste
+the link into `set-password`, which asks for the password without showing it.
+
+## 4. A model
+
+```sh
+docker compose run --rm operator add-model --type openai_compatible --name main \
+  --model MODEL_NAME --url https://api.example.com/v1
+```
+
+It asks for the key without showing it. The model then drafts, classifies and checks content.
+For a local server add `--local yes`, and set `allow_private = true` under `[models]`.
+Without a moderation model every reply waits for a person. An outside model is used only where
+the organisation's settings let its text leave the machine.
+
+## 5. The approval bot
+
+```sh
+docker compose run --rm operator add-bot --name desk
+```
+
+It asks for the bot token and prints a one-time code. Send that code to the bot in a direct
+chat from your own Telegram. You are then linked as the person who approves.
+
+## 6. The Instagram account
+
+Store the app secret and a verify token of your choosing:
+
+```sh
+docker compose run --rm operator add-secret --name instagram-app-secret
+docker compose run --rm operator add-secret --name instagram-verify-token
+```
+
+Each prints a `secret://` reference. Put them in `config/kazsocial.toml`:
+
+```toml
+[instagram]
+app_id = "YOUR_APP_ID"
+app_secret_ref = "secret://..."
+verify_token_ref = "secret://..."
+```
+
+In the Meta app, allow the return address `https://your.domain/connected`. Then:
+
+```sh
+docker compose restart api worker
+docker compose run --rm operator add-account --network instagram
+```
+
+Open the printed address and sign in. Your browser lands on a page that does not exist: copy the
+whole address from the address bar and paste it at the prompt. The command then prints a
+callback address once. Register it in the Meta app with your verify token and subscribe to
+messages.
+
+Messenger is the same with `--network messenger`. WhatsApp is
+`add-account --network whatsapp --phone-id ID --messaging-id ID --handle NAME`, and asks for the
+access token, the app secret and the verify token.
+
+## 7. The first approved reply
+
+Send a direct message to the Instagram account from another account. A card with the drafted
+reply arrives in your Telegram chat. Press **Approve**: the reply is sent.
+
+If no card arrives, `docker compose logs api worker` says why. No secret is written there.
+
+## Without Docker
+
+`kazsocial-deployment` takes the same commands with `--config FILE`: `migrate`, `check`,
+`first-org`, `set-password`, `add-secret`, `add-model`, `add-bot`, `add-account`, `worker`,
+`api`, and `all` (web service and worker together). For Windows see `deploy/windows`.

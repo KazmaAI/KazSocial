@@ -59,3 +59,48 @@ Tests: `tests/test_telegram_desk.py`. `tests/test_empty_to_reply.py` expected
   product. A person deletes them in Telegram.
 - `ChannelService.connect` is still a stub, so nothing calls `connect` yet.
 - No call was made to Telegram.
+
+## The operator's brief (points 1 to 11)
+
+Not run: no test, no container, no database and no platform. `tests/test_operator.py`
+collects only. The gate functions that only read the source were called and found nothing;
+`stub_problems` and the database gates were not.
+
+### What was built
+
+- `notify.events`: an event whose notice fails five times is set aside, logged by id and type.
+  A late event with a lower number is found: the bookmark keeps a floor and the numbers seen,
+  and the floor passes a number only once it is an hour old.
+- `objects.local`: every method, one folder per organisation, names from a digest of the key.
+- The model policy is read from the organisation's options and residency region. With no profile,
+  or residency enforced and no region, only local models are asked.
+- `config/deployment.py`: `check`, `migrate`, `first-org`, `set-password`, `add-secret`,
+  `add-model`, `add-bot`, `add-account`, `worker`, `api`, `all`, and the console script
+  `kazsocial-deployment`. No secret is taken as an argument.
+- Composed: the web API, knowledge with PDF and Word, the content checks, the organisation's
+  voice and the audit with a daily chain check, X's parts, and X's app deliveries on the
+  `hooks/x/{key}` route (`Deps.app_events`, `Host.take_delivered`).
+- The challenge's headers reach `accept_challenge` through `kernel.webhooks.challenge_headers()`.
+- `add-account` turns the platform's module on, connects the account and opens its webhook
+  address. No profile turns a messaging platform on.
+- `requirements.lock` compiled with the `x`, `serve` and `documents` extras. `tzdata` is now a
+  dependency everywhere, so that the lock holds it.
+- Compose (an `operator` service and a configuration folder), the Windows files, the Dockerfile's
+  note, and `docs/11-first-start.md` with its Arabic twin.
+
+Tests changed because behaviour changed: `test_round6_deploy.py` no longer expects `api`, `worker`
+and `all` to refuse; `test_platform_catalogues.py` lists `objects.local`; the fake models answer
+the content checks, and `_Rules` answers the three new questions.
+
+### Still open
+
+- Point 10 (consent and people's requests) waits for memory-core to be joined. Nothing of it is
+  composed, so no consent question is sent and no request is read from a message.
+- X stays off: no `xdk_client` factory is in the tree.
+- No web page serves `/reset-password` or `/connected`; the operator pastes the link or address.
+- No malware scanner in the file means no upload. The link and bot checks are stubs, so they ask
+  a person.
+- The behaviour and audit services are composed on `Runtime`; the web API does not serve them.
+- `scheduler` and `dispatcher` are not wired; compose keeps them in the profile `not-wired`.
+- `deploy/helm` and `deploy/systemd` were not changed for the configuration file.
+- The image was not built, and the entry points need the package installed anew.
