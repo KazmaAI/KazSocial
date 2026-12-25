@@ -2,7 +2,7 @@
 
 Written by `scripts/route_gaps.py --write`. Each answers 501 in English and Arabic with its option id, and no screen offers a button for one.
 
-624 of 938 routes.
+624 of 939 routes.
 
 ## a2a
 

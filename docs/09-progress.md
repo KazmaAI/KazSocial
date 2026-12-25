@@ -24,13 +24,12 @@ order". This file says how far along that plan the code is.
   install or start, the main path (message, approval, one reply) does not work, or
   building cannot go on. Write everything else, high ones included, in
   [first-run-open.md](first-run-open.md) with its rank, cause and repair.
-- **Being built now,** each on its own branch, so do not start them again:
-  `web-connect` (WhatsApp, Instagram, Messenger and the first organisation set up in
-  the browser) and `escalation` (the next person is asked when an approval waits,
-  the asker hears of a refusal, approval policies have a history). `fix-sweep`
-  finishes the test that no failed read loses a message.
+- **Nothing new is built after this.** `web-connect` (Instagram, Messenger and
+  WhatsApp connected in the browser; the first organisation still needs the
+  `first-org` command, see `docs/progress-web-connect.md`), `escalation` (the next
+  person is asked, `docs/progress-escalation.md`) and `fix-sweep` are joined.
 - **Next, in order:**
-  1. Join those three into `round9` and run all tests.
+  1. Run all tests of the joined work.
   2. Repair the critical and high lines of `first-run-open.md`, look at the ones
      whose rank is not decided, and bring the out-of-date tests up to date.
   3. One audit of the whole. Read `modules/security/adapters/websocket.py` first.
@@ -1716,6 +1715,9 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **25 Dec 2026**, connecting accounts in the browser, the next person for a
+  waiting approval, and the failed-read sweep (24 of 24 pass) are joined. Next: a
+  second full run, then `docs/first-run-open.md`.
 - **25 Dec 2026**, the first full run of `round9`: 5,203 of 5,409 passed. What
   blocked was repaired: a new installation (`pg_trgm`), the first-reply script, the
   demo, X's usage call, and an escalation reason that outlived an erasure
