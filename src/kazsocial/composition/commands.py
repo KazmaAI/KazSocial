@@ -62,7 +62,7 @@ from kazsocial.modules.models.services.admin import ModelAdminService
 from kazsocial.modules.models.adapters.store import PostgresModelStore
 from kazsocial.modules.models.ports import ProviderKind
 from kazsocial.kernel import loader
-from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.context import Actor, ActorKind, Context, bind_log
 from kazsocial.kernel.i18n import Locale
 from kazsocial.kernel.options import Status
 from kazsocial.kernel.registry import registries_at_start
@@ -268,7 +268,9 @@ def _app_events(runtime: Runtime):
                     headers={"content-type": "application/json"}, challenge=True)
             items = await events.receive_delivery(app_id, dict(headers), body)
             ctx = Context(
-                tenant_id=tenant, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="x-webhook")
+                tenant_id=tenant, actor=Actor(ActorKind.SYSTEM, new_id()),
+                trace_id=f"x-webhook-{new_id()}")
+            bind_log(ctx)
             accounts = {
                 account.external_id: account for account in await runtime.store.accounts(
                     ctx, None, NetworkId("x.network"))

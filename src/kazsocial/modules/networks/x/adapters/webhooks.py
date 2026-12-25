@@ -418,7 +418,7 @@ class AccountActivityWebhooks(Adapter, XWebhookPort):
         tenant = await routes.resolve(RouteKind.NETWORK_WEBHOOK, app_route_key(app_id))
         if tenant is None:
             return None
-        ctx = Context(tenant_id=tenant, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="x.webhook")
+        ctx = Context(tenant_id=tenant, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id=f"x.webhook-{new_id()}")
 
         async def work(session):
             return await session.fetch_one(

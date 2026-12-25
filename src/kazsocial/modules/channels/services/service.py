@@ -351,7 +351,7 @@ class ChannelService:
             )
         ctx = Context(
             tenant_id=tenant_id, actor=Actor(ActorKind.SYSTEM, new_id()),
-            trace_id="channel-webhook",
+            trace_id=f"channel-webhook-{new_id()}",
         )
         bind_log(ctx)
         desk = await self.desks.for_connection(ctx, connection)
