@@ -171,6 +171,7 @@ def test_wired_options_are_few_and_real() -> None:
         "x.account.records.postgres",
         "x.api.quota.ledger_postgres",
         "x.api.rate_limit.local",
+        "x.api.records.postgres",
         "x.api.webhooks.account_activity",
         "x.auth.app_bearer",
         "x.auth.oauth2_pkce",

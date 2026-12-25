@@ -47,10 +47,10 @@ calling it raises `NotWired`.
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 24 | 20 | 4 |
-| networks.x | 605 | 15 | 590 |
+| networks.x | 605 | 16 | 589 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2762** | **376** | **2386** |
+| **all** | **2762** | **377** | **2385** |
 
 ## core
 
@@ -2624,7 +2624,14 @@ calling it raises `NotWired`.
 | `x.api.quota.ledger_postgres` | Post ledger: quota and duplicates (Postgres) | سجل المنشورات: الحصة والتكرار (Postgres) | wired | `py:kazsocial.modules.networks.x.adapters.quota_ledger:PostgresXQuotaLedger` |
 | `x.api.rate_limit.local` | Rate limiter from X's headers | محدِّد المعدل من ترويسات X | wired | `py:kazsocial.modules.networks.x.adapters.rate_limit:HeaderRateLimiter` |
 | `x.api.rate_limit.shared` | Rate limiter shared by every worker | محدِّد معدل مشترك بين كل العمليات | stub | `py:kazsocial.modules.networks.x.adapters.rate_limit:SharedRateLimiter` |
-| `x.api.records.postgres` | Store of X integration state | مخزن حالة التكامل مع X | stub | `py:kazsocial.modules.networks.x.adapters.records:PostgresXIntegrationRecords` |
+| `x.api.records.postgres` | Store of X integration state | مخزن حالة التكامل مع X | wired | `py:kazsocial.modules.networks.x.adapters.records:PostgresXIntegrationRecords` |
+| `x.api.records.postgres.compliance_job_records` | List compliance jobs | عرض مهام الامتثال | stub | `py:kazsocial.modules.networks.x.adapters.records:PostgresXIntegrationRecords.compliance_job_records` |
+| `x.api.records.postgres.delete_stream_rule_record` | Remove a stored stream rule | حذف قاعدة بث مخزنة | stub | `py:kazsocial.modules.networks.x.adapters.records:PostgresXIntegrationRecords.delete_stream_rule_record` |
+| `x.api.records.postgres.save_compliance_job` | Store a compliance job | تخزين مهمة امتثال | stub | `py:kazsocial.modules.networks.x.adapters.records:PostgresXIntegrationRecords.save_compliance_job` |
+| `x.api.records.postgres.save_stream_rule` | Store a stream rule | تخزين قاعدة بث | stub | `py:kazsocial.modules.networks.x.adapters.records:PostgresXIntegrationRecords.save_stream_rule` |
+| `x.api.records.postgres.save_usage_snapshot` | Store a usage snapshot | تخزين لقطة استهلاك | stub | `py:kazsocial.modules.networks.x.adapters.records:PostgresXIntegrationRecords.save_usage_snapshot` |
+| `x.api.records.postgres.stream_rule_records` | List stored stream rules | عرض قواعد البث المخزنة | stub | `py:kazsocial.modules.networks.x.adapters.records:PostgresXIntegrationRecords.stream_rule_records` |
+| `x.api.records.postgres.usage_snapshots` | List usage snapshots | عرض لقطات الاستهلاك | stub | `py:kazsocial.modules.networks.x.adapters.records:PostgresXIntegrationRecords.usage_snapshots` |
 | `x.api.reject_chat_group_admin_request` | Reject an Admin Request in a Chat Group Conversation | رفض طلب صلاحيات المسؤول في محادثة دردشة جماعية | stub | `xop:rejectChatGroupAdminRequest` |
 | `x.api.reject_chat_group_join_requests` | Reject Join Requests for a Chat Group Conversation | رفض طلبات الانضمام إلى محادثة دردشة جماعية | stub | `xop:rejectChatGroupJoinRequests` |
 | `x.api.remove_chat_group_admins` | Remove Admins from a Chat Group Conversation | إزالة مسؤولين من محادثة دردشة جماعية | stub | `xop:removeChatGroupAdmins` |
@@ -2709,19 +2716,12 @@ calling it raises `NotWired`.
 | `x.api.validate_webhooks` | Validate Webhook | التحقق من خطاف الويب | stub | `xop:validateWebhooks` |
 | `x.api.webhooks.account_activity` | Webhooks: Account Activity and X Activity | خطافات الويب: نشاط الحساب ونشاط X | wired | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks` |
 | `x.api.webhooks.account_activity.account_subscribed` | Check an account's subscription | فحص اشتراك حساب | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.account_subscribed` |
-| `x.api.webhooks.account_activity.activity_subscriptions` | List X Activity subscriptions | عرض اشتراكات نشاط X | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.activity_subscriptions` |
-| `x.api.webhooks.account_activity.create_activity_subscription` | Create an X Activity subscription | إنشاء اشتراك في نشاط X | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.create_activity_subscription` |
-| `x.api.webhooks.account_activity.delete_activity_subscriptions` | Delete X Activity subscriptions | حذف اشتراكات نشاط X | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.delete_activity_subscriptions` |
-| `x.api.webhooks.account_activity.delete_webhook` | Delete a webhook | حذف خطاف ويب | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.delete_webhook` |
-| `x.api.webhooks.account_activity.register_webhook` | Register a webhook URL | تسجيل عنوان خطاف ويب | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.register_webhook` |
 | `x.api.webhooks.account_activity.replay_webhook` | Ask X to replay missed events | طلب إعادة إرسال الأحداث الفائتة من X | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.replay_webhook` |
-| `x.api.webhooks.account_activity.revalidate_webhook` | Ask X to check a webhook again | طلب إعادة فحص خطاف ويب من X | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.revalidate_webhook` |
 | `x.api.webhooks.account_activity.subscribe_account` | Subscribe an account to Account Activity | اشتراك حساب في نشاط الحساب | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.subscribe_account` |
 | `x.api.webhooks.account_activity.subscribed_accounts` | List a webhook's subscribed accounts | عرض الحسابات المشتركة في خطاف ويب | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.subscribed_accounts` |
 | `x.api.webhooks.account_activity.subscription_count` | Count the app's subscriptions | عدّ اشتراكات التطبيق | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.subscription_count` |
 | `x.api.webhooks.account_activity.unsubscribe_account` | Remove an account's subscription | إلغاء اشتراك حساب | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.unsubscribe_account` |
 | `x.api.webhooks.account_activity.update_activity_subscription` | Change an X Activity subscription | تعديل اشتراك في نشاط X | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.update_activity_subscription` |
-| `x.api.webhooks.account_activity.webhooks` | List the app's webhooks | عرض خطافات ويب التطبيق | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.webhooks` |
 | `x.api.webhooks.crc` | Answer X's CRC challenge | الرد على تحدي CRC من X | wired | `py:kazsocial.modules.networks.x.ports:XWebhookPort.answer_crc` |
 | `x.api.webhooks.replay` | Replay missed webhook events | إعادة إرسال أحداث خطاف الويب الفائتة | stub | `py:kazsocial.modules.networks.x.ports:XWebhookPort.replay_webhook` |
 | `x.api.webhooks.routing` | Route webhook events to their organisation | توجيه أحداث خطاف الويب إلى جهتها | stub | `py:kazsocial.modules.networks.x.ports:XAccountRecordsPort.route_x_user` |

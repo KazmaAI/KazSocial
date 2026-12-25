@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from datetime import datetime, timezone
 
 from kazsocial.kernel.context import Actor, ActorKind, Context
@@ -22,6 +24,8 @@ from kazsocial.modules.networks.x.ports import (
     XThreadItemRecord, XThreadRecord, XTokenRecord, XTrendsSnapshotRecord, XUsageSnapshotRecord,
     XUserMetricsRecord, XUserRef, XWebhookSubscriptionRecord, XWoeid,
     XApiPlan, XAppKind, XLabelState, XRestriction, XSecretRef, XSignInKind, XTokenId,
+    XActivityEventKind, XActivitySubscriptionRef, XIntakeMode, XWebhookEvent, XWebhookRef,
+    XWebhookSubscriptionId,
 )
 from kazsocial.modules.security.ports import SecretRef, SecretRefId, parse_secret_uri
 from kazsocial.modules.storage.ports import RouteKind
@@ -392,7 +396,7 @@ class PostgresXAccountRecords(Adapter, XAccountRecordsPort):
                  account.managing_handle, account.protected, account.connected_by,
                  account.disconnected_at),
             )
-            if account.disconnected_at is None:
+            if account.disconnected_at is None and shared.status is not AccountStatus.DISCONNECTED:
                 await self._part("routes").add(
                     ctx, RouteKind.NETWORK_USER_ID, _user_key(shared.external_id))
 
@@ -480,6 +484,12 @@ class PostgresXAccountRecords(Adapter, XAccountRecordsPort):
         async def work(session):
             rows = await session.fetch_all(
                 "select secret_ref_id from x_tokens where tenant_id = %s and x_account_id = %s",
+                (ctx.tenant_id, account_id),
+            )
+            # Events name the account and hold it (on delete restrict).
+            await session.execute(
+                "delete from x_account_activity_events where tenant_id = %s "
+                "and x_account_id = %s",
                 (ctx.tenant_id, account_id),
             )
             # The token rows go with it (on delete cascade).
@@ -750,10 +760,16 @@ class PostgresXContentRecords(Adapter, XContentRecordsPort):
 
 
 class PostgresXIntegrationRecords(Adapter, XIntegrationRecordsPort):
-    """X integration state in Postgres. Stub: every method raises NotWired.
+    """X integration state in Postgres.
 
-    Tables ``x_stream_rules``, ``x_webhook_subscriptions``,
-    ``x_account_activity_events``, ``x_usage_snapshots`` and ``x_compliance_jobs``.
+    Working: webhook subscriptions (``x_webhook_subscriptions``) and received
+    events (``x_account_activity_events``). Stream rules, usage snapshots and
+    compliance jobs are stubs with their own options.
+
+    A stored event holds ids only, never anybody's words: what was said lives in
+    the conversations, where consent, deletion and erasure reach it.
+
+    Config: ``database``.
     """
 
     option_id = "x.api.records.postgres"
@@ -772,23 +788,106 @@ class PostgresXIntegrationRecords(Adapter, XIntegrationRecordsPort):
     async def save_webhook_subscription(
         self, ctx: Context, subscription: XWebhookSubscriptionRecord,
     ) -> None:
-        self._not_wired()
+        """A row that is not active is kept as removed."""
+        row = subscription
+        status = "removed" if not row.active else ("pending" if row.last_crc_at is None else "valid")
+        now = _utcnow()
+
+        async def work(session):
+            await session.execute(
+                "insert into x_webhook_subscriptions (id, tenant_id, x_app_id, x_account_id, "
+                "webhook_id, url, status, last_crc_at, subscribed_at, removed_at, mode, "
+                "activity_subscription_id) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "on conflict (id) do update set x_account_id = excluded.x_account_id, "
+                "url = excluded.url, status = excluded.status, "
+                "last_crc_at = excluded.last_crc_at, removed_at = excluded.removed_at, "
+                "mode = excluded.mode",
+                (row.id, ctx.tenant_id, row.app_id, row.account_id, str(row.webhook), row.url,
+                 status, row.last_crc_at, None if row.activity_subscription is None else now,
+                 None if row.active else now, str(row.mode),
+                 None if row.activity_subscription is None else str(row.activity_subscription)),
+            )
+
+        await self._tx(ctx, work)
 
     async def webhook_subscriptions(
         self, ctx: Context, app_id: XAppId | None = None,
     ) -> tuple[XWebhookSubscriptionRecord, ...]:
-        self._not_wired()
+        """Removed rows are returned too, with ``active`` false."""
+        only, params = "", (ctx.tenant_id,)
+        if app_id is not None:
+            only, params = " and x_app_id = %s", (ctx.tenant_id, app_id)
+
+        async def work(session):
+            return await session.fetch_all(
+                "select id, x_app_id, x_account_id, webhook_id, url, status, last_crc_at, mode, "
+                "activity_subscription_id from x_webhook_subscriptions where tenant_id = %s"
+                f"{only} order by created_at, id",
+                params,
+            )
+
+        return tuple(
+            XWebhookSubscriptionRecord(
+                id=XWebhookSubscriptionId(row["id"]), app_id=XAppId(row["x_app_id"]),
+                webhook=XWebhookRef(row["webhook_id"] or ""), url=row["url"],
+                mode=XIntakeMode(row["mode"]), account_id=row["x_account_id"],
+                activity_subscription=None if row["activity_subscription_id"] is None
+                else XActivitySubscriptionRef(row["activity_subscription_id"]),
+                active=row["status"] in ("pending", "valid"), last_crc_at=row["last_crc_at"],
+            )
+            for row in await self._tx(ctx, work)
+        )
 
     async def save_activity_event(self, ctx: Context, event: XActivityEventRecord) -> bool:
-        self._not_wired()
+        """False when this event of this account is stored already."""
+        kept = _event_ids(event.event)
+
+        async def work(session):
+            return await session.fetch_one(
+                "insert into x_account_activity_events (id, tenant_id, x_account_id, "
+                "event_type, dedupe_key, payload, received_at) "
+                "values (%s, %s, %s, %s, %s, %s, %s) "
+                "on conflict (tenant_id, dedupe_key) do nothing returning id",
+                (event.id, ctx.tenant_id, event.account_id, str(event.event.kind),
+                 _dedupe_key(event), json.dumps(kept), event.event.received_at),
+            )
+
+        return await self._tx(ctx, work) is not None
 
     async def unprocessed_activity_events(
         self, ctx: Context, *, limit: int = 100,
     ) -> tuple[XActivityEventRecord, ...]:
-        self._not_wired()
+        async def work(session):
+            return await session.fetch_all(
+                "select id, x_account_id, event_type, payload, received_at "
+                "from x_account_activity_events where tenant_id = %s and status = 'received' "
+                "order by received_at, id limit %s",
+                (ctx.tenant_id, limit),
+            )
+
+        out = []
+        for row in await self._tx(ctx, work):
+            kept = row["payload"]
+            if isinstance(kept, str):
+                kept = json.loads(kept)
+            user = kept.get("for_user")
+            out.append(XActivityEventRecord(
+                XActivityEventId(row["id"]), XAccountId(row["x_account_id"]),
+                XWebhookEvent(
+                    XActivityEventKind(row["event_type"]), XUserRef(user) if user else None,
+                    row["received_at"], event_id=kept.get("event_id", ""), payload=kept),
+            ))
+        return tuple(out)
 
     async def mark_activity_event_processed(self, ctx: Context, event_id: XActivityEventId) -> None:
-        self._not_wired()
+        async def work(session):
+            await session.execute(
+                "update x_account_activity_events set status = 'processed', processed_at = now() "
+                "where tenant_id = %s and id = %s and status = 'received'",
+                (ctx.tenant_id, event_id),
+            )
+
+        await self._tx(ctx, work)
 
     async def save_usage_snapshot(self, ctx: Context, snapshot: XUsageSnapshotRecord) -> None:
         self._not_wired()
@@ -805,3 +904,37 @@ class PostgresXIntegrationRecords(Adapter, XIntegrationRecordsPort):
         self, ctx: Context, page: PageRequest, *, unapplied_only: bool = False,
     ) -> PageOf[XComplianceJobRecord]:
         self._not_wired()
+
+    # -- helpers -----------------------------------------------------------
+
+    async def _tx(self, ctx: Context, work):
+        database = self.config.get("database")
+        if database is None:
+            raise ConfigError("The X records have no 'database'. سجلات X ينقصها 'database'.")
+        return await database.transaction(ctx, work)
+
+
+def _event_ids(event: XWebhookEvent) -> dict[str, str]:
+    """The ids of an event's payload (X Activity's ``data``), and no words."""
+    data = event.payload
+    inner = data.get("payload")
+    inner = inner if isinstance(inner, dict) else {}
+    messages = inner.get("direct_message_events")
+    first = messages[0] if isinstance(messages, list) and messages else None
+    source = first if isinstance(first, dict) else inner
+    found = {
+        "for_user": str(event.for_user or ""), "event_id": event.event_id,
+        "event_type": str(data.get("event_type") or ""), "id": str(source.get("id") or ""),
+        "author_id": str(source.get("author_id") or ""),
+    }
+    return {name: value for name, value in found.items() if value}
+
+
+def _dedupe_key(record: XActivityEventRecord) -> str:
+    """One per account, kind and thing: X's event ids may differ between two sends
+    of one post. Without an id of the thing, X's event id; without that, the content.
+    """
+    kept = _event_ids(record.event)
+    named = kept.get("id") or kept.get("event_id") or hashlib.sha256(
+        json.dumps(record.event.payload, sort_keys=True, default=str).encode()).hexdigest()
+    return f"{record.account_id}:{record.event.kind}:{named}"
