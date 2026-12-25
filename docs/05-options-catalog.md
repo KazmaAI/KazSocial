@@ -49,7 +49,8 @@ calling it raises `NotWired`.
 | networks.whatsapp | 24 | 20 | 4 |
 | networks.x | 602 | 13 | 589 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2752** | **291** | **2461** |
+| runtime | 1 | 0 | 1 |
+| **all** | **2753** | **291** | **2462** |
 
 ## core
 
@@ -2992,3 +2993,9 @@ calling it raises `NotWired`.
 | `profiles.table.public_actions` | Table: public actions | جدول: الأفعال العلنية | stub | `table:public_actions` |
 | `profiles.table.setting_bounds` | Table: setting floors | جدول: حدود الإعدادات | stub | `table:setting_bounds` |
 | `profiles.validate` | Check a profile | التحقق من ملف تعريف | wired | `py:kazsocial.modules.profiles.services.profiles:problems` |
+
+## runtime
+
+| Id | English | العربية | Status | Anchor |
+|---|---|---|---|---|
+| `runtime.table.runtime_jobs` | Table: periodic jobs | جدول: المهام الدورية | stub | `table:runtime_jobs` |

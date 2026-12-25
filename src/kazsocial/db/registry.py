@@ -91,6 +91,7 @@ TABLES: dict[str, TableInfo] = {
     "idempotency_keys": _t("effects", D.EFFECTS),
     "jobs": _t("jobs", D.JOBS),
     "job_attempts": _t("jobs", D.JOBS),
+    "runtime_jobs": _t("jobs", D.JOBS),
     "dead_letters": _t("jobs", D.JOBS),
     "leases": _t("jobs", D.JOBS),
     "domain_events": _t("events", D.EVENTS),
