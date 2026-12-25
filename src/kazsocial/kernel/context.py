@@ -8,6 +8,7 @@ lesson 1).
 
 from __future__ import annotations
 
+import contextvars
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from uuid import UUID
@@ -64,3 +65,21 @@ class Context:
         """Refuse unless the actor holds *permission*."""
         if permission not in self.permissions:
             raise NotPermitted(permission)
+
+
+#: What a log line says of the work being done now. Each task has its own copy.
+_LOG_FIELDS: contextvars.ContextVar[dict[str, str]] = contextvars.ContextVar("kazsocial_log", default={})
+
+
+def bind_log(ctx: Context) -> dict[str, str]:
+    """Call where work starts: its organisation, workspace and trace go on every line."""
+    fields = {"tenant_id": str(ctx.tenant_id), "trace_id": ctx.trace_id}
+    if ctx.workspace_id is not None:
+        fields["workspace_id"] = str(ctx.workspace_id)
+    _LOG_FIELDS.set(fields)
+    return fields
+
+
+def log_fields() -> dict[str, str]:
+    """What the current work bound, the trace as it came: a writer masks it."""
+    return dict(_LOG_FIELDS.get())
