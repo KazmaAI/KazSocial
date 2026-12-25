@@ -82,7 +82,8 @@ keys page and the Google Cloud Service Specific Terms, section 44.
 - `ThreadService.allow_turns` (`conversations.thread.allow_turns`,
   `mention.manage`, audited) lets one conversation go on: the count starts
   again from now for it. A message already held stays with the person.
-  Migration `conversations/0062_turns`. The web still needs a route for it.
+  Migration `conversations/0062_turns`. The
+  conversation page has its button (`POST /v1/dm-conversations/{id}/go-on`).
 - A bot-count read that fails now keeps the message for later. A detector that
   fails still asks a person.
 - A profile that switches the Web Risk option off is respected.
