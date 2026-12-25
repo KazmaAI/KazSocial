@@ -94,11 +94,19 @@ class _Adapter:
         self.calls.append(("commands", tuple(item.name for item in commands)))
 
 
-def _service(store, adapter, vault=None, effects=None):
+async def _allow(ctx, member_id, permission, workspace_id):
+    return permission == "channel.manage"
+
+
+async def _deny(ctx, member_id, permission, workspace_id):
+    return False
+
+
+def _service(store, adapter, vault=None, effects=None, may=_allow):
     return ChannelService(
         store, None, None, {"channel.telegram": adapter},
         webhook_url="https://hooks.invalid/{key}", secrets=vault or _Vault(),
-        effects=effects or _Effects(),
+        effects=effects or _Effects(), may=may,
     )
 
 
@@ -154,3 +162,16 @@ def test_in_a_group_only_a_mention_counts_when_gated() -> None:
     assert run(service.mention_gate(CTX, _connection(mention_gated=False), group)) is True
     direct = SimpleNamespace(chat_type=ChatType.DIRECT, mentions_bot=False)
     assert run(service.mention_gate(CTX, _connection(), direct)) is True
+
+
+@pytest.mark.parametrize("may", [_deny, None])
+def test_without_the_right_nothing_is_connected_or_disconnected(may) -> None:
+    store, adapter = _Store(_connection()), _Adapter()
+    service = _service(store, adapter, may=may)
+    for call in (
+        service.connect(CTX, _connection()), service.disconnect(CTX, store.stored.id),
+        service.check_health(CTX, store.stored.id),
+    ):
+        with pytest.raises(PolicyRefused):
+            run(call)
+    assert store.saved == [] and adapter.calls == []
