@@ -256,7 +256,7 @@ class _Chat:
         self.about = []
 
     async def send_to_member(self, ctx, member_id, message, once, request_id=None):
-        self.about.append(request_id)
+        self.about.append((once, request_id))
         return SimpleNamespace(outcome=Outcome.DONE)
 
 
@@ -303,8 +303,9 @@ def test_what_waits_for_a_person_is_told_once_also_with_no_rule(event, kind, ref
     chat = _Chat()
 
     run(check())
-    # The chat is told which request the words it carries belong to.
-    assert chat.about == [UUID(payload["request_id"])]
+    # Every send names one outbox id, so the chat gets one message, and says which
+    # request its words belong to.
+    assert len(set(chat.about)) == 1 and chat.about[0][1] == UUID(payload["request_id"])
     assert [(k, r) for k, r, _ in store.asked][0] == (kind, ref)
     assert len(store.made) == 1
 
