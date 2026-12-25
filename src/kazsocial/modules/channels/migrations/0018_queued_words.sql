@@ -158,6 +158,6 @@ $$;
 
 create trigger channel_outbox_settle
     before update of status on channel_outbox
-    for each row when (OLD.status = 'sending' and NEW.status <> 'sending'
+    for each row when (OLD.status in ('sending', 'unknown') and NEW.status <> OLD.status
                        and NEW.approval_request_id is not null)
     execute function kazsocial_settle_send();
