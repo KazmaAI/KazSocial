@@ -6,7 +6,7 @@ Moved from ``kazsocial/options/areas/intelligence.py`` (areas memory); the ids k
 from __future__ import annotations
 
 from kazsocial.kernel.i18n import Bilingual as B
-from kazsocial.kernel.options import Option
+from kazsocial.kernel.options import Option, Status
 
 _M = "memory"
 
@@ -16,6 +16,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Audience memory in Postgres', 'ذاكرة الجمهور في Postgres'),
         'py:kazsocial.modules.memory.adapters.postgres:PostgresMemoryStore',
+        status=Status.WIRED,
         notes=('audience_notes, memory_episodes, memory_facts, '
                'memory_fact_history, memory_entities, memory_entity_links, memory_vectors (pgvector), '
                "memory_summaries and forget_ledger, through the platform's DatabasePort; full-text on "
@@ -41,6 +42,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Sensitive-trait word lists', 'قوائم كلمات السمات الحساسة'),
         'py:kazsocial.modules.memory.adapters.sensitive:LexiconSensitiveGuard',
+        status=Status.WIRED,
         notes='Word lists in English and Arabic (Gulf included) per trait, compared on folded text.',
     ),
     Option(
@@ -48,6 +50,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Sensitive traits by a model', 'كشف السمات الحساسة بنموذج'),
         'py:kazsocial.modules.memory.adapters.sensitive:ModelSensitiveGuard',
+        status=Status.WIRED,
         notes="The tenant's classification route (a ChatModelPort given by wiring), with structured output.",
     ),
     Option(
@@ -63,6 +66,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Person card', 'بطاقة الشخص'),
         'py:kazsocial.modules.memory.services.audience:AudienceService.card',
+        status=Status.WIRED,
     ),
     Option(
         'memory.audience.list',
@@ -81,12 +85,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Staff notes', 'ملاحظات الموظفين'),
         'py:kazsocial.modules.memory.services.audience:AudienceService.add_note',
+        status=Status.WIRED,
     ),
     Option(
         'memory.entities.resolve',
         _M,
         B('Entity resolution', 'تحديد الكيانات'),
         'py:kazsocial.modules.memory.services.entities:EntityService.resolve',
+        status=Status.WIRED,
         notes="Design from Kazma's memory/entity_resolution.py.",
     ),
     Option(
@@ -94,12 +100,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Entity links', 'روابط الكيانات'),
         'py:kazsocial.modules.memory.services.entities:EntityService.link',
+        status=Status.WIRED,
     ),
     Option(
         'memory.entities.graph',
         _M,
         B('Entity graph', 'مخطط الكيانات'),
         'py:kazsocial.modules.memory.services.entities:EntityService.graph',
+        status=Status.WIRED,
     ),
     Option(
         'memory.entities.merge_review',
@@ -112,6 +120,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Per-person export', 'تصدير بيانات الشخص'),
         'py:kazsocial.modules.memory.services.export:MemoryExportService.export_person',
+        status=Status.WIRED,
     ),
     Option(
         'memory.export.file',
@@ -124,18 +133,21 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('What we keep about a person', 'ما نحتفظ به عن الشخص'),
         'py:kazsocial.modules.memory.services.export:MemoryExportService.access_report',
+        status=Status.WIRED,
     ),
     Option(
         'memory.extract.filler',
         _M,
         B('Filler detection', 'كشف الكلام العابر'),
         'py:kazsocial.modules.memory.services.extract:FactExtractor.is_filler',
+        status=Status.WIRED,
     ),
     Option(
         'memory.extract.deep',
         _M,
         B('Deep fact extraction', 'الاستخراج العميق للحقائق'),
         'py:kazsocial.modules.memory.services.extract:FactExtractor.deep_pass',
+        status=Status.WIRED,
         notes="Design from Kazma's memory/belief_extractor.py.",
     ),
     Option(
@@ -143,12 +155,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Quick fact extraction', 'الاستخراج السريع للحقائق'),
         'py:kazsocial.modules.memory.services.extract:FactExtractor.quick_pass',
+        status=Status.WIRED,
     ),
     Option(
         'memory.attribution.own_words',
         _M,
         B("The person's own words", 'كلام الشخص نفسه'),
         'py:kazsocial.modules.memory.services.extract:FactExtractor.own_words',
+        status=Status.WIRED,
         notes="Design from Kazma's memory/own_words.py.",
     ),
     Option(
@@ -156,6 +170,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Speaker attribution', 'نسبة القول إلى قائله'),
         'py:kazsocial.modules.memory.services.extract:FactExtractor.speaker_of',
+        status=Status.WIRED,
         notes="Design from Kazma's memory/speakers.py.",
     ),
     Option(
@@ -163,6 +178,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Provenance of outside text', 'مصدر النصوص الخارجية'),
         'py:kazsocial.modules.memory.services.extract:FactExtractor.provenance_of',
+        status=Status.WIRED,
         notes="Design from Kazma's memory/outside_source.py.",
     ),
     Option(
@@ -170,12 +186,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Forget ledger keys', 'مفاتيح سجل النسيان'),
         'py:kazsocial.modules.memory.services.forget:ForgetService.keys_for',
+        status=Status.WIRED,
     ),
     Option(
         'memory.forget.ledger',
         _M,
         B('Forget ledger every writer checks', 'سجل النسيان الذي يراجعه كل كاتب'),
         'py:kazsocial.modules.memory.services.forget:ForgetService.ledger_refuses',
+        status=Status.WIRED,
         notes="Design from Kazma's memory/forget_journal.py.",
     ),
     Option(
@@ -183,6 +201,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Forget preview by form', 'معاينة النسيان حسب الصيغة'),
         'py:kazsocial.modules.memory.services.forget:ForgetService.preview_text',
+        status=Status.WIRED,
         notes="Design from Kazma's memory/mention_match.py.",
     ),
     Option(
@@ -190,6 +209,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Forget a person', 'نسيان شخص'),
         'py:kazsocial.modules.memory.services.forget:ForgetService.forget_person',
+        status=Status.WIRED,
         requires=('memory.forget.ledger',),
     ),
     Option(
@@ -197,6 +217,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Forget a fact', 'نسيان حقيقة'),
         'py:kazsocial.modules.memory.services.forget:ForgetService.forget_fact',
+        status=Status.WIRED,
         requires=('memory.forget.ledger',),
     ),
     Option(
@@ -204,6 +225,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Forget by text', 'النسيان حسب النص'),
         'py:kazsocial.modules.memory.services.forget:ForgetService.forget_text',
+        status=Status.WIRED,
         requires=('memory.forget.ledger', 'memory.forget.preview'),
         notes='Exact form only by default: the Arabic prefix trap.',
     ),
@@ -212,6 +234,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Forget an interaction', 'نسيان تفاعل'),
         'py:kazsocial.modules.memory.services.forget:ForgetService.forget_episode',
+        status=Status.WIRED,
         requires=('memory.forget.ledger',),
     ),
     Option(
@@ -219,6 +242,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Forget a staff note', 'نسيان ملاحظة موظف'),
         'py:kazsocial.modules.memory.services.forget:ForgetService.forget_note',
+        status=Status.WIRED,
         requires=('memory.forget.ledger',),
     ),
     Option(
@@ -226,6 +250,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Network deletion sync', 'مزامنة الحذف من الشبكة'),
         'py:kazsocial.modules.memory.services.forget:ForgetService.apply_network_deletions',
+        status=Status.WIRED,
         requires=('memory.forget.ledger',),
     ),
     Option(
@@ -233,24 +258,28 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Forget convergence', 'استكمال النسيان'),
         'py:kazsocial.modules.memory.services.forget:ForgetService.converge',
+        status=Status.WIRED,
     ),
     Option(
         'memory.quality',
         _M,
         B('Memory quality checks', 'فحوص جودة الذاكرة'),
         'py:kazsocial.modules.memory.services.quality:MemoryQualityService.run_checks',
+        status=Status.WIRED,
     ),
     Option(
         'memory.quality.repair',
         _M,
         B('Memory repair', 'إصلاح الذاكرة'),
         'py:kazsocial.modules.memory.services.quality:MemoryQualityService.repair',
+        status=Status.WIRED,
     ),
     Option(
         'memory.recall',
         _M,
         B('Memory recall', 'استرجاع الذاكرة'),
         'py:kazsocial.modules.memory.services.recall:RecallService.recall',
+        status=Status.WIRED,
         requires=(
             'memory.recall.query_terms',
             'memory.recall.time_words',
@@ -265,6 +294,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Question words', 'كلمات السؤال'),
         'py:kazsocial.modules.memory.services.recall:RecallService.content_terms',
+        status=Status.WIRED,
         notes="Design from Kazma's memory/query_terms.py.",
     ),
     Option(
@@ -272,6 +302,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Dates and time words', 'التواريخ وكلمات الزمن'),
         'py:kazsocial.modules.memory.services.recall:RecallService.read_time',
+        status=Status.WIRED,
         notes="Design from Kazma's memory/time_words.py.",
     ),
     Option(
@@ -279,84 +310,98 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Recall by words', 'الاسترجاع بالكلمات'),
         'py:kazsocial.modules.memory.services.recall:RecallService.word_hits',
+        status=Status.WIRED,
     ),
     Option(
         'memory.recall.vector',
         _M,
         B('Recall by meaning', 'الاسترجاع بالمعنى'),
         'py:kazsocial.modules.memory.services.recall:RecallService.meaning_hits',
+        status=Status.WIRED,
     ),
     Option(
         'memory.recall.graph',
         _M,
         B('Recall through links', 'الاسترجاع عبر الروابط'),
         'py:kazsocial.modules.memory.services.recall:RecallService.graph_hits',
+        status=Status.WIRED,
     ),
     Option(
         'memory.recall.rerank',
         _M,
         B('Recall reranking', 'إعادة ترتيب نتائج الاسترجاع'),
         'py:kazsocial.modules.memory.services.recall:RecallService.rerank',
+        status=Status.WIRED,
     ),
     Option(
         'memory.recall.as_of',
         _M,
         B('Facts at a point in time', 'الحقائق في وقت محدد'),
         'py:kazsocial.modules.memory.services.recall:RecallService.facts_as_of',
+        status=Status.WIRED,
     ),
     Option(
         'memory.recall.fenced_block',
         _M,
         B('Memory read back as data', 'الذاكرة المسترجعة بوصفها بيانات'),
         'py:kazsocial.modules.memory.services.recall:RecallService.as_fenced',
+        status=Status.WIRED,
     ),
     Option(
         'memory.retention',
         _M,
         B('Retention per data class', 'الاحتفاظ حسب فئة البيانات'),
         'py:kazsocial.modules.memory.services.retention:MemoryRetentionService.apply_retention',
+        status=Status.WIRED,
     ),
     Option(
         'memory.retention.legal_hold',
         _M,
         B('Legal hold and retention', 'الحجز القانوني والاحتفاظ'),
         'py:kazsocial.modules.memory.services.retention:MemoryRetentionService.held',
+        status=Status.WIRED,
     ),
     Option(
         'memory.sensitive_guard',
         _M,
         B('Sensitive-trait guard', 'حماية السمات الحساسة'),
         'py:kazsocial.modules.memory.services.sensitive:SensitiveTraitGuard.screen',
+        status=Status.WIRED,
     ),
     Option(
         'memory.sensitive_guard.facts',
         _M,
         B('No sensitive facts', 'لا حقائق حساسة'),
         'py:kazsocial.modules.memory.services.sensitive:SensitiveTraitGuard.allows_fact',
+        status=Status.WIRED,
     ),
     Option(
         'memory.sensitive_guard.redact',
         _M,
         B('Sensitive spans removed', 'حذف المقاطع الحساسة'),
         'py:kazsocial.modules.memory.services.sensitive:SensitiveTraitGuard.without_sensitive',
+        status=Status.WIRED,
     ),
     Option(
         'memory.summaries',
         _M,
         B('Per-person summaries', 'ملخص لكل شخص'),
         'py:kazsocial.modules.memory.services.summaries:SummaryService.summarise',
+        status=Status.WIRED,
     ),
     Option(
         'memory.summaries.refresh',
         _M,
         B('Summary refresh', 'تحديث الملخصات'),
         'py:kazsocial.modules.memory.services.summaries:SummaryService.refresh_stale',
+        status=Status.WIRED,
     ),
     Option(
         'memory.write.episode',
         _M,
         B('Interaction memory', 'ذاكرة التفاعلات'),
         'py:kazsocial.modules.memory.services.writer:MemoryWriter.record_episode',
+        status=Status.WIRED,
         requires=('memory.forget.ledger', 'memory.sensitive_guard'),
     ),
     Option(
@@ -364,6 +409,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Our own posts as our statements', 'منشوراتنا بوصفها تصريحاتنا'),
         'py:kazsocial.modules.memory.services.writer:MemoryWriter.record_org_post',
+        status=Status.WIRED,
         requires=('memory.forget.ledger',),
     ),
     Option(
@@ -371,6 +417,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Facts with provenance and speaker', 'حقائق مع مصدرها وقائلها'),
         'py:kazsocial.modules.memory.services.writer:MemoryWriter.file_fact',
+        status=Status.WIRED,
         requires=(
             'memory.forget.ledger',
             'memory.sensitive_guard.facts',
@@ -383,6 +430,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Facts changing over time', 'تغيّر الحقائق مع الوقت'),
         'py:kazsocial.modules.memory.services.writer:MemoryWriter.apply_change',
+        status=Status.WIRED,
         notes="Design from Kazma's memory/changes.py.",
     ),
     Option(
@@ -390,12 +438,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Facts that stopped being true', 'حقائق لم تعد صحيحة'),
         'py:kazsocial.modules.memory.services.writer:MemoryWriter.end_fact',
+        status=Status.WIRED,
     ),
     Option(
         'memory.index',
         _M,
         B('Memory index', 'فهرس الذاكرة'),
         'py:kazsocial.modules.memory.services.writer:MemoryWriter.index',
+        status=Status.WIRED,
     ),
     Option(
         'memory.sensitive.health',

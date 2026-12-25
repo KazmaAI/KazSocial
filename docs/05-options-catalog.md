@@ -16,7 +16,7 @@ calling it raises `NotWired`.
 | identity | 146 | 1 | 145 |
 | agent | 74 | 4 | 70 |
 | behaviour | 49 | 0 | 49 |
-| memory | 102 | 0 | 102 |
+| memory | 102 | 50 | 52 |
 | knowledge | 96 | 0 | 96 |
 | models | 93 | 1 | 92 |
 | tools | 43 | 0 | 43 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 24 | 20 | 4 |
 | networks.x | 588 | 5 | 583 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2720** | **163** | **2557** |
+| **all** | **2720** | **213** | **2507** |
 
 ## core
 
@@ -507,15 +507,15 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `memory.attribution.own_words` | The person's own words | كلام الشخص نفسه | stub | `py:kazsocial.modules.memory.services.extract:FactExtractor.own_words` |
-| `memory.attribution.provenance` | Provenance of outside text | مصدر النصوص الخارجية | stub | `py:kazsocial.modules.memory.services.extract:FactExtractor.provenance_of` |
-| `memory.attribution.speaker` | Speaker attribution | نسبة القول إلى قائله | stub | `py:kazsocial.modules.memory.services.extract:FactExtractor.speaker_of` |
-| `memory.audience.card` | Person card | بطاقة الشخص | stub | `py:kazsocial.modules.memory.services.audience:AudienceService.card` |
+| `memory.attribution.own_words` | The person's own words | كلام الشخص نفسه | wired | `py:kazsocial.modules.memory.services.extract:FactExtractor.own_words` |
+| `memory.attribution.provenance` | Provenance of outside text | مصدر النصوص الخارجية | wired | `py:kazsocial.modules.memory.services.extract:FactExtractor.provenance_of` |
+| `memory.attribution.speaker` | Speaker attribution | نسبة القول إلى قائله | wired | `py:kazsocial.modules.memory.services.extract:FactExtractor.speaker_of` |
+| `memory.audience.card` | Person card | بطاقة الشخص | wired | `py:kazsocial.modules.memory.services.audience:AudienceService.card` |
 | `memory.audience.handles` | Handle history | سجل أسماء المستخدم | stub | `py:kazsocial.modules.memory.services.audience:AudienceService.handles` |
 | `memory.audience.list` | Audience list | قائمة الجمهور | stub | `py:kazsocial.modules.memory.services.audience:AudienceService.people` |
 | `memory.audience.see` | Audience memory keyed by network user id | ذاكرة الجمهور حسب معرّف المستخدم على المنصة | stub | `py:kazsocial.modules.memory.services.audience:AudienceService.see_person` |
-| `memory.changes` | Facts changing over time | تغيّر الحقائق مع الوقت | stub | `py:kazsocial.modules.memory.services.writer:MemoryWriter.apply_change` |
-| `memory.changes.end` | Facts that stopped being true | حقائق لم تعد صحيحة | stub | `py:kazsocial.modules.memory.services.writer:MemoryWriter.end_fact` |
+| `memory.changes` | Facts changing over time | تغيّر الحقائق مع الوقت | wired | `py:kazsocial.modules.memory.services.writer:MemoryWriter.apply_change` |
+| `memory.changes.end` | Facts that stopped being true | حقائق لم تعد صحيحة | wired | `py:kazsocial.modules.memory.services.writer:MemoryWriter.end_fact` |
 | `memory.data.entities` | Entities | الكيانات | stub | `table:memory_entities` |
 | `memory.data.entity_links` | Entity links | روابط الكيانات | stub | `table:memory_entity_links` |
 | `memory.data.episodes` | Interactions | التفاعلات | stub | `table:memory_episodes` |
@@ -526,36 +526,36 @@ calling it raises `NotWired`.
 | `memory.data.summaries` | Person summaries | ملخصات الأشخاص | stub | `table:memory_summaries` |
 | `memory.data.vectors` | Memory vectors | متجهات الذاكرة | stub | `table:memory_vectors` |
 | `memory.data_classes` | Memory data classes | فئات بيانات الذاكرة | stub | `py:kazsocial.modules.memory.ports:MemoryDataClass` |
-| `memory.entities.graph` | Entity graph | مخطط الكيانات | stub | `py:kazsocial.modules.memory.services.entities:EntityService.graph` |
-| `memory.entities.link` | Entity links | روابط الكيانات | stub | `py:kazsocial.modules.memory.services.entities:EntityService.link` |
+| `memory.entities.graph` | Entity graph | مخطط الكيانات | wired | `py:kazsocial.modules.memory.services.entities:EntityService.graph` |
+| `memory.entities.link` | Entity links | روابط الكيانات | wired | `py:kazsocial.modules.memory.services.entities:EntityService.link` |
 | `memory.entities.merge_review` | Entity merge review | مراجعة دمج الكيانات | stub | `py:kazsocial.modules.memory.services.entities:EntityService.pending_merges` |
-| `memory.entities.resolve` | Entity resolution | تحديد الكيانات | stub | `py:kazsocial.modules.memory.services.entities:EntityService.resolve` |
-| `memory.export.access_report` | What we keep about a person | ما نحتفظ به عن الشخص | stub | `py:kazsocial.modules.memory.services.export:MemoryExportService.access_report` |
+| `memory.entities.resolve` | Entity resolution | تحديد الكيانات | wired | `py:kazsocial.modules.memory.services.entities:EntityService.resolve` |
+| `memory.export.access_report` | What we keep about a person | ما نحتفظ به عن الشخص | wired | `py:kazsocial.modules.memory.services.export:MemoryExportService.access_report` |
 | `memory.export.file` | Data subject access file | ملف طلب الوصول إلى البيانات | stub | `py:kazsocial.modules.memory.services.export:MemoryExportService.export_file` |
-| `memory.export.person` | Per-person export | تصدير بيانات الشخص | stub | `py:kazsocial.modules.memory.services.export:MemoryExportService.export_person` |
-| `memory.extract.deep` | Deep fact extraction | الاستخراج العميق للحقائق | stub | `py:kazsocial.modules.memory.services.extract:FactExtractor.deep_pass` |
-| `memory.extract.filler` | Filler detection | كشف الكلام العابر | stub | `py:kazsocial.modules.memory.services.extract:FactExtractor.is_filler` |
-| `memory.extract.quick` | Quick fact extraction | الاستخراج السريع للحقائق | stub | `py:kazsocial.modules.memory.services.extract:FactExtractor.quick_pass` |
-| `memory.forget.converge` | Forget convergence | استكمال النسيان | stub | `py:kazsocial.modules.memory.services.forget:ForgetService.converge` |
-| `memory.forget.episode` | Forget an interaction | نسيان تفاعل | stub | `py:kazsocial.modules.memory.services.forget:ForgetService.forget_episode` |
-| `memory.forget.fact` | Forget a fact | نسيان حقيقة | stub | `py:kazsocial.modules.memory.services.forget:ForgetService.forget_fact` |
+| `memory.export.person` | Per-person export | تصدير بيانات الشخص | wired | `py:kazsocial.modules.memory.services.export:MemoryExportService.export_person` |
+| `memory.extract.deep` | Deep fact extraction | الاستخراج العميق للحقائق | wired | `py:kazsocial.modules.memory.services.extract:FactExtractor.deep_pass` |
+| `memory.extract.filler` | Filler detection | كشف الكلام العابر | wired | `py:kazsocial.modules.memory.services.extract:FactExtractor.is_filler` |
+| `memory.extract.quick` | Quick fact extraction | الاستخراج السريع للحقائق | wired | `py:kazsocial.modules.memory.services.extract:FactExtractor.quick_pass` |
+| `memory.forget.converge` | Forget convergence | استكمال النسيان | wired | `py:kazsocial.modules.memory.services.forget:ForgetService.converge` |
+| `memory.forget.episode` | Forget an interaction | نسيان تفاعل | wired | `py:kazsocial.modules.memory.services.forget:ForgetService.forget_episode` |
+| `memory.forget.fact` | Forget a fact | نسيان حقيقة | wired | `py:kazsocial.modules.memory.services.forget:ForgetService.forget_fact` |
 | `memory.forget.form.article` | Forget by text: With or without the article | النسيان حسب النص: مع أداة التعريف أو بدونها | stub | `py:kazsocial.modules.memory.ports:MatchForm.ARTICLE` |
 | `memory.forget.form.exact` | Forget by text: Exactly as written | النسيان حسب النص: كما كُتب تمامًا | stub | `py:kazsocial.modules.memory.ports:MatchForm.EXACT` |
 | `memory.forget.form.joined` | Forget by text: Joined or split | النسيان حسب النص: متصلًا أو منفصلًا | stub | `py:kazsocial.modules.memory.ports:MatchForm.JOINED` |
 | `memory.forget.form.prefixed` | Forget by text: With a prefix | النسيان حسب النص: مع سابقة | stub | `py:kazsocial.modules.memory.ports:MatchForm.PREFIXED` |
 | `memory.forget.form.spelling` | Forget by text: Another spelling | النسيان حسب النص: بتهجئة أخرى | stub | `py:kazsocial.modules.memory.ports:MatchForm.SPELLING` |
-| `memory.forget.keys` | Forget ledger keys | مفاتيح سجل النسيان | stub | `py:kazsocial.modules.memory.services.forget:ForgetService.keys_for` |
-| `memory.forget.ledger` | Forget ledger every writer checks | سجل النسيان الذي يراجعه كل كاتب | stub | `py:kazsocial.modules.memory.services.forget:ForgetService.ledger_refuses` |
-| `memory.forget.note` | Forget a staff note | نسيان ملاحظة موظف | stub | `py:kazsocial.modules.memory.services.forget:ForgetService.forget_note` |
-| `memory.forget.person` | Forget a person | نسيان شخص | stub | `py:kazsocial.modules.memory.services.forget:ForgetService.forget_person` |
-| `memory.forget.preview` | Forget preview by form | معاينة النسيان حسب الصيغة | stub | `py:kazsocial.modules.memory.services.forget:ForgetService.preview_text` |
-| `memory.forget.text` | Forget by text | النسيان حسب النص | stub | `py:kazsocial.modules.memory.services.forget:ForgetService.forget_text` |
-| `memory.forget.x_deletion_sync` | Network deletion sync | مزامنة الحذف من الشبكة | stub | `py:kazsocial.modules.memory.services.forget:ForgetService.apply_network_deletions` |
+| `memory.forget.keys` | Forget ledger keys | مفاتيح سجل النسيان | wired | `py:kazsocial.modules.memory.services.forget:ForgetService.keys_for` |
+| `memory.forget.ledger` | Forget ledger every writer checks | سجل النسيان الذي يراجعه كل كاتب | wired | `py:kazsocial.modules.memory.services.forget:ForgetService.ledger_refuses` |
+| `memory.forget.note` | Forget a staff note | نسيان ملاحظة موظف | wired | `py:kazsocial.modules.memory.services.forget:ForgetService.forget_note` |
+| `memory.forget.person` | Forget a person | نسيان شخص | wired | `py:kazsocial.modules.memory.services.forget:ForgetService.forget_person` |
+| `memory.forget.preview` | Forget preview by form | معاينة النسيان حسب الصيغة | wired | `py:kazsocial.modules.memory.services.forget:ForgetService.preview_text` |
+| `memory.forget.text` | Forget by text | النسيان حسب النص | wired | `py:kazsocial.modules.memory.services.forget:ForgetService.forget_text` |
+| `memory.forget.x_deletion_sync` | Network deletion sync | مزامنة الحذف من الشبكة | wired | `py:kazsocial.modules.memory.services.forget:ForgetService.apply_network_deletions` |
 | `memory.graph.apache_age` | Entity graph with Apache AGE | مخطط الكيانات عبر Apache AGE | stub | `py:kazsocial.modules.memory.adapters.age_graph:ApacheAgeGraph` |
-| `memory.index` | Memory index | فهرس الذاكرة | stub | `py:kazsocial.modules.memory.services.writer:MemoryWriter.index` |
-| `memory.notes` | Staff notes | ملاحظات الموظفين | stub | `py:kazsocial.modules.memory.services.audience:AudienceService.add_note` |
+| `memory.index` | Memory index | فهرس الذاكرة | wired | `py:kazsocial.modules.memory.services.writer:MemoryWriter.index` |
+| `memory.notes` | Staff notes | ملاحظات الموظفين | wired | `py:kazsocial.modules.memory.services.audience:AudienceService.add_note` |
 | `memory.provenance` | Memory provenance | مصدر الذاكرة | stub | `py:kazsocial.modules.memory.ports:Provenance` |
-| `memory.quality` | Memory quality checks | فحوص جودة الذاكرة | stub | `py:kazsocial.modules.memory.services.quality:MemoryQualityService.run_checks` |
+| `memory.quality` | Memory quality checks | فحوص جودة الذاكرة | wired | `py:kazsocial.modules.memory.services.quality:MemoryQualityService.run_checks` |
 | `memory.quality.check.contradictions` | Memory check: Contradictions | فحص الذاكرة: تناقضات | stub | `py:kazsocial.modules.memory.ports:QualityCheck.CONTRADICTIONS` |
 | `memory.quality.check.duplicate_facts` | Memory check: Duplicate facts | فحص الذاكرة: حقائق مكررة | stub | `py:kazsocial.modules.memory.ports:QualityCheck.DUPLICATE_FACTS` |
 | `memory.quality.check.handle_keyed` | Memory check: Keyed by handle | فحص الذاكرة: مفهرسة باسم المستخدم | stub | `py:kazsocial.modules.memory.ports:QualityCheck.HANDLE_KEYED` |
@@ -566,18 +566,18 @@ calling it raises `NotWired`.
 | `memory.quality.check.stale_summaries` | Memory check: Out-of-date summaries | فحص الذاكرة: ملخصات قديمة | stub | `py:kazsocial.modules.memory.ports:QualityCheck.STALE_SUMMARIES` |
 | `memory.quality.check.unsynced_network_deletions` | Memory check: network deletions not applied | فحص الذاكرة: عمليات حذف من الشبكة لم تُطبَّق | stub | `py:kazsocial.modules.memory.ports:QualityCheck.UNSYNCED_NETWORK_DELETIONS` |
 | `memory.quality.check.wrong_speaker` | Memory check: Wrong speaker | فحص الذاكرة: نسبة القول لغير قائله | stub | `py:kazsocial.modules.memory.ports:QualityCheck.WRONG_SPEAKER` |
-| `memory.quality.repair` | Memory repair | إصلاح الذاكرة | stub | `py:kazsocial.modules.memory.services.quality:MemoryQualityService.repair` |
-| `memory.recall` | Memory recall | استرجاع الذاكرة | stub | `py:kazsocial.modules.memory.services.recall:RecallService.recall` |
-| `memory.recall.as_of` | Facts at a point in time | الحقائق في وقت محدد | stub | `py:kazsocial.modules.memory.services.recall:RecallService.facts_as_of` |
-| `memory.recall.fenced_block` | Memory read back as data | الذاكرة المسترجعة بوصفها بيانات | stub | `py:kazsocial.modules.memory.services.recall:RecallService.as_fenced` |
-| `memory.recall.full_text` | Recall by words | الاسترجاع بالكلمات | stub | `py:kazsocial.modules.memory.services.recall:RecallService.word_hits` |
-| `memory.recall.graph` | Recall through links | الاسترجاع عبر الروابط | stub | `py:kazsocial.modules.memory.services.recall:RecallService.graph_hits` |
-| `memory.recall.query_terms` | Question words | كلمات السؤال | stub | `py:kazsocial.modules.memory.services.recall:RecallService.content_terms` |
-| `memory.recall.rerank` | Recall reranking | إعادة ترتيب نتائج الاسترجاع | stub | `py:kazsocial.modules.memory.services.recall:RecallService.rerank` |
-| `memory.recall.time_words` | Dates and time words | التواريخ وكلمات الزمن | stub | `py:kazsocial.modules.memory.services.recall:RecallService.read_time` |
-| `memory.recall.vector` | Recall by meaning | الاسترجاع بالمعنى | stub | `py:kazsocial.modules.memory.services.recall:RecallService.meaning_hits` |
-| `memory.retention` | Retention per data class | الاحتفاظ حسب فئة البيانات | stub | `py:kazsocial.modules.memory.services.retention:MemoryRetentionService.apply_retention` |
-| `memory.retention.legal_hold` | Legal hold and retention | الحجز القانوني والاحتفاظ | stub | `py:kazsocial.modules.memory.services.retention:MemoryRetentionService.held` |
+| `memory.quality.repair` | Memory repair | إصلاح الذاكرة | wired | `py:kazsocial.modules.memory.services.quality:MemoryQualityService.repair` |
+| `memory.recall` | Memory recall | استرجاع الذاكرة | wired | `py:kazsocial.modules.memory.services.recall:RecallService.recall` |
+| `memory.recall.as_of` | Facts at a point in time | الحقائق في وقت محدد | wired | `py:kazsocial.modules.memory.services.recall:RecallService.facts_as_of` |
+| `memory.recall.fenced_block` | Memory read back as data | الذاكرة المسترجعة بوصفها بيانات | wired | `py:kazsocial.modules.memory.services.recall:RecallService.as_fenced` |
+| `memory.recall.full_text` | Recall by words | الاسترجاع بالكلمات | wired | `py:kazsocial.modules.memory.services.recall:RecallService.word_hits` |
+| `memory.recall.graph` | Recall through links | الاسترجاع عبر الروابط | wired | `py:kazsocial.modules.memory.services.recall:RecallService.graph_hits` |
+| `memory.recall.query_terms` | Question words | كلمات السؤال | wired | `py:kazsocial.modules.memory.services.recall:RecallService.content_terms` |
+| `memory.recall.rerank` | Recall reranking | إعادة ترتيب نتائج الاسترجاع | wired | `py:kazsocial.modules.memory.services.recall:RecallService.rerank` |
+| `memory.recall.time_words` | Dates and time words | التواريخ وكلمات الزمن | wired | `py:kazsocial.modules.memory.services.recall:RecallService.read_time` |
+| `memory.recall.vector` | Recall by meaning | الاسترجاع بالمعنى | wired | `py:kazsocial.modules.memory.services.recall:RecallService.meaning_hits` |
+| `memory.retention` | Retention per data class | الاحتفاظ حسب فئة البيانات | wired | `py:kazsocial.modules.memory.services.retention:MemoryRetentionService.apply_retention` |
+| `memory.retention.legal_hold` | Legal hold and retention | الحجز القانوني والاحتفاظ | wired | `py:kazsocial.modules.memory.services.retention:MemoryRetentionService.held` |
 | `memory.sensitive.biometric` | Never stored: Biometric data | لا يُخزَّن أبدًا: البيانات الحيوية | stub | `py:kazsocial.modules.memory.ports:SensitiveTrait.BIOMETRIC` |
 | `memory.sensitive.children` | Never stored: Child | لا يُخزَّن أبدًا: قاصر | stub | `py:kazsocial.modules.memory.ports:SensitiveTrait.CHILDREN` |
 | `memory.sensitive.criminal_record` | Never stored: Criminal record | لا يُخزَّن أبدًا: السجل الجنائي | stub | `py:kazsocial.modules.memory.ports:SensitiveTrait.CRIMINAL_RECORD` |
@@ -596,19 +596,19 @@ calling it raises `NotWired`.
 | `memory.sensitive.sexual_orientation` | Never stored: Sexual orientation | لا يُخزَّن أبدًا: الميول الجنسية | stub | `py:kazsocial.modules.memory.ports:SensitiveTrait.SEXUAL_ORIENTATION` |
 | `memory.sensitive.trade_union` | Never stored: Trade union membership | لا يُخزَّن أبدًا: العضوية النقابية | stub | `py:kazsocial.modules.memory.ports:SensitiveTrait.TRADE_UNION` |
 | `memory.sensitive.tribe_or_lineage` | Never stored: Tribe or lineage | لا يُخزَّن أبدًا: القبيلة أو النسب | stub | `py:kazsocial.modules.memory.ports:SensitiveTrait.TRIBE_OR_LINEAGE` |
-| `memory.sensitive_guard` | Sensitive-trait guard | حماية السمات الحساسة | stub | `py:kazsocial.modules.memory.services.sensitive:SensitiveTraitGuard.screen` |
-| `memory.sensitive_guard.facts` | No sensitive facts | لا حقائق حساسة | stub | `py:kazsocial.modules.memory.services.sensitive:SensitiveTraitGuard.allows_fact` |
-| `memory.sensitive_guard.lexicon` | Sensitive-trait word lists | قوائم كلمات السمات الحساسة | stub | `py:kazsocial.modules.memory.adapters.sensitive:LexiconSensitiveGuard` |
-| `memory.sensitive_guard.model` | Sensitive traits by a model | كشف السمات الحساسة بنموذج | stub | `py:kazsocial.modules.memory.adapters.sensitive:ModelSensitiveGuard` |
-| `memory.sensitive_guard.redact` | Sensitive spans removed | حذف المقاطع الحساسة | stub | `py:kazsocial.modules.memory.services.sensitive:SensitiveTraitGuard.without_sensitive` |
+| `memory.sensitive_guard` | Sensitive-trait guard | حماية السمات الحساسة | wired | `py:kazsocial.modules.memory.services.sensitive:SensitiveTraitGuard.screen` |
+| `memory.sensitive_guard.facts` | No sensitive facts | لا حقائق حساسة | wired | `py:kazsocial.modules.memory.services.sensitive:SensitiveTraitGuard.allows_fact` |
+| `memory.sensitive_guard.lexicon` | Sensitive-trait word lists | قوائم كلمات السمات الحساسة | wired | `py:kazsocial.modules.memory.adapters.sensitive:LexiconSensitiveGuard` |
+| `memory.sensitive_guard.model` | Sensitive traits by a model | كشف السمات الحساسة بنموذج | wired | `py:kazsocial.modules.memory.adapters.sensitive:ModelSensitiveGuard` |
+| `memory.sensitive_guard.redact` | Sensitive spans removed | حذف المقاطع الحساسة | wired | `py:kazsocial.modules.memory.services.sensitive:SensitiveTraitGuard.without_sensitive` |
 | `memory.speakers` | Memory speakers | قائلو الأقوال في الذاكرة | stub | `py:kazsocial.modules.memory.ports:Speaker` |
 | `memory.store.in_memory` | Audience memory in the process | ذاكرة الجمهور داخل العملية | stub | `py:kazsocial.modules.memory.adapters.in_memory:InMemoryMemoryStore` |
-| `memory.store.postgres` | Audience memory in Postgres | ذاكرة الجمهور في Postgres | stub | `py:kazsocial.modules.memory.adapters.postgres:PostgresMemoryStore` |
-| `memory.summaries` | Per-person summaries | ملخص لكل شخص | stub | `py:kazsocial.modules.memory.services.summaries:SummaryService.summarise` |
-| `memory.summaries.refresh` | Summary refresh | تحديث الملخصات | stub | `py:kazsocial.modules.memory.services.summaries:SummaryService.refresh_stale` |
-| `memory.write.episode` | Interaction memory | ذاكرة التفاعلات | stub | `py:kazsocial.modules.memory.services.writer:MemoryWriter.record_episode` |
-| `memory.write.fact` | Facts with provenance and speaker | حقائق مع مصدرها وقائلها | stub | `py:kazsocial.modules.memory.services.writer:MemoryWriter.file_fact` |
-| `memory.write.org_post` | Our own posts as our statements | منشوراتنا بوصفها تصريحاتنا | stub | `py:kazsocial.modules.memory.services.writer:MemoryWriter.record_org_post` |
+| `memory.store.postgres` | Audience memory in Postgres | ذاكرة الجمهور في Postgres | wired | `py:kazsocial.modules.memory.adapters.postgres:PostgresMemoryStore` |
+| `memory.summaries` | Per-person summaries | ملخص لكل شخص | wired | `py:kazsocial.modules.memory.services.summaries:SummaryService.summarise` |
+| `memory.summaries.refresh` | Summary refresh | تحديث الملخصات | wired | `py:kazsocial.modules.memory.services.summaries:SummaryService.refresh_stale` |
+| `memory.write.episode` | Interaction memory | ذاكرة التفاعلات | wired | `py:kazsocial.modules.memory.services.writer:MemoryWriter.record_episode` |
+| `memory.write.fact` | Facts with provenance and speaker | حقائق مع مصدرها وقائلها | wired | `py:kazsocial.modules.memory.services.writer:MemoryWriter.file_fact` |
+| `memory.write.org_post` | Our own posts as our statements | منشوراتنا بوصفها تصريحاتنا | wired | `py:kazsocial.modules.memory.services.writer:MemoryWriter.record_org_post` |
 
 ## knowledge
 
