@@ -27,6 +27,7 @@ from kazsocial.options.gates import lent_stand_ins
 from kazsocial.testing.permits import _permit_for_check
 
 _AT = 1_700_000_000_000
+_REF = "secret://00000000-0000-7000-8000-0000000000bb"
 
 
 def _ctx() -> Context:
@@ -37,6 +38,7 @@ def _network(sim: MessengerSimulator) -> MessengerNetwork:
     config = lent_stand_ins(MessengerNetwork)
     config.update(check_doubles())
     config["http"] = sim
+    config.update(app_id="1", app_secret_ref=_REF, verify_token_ref=_REF)
     return MessengerNetwork(config)
 
 

@@ -45,11 +45,11 @@ calling it raises `NotWired`.
 | flows | 22 | 7 | 15 |
 | governor | 162 | 16 | 146 |
 | networks.instagram | 27 | 0 | 27 |
-| networks.messenger | 12 | 0 | 12 |
+| networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 588 | 5 | 583 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2713** | **143** | **2570** |
+| **all** | **2718** | **151** | **2567** |
 
 ## core
 
@@ -2306,14 +2306,19 @@ calling it raises `NotWired`.
 | `messenger.approval.human_agent` | Approval: A person replies within 7 days | اعتماد: شخص يرد خلال 7 أيام | stub | `py:kazsocial.modules.networks.messenger.kinds:ACTION_KINDS` |
 | `messenger.approval.private_reply` | Approval: One private reply to a comment | اعتماد: رد خاص واحد على تعليق | stub | `py:kazsocial.modules.networks.messenger.kinds:ACTION_KINDS` |
 | `messenger.deletion` | Clear a deletion on Messenger | مسح حذف على ماسنجر | stub | `py:kazsocial.modules.networks.messenger.kinds:on_network_deletion` |
-| `messenger.floor.disclosure` | Say when the reply is automated | اذكر متى يكون الرد آليًا | stub | `py:kazsocial.modules.networks.messenger.kinds:FLOORS` |
-| `messenger.floor.engaged_first` | Reply only after the person acts | الرد فقط بعد أن يتصرف الشخص | stub | `py:kazsocial.modules.networks.messenger.kinds:FLOORS` |
-| `messenger.floor.human_agent` | The human-agent tag is a person, manually | وسم الوكيل البشري لشخص، يدويًا | stub | `py:kazsocial.modules.networks.messenger.kinds:FLOORS` |
-| `messenger.floor.one_private_reply` | One private reply to a comment | رد خاص واحد على تعليق | stub | `py:kazsocial.modules.networks.messenger.kinds:FLOORS` |
-| `messenger.floor.one_time_notice` | One follow-up after the person asks | متابعة واحدة بعد أن يطلب الشخص | stub | `py:kazsocial.modules.networks.messenger.kinds:FLOORS` |
-| `messenger.floor.respond_quickly` | An automated bot answers within 30 seconds | الروبوت الآلي يجيب خلال 30 ثانية | stub | `py:kazsocial.modules.networks.messenger.kinds:FLOORS` |
-| `messenger.floor.standard_window` | A free-form reply only inside the reply window | رد حر فقط داخل نافذة الرد | stub | `py:kazsocial.modules.networks.messenger.kinds:FLOORS` |
-| `messenger.network` | Messenger | ماسنجر | stub | `py:kazsocial.modules.networks.messenger.adapters.network:MessengerNetwork` |
+| `messenger.floor.disclosure` | Say when the reply is automated | اذكر متى يكون الرد آليًا | wired | `py:kazsocial.modules.networks.messenger.kinds:FLOORS` |
+| `messenger.floor.engaged_first` | Reply only after the person acts | الرد فقط بعد أن يتصرف الشخص | wired | `py:kazsocial.modules.networks.messenger.kinds:FLOORS` |
+| `messenger.floor.human_agent` | The human-agent tag is a person, manually | وسم الوكيل البشري لشخص، يدويًا | wired | `py:kazsocial.modules.networks.messenger.kinds:FLOORS` |
+| `messenger.floor.one_private_reply` | One private reply to a comment | رد خاص واحد على تعليق | wired | `py:kazsocial.modules.networks.messenger.kinds:FLOORS` |
+| `messenger.floor.one_time_notice` | One follow-up after the person asks | متابعة واحدة بعد أن يطلب الشخص | wired | `py:kazsocial.modules.networks.messenger.kinds:FLOORS` |
+| `messenger.floor.respond_quickly` | An automated bot answers within 30 seconds | الروبوت الآلي يجيب خلال 30 ثانية | wired | `py:kazsocial.modules.networks.messenger.kinds:FLOORS` |
+| `messenger.floor.standard_window` | A free-form reply only inside the reply window | رد حر فقط داخل نافذة الرد | wired | `py:kazsocial.modules.networks.messenger.kinds:FLOORS` |
+| `messenger.network` | Messenger | ماسنجر | wired | `py:kazsocial.modules.networks.messenger.adapters.network:MessengerNetwork` |
+| `messenger.network.delete` | Delete on Messenger | الحذف على ماسنجر | stub | `py:kazsocial.modules.networks.messenger.adapters.network:MessengerNetwork.delete` |
+| `messenger.network.deletions` | List Messenger deletions | سرد محذوفات ماسنجر | stub | `py:kazsocial.modules.networks.messenger.adapters.network:MessengerNetwork.deletions` |
+| `messenger.network.fetch_new` | Poll Messenger | استطلاع ماسنجر | stub | `py:kazsocial.modules.networks.messenger.adapters.network:MessengerNetwork.fetch_new` |
+| `messenger.network.publish` | Publish on Messenger | النشر على ماسنجر | stub | `py:kazsocial.modules.networks.messenger.adapters.network:MessengerNetwork.publish` |
+| `messenger.network.reply` | Reply in public on Messenger | الرد العلني على ماسنجر | stub | `py:kazsocial.modules.networks.messenger.adapters.network:MessengerNetwork.reply` |
 | `messenger.table.account_details` | Messenger account details | تفاصيل حساب ماسنجر | stub | `table:messenger_account_details` |
 
 ## networks.whatsapp
