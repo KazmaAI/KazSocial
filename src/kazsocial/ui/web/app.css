@@ -1,0 +1,570 @@
+/* Kazma's house theme, with KazSocial's own copy of the values (docs/04-decisions.md, 3).
+   Logical properties only: the same sheet lays out Arabic and English. */
+
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/plex-arabic-arabic-400.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC4, U+10EFC-10EFF, U+1EE00-1EEF1;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/plex-arabic-latin-ext-400.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/plex-arabic-latin-400.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/plex-arabic-arabic-500.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC4, U+10EFC-10EFF, U+1EE00-1EEF1;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/plex-arabic-latin-ext-500.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/plex-arabic-latin-500.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/plex-arabic-arabic-600.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC, U+102E0-102FB, U+10E60-10E7E, U+10EC2-10EC4, U+10EFC-10EFF, U+1EE00-1EEF1;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/plex-arabic-latin-ext-600.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Sans Arabic";
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/plex-arabic-latin-600.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/plex-mono-400.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: light;
+  --page: #f4f7fd;
+  --card: #ffffff;
+  --inset: #ecf1f9;
+  --line: #dde5f0;
+  --edge: #7b8aa3;
+  --text: #0c1526;
+  --muted: #52617a;
+  --accent: #2563eb;
+  --on-accent: #ffffff;
+  --link: #1d4ed8;
+  --soft: rgba(37, 99, 235, 0.1);
+  --danger: #b91c1c;
+  --on-danger: #ffffff;
+  --good: #046c4e;
+  --warning: #7c5200;
+  --shadow: inset 0 1px 0 0 #fff, 0 1px 2px rgba(15, 23, 42, 0.05), 0 10px 26px -6px rgba(37, 99, 235, 0.09);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #080d18;
+  --card: #101a2e;
+  --inset: #060a14;
+  --line: #1e2d4a;
+  --edge: #5a6f99;
+  --text: #eef3fb;
+  --muted: #9fb0c9;
+  --accent: #3b82f6;
+  --on-accent: #040815;
+  --link: #8bb8ff;
+  --soft: rgba(59, 130, 246, 0.16);
+  --danger: #f87171;
+  --on-danger: #040815;
+  --good: #34d399;
+  --warning: #facc15;
+  --shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.06), 0 2px 4px rgba(0, 0, 0, 0.35),
+    0 14px 34px -10px rgba(2, 6, 18, 0.72);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 400 1rem/1.6 "IBM Plex Sans Arabic", system-ui, sans-serif;
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 0;
+}
+
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.15rem; }
+h3 { font-size: 1rem; }
+
+p,
+ul,
+figure,
+blockquote,
+dl,
+dd {
+  margin: 0;
+}
+
+code,
+pre {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.9rem;
+}
+
+a {
+  color: var(--link);
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+h1:focus,
+main:focus {
+  outline: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.skip {
+  position: absolute;
+  inset-inline-start: 0.5rem;
+  inset-block-start: -4rem;
+  z-index: 3;
+  background: var(--card);
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+}
+
+.skip:focus {
+  inset-block-start: 0.5rem;
+}
+
+/* --- the frame --- */
+
+.top {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem;
+  background: var(--page);
+  border-block-end: 1px solid var(--line);
+}
+
+.brand {
+  font-weight: 600;
+  margin-inline-end: auto;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  max-inline-size: 80rem;
+  margin-inline: auto;
+}
+
+.menu {
+  padding: 1rem;
+}
+
+.menu ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.menu a {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.menu a:hover {
+  background: var(--soft);
+}
+
+.menu a[aria-current="page"] {
+  background: var(--soft);
+  color: var(--link);
+  font-weight: 600;
+}
+
+.menu-button {
+  display: none;
+}
+
+main {
+  padding: 1.25rem;
+  min-inline-size: 0;
+}
+
+.signed-out main {
+  max-inline-size: 28rem;
+  margin-inline: auto;
+  padding-block-start: 3rem;
+}
+
+@media (max-width: 50rem) {
+  .shell {
+    display: block;
+  }
+
+  .menu-button {
+    display: inline-flex;
+  }
+
+  .menu {
+    display: none;
+    border-block-end: 1px solid var(--line);
+  }
+
+  .menu.open {
+    display: block;
+  }
+
+  main {
+    padding: 1rem;
+  }
+
+  .signed-out main {
+    padding-block-start: 1.5rem;
+  }
+}
+
+/* --- parts --- */
+
+.stack {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid transparent;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  padding: 1.25rem;
+}
+
+.card .card {
+  box-shadow: none;
+  border-color: var(--line);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+button,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.5rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button:hover,
+.button:hover {
+  background: var(--inset);
+}
+
+button.primary,
+.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+button.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-danger);
+}
+
+button.plain {
+  border-color: transparent;
+  background: transparent;
+  color: var(--link);
+  padding-inline: 0.25rem;
+}
+
+button.primary:hover,
+button.danger:hover,
+.button.primary:hover {
+  filter: brightness(1.08);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.field label {
+  font-weight: 500;
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 0.45rem 0.65rem;
+  min-block-size: 2.5rem;
+  inline-size: 100%;
+}
+
+textarea {
+  min-block-size: 7rem;
+  resize: vertical;
+}
+
+.check {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+}
+
+.check input {
+  inline-size: 1.25rem;
+  min-block-size: 1.25rem;
+  margin-block-start: 0.2rem;
+  flex: none;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.form-error:empty {
+  display: none;
+}
+
+.form-error,
+.notice {
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--accent);
+  border-radius: 8px;
+  background: var(--inset);
+  padding: 0.6rem 0.8rem;
+}
+
+.form-error,
+.notice.danger {
+  border-inline-start-color: var(--danger);
+}
+
+.notice.good { border-inline-start-color: var(--good); }
+.notice.warning { border-inline-start-color: var(--warning); }
+
+.notices {
+  position: fixed;
+  inset-block-end: 1rem;
+  inset-inline-end: 1rem;
+  z-index: 4;
+  display: grid;
+  gap: 0.5rem;
+  max-inline-size: min(24rem, calc(100vw - 2rem));
+}
+
+.notices .notice {
+  background: var(--card);
+  box-shadow: var(--shadow);
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+dialog {
+  inline-size: min(30rem, calc(100vw - 2rem));
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--text);
+  padding: 1.25rem;
+}
+
+dialog::backdrop {
+  background: rgba(2, 6, 18, 0.6);
+}
+
+.badge {
+  display: inline-block;
+  padding: 0 0.6rem;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.badge.good { color: var(--good); }
+.badge.warning { color: var(--warning); }
+.badge.danger { color: var(--danger); }
+
+table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  text-align: start;
+  vertical-align: top;
+  padding: 0.6rem 0.5rem;
+  border-block-end: 1px solid var(--line);
+}
+
+th {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+@media (max-width: 40rem) {
+  thead {
+    position: absolute;
+    clip-path: inset(50%);
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+  }
+
+  tr,
+  td {
+    display: block;
+  }
+
+  tr {
+    border-block-end: 1px solid var(--line);
+    padding-block: 0.5rem;
+  }
+
+  td {
+    border: 0;
+    padding: 0.15rem 0;
+  }
+
+  td::before {
+    content: attr(data-label) " ";
+    color: var(--muted);
+  }
+}
+
+/* A person's own words: marked, and running in their own direction. */
+.said {
+  border-inline-start: 3px solid var(--warning);
+  background: var(--inset);
+  border-radius: 8px;
+  padding: 0.6rem 0.85rem;
+}
+
+.said figcaption {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.words {
+  white-space: pre-wrap;
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+
+.secret {
+  background: var(--inset);
+  border: 1px dashed var(--edge);
+  border-radius: 8px;
+  padding: 0.75rem;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+  direction: ltr;
+  text-align: center;
+  user-select: all;
+}
+
+.loading {
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

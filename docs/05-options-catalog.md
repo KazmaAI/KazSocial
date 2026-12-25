@@ -31,7 +31,7 @@ calling it raises `NotWired`.
 | audit | 22 | 10 | 12 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
-| ui | 191 | 0 | 191 |
+| ui | 191 | 10 | 181 |
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 85 | 0 | 85 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 21 | 584 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2794** | **561** | **2233** |
+| **all** | **2794** | **571** | **2223** |
 
 ## core
 
@@ -1485,7 +1485,7 @@ calling it raises `NotWired`.
 | `ui.component.wizard` | Step-by-step wizard | معالج خطوة بخطوة | stub | `py:kazsocial.ui.components:Components.wizard` |
 | `ui.content_security_policy` | Strict content security policy | سياسة أمان محتوى صارمة | stub | `py:kazsocial.ui.features:UiFeatures.content_security_policy` |
 | `ui.custom_domain` | The web app on the organisation's own domain | التطبيق على نطاق الجهة الخاص | stub | `py:kazsocial.ui.features:UiFeatures.custom_domain` |
-| `ui.dark_mode` | Dark mode | الوضع الداكن | stub | `py:kazsocial.ui.features:UiFeatures.dark_mode` |
+| `ui.dark_mode` | Dark mode | الوضع الداكن | wired | `py:kazsocial.ui.features:UiFeatures.dark_mode` |
 | `ui.density` | Compact and comfortable layouts | تخطيط مضغوط وتخطيط مريح | stub | `py:kazsocial.ui.features:UiFeatures.density` |
 | `ui.draft_diff` | See what changed between draft versions | عرض الفروق بين نسخ المسودة | stub | `py:kazsocial.ui.features:UiFeatures.draft_diff` |
 | `ui.embed_slack_home` | Approvals in the Slack app's home | الاعتمادات في الصفحة الرئيسية لتطبيق سلاك | stub | `py:kazsocial.ui.features:UiFeatures.embed_slack_home` |
@@ -1494,7 +1494,7 @@ calling it raises `NotWired`.
 | `ui.high_contrast` | High-contrast theme | سمة عالية التباين | stub | `py:kazsocial.ui.features:UiFeatures.high_contrast` |
 | `ui.hijri_dates` | Hijri dates, alone or beside Gregorian | التاريخ الهجري وحده أو بجانب الميلادي | stub | `py:kazsocial.ui.features:UiFeatures.hijri_dates` |
 | `ui.keyboard_shortcuts` | Keyboard shortcuts | اختصارات لوحة المفاتيح | stub | `py:kazsocial.ui.features:UiFeatures.keyboard_shortcuts` |
-| `ui.language_switch` | Switch language on any page | تبديل اللغة من أي صفحة | stub | `py:kazsocial.ui.features:UiFeatures.language_switch` |
+| `ui.language_switch` | Switch language on any page | تبديل اللغة من أي صفحة | wired | `py:kazsocial.ui.features:UiFeatures.language_switch` |
 | `ui.mobile_app` | Mobile app for iOS and Android | تطبيق الجوال لنظامي iOS وأندرويد | stub | `py:kazsocial.ui.features:UiFeatures.mobile_app` |
 | `ui.numerals` | Western or Arabic-Indic digits | الأرقام اللاتينية أو العربية المشرقية | stub | `py:kazsocial.ui.features:UiFeatures.numerals` |
 | `ui.page.access_reviews` | Access reviews | مراجعات الصلاحيات | stub | `py:kazsocial.ui.pages:Pages.access_reviews` |
@@ -1522,7 +1522,7 @@ calling it raises `NotWired`.
 | `ui.page.campaign` | Campaign | الحملة | stub | `py:kazsocial.ui.pages:Pages.campaign` |
 | `ui.page.campaigns` | Campaigns | الحملات | stub | `py:kazsocial.ui.pages:Pages.campaigns` |
 | `ui.page.channels` | Chat apps | تطبيقات المحادثة | stub | `py:kazsocial.ui.pages:Pages.channels` |
-| `ui.page.choose_organisation` | Choose an organisation | اختيار جهة | stub | `py:kazsocial.ui.pages:Pages.choose_organisation` |
+| `ui.page.choose_organisation` | Choose an organisation | اختيار جهة | wired | `py:kazsocial.ui.pages:Pages.choose_organisation` |
 | `ui.page.communities` | Communities and Spaces | المجتمعات والمساحات الصوتية | stub | `py:kazsocial.ui.pages:Pages.communities` |
 | `ui.page.compose` | Compose | كتابة منشور | stub | `py:kazsocial.ui.pages:Pages.compose` |
 | `ui.page.consents` | Consent records | سجلات الموافقة | stub | `py:kazsocial.ui.pages:Pages.consents` |
@@ -1542,10 +1542,10 @@ calling it raises `NotWired`.
 | `ui.page.events` | Events | الأحداث | stub | `py:kazsocial.ui.pages:Pages.events` |
 | `ui.page.feature_flags` | Features | الميزات | stub | `py:kazsocial.ui.pages:Pages.feature_flags` |
 | `ui.page.forbidden` | Not allowed | غير مسموح | stub | `py:kazsocial.ui.pages:Pages.forbidden` |
-| `ui.page.forgot_password` | Forgot password | نسيت كلمة المرور | stub | `py:kazsocial.ui.pages:Pages.forgot_password` |
+| `ui.page.forgot_password` | Forgot password | نسيت كلمة المرور | wired | `py:kazsocial.ui.pages:Pages.forgot_password` |
 | `ui.page.health` | Health | سلامة النظام | stub | `py:kazsocial.ui.pages:Pages.health` |
 | `ui.page.inbox` | Inbox | صندوق الوارد | stub | `py:kazsocial.ui.pages:Pages.inbox` |
-| `ui.page.invitation` | Invitation | الدعوة | stub | `py:kazsocial.ui.pages:Pages.invitation` |
+| `ui.page.invitation` | Invitation | الدعوة | wired | `py:kazsocial.ui.pages:Pages.invitation` |
 | `ui.page.invitations` | Invitations | الدعوات | stub | `py:kazsocial.ui.pages:Pages.invitations` |
 | `ui.page.jobs` | Background jobs | المهام الخلفية | stub | `py:kazsocial.ui.pages:Pages.jobs` |
 | `ui.page.knowledge` | Knowledge | المعرفة | stub | `py:kazsocial.ui.pages:Pages.knowledge` |
@@ -1595,7 +1595,7 @@ calling it raises `NotWired`.
 | `ui.page.prompts` | Prompts | الموجّهات | stub | `py:kazsocial.ui.pages:Pages.prompts` |
 | `ui.page.published` | Published posts | المنشورات الصادرة | stub | `py:kazsocial.ui.pages:Pages.published` |
 | `ui.page.reports` | Reports | التقارير | stub | `py:kazsocial.ui.pages:Pages.reports` |
-| `ui.page.reset_password` | Set a new password | تعيين كلمة مرور جديدة | stub | `py:kazsocial.ui.pages:Pages.reset_password` |
+| `ui.page.reset_password` | Set a new password | تعيين كلمة مرور جديدة | wired | `py:kazsocial.ui.pages:Pages.reset_password` |
 | `ui.page.retention` | Retention | الاحتفاظ بالبيانات | stub | `py:kazsocial.ui.pages:Pages.retention` |
 | `ui.page.roles` | Roles | الأدوار | stub | `py:kazsocial.ui.pages:Pages.roles` |
 | `ui.page.search` | Search | البحث | stub | `py:kazsocial.ui.pages:Pages.search` |
@@ -1605,7 +1605,7 @@ calling it raises `NotWired`.
 | `ui.page.service_accounts` | Service accounts | حسابات الخدمة | stub | `py:kazsocial.ui.pages:Pages.service_accounts` |
 | `ui.page.settings` | Settings | الإعدادات | stub | `py:kazsocial.ui.pages:Pages.settings` |
 | `ui.page.siem` | Forwarding to the SIEM | إرسال الأحداث إلى نظام SIEM | stub | `py:kazsocial.ui.pages:Pages.siem` |
-| `ui.page.sign_in` | Sign in | تسجيل الدخول | stub | `py:kazsocial.ui.pages:Pages.sign_in` |
+| `ui.page.sign_in` | Sign in | تسجيل الدخول | wired | `py:kazsocial.ui.pages:Pages.sign_in` |
 | `ui.page.sign_in_security` | Sign-in and security | الدخول والأمان | stub | `py:kazsocial.ui.pages:Pages.sign_in_security` |
 | `ui.page.sign_up` | Sign up | إنشاء حساب | stub | `py:kazsocial.ui.pages:Pages.sign_up` |
 | `ui.page.sso` | Single sign-on and directories | الدخول الموحّد والأدلة | stub | `py:kazsocial.ui.pages:Pages.sso` |
@@ -1613,7 +1613,7 @@ calling it raises `NotWired`.
 | `ui.page.stop_all` | Stop-all panel | لوحة الإيقاف الشامل | stub | `py:kazsocial.ui.pages:Pages.stop_all` |
 | `ui.page.templates` | Response templates | قوالب الردود | stub | `py:kazsocial.ui.pages:Pages.templates` |
 | `ui.page.tool_policies` | Tool policies | سياسات الأدوات | stub | `py:kazsocial.ui.pages:Pages.tool_policies` |
-| `ui.page.two_step` | Two-step sign-in | التحقق بخطوتين | stub | `py:kazsocial.ui.pages:Pages.two_step` |
+| `ui.page.two_step` | Two-step sign-in | التحقق بخطوتين | wired | `py:kazsocial.ui.pages:Pages.two_step` |
 | `ui.page.verify_email` | Confirm your email | تأكيد بريدك الإلكتروني | stub | `py:kazsocial.ui.pages:Pages.verify_email` |
 | `ui.page.webhooks` | Webhooks | خطافات الويب | stub | `py:kazsocial.ui.pages:Pages.webhooks` |
 | `ui.page.workspace_settings` | Workspace settings | إعدادات مساحة العمل | stub | `py:kazsocial.ui.pages:Pages.workspace_settings` |
@@ -1622,8 +1622,8 @@ calling it raises `NotWired`.
 | `ui.print_views` | Print and PDF views of approvals and reports | عروض للطباعة وPDF للاعتمادات والتقارير | stub | `py:kazsocial.ui.features:UiFeatures.print_views` |
 | `ui.pwa` | Installable web app | تطبيق ويب قابل للتثبيت | stub | `py:kazsocial.ui.features:UiFeatures.pwa` |
 | `ui.realtime` | Live updates without reloading | تحديثات فورية دون إعادة التحميل | stub | `py:kazsocial.ui.features:UiFeatures.realtime` |
-| `ui.responsive` | Works on phones and tablets | يعمل على الهواتف والأجهزة اللوحية | stub | `py:kazsocial.ui.features:UiFeatures.responsive` |
-| `ui.rtl` | Right-to-left layout for Arabic | تخطيط من اليمين إلى اليسار للعربية | stub | `py:kazsocial.ui.features:UiFeatures.rtl` |
+| `ui.responsive` | Works on phones and tablets | يعمل على الهواتف والأجهزة اللوحية | wired | `py:kazsocial.ui.features:UiFeatures.responsive` |
+| `ui.rtl` | Right-to-left layout for Arabic | تخطيط من اليمين إلى اليسار للعربية | wired | `py:kazsocial.ui.features:UiFeatures.rtl` |
 | `ui.safe_rendering` | Outside text shown as text, never as markup | عرض النصوص الخارجية كنص لا كترميز | stub | `py:kazsocial.ui.features:UiFeatures.safe_rendering` |
 | `ui.saved_views` | Saved filters and views | المرشّحات والعروض المحفوظة | stub | `py:kazsocial.ui.features:UiFeatures.saved_views` |
 | `ui.session_banners` | Clear banners during emergency access or acting as a member | تنبيهات واضحة أثناء الوصول الطارئ أو التصرّف بصفة عضو | stub | `py:kazsocial.ui.features:UiFeatures.session_banners` |
