@@ -31,7 +31,7 @@ calling it raises `NotWired`.
 | audit | 22 | 10 | 12 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
-| ui | 191 | 27 | 164 |
+| ui | 191 | 31 | 160 |
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 87 | 4 | 83 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 23 | 582 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2837** | **673** | **2164** |
+| **all** | **2837** | **677** | **2160** |
 
 ## core
 
@@ -1541,10 +1541,10 @@ calling it raises `NotWired`.
 | `ui.page.alerts` | Alerts | التنبيهات | stub | `py:kazsocial.ui.pages:Pages.alerts` |
 | `ui.page.analytics` | Analytics | التحليلات | stub | `py:kazsocial.ui.pages:Pages.analytics` |
 | `ui.page.api_keys` | API keys | مفاتيح الواجهة البرمجية | wired | `py:kazsocial.ui.pages:Pages.api_keys` |
-| `ui.page.approval` | Approval request | طلب الاعتماد | stub | `py:kazsocial.ui.pages:Pages.approval` |
+| `ui.page.approval` | Approval request | طلب الاعتماد | wired | `py:kazsocial.ui.pages:Pages.approval` |
 | `ui.page.approval_link` | Decide from email | البتّ من البريد | stub | `py:kazsocial.ui.pages:Pages.approval_link` |
 | `ui.page.approval_policies` | Approval policies | سياسات الاعتماد | stub | `py:kazsocial.ui.pages:Pages.approval_policies` |
-| `ui.page.approvals` | Approvals queue | قائمة الاعتمادات | stub | `py:kazsocial.ui.pages:Pages.approvals` |
+| `ui.page.approvals` | Approvals queue | قائمة الاعتمادات | wired | `py:kazsocial.ui.pages:Pages.approvals` |
 | `ui.page.approved_answers` | Approved answers | الإجابات المعتمدة | stub | `py:kazsocial.ui.pages:Pages.approved_answers` |
 | `ui.page.audience` | Audience | الجمهور | stub | `py:kazsocial.ui.pages:Pages.audience` |
 | `ui.page.audit_log` | Audit log | سجل التدقيق | wired | `py:kazsocial.ui.pages:Pages.audit_log` |
@@ -1565,7 +1565,7 @@ calling it raises `NotWired`.
 | `ui.page.consents` | Consent records | سجلات الموافقة | stub | `py:kazsocial.ui.pages:Pages.consents` |
 | `ui.page.conversation` | Conversation | المحادثة | stub | `py:kazsocial.ui.pages:Pages.conversation` |
 | `ui.page.crisis_modes` | Crisis modes | أوضاع الأزمات | stub | `py:kazsocial.ui.pages:Pages.crisis_modes` |
-| `ui.page.dashboard` | Dashboard | لوحة المتابعة | stub | `py:kazsocial.ui.pages:Pages.dashboard` |
+| `ui.page.dashboard` | Dashboard | لوحة المتابعة | wired | `py:kazsocial.ui.pages:Pages.dashboard` |
 | `ui.page.data_transfer` | Import and export | الاستيراد والتصدير | stub | `py:kazsocial.ui.pages:Pages.data_transfer` |
 | `ui.page.device_code` | Sign in a device | تسجيل دخول جهاز | stub | `py:kazsocial.ui.pages:Pages.device_code` |
 | `ui.page.domains` | Verified domains | النطاقات الموثّقة | stub | `py:kazsocial.ui.pages:Pages.domains` |
@@ -1647,7 +1647,7 @@ calling it raises `NotWired`.
 | `ui.page.sign_up` | Sign up | إنشاء حساب | stub | `py:kazsocial.ui.pages:Pages.sign_up` |
 | `ui.page.sso` | Single sign-on and directories | الدخول الموحّد والأدلة | stub | `py:kazsocial.ui.pages:Pages.sso` |
 | `ui.page.stances` | Stances and subjects | المواقف والمواضيع | stub | `py:kazsocial.ui.pages:Pages.stances` |
-| `ui.page.stop_all` | Stop-all panel | لوحة الإيقاف الشامل | stub | `py:kazsocial.ui.pages:Pages.stop_all` |
+| `ui.page.stop_all` | Stop-all panel | لوحة الإيقاف الشامل | wired | `py:kazsocial.ui.pages:Pages.stop_all` |
 | `ui.page.templates` | Response templates | قوالب الردود | stub | `py:kazsocial.ui.pages:Pages.templates` |
 | `ui.page.tool_policies` | Tool policies | سياسات الأدوات | stub | `py:kazsocial.ui.pages:Pages.tool_policies` |
 | `ui.page.two_step` | Two-step sign-in | التحقق بخطوتين | wired | `py:kazsocial.ui.pages:Pages.two_step` |
