@@ -349,3 +349,34 @@ def test_a_connected_account_gets_a_flow_whose_replies_wait_for_a_person() -> No
     assert policy.account_ids == {account.id}
     assert (flow.action_id, flow.approval.value) == ("flows.send_private", "policy")
     assert flow.approval_policy_id == policy.id and flow.network_id == account.network
+
+
+def test_add_model_writes_through_the_one_model_service(monkeypatch) -> None:
+    calls: list = []
+
+    class _Admin:
+        def __init__(self, store, vault) -> None:
+            pass
+
+        async def add_provider(self, ctx, option_id, name, **given):
+            assert "model.manage" in ctx.permissions and given["key"] == "made-up-key"
+            calls.append(("provider", option_id, name))
+            return uuid4()
+
+        async def set_route(self, ctx, role, primary, **given):
+            calls.append(("route", role.value))
+
+    class _Routes:
+        def __init__(self, config) -> None:
+            pass
+
+        async def routes(self, ctx, workspace_id):
+            return ()
+
+    monkeypatch.setattr(commands, "ModelAdminService", _Admin)
+    monkeypatch.setattr(commands, "PostgresModelStore", _Routes)
+    run(commands._add_model(
+        {"type": "openai_compatible", "name": "main", "model": "made-up"},
+        lambda prompt: "made-up-key", [].append, None, None, _ctx()))
+    assert calls[0] == ("provider", "model.provider.openai_compatible", "main")
+    assert {kind for kind, *_ in calls[1:]} == {"route"}
