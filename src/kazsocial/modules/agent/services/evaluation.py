@@ -6,6 +6,7 @@ organisation adds questions its own documents answer.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from kazsocial.kernel.context import Context
@@ -13,7 +14,6 @@ from kazsocial.kernel.errors import ConfigError, KazSocialError
 from kazsocial.kernel.text import fold
 from kazsocial.modules.agent.services.runtime import _addresses
 from kazsocial.modules.agent.services.trying import TriedAnswer, TryAnswer
-from kazsocial.modules.models.adapters.language import ScriptLanguageDetector
 from kazsocial.modules.models.ports import TokenUsage
 
 #: An estimate for one case: the draft, the claims and their support, the review.
@@ -85,8 +85,9 @@ def judged(case: Case, tried: TriedAnswer) -> bool:
 
 
 def _script(text: str) -> str:
-    """``ar`` or ``en`` by the letters, "" when it cannot be told."""
-    return ScriptLanguageDetector.code_of(text)
+    """``ar`` or ``en`` by the letters most of the answer is written in."""
+    arabic = len(re.findall("[\u0621-\u064a]", text))
+    return "ar" if arabic > len(re.findall("[A-Za-z]", text)) else "en"
 
 
 def estimate(count: int) -> tuple[int, TokenUsage]:
