@@ -14,7 +14,7 @@ from uuid import uuid4
 import pytest
 
 from kazsocial.kernel.context import Actor, ActorKind, Context
-from kazsocial.kernel.errors import RefusedBeforeEffect
+from kazsocial.kernel.errors import DeliveryNotStarted, RefusedBeforeEffect
 from kazsocial.kernel.ids import TenantId
 from kazsocial.modules.knowledge.adapters import parsers
 from kazsocial.modules.knowledge.ports import (
@@ -30,9 +30,10 @@ from kazsocial.modules.knowledge.ports import (
 from kazsocial.modules.knowledge.services.lifecycle import KnowledgeLifecycle
 from kazsocial.modules.knowledge.services.search import KnowledgeSearch
 from kazsocial.modules.models.ports import MediaRef
-from kazsocial.modules.security.adapters.http import PinnedPageReader
+from kazsocial.modules.security.adapters.http import PinnedPageReader, open_local_stream
 from kazsocial.modules.security.ports import OutboundResponse
-from kazsocial.modules.storage.ports import ObjectInfo
+from kazsocial.modules.storage.adapters.objects.scanners import ClamAvScanner
+from kazsocial.modules.storage.ports import ObjectInfo, ScanStatus
 
 MODULES = Path(__file__).resolve().parents[1] / "src" / "kazsocial" / "modules"
 
@@ -289,3 +290,61 @@ def test_the_reader_follows_redirects_and_says_where_it_ended() -> None:
     http = Moved()
     page = run(PinnedPageReader({"http": http}).read_url(context(), "https://example.org/a", 10))
     assert page.final_url == "https://example.org/b" and page.text == "here"
+
+
+# -- the malware scanner -------------------------------------------------------
+
+class Clamd:
+    """A made-up clamd: what it is sent, and one answer."""
+
+    def __init__(self, answer: bytes) -> None:
+        self.answer, self.sent = answer, bytearray()
+
+    async def connect(self):
+        reader = asyncio.StreamReader()
+        reader.feed_data(self.answer)
+        reader.feed_eof()
+        clamd = self
+
+        class Writer:
+            def write(self, data):
+                clamd.sent += data
+
+            async def drain(self):
+                return None
+
+            def close(self):
+                return None
+
+        return reader, Writer()
+
+
+@pytest.mark.parametrize("answer,status,signature", [
+    (b"stream: OK\0", ScanStatus.CLEAN, None),
+    (b"stream: Made-Up.Test-Signature FOUND\0", ScanStatus.INFECTED, "Made-Up.Test-Signature"),
+    (b"INSTREAM size limit exceeded. ERROR\0", ScanStatus.ERROR, None),
+    (b"", ScanStatus.ERROR, None),
+])
+def test_the_scanner_speaks_instream_and_only_ok_is_clean(answer, status, signature) -> None:
+    async def work():
+        clamd = Clamd(answer)
+        verdict = await ClamAvScanner({"connect": clamd.connect}).scan(context(), b"abc")
+        return verdict, bytes(clamd.sent)
+
+    verdict, sent = run(work())
+    assert (verdict.status, verdict.signature) == (status, signature)
+    assert sent == b"zINSTREAM\0" + b"\0\0\0\x03abc" + b"\0\0\0\0"
+
+
+def test_a_scanner_that_cannot_be_reached_passes_nothing() -> None:
+    async def refused():
+        raise ConnectionRefusedError
+
+    scanner = ClamAvScanner({"connect": refused})
+    assert run(scanner.scan(context(), b"abc")).status is ScanStatus.ERROR
+    assert run(scanner.health()) is False
+
+
+def test_the_scanner_is_dialled_on_this_network_only() -> None:
+    with pytest.raises(DeliveryNotStarted):
+        run(open_local_stream("93.184.215.14", 3310))
