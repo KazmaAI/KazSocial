@@ -190,9 +190,11 @@ def test_the_worker_runs_the_private_text_cleanup() -> None:
     async def scenario() -> None:
         runtime = build_runtime(_needs())
         assert isinstance(runtime.maintenance, PrivateTextService)
-        assert runtime.worker._maintenance.jobs == (
+        jobs = runtime.worker._maintenance.jobs
+        assert jobs[:3] == (
             runtime.maintenance.clear_expired_private_text, runtime.host.erase_due,
             runtime.host.apply_content_limits,
         )
+        assert [job.__name__ for job in jobs[3:]] == ["close_cut_off_runs"]
 
     run(scenario())
