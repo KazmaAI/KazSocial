@@ -670,11 +670,16 @@ class ModelStorePort(Port):
         """Every provider connection of the tenant."""
 
     @abstractmethod
-    async def save_provider(self, ctx: Context, provider: ModelProviderConfig) -> ModelProviderId:
+    async def save_provider(
+        self, ctx: Context, provider: ModelProviderConfig, version: datetime | None = None
+    ) -> ModelProviderId:
         """Add or change a provider connection."""
 
     @abstractmethod
-    async def remove_provider(self, ctx: Context, provider_id: ModelProviderId) -> None:
+    async def remove_provider(
+        self, ctx: Context, provider_id: ModelProviderId, version: datetime | None = None, *,
+        confirm: bool = False,
+    ) -> tuple[str, ...]:
         """Remove a provider connection; routes that use it are refused first."""
 
     @abstractmethod
@@ -682,11 +687,15 @@ class ModelStorePort(Port):
         """The routes of the tenant, or those a workspace overrides."""
 
     @abstractmethod
-    async def save_route(self, ctx: Context, route: ModelRoute) -> ModelRouteId:
+    async def save_route(
+        self, ctx: Context, route: ModelRoute, version: datetime | None = None
+    ) -> ModelRouteId:
         """Add or change a route."""
 
     @abstractmethod
-    async def remove_route(self, ctx: Context, route_id: ModelRouteId) -> None:
+    async def remove_route(
+        self, ctx: Context, route_id: ModelRouteId, version: datetime | None = None
+    ) -> None:
         """Remove a route."""
 
     @abstractmethod
@@ -704,8 +713,20 @@ class ModelStorePort(Port):
         """Every budget of the tenant."""
 
     @abstractmethod
-    async def save_budget(self, ctx: Context, budget: ModelBudget) -> ModelBudgetId:
+    async def save_budget(
+        self, ctx: Context, budget: ModelBudget, version: datetime | None = None
+    ) -> ModelBudgetId:
         """Add or change a budget."""
+
+    @abstractmethod
+    async def remove_budget(
+        self, ctx: Context, budget_id: ModelBudgetId, version: datetime | None = None
+    ) -> None:
+        """Take a limit away."""
+
+    @abstractmethod
+    async def versions(self, ctx: Context) -> dict[UUID, datetime]:
+        """``id -> updated_at`` of every provider, route and budget."""
 
     @abstractmethod
     async def budget_status(self, ctx: Context, budget_id: ModelBudgetId) -> BudgetStatus:
