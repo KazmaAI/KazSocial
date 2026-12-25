@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,6 +16,7 @@ from kazsocial.kernel.ids import TenantId, new_id
 from kazsocial.kernel.paging import PageRequest
 from kazsocial.kernel.text import fold
 from kazsocial.modules.conversations.services.audience import AudienceService
+from kazsocial.modules.memory.services.summaries import SummaryService
 from kazsocial.modules.memory.ports import (
     ChangeReason, Episode, EpisodeKind, Fact, FactChange, FactTopic, Provenance, Speaker,
 )
@@ -154,3 +156,51 @@ def test_the_menu_asks_for_the_right_itself_and_a_conversation_has_its_address()
     assert 'probe: "/v1/audience"' in routes and 'probe: "/v1/memory/facts"' in routes
     assert "/inbox?thread=" in (ROOT / "ui/web/pages/audience.js").read_text(encoding="utf-8")
     assert 'get("thread")' in (ROOT / "ui/web/pages/threads.js").read_text(encoding="utf-8")
+
+
+def test_a_persons_own_export_holds_their_private_words_and_the_audit_says_so() -> None:
+    deps, r = _asks(False)  # no dm.view: the file is the person's right all the same
+    r.id = new_id
+    data = b'{"provenance": "private_message"}\n'
+    response = asyncio.run(library._export_file(deps, r, data))
+    assert response.body == data
+    [line] = deps.audit.lines
+    assert (line.action, line.details) == ("dsr.export", {"private_words": True})
+
+
+def test_a_summary_is_written_without_private_messages() -> None:
+    asked = []
+    episodes = [
+        Episode(
+            id=new_id(), person_id=new_id(), kind=kind, text=text, provenance=provenance,
+            speaker=Speaker.THE_PERSON, said_at=datetime.now(timezone.utc))
+        for kind, text, provenance in (
+            (EpisodeKind.MENTION, "said openly", Provenance.NETWORK_MENTION),
+            (EpisodeKind.DM_IN, "said privately", Provenance.PRIVATE_MESSAGE))]
+    private = replace(_fact(Provenance.PRIVATE_MESSAGE), value="kept quiet")
+
+    async def facts(ctx, person_id, as_of, include_ended):
+        return (private, _fact(Provenance.NETWORK_MENTION))
+
+    async def recent(ctx, person_id, window, limit):
+        return tuple(episodes)
+
+    async def complete(ctx, request):
+        asked.append(request.messages[1].content[0].text)
+        return SimpleNamespace(text="an account", refusal=None)
+
+    async def save(ctx, summary):
+        return None
+
+    async def stored(ctx, person_id):
+        return None
+
+    service = SummaryService(
+        SimpleNamespace(save_summary=save, get_summary=stored), SimpleNamespace(facts=facts),
+        SimpleNamespace(episodes=recent), SimpleNamespace(complete=complete))
+    _, r = _asks(False)
+    summary = asyncio.run(service.summarise(r.ctx, new_id()))
+    [data] = asked
+    assert "said openly" in data and "made up" in data
+    assert "said privately" not in data and "kept quiet" not in data
+    assert summary.source_count == 2
