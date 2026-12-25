@@ -143,3 +143,23 @@ client, when wired, must await `Departure.ask`). Between the answer and the
 headers leaving something can still change. A module whose `external_id` is not
 text, or whose CHECK constraint refuses the check's made-up ids, is not placed
 without `fixtures.ROWS`.
+
+## Second review, the sending half: the part done first
+
+- The approved template's trial takes a refusal as the ordinary trial does,
+  raised or returned (`_said_no`, `_kept_by_refusing`), and reports a write
+  before it. The unavailable template's trial needs an explicit refusal.
+- A delivery's identity leaves out credentials only. `access_token` and the
+  other names that always mean one are left out everywhere, a bot token only in
+  its `/bot<number>:<secret>` form. `token`, `secret`, `sig` and `signature`
+  are left out only when the request shows no other credential, or repeats
+  the value in `Authorization`.
+- The six tests the review said would fail are repaired, and the observers of
+  lock waits in the round 9 tests use a connection of their own, with a time
+  limit.
+
+Open: a request that signs in twice, by `Authorization` and by another value in
+`token` or `signature`, would go again after that value is renewed. A request
+with no credential of these kinds whose `token` names an operation is still
+taken for the same delivery, and refused. The rest of the review waits for its
+design.

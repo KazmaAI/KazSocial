@@ -1190,7 +1190,8 @@ it returns `name` and `language`, or None when the template is no longer
 approved, and then raise `RefusedBeforeEffect`. The check lends
 `template_name` and calls a wired `send_private` once with an approved template
 and once with one that returns None: the first must finish, and the second must
-send nothing.
+refuse (raise `RefusedBeforeEffect` or return `REFUSED`) and send nothing. At
+the strictest value of your settings the first may refuse too, before it sends.
 
 A recorded wording is one revision. Recording another name, language or wording
 for the same platform template returns a new id, and the earlier one is
@@ -1656,9 +1657,16 @@ permit runs, that client refuses, before anything leaves:
   (2xx) or a redirect in this call. Identical means the method, URL and body
   and the headers that name an operation or a part (`Content-Range`,
   `Upload-Offset`, `SOAPAction`, `X-Amz-Target`, `X-HTTP-Method-Override`).
-  A credential is no part of it, in the `Authorization` header, a bot token in
-  the path, or a `token` or `access_token` field, so a renewed one does not
-  send again. After a 4xx the same request may go again, so renewing an expired
+  A credential is no part of it, so a renewed one does not send again: the
+  `Authorization` header; a bot token in the path (`/bot123456:…`, the bot's
+  number stays); and a query, form or top-level JSON field named
+  `access_token`, `refresh_token`, `api_key`, `apikey`, `client_secret`,
+  `password` or `authorization`. A field named `token`, `secret`, `sig` or
+  `signature` is a credential only when the request shows none of those, or
+  when it repeats the value in `Authorization`; otherwise it names an
+  operation and two values are two writes. So if you sign in with such a field
+  as well as with another credential, never send the request again with a
+  renewed one. After a 4xx the same request may go again, so renewing an expired
   token and repeating works.
 
 A status that is not a 4xx, a success (2xx) or a redirect (301, 302, 303,
