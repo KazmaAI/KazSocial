@@ -15,6 +15,7 @@ import { models } from "./pages/models.js";
 import { knowledge } from "./pages/knowledge.js";
 import { voice } from "./pages/voice.js";
 import { rules } from "./pages/rules.js";
+import { members, invitations, workspaces, settings, apiKeys } from "./pages/organisation.js";
 
 export const ROUTES = [
   { path: "/", page: "dashboard", title: "page.home", access: "member", menu: true, render: home },
@@ -52,6 +53,16 @@ export const ROUTES = [
     probe: "/v1/personas", render: voice },
   { path: "/behaviour/rules", page: "behaviour_rules", title: "page.rules", access: "member", menu: true,
     probe: "/v1/approval-policies", render: rules },
+  { path: "/members", page: "members", title: "page.members", access: "member", menu: true,
+    probe: "/v1/members", render: members },
+  { path: "/members/invitations", page: "invitations", title: "page.invitations", access: "member", menu: true,
+    probe: "/v1/invitations", render: invitations },
+  { path: "/workspaces", page: "workspaces", title: "page.workspaces", access: "member", menu: true,
+    probe: "/v1/workspaces", render: workspaces },
+  { path: "/settings", page: "settings", title: "page.settings", access: "member", menu: true,
+    probe: "/v1/settings", render: settings },
+  { path: "/settings/api-keys", page: "api_keys", title: "page.api_keys", access: "member", menu: true,
+    probe: "/v1/api-keys", render: apiKeys },
   { path: "/sign-in", page: "sign_in", title: "page.sign_in", access: "public", render: signIn },
   { path: "/sign-in/two-step", page: "two_step", title: "page.two_step", access: "public",
     render: twoStep },
