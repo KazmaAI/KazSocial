@@ -33,6 +33,7 @@ alter table agent_steps add constraint agent_steps_kind_check
 alter table agent_steps add column model text;
 alter table agent_steps add column input_tokens integer not null default 0;
 alter table agent_steps add column output_tokens integer not null default 0;
+alter table agent_steps add column error_code text;
 
 alter table tool_calls add column decision text
     check (decision is null or decision in ('allow', 'ask', 'deny'));

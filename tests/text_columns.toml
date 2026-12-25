@@ -75,7 +75,7 @@
 access_review_items = "principal_kind=member directory_group=member scope_kind=member decision=code note=member"
 access_reviews = "scope_kind=member status=code"
 agent_runs = "trigger=code trigger_ref=id status=code error_code=error trace_id=id"
-agent_steps = "kind=code name=code input_ref=id output_ref=id status=code"
+agent_steps = "kind=code name=code input_ref=id output_ref=id status=code error_code=error"
 alert_firings = "alert_id=id severity=code fingerprint=error details=error"
 analytics_rollups = "metric=code granularity=code dimensions=org dimensions_key=org"
 api_keys = "name=secret kind=secret key_prefix=secret key_hash=secret scopes=secret"
