@@ -130,16 +130,28 @@ def service_problems(classes: Iterable[type], declared: dict) -> tuple[list[str]
         for cls in classes:
             params = [p for p in list(inspect.signature(cls.__init__).parameters.values())[1:]
                       if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
-            inst = cls(*[None] * len(params))
+            # A mapping of tools is empty, not None: the registry copies it.
+            inst = cls(*[
+                {} if p.name == "tools" or "Mapping" in getattr(p.annotation, "__name__", str(p.annotation))
+                else None
+                for p in params
+            ])
             for name, func in vars(cls).items():
                 if name.startswith("_") or not callable(func):
                     continue
                 where = f"{cls.__module__}:{cls.__qualname__}.{name}"
-                if not inspect.iscoroutinefunction(func):
+                asynchronous = (
+                    inspect.iscoroutinefunction(func) or inspect.isasyncgenfunction(func)
+                )
+                takes_ctx = list(inspect.signature(func).parameters)[1:2] == ["ctx"]
+                source = inspect.getsource(func)
+                # A sync helper that takes no context does no waiting and is not a stub.
+                stub = "not_wired" in source
+                if takes_ctx and not asynchronous:
                     problems.append(f"{where}: not async")
-                if list(inspect.signature(func).parameters)[1:2] != ["ctx"]:
+                if not takes_ctx and (asynchronous or stub):
                     problems.append(f"{where}: ctx is not first")
-                if where in wired:
+                if where in wired or (not takes_ctx and not stub):
                     continue
                 oid = _call(getattr(inst, name), loop)
                 if oid is None:

@@ -43,7 +43,7 @@ class _Crowd:
 
 
 def _ctx(name: str):
-    return SimpleNamespace(tenant_id=name)
+    return SimpleNamespace(tenant_id=name, trace_id="poll", workspace_id=None)
 
 
 def test_the_limit_holds_while_organisations_claim_at_once() -> None:
@@ -153,7 +153,9 @@ async def _one_turn_poll(host_poll, *, deadline_s: float):
         await host_poll(poller, database)
 
     host.poll = poll
-    task = asyncio.create_task(poller._poll(SimpleNamespace(), "a", "t", 60.0, 3))
+    task = asyncio.create_task(poller._poll(
+        SimpleNamespace(tenant_id="org", trace_id="poll", workspace_id=None),
+        "a", "t", 60.0, 3))
     done, _ = await asyncio.wait({task}, timeout=deadline_s + 2.0)
     if not done and poller._database.locked():
         poller._database.release()  # the other poll ends: the result can be recorded
@@ -255,7 +257,9 @@ def test_a_stopped_poll_that_never_asked_runs_again_soon() -> None:
 
         poller = Poller(SimpleNamespace(finish_poll=finish, poll=poll), tuple, pool_limit=3)
         await poller._database.acquire()
-        task = asyncio.create_task(poller._poll(SimpleNamespace(), "a", "t", 900.0, 0))
+        task = asyncio.create_task(poller._poll(
+            SimpleNamespace(tenant_id="org", trace_id="poll", workspace_id=None),
+            "a", "t", 900.0, 0))
         await asyncio.sleep(0.2)
         task.cancel()  # the worker stops
         await asyncio.sleep(0.2)

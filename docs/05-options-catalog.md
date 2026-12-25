@@ -14,15 +14,15 @@ calling it raises `NotWired`.
 | core | 19 | 17 | 2 |
 | tenancy | 152 | 61 | 91 |
 | identity | 158 | 36 | 122 |
-| agent | 75 | 53 | 22 |
-| behaviour | 54 | 25 | 29 |
+| agent | 82 | 60 | 22 |
+| behaviour | 56 | 27 | 29 |
 | memory | 102 | 50 | 52 |
-| knowledge | 102 | 45 | 57 |
+| knowledge | 103 | 46 | 57 |
 | models | 107 | 27 | 80 |
 | tools | 43 | 4 | 39 |
-| moderation | 93 | 23 | 70 |
+| moderation | 97 | 27 | 70 |
 | channels | 105 | 24 | 81 |
-| notifications | 31 | 10 | 21 |
+| notifications | 32 | 11 | 21 |
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
 | effects | 9 | 6 | 3 |
@@ -43,14 +43,14 @@ calling it raises `NotWired`.
 | conversations | 82 | 44 | 38 |
 | evals | 41 | 0 | 41 |
 | flows | 26 | 16 | 10 |
-| governor | 178 | 58 | 120 |
+| governor | 185 | 65 | 120 |
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 26 | 22 | 4 |
 | networks.x | 605 | 24 | 581 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2852** | **718** | **2134** |
+| **all** | **2874** | **740** | **2134** |
 
 ## core
 
@@ -403,6 +403,8 @@ calling it raises `NotWired`.
 | `agent.citations` | Internal citations | الاستشهادات الداخلية | wired | `py:kazsocial.modules.agent.services.grounding:GroundingChecker.cite` |
 | `agent.context.budget` | Context budget | ميزانية السياق | wired | `py:kazsocial.modules.agent.services.context_window:ContextWindow.budget` |
 | `agent.context.build` | Context building | بناء السياق | wired | `py:kazsocial.modules.agent.services.context_window:ContextWindow.build` |
+| `agent.context.cost` | The cost of a turn | تكلفة الجولة | wired | `py:kazsocial.modules.agent.services.context_window:ContextWindow.cost` |
+| `agent.context.fit` | Whether a turn fits the window | هل تتسع الجولة في النافذة | wired | `py:kazsocial.modules.agent.services.context_window:ContextWindow.fit` |
 | `agent.context.summarise` | Summary of what no longer fits | تلخيص ما لم يعد يتسع | wired | `py:kazsocial.modules.agent.services.context_window:ContextWindow.summarise_overflow` |
 | `agent.context.trim` | Context trimming by priority | تقليص السياق حسب الأولوية | wired | `py:kazsocial.modules.agent.services.context_window:ContextWindow.trim` |
 | `agent.data.prompt_versions` | Prompt versions | إصدارات التعليمات | stub | `table:prompt_versions` |
@@ -437,6 +439,7 @@ calling it raises `NotWired`.
 | `agent.fence.sources` | Outside text sources | مصادر النصوص الخارجية | stub | `py:kazsocial.modules.agent.ports:FenceSource` |
 | `agent.grounding` | Grounding check against knowledge | التحقق من الاستناد إلى المعرفة | wired | `py:kazsocial.modules.agent.services.grounding:GroundingChecker.check` |
 | `agent.grounding.claims` | Claim finding | استخراج الادعاءات | wired | `py:kazsocial.modules.agent.services.grounding:GroundingChecker.claims` |
+| `agent.injection.examine` | Examine text for hidden instructions | فحص النص عن تعليمات مخفية | wired | `py:kazsocial.modules.agent.services.injection:InjectionScreen.examine` |
 | `agent.injection_screen` | Prompt-injection screening | فحص حقن التعليمات | wired | `py:kazsocial.modules.agent.services.injection:InjectionScreen.screen` |
 | `agent.injection_screen.hidden_text` | Hidden character removal | إزالة الأحرف المخفية | wired | `py:kazsocial.modules.agent.services.injection:InjectionScreen.strip_hidden` |
 | `agent.language.detect` | Language detection | تحديد اللغة | wired | `py:kazsocial.modules.agent.services.language:LanguageService.detect` |
@@ -470,11 +473,15 @@ calling it raises `NotWired`.
 | `agent.runtime.resume` | Resume after a decision | الاستئناف بعد القرار | wired | `py:kazsocial.modules.agent.services.runtime:AgentRuntime.resume` |
 | `agent.runtime.run` | Agent loop | حلقة الوكيل | wired | `py:kazsocial.modules.agent.services.runtime:AgentRuntime.run` |
 | `agent.tools.approval` | Tool call approval | الموافقة على استدعاء الأدوات | wired | `py:kazsocial.modules.agent.services.tools:ToolRegistry.request_approval` |
+| `agent.tools.approve_call` | Record that a person approved one tool call | تسجيل اعتماد شخص لاستدعاء أداة | wired | `py:kazsocial.modules.agent.services.tools:ToolRegistry.approve` |
 | `agent.tools.default_deny` | Default-deny tool decisions | رفض الأدوات افتراضيًا | wired | `py:kazsocial.modules.agent.services.tools:ToolRegistry.decide` |
 | `agent.tools.invoke` | Tool calls through the journal | استدعاء الأدوات عبر السجل | wired | `py:kazsocial.modules.agent.services.tools:ToolRegistry.invoke` |
 | `agent.tools.mcp` | MCP server tools | أدوات خوادم MCP | wired | `py:kazsocial.modules.agent.services.tools:ToolRegistry.register_mcp_server` |
+| `agent.tools.mcp_describe` | Describe one MCP tool | وصف أداة MCP | wired | `py:kazsocial.modules.agent.services.tools:_McpTool.describe` |
+| `agent.tools.mcp_invoke` | Call one MCP tool | استدعاء أداة MCP | wired | `py:kazsocial.modules.agent.services.tools:_McpTool.invoke` |
 | `agent.tools.policies` | Tool policies | سياسات الأدوات | wired | `py:kazsocial.modules.agent.services.tools:ToolRegistry.set_policy` |
 | `agent.tools.registry` | Tool registry | سجل الأدوات | wired | `py:kazsocial.modules.agent.services.tools:ToolRegistry.available` |
+| `agent.try.answer` | Try an answer without sending it | تجربة إجابة دون إرسالها | wired | `py:kazsocial.modules.agent.services.trying:TryAnswer.answer` |
 
 ## behaviour
 
@@ -515,11 +522,13 @@ calling it raises `NotWired`.
 | `behaviour.occasions` | Occasions calendar | تقويم المناسبات | wired | `py:kazsocial.modules.behaviour.services.occasions:OccasionService.current` |
 | `behaviour.occasions.calendarific` | Public holidays: Calendarific | العطل الرسمية: Calendarific | stub | `py:kazsocial.modules.behaviour.adapters.occasions:CalendarificOccasions` |
 | `behaviour.occasions.calendars` | The organisation's calendars | تقويمات الجهة | stub | `py:kazsocial.modules.behaviour.adapters.occasions:CalendarTableOccasions` |
+| `behaviour.occasions.change` | Change an occasion | تغيير مناسبة | wired | `py:kazsocial.modules.behaviour.services.occasions:OccasionService.change` |
 | `behaviour.occasions.confirm` | Confirming an occasion date | تأكيد تاريخ المناسبة | wired | `py:kazsocial.modules.behaviour.services.occasions:OccasionService.confirm` |
 | `behaviour.occasions.greeting` | Occasion greetings | التهاني بالمناسبات | wired | `py:kazsocial.modules.behaviour.services.occasions:OccasionService.greeting` |
 | `behaviour.occasions.islamic` | Islamic occasions | المناسبات الإسلامية | wired | `py:kazsocial.modules.behaviour.adapters.occasions:IslamicOccasions` |
 | `behaviour.occasions.nager_date` | Public holidays: Nager.Date | العطل الرسمية: Nager.Date | stub | `py:kazsocial.modules.behaviour.adapters.occasions:NagerDateOccasions` |
 | `behaviour.occasions.ramadan_hours` | Ramadan posting hours | ساعات النشر في رمضان | stub | `py:kazsocial.modules.behaviour.services.occasions:OccasionService.ramadan_hours` |
+| `behaviour.occasions.remove` | Remove an occasion | إزالة مناسبة | wired | `py:kazsocial.modules.behaviour.services.occasions:OccasionService.remove` |
 | `behaviour.personas` | Personas | الشخصيات | wired | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.save_persona` |
 | `behaviour.policy.emoji` | Emoji rule | قاعدة الرموز التعبيرية | wired | `py:kazsocial.modules.behaviour.services.style:StyleService.check_emoji` |
 | `behaviour.policy.hashtags` | Hashtag rule | قاعدة الوسوم | wired | `py:kazsocial.modules.behaviour.services.style:StyleService.check_hashtags` |
@@ -649,6 +658,7 @@ calling it raises `NotWired`.
 | `knowledge.answers.approve` | Approve an answer | اعتماد إجابة | wired | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.approve` |
 | `knowledge.answers.from_approved_reply` | Answers from approved replies | إجابات من الردود المعتمدة | stub | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.from_approved_reply` |
 | `knowledge.answers.match` | Approved answer matching | مطابقة الإجابات المعتمدة | wired | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.match` |
+| `knowledge.answers.offer_correction` | A corrected reply as a draft answer | رد مصحح كمسودة إجابة | wired | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.offer_correction` |
 | `knowledge.answers.propose` | Propose an approved answer | اقتراح إجابة معتمدة | wired | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.propose` |
 | `knowledge.answers.withdraw` | Withdraw an answer | سحب إجابة | wired | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.withdraw` |
 | `knowledge.ask` | Ask and see | اسأل وانظر | wired | `py:kazsocial.modules.knowledge.services.admin:KnowledgeAdminService.ask` |
@@ -924,6 +934,7 @@ calling it raises `NotWired`.
 | `moderation.blocklists.entries` | Read a word list | قراءة قائمة كلمات | wired | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.entries` |
 | `moderation.blocklists.import` | Blocklist import | استيراد قوائم الحظر | stub | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.import_file` |
 | `moderation.blocklists.match` | Blocklist matching | مطابقة قوائم الحظر | wired | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.match` |
+| `moderation.blocklists.remove` | Remove words from a list | إزالة كلمات من قائمة | wired | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.remove` |
 | `moderation.bots.heuristic` | Bot signals | مؤشرات الحسابات الآلية | wired | `py:kazsocial.modules.moderation.adapters.bots:HeuristicBotDetector` |
 | `moderation.bots.model` | Bot check by a model | كشف الحسابات الآلية بنموذج | stub | `py:kazsocial.modules.moderation.adapters.bots:ModelBotDetector` |
 | `moderation.check.abuse` | Moderation check: Abuse | فحص الإشراف: إساءة | stub | `py:kazsocial.modules.moderation.ports:Check.ABUSE` |
@@ -1006,6 +1017,9 @@ calling it raises `NotWired`.
 | `moderation.provider.openai` | OpenAI moderation | الإشراف عبر OpenAI | stub | `py:kazsocial.modules.moderation.adapters.classifiers:OpenAIModeration` |
 | `moderation.provider.perspective` | Perspective API | واجهة Perspective | stub | `py:kazsocial.modules.moderation.adapters.classifiers:PerspectiveClassifier` |
 | `moderation.store.postgres` | Moderation records in Postgres | سجلات الإشراف في Postgres | wired | `py:kazsocial.modules.moderation.adapters.store:PostgresModerationStore` |
+| `moderation.web_risk.set_key` | Set the Web Risk key | ضبط مفتاح Web Risk | wired | `py:kazsocial.modules.moderation.services.web_risk:WebRiskService.set_key` |
+| `moderation.web_risk.state` | Whether Web Risk is on | هل خدمة Web Risk تعمل | wired | `py:kazsocial.modules.moderation.services.web_risk:WebRiskService.state` |
+| `moderation.web_risk.turn_off` | Turn Web Risk off | إيقاف Web Risk | wired | `py:kazsocial.modules.moderation.services.web_risk:WebRiskService.turn_off` |
 
 ## channels
 
@@ -1121,6 +1135,7 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
+| `notify.approval` | Tell staff an approval moved | إخبار الموظفين بانتقال اعتماد | wired | `py:kazsocial.modules.channels.services.notifications:NotificationService.tell_approval` |
 | `notify.digest` | Digests | الملخّصات الدورية | wired | `py:kazsocial.modules.channels.services.notifications:NotificationService.send_digests` |
 | `notify.digest.daily` | Daily digest | ملخّص يومي | stub | `py:kazsocial.modules.channels.notifications:DigestCadence.DAILY` |
 | `notify.digest.hourly` | Hourly digest | ملخّص كل ساعة | stub | `py:kazsocial.modules.channels.notifications:DigestCadence.HOURLY` |
@@ -2253,6 +2268,8 @@ calling it raises `NotWired`.
 | `approvals.policies` | Approval policies | سياسات الاعتماد | wired | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.save_policy` |
 | `approvals.policy.apply_template` | Start from a policy template | البدء من قالب سياسة | wired | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.apply_template` |
 | `approvals.policy.delete` | Switch off an approval policy | إيقاف سياسة اعتماد | wired | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.delete_policy` |
+| `approvals.policy.floors` | Floors an approval policy cannot lift | قواعد لا ترفعها سياسة اعتماد | wired | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.floors` |
+| `approvals.policy.history` | Who changed an approval policy | من غيّر سياسة اعتماد | wired | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.history` |
 | `approvals.policy.list` | List approval policies | عرض سياسات الاعتماد | wired | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.list_policies` |
 | `approvals.policy.match` | Match an action to its policy | مطابقة الإجراء مع سياسته | stub | `py:kazsocial.modules.governor.services.service:ApprovalService.route` |
 | `approvals.policy.simulate` | Simulate approval policies | محاكاة سياسات الاعتماد | wired | `py:kazsocial.modules.governor.services.policies:ApprovalPolicyService.simulate` |
@@ -2290,6 +2307,7 @@ calling it raises `NotWired`.
 | `governor.check.feature` | Check: feature switched on | فحص: تفعيل الميزة | wired | `py:kazsocial.modules.governor.services.decide:Governor.check_feature` |
 | `governor.check.moderation` | Check: moderation | فحص: الإشراف على المحتوى | wired | `py:kazsocial.modules.governor.services.decide:Governor.check_moderation` |
 | `governor.check.network_floor` | Check: the network's own rules | فحص: قواعد المنصة | wired | `py:kazsocial.modules.governor.services.decide:Governor.check_network_floors` |
+| `governor.check.person_mark` | The draft's mark that a person must look | علامة المسودة بأن شخصا يجب أن ينظر | wired | `py:kazsocial.modules.governor.services.decide:Governor.check_person_mark` |
 | `governor.check.quota` | Check: quotas, caps and timing | فحص: الحصص والحدود والتوقيت | wired | `py:kazsocial.modules.governor.services.decide:Governor.check_quota` |
 | `governor.check.stop_all` | Check: stop-all switch | فحص: مفتاح الإيقاف الشامل | wired | `py:kazsocial.modules.governor.services.decide:Governor.check_stop_all` |
 | `governor.check.subject` | Check: subject policy | فحص: سياسة الموضوعات | wired | `py:kazsocial.modules.governor.services.decide:Governor.check_subject` |
@@ -2302,7 +2320,10 @@ calling it raises `NotWired`.
 | `governor.circuit.use.private_message` | Circuit for private messages | دائرة الرسائل الخاصة | stub | `py:kazsocial.modules.governor.ports:UseKind.PRIVATE_MESSAGE` |
 | `governor.circuit.use.summon` | Circuit for summons | دائرة الاستدعاء | stub | `py:kazsocial.modules.governor.ports:UseKind.SUMMON` |
 | `governor.circuits` | Circuits: who may use the agent | الدوائر: من يمكنه استخدام الوكيل | wired | `py:kazsocial.modules.governor.services.decide:Governor.save_circuit` |
+| `governor.circuits.list` | List the circuits | عرض الدوائر | wired | `py:kazsocial.modules.governor.services.decide:Governor.circuits` |
+| `governor.circuits.mode` | Set a circuit open, listed or closed | جعل الدائرة مفتوحة أو مقيّدة أو مغلقة | wired | `py:kazsocial.modules.governor.services.decide:Governor.set_circuit_mode` |
 | `governor.circuits.postgres` | Circuits in Postgres | الدوائر في Postgres | wired | `py:kazsocial.modules.governor.adapters.postgres:PostgresCircuitStore` |
+| `governor.circuits.preview` | Preview a circuit change | معاينة تغيير دائرة | wired | `py:kazsocial.modules.governor.services.decide:Governor.preview_circuit` |
 | `governor.crisis` | Crisis mode | وضع الأزمة | wired | `py:kazsocial.modules.governor.services.crisis:CrisisService.current` |
 | `governor.crisis.declare` | Declare a crisis | إعلان أزمة | wired | `py:kazsocial.modules.governor.services.crisis:CrisisService.declare` |
 | `governor.crisis.holding_statement` | Crisis holding statement | البيان المؤقت في الأزمة | stub | `py:kazsocial.modules.governor.services.crisis:CrisisService.holding_statement` |
@@ -2352,6 +2373,7 @@ calling it raises `NotWired`.
 | `governor.quiet_hours` | Quiet hours | ساعات الهدوء | wired | `py:kazsocial.modules.governor.services.timing:TimingService.in_quiet_hours` |
 | `governor.quiet_hours.save` | Set quiet hours | ضبط ساعات الهدوء | wired | `py:kazsocial.modules.governor.services.timing:TimingService.save_quiet_hours` |
 | `governor.recheck` | Ask again just before a send | السؤال مجددا قبل الإرسال مباشرة | wired | `py:kazsocial.modules.governor.services.decide:Governor.recheck` |
+| `governor.send_settings` | The settings a send reads again | الإعدادات التي يعيد الإرسال قراءتها | wired | `py:kazsocial.modules.governor.services.decide:Governor.send_settings` |
 | `governor.store.postgres` | The governor's rules in Postgres | قواعد الضابط في Postgres | wired | `py:kazsocial.modules.governor.adapters.postgres:PostgresPolicyStore` |
 | `governor.subjects` | Subject policy decision | قرار سياسة الموضوع | stub | `py:kazsocial.modules.governor.services.subjects:SubjectPolicyService.decide` |
 | `governor.subjects.classify` | Subject finding | تحديد الموضوعات | stub | `py:kazsocial.modules.governor.services.subjects:SubjectPolicyService.subjects_of` |

@@ -394,6 +394,13 @@ OPTIONS: tuple[Option, ...] = (
         status=Status.WIRED,
     ),
     Option(
+        'knowledge.answers.offer_correction',
+        _M,
+        B('A corrected reply as a draft answer', 'رد مصحح كمسودة إجابة'),
+        'py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.offer_correction',
+        status=Status.WIRED,
+    ),
+    Option(
         'knowledge.answers.from_approved_reply',
         _M,
         B('Answers from approved replies', 'إجابات من الردود المعتمدة'),

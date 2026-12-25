@@ -12,8 +12,8 @@ from kazsocial.modules.conversations.ports import ConversationStorePort
 from kazsocial.modules.events.ports import OutboxPort
 from kazsocial.modules.observability.ports import AlertPort
 from kazsocial.modules.security.ports import SecretStorePort
-from kazsocial.modules.networks.x.adapters.webhooks import end_activity_subscriptions
 from kazsocial.modules.networks.x.ports import (
+    end_activity_subscriptions,
     XAccountHealth, XAccountId, XAccountRecord, XAccountRecordsPort, XAccountStatus, XApiPort, XAppId,
     XAppKind, XAppRecord, XAuthCallback, XAuthKind, XAuthorizationStart, XAuthPort, XBotInfo,
     XBotRef, XCapabilityPort,

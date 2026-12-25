@@ -135,6 +135,27 @@ OPTIONS: tuple[Option, ...] = (
                "key. Off until services.web_risk:WebRiskService.set_key. Only the address leaves."),
     ),
     Option(
+        'moderation.web_risk.state',
+        _M,
+        B('Whether Web Risk is on', 'هل خدمة Web Risk تعمل'),
+        'py:kazsocial.modules.moderation.services.web_risk:WebRiskService.state',
+        status=Status.WIRED,
+    ),
+    Option(
+        'moderation.web_risk.set_key',
+        _M,
+        B('Set the Web Risk key', 'ضبط مفتاح Web Risk'),
+        'py:kazsocial.modules.moderation.services.web_risk:WebRiskService.set_key',
+        status=Status.WIRED,
+    ),
+    Option(
+        'moderation.web_risk.turn_off',
+        _M,
+        B('Turn Web Risk off', 'إيقاف Web Risk'),
+        'py:kazsocial.modules.moderation.services.web_risk:WebRiskService.turn_off',
+        status=Status.WIRED,
+    ),
+    Option(
         'moderation.links.builtin',
         _M,
         B("The organisation's sites and the address itself", 'مواقع الجهة وشكل العنوان نفسه'),
@@ -226,6 +247,13 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Blocklists', 'قوائم الحظر'),
         'py:kazsocial.modules.moderation.services.blocklists:BlocklistService.save_list',
+        status=Status.WIRED,
+    ),
+    Option(
+        'moderation.blocklists.remove',
+        _M,
+        B('Remove words from a list', 'إزالة كلمات من قائمة'),
+        'py:kazsocial.modules.moderation.services.blocklists:BlocklistService.remove',
         status=Status.WIRED,
     ),
     Option(

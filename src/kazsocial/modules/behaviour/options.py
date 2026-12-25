@@ -274,6 +274,20 @@ OPTIONS: tuple[Option, ...] = (
         status=Status.WIRED,
     ),
     Option(
+        'behaviour.occasions.change',
+        _M,
+        B('Change an occasion', 'تغيير مناسبة'),
+        'py:kazsocial.modules.behaviour.services.occasions:OccasionService.change',
+        status=Status.WIRED,
+    ),
+    Option(
+        'behaviour.occasions.remove',
+        _M,
+        B('Remove an occasion', 'إزالة مناسبة'),
+        'py:kazsocial.modules.behaviour.services.occasions:OccasionService.remove',
+        status=Status.WIRED,
+    ),
+    Option(
         'behaviour.occasions.confirm',
         _M,
         B('Confirming an occasion date', 'تأكيد تاريخ المناسبة'),

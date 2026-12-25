@@ -7,6 +7,7 @@ from uuid import uuid4
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import NotWired, RefusedBeforeEffect
 from kazsocial.kernel.ids import TenantId
+from kazsocial.kernel.text import fold
 from kazsocial.modules.networks.x.ports import XMonitorKind, XMonitorSpec, named_accounts
 from kazsocial.modules.networks.x.services.monitors import XMonitorService
 
@@ -35,8 +36,9 @@ def test_english_operators_name_an_account_when_grouped_quoted_or_negated() -> N
 def test_arabic_text_is_folded_before_a_name_is_read() -> None:
     assert named_accounts("هذا نص عادي بدون حساب") == ()
     assert named_accounts("from:أحمد مرحبا") == ("احمد",)
-    # fold keeps Arabic-Indic digits. A name in them is still a name.
-    assert named_accounts("list:١٢٣") == ("١٢٣",)
+    # Digits fold to western, the same way a stop word, a search and a stored name do.
+    assert fold("١٢٣") == "123"
+    assert named_accounts("list:١٢٣") == (fold("١٢٣"),)
     assert named_accounts("من الحساب فقط") == ()
 
 

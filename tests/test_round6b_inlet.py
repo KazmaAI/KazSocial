@@ -82,7 +82,7 @@ class _Quiet:
 
 
 def _ctx(name: str):
-    return SimpleNamespace(tenant_id=name)
+    return SimpleNamespace(tenant_id=name, trace_id="poll", workspace_id=None)
 
 
 @pytest.mark.parametrize("claim_in_flight", [False, True], ids=["after", "during"])

@@ -13,8 +13,14 @@ import pytest
 import test_round7_inlet as inlet
 import test_round8_consent as consent
 import test_round8_send as send
+from dataclasses import replace
+from datetime import datetime, timezone
+
 from kazsocial.kernel import callguard
-from kazsocial.kernel.errors import ContentGone, CredentialsRefused
+from kazsocial.kernel.errors import ContentGone, CredentialsRefused, PolicyRefused
+from kazsocial.modules.conversations.ports import FetchResult, require_open
+from kazsocial.modules.effects.ports import Outcome
+from kazsocial.modules.runtime.services.host import Host
 from test_runtime_repair import ready, run  # noqa: F401  (the module fixture)
 
 #: The write got no definite answer, or was answered with success.
@@ -70,6 +76,56 @@ def test_the_withdrawal_is_stored_with_the_note(ready, status) -> None:  # noqa:
         world.flows._effects._journal.finish = dies
         with pytest.raises(RuntimeError):
             await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        assert await _account(ready, world.account_id) == "disconnected:true"
+
+    run(body())
+
+
+def test_a_noted_account_is_not_used_renewed_polled_or_sent_from(ready) -> None:  # noqa: F811
+    """The note stops the account before the row is closed."""
+
+    async def body() -> None:
+        world = await consent._asking(ready, "public-reply", "r9-noted-open")
+        asked: list = []
+
+        class _Adapter:
+            async def fetch_new(self, ctx, account_id, cursor):
+                del ctx, cursor
+                asked.append(account_id)
+                return FetchResult(())
+
+        class _Registry:
+            def intake(self, network_id):
+                del network_id
+                return "polling"
+
+            def network(self, network_id):
+                del network_id
+                return _Adapter()
+
+        host = Host(_Registry(), world.store, world.flows)
+        await host.poll(world.ctx, world.account_id)
+        assert asked, "the open account was not polled, so the later check proves nothing"
+        asked.clear()
+
+        await world.store.note_platform_said(world.ctx, world.account_id)
+        assert await consent._sql(ready, (
+            "select coalesce(string_agg(said || ':' || (applied_at is not null)::text, ','), '') "
+            f"from conv_platform_notes where account_id = '{world.account_id}'"
+        )) == "withdrawn:false"
+        assert await _account(ready, world.account_id) == "connected:false"
+        loaded = await world.store.get_account(world.ctx, world.account_id)
+        with pytest.raises(PolicyRefused):
+            require_open(loaded)
+        await host.poll(world.ctx, world.account_id)
+        assert asked == []
+        result = await world.flows.reply_now(
+            world.ctx, world.interaction.id, world.draft_id)
+        assert world.sender.sent == []
+        assert getattr(result, "outcome", None) is Outcome.REFUSED
+        with pytest.raises(PolicyRefused):
+            await world.store.save_account(world.ctx, replace(
+                loaded, connected_at=datetime.now(timezone.utc), handle="renewed"))
         assert await _account(ready, world.account_id) == "disconnected:true"
 
     run(body())

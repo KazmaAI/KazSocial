@@ -3576,6 +3576,11 @@ class FlowService:
                 if isinstance(said, CredentialsRefused):
                     signed_out.append(said)
                 await note(PublicationState.OUTCOME_UNKNOWN, None, detail)
+                # Closed before the journal is finished: a worker that dies
+                # there leaves a withdrawn account closed for good.
+                if isinstance(said, ConsentWithdrawn):
+                    await self._conversations.apply_platform_notes(
+                        ctx, interaction.account_id)
                 return EffectResult(Outcome.UNKNOWN, journal.id, detail=detail)
             if result.outcome is Outcome.DONE:
                 state = PublicationState.PUBLISHED

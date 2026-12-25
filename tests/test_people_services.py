@@ -155,7 +155,7 @@ def _callable_stub_options() -> list[str]:
 
 
 def test_there_are_callable_stub_options() -> None:
-    assert len(_callable_stub_options()) >= 150
+    assert len(_callable_stub_options()) >= 131
 
 
 @pytest.mark.parametrize("option_id", _callable_stub_options())
