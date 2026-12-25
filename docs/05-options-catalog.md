@@ -12,15 +12,15 @@ calling it raises `NotWired`.
 | Area | Options | Wired | Stub |
 |---|---:|---:|---:|
 | core | 19 | 17 | 2 |
-| tenancy | 146 | 52 | 94 |
+| tenancy | 151 | 59 | 92 |
 | identity | 158 | 35 | 123 |
 | agent | 75 | 53 | 22 |
 | behaviour | 54 | 25 | 29 |
 | memory | 102 | 50 | 52 |
-| knowledge | 98 | 41 | 57 |
-| models | 98 | 17 | 81 |
+| knowledge | 102 | 45 | 57 |
+| models | 107 | 26 | 81 |
 | tools | 43 | 4 | 39 |
-| moderation | 87 | 19 | 68 |
+| moderation | 89 | 21 | 68 |
 | channels | 104 | 23 | 81 |
 | notifications | 31 | 10 | 21 |
 | scheduling | 20 | 0 | 20 |
@@ -43,14 +43,14 @@ calling it raises `NotWired`.
 | conversations | 78 | 37 | 41 |
 | evals | 41 | 0 | 41 |
 | flows | 25 | 14 | 11 |
-| governor | 174 | 51 | 123 |
+| governor | 175 | 53 | 122 |
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 26 | 22 | 4 |
 | networks.x | 605 | 23 | 582 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2816** | **635** | **2181** |
+| **all** | **2837** | **659** | **2178** |
 
 ## core
 
@@ -114,6 +114,9 @@ calling it raises `NotWired`.
 | `authz.role.viewer` | Viewer | المطّلع | wired | `py:kazsocial.modules.tenancy.services.roles:BuiltinRoles.viewer` |
 | `authz.roles.builtin` | Built-in roles | الأدوار المدمجة | wired | `py:kazsocial.modules.tenancy.services.roles:BUILTIN_ROLES` |
 | `authz.roles.custom` | Custom roles | الأدوار المخصّصة | wired | `py:kazsocial.modules.identity.services.access:AuthzService.create_custom_role` |
+| `authz.roles.custom.change` | Change a custom role | تغيير دور مخصّص | wired | `py:kazsocial.modules.identity.services.access:AuthzService.update_custom_role` |
+| `authz.roles.custom.delete` | Delete a custom role | حذف دور مخصّص | wired | `py:kazsocial.modules.identity.services.access:AuthzService.delete_custom_role` |
+| `authz.roles.custom.version` | Role versions for changes | إصدار الدور للتغيير | wired | `py:kazsocial.modules.identity.services.access:AuthzService.role_version` |
 | `authz.scope.account` | Permissions per connected account | صلاحيات لكل حساب متصل | stub | `py:kazsocial.modules.tenancy.ports:ScopeKind.ACCOUNT` |
 | `authz.scope.org_unit` | Roles for one unit and everything under it | أدوار لوحدة واحدة وما يتبعها | stub | `py:kazsocial.modules.tenancy.ports:ScopeKind.ORG_UNIT` |
 | `authz.scope.tenant` | Roles across the whole organisation | أدوار على مستوى الجهة كلها | stub | `py:kazsocial.modules.tenancy.ports:ScopeKind.TENANT` |
@@ -184,8 +187,8 @@ calling it raises `NotWired`.
 | `tenancy.preferences.time_zone` | Time zone per member | المنطقة الزمنية لكل عضو | stub | `py:kazsocial.modules.tenancy.ports:MemberPreferences.time_zone` |
 | `tenancy.preferences.week_start` | First day of the week per member | أول أيام الأسبوع لكل عضو | stub | `py:kazsocial.modules.tenancy.ports:MemberPreferences.first_day_of_week` |
 | `tenancy.resolve.host` | Organisation by its address (subdomain or own domain) | تحديد الجهة من عنوانها (نطاق فرعي أو نطاق خاص) | stub | `py:kazsocial.modules.tenancy.ports:TenantStore.resolve_host` |
-| `tenancy.settings.export` | Export settings | تصدير الإعدادات | stub | `py:kazsocial.modules.tenancy.services.settings:SettingsService.export_settings` |
-| `tenancy.settings.import` | Import settings | استيراد الإعدادات | stub | `py:kazsocial.modules.tenancy.services.settings:SettingsService.import_settings` |
+| `tenancy.settings.export` | Export settings | تصدير الإعدادات | wired | `py:kazsocial.modules.tenancy.services.settings:SettingsService.export_settings` |
+| `tenancy.settings.import` | Import settings | استيراد الإعدادات | wired | `py:kazsocial.modules.tenancy.services.settings:SettingsService.import_settings` |
 | `tenancy.settings.read` | See the settings | عرض الإعدادات | wired | `py:kazsocial.modules.tenancy.services.settings:SettingsService.tenant_settings` |
 | `tenancy.settings.tenant` | Organisation settings | إعدادات الجهة | wired | `py:kazsocial.modules.tenancy.services.settings:SettingsService.update_tenant_settings` |
 | `tenancy.settings.workspace` | Workspace settings | إعدادات مساحة العمل | wired | `py:kazsocial.modules.tenancy.services.settings:SettingsService.update_workspace_settings` |
@@ -226,6 +229,8 @@ calling it raises `NotWired`.
 | `tenancy.workspaces.delete` | Delete workspaces | حذف مساحات العمل | wired | `py:kazsocial.modules.tenancy.services.org:OrgService.delete_workspace` |
 | `tenancy.workspaces.list` | List workspaces | قائمة مساحات العمل | wired | `py:kazsocial.modules.tenancy.services.org:OrgService.list_workspaces` |
 | `tenancy.workspaces.restore` | Restore archived workspaces | استعادة مساحات العمل المؤرشفة | wired | `py:kazsocial.modules.tenancy.services.org:OrgService.restore_workspace` |
+| `tenancy.workspaces.update` | Change a workspace | تغيير مساحة عمل | wired | `py:kazsocial.modules.tenancy.services.org:OrgService.update_workspace` |
+| `tenancy.workspaces.version` | Workspace versions for changes | إصدار مساحة العمل للتغيير | wired | `py:kazsocial.modules.tenancy.services.org:OrgService.workspace_version` |
 
 ## identity
 
@@ -645,6 +650,7 @@ calling it raises `NotWired`.
 | `knowledge.answers.match` | Approved answer matching | مطابقة الإجابات المعتمدة | wired | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.match` |
 | `knowledge.answers.propose` | Propose an approved answer | اقتراح إجابة معتمدة | wired | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.propose` |
 | `knowledge.answers.withdraw` | Withdraw an answer | سحب إجابة | wired | `py:kazsocial.modules.knowledge.services.answers:ApprovedAnswerService.withdraw` |
+| `knowledge.ask` | Ask and see | اسأل وانظر | wired | `py:kazsocial.modules.knowledge.services.admin:KnowledgeAdminService.ask` |
 | `knowledge.audience.internal` | Knowledge audience: Internal: informs drafts only | جمهور المعرفة: داخلي: للاستئناس في المسودات فقط | wired | `py:kazsocial.modules.knowledge.ports:KnowledgeAudience.INTERNAL` |
 | `knowledge.audience.public` | Knowledge audience: Public: may be quoted | جمهور المعرفة: عام: يجوز الاقتباس منه | wired | `py:kazsocial.modules.knowledge.ports:KnowledgeAudience.PUBLIC` |
 | `knowledge.audience.restricted` | Knowledge audience: Restricted: staff only | جمهور المعرفة: مقيَّد: للموظفين فقط | wired | `py:kazsocial.modules.knowledge.ports:KnowledgeAudience.RESTRICTED` |
@@ -682,6 +688,9 @@ calling it raises `NotWired`.
 | `knowledge.data.documents` | Knowledge documents | مستندات المعرفة | stub | `table:kb_documents` |
 | `knowledge.data.file_deletions` | Files waiting to be removed | ملفات تنتظر الحذف | stub | `table:kb_file_deletions` |
 | `knowledge.data.vectors` | Knowledge vectors | متجهات المعرفة | stub | `table:kb_vectors` |
+| `knowledge.document.refresh` | Refresh a document | تحديث مستند | wired | `py:kazsocial.modules.knowledge.services.admin:KnowledgeAdminService.refresh` |
+| `knowledge.document.remove` | Remove a document | حذف مستند | wired | `py:kazsocial.modules.knowledge.services.admin:KnowledgeAdminService.remove_document` |
+| `knowledge.document.version` | Document versions for changes | إصدار المستند للتغيير | wired | `py:kazsocial.modules.knowledge.services.admin:KnowledgeAdminService.version` |
 | `knowledge.embeddings` | Knowledge embeddings | التمثيلات المتجهية للمعرفة | wired | `py:kazsocial.modules.knowledge.services.ingest:IngestService.embed` |
 | `knowledge.expiry` | Knowledge expiry | انتهاء صلاحية المعرفة | wired | `py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.expire_due` |
 | `knowledge.expiry.reminders` | Expiry reminders | التذكير بانتهاء الصلاحية | stub | `py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.remind_owners` |
@@ -744,6 +753,15 @@ calling it raises `NotWired`.
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
 | `model.accounting` | Token accounting | محاسبة الرموز | wired | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.settle` |
+| `model.admin.budget.remove` | Remove a model spending limit | حذف حد إنفاق النماذج | wired | `py:kazsocial.modules.models.services.admin:ModelAdminService.remove_budget` |
+| `model.admin.budget.save` | Set a model spending limit | ضبط حد إنفاق النماذج | wired | `py:kazsocial.modules.models.services.admin:ModelAdminService.save_budget` |
+| `model.admin.provider.add` | Add a model provider | إضافة مزوّد نماذج | wired | `py:kazsocial.modules.models.services.admin:ModelAdminService.add_provider` |
+| `model.admin.provider.change` | Change a model provider | تغيير مزوّد نماذج | wired | `py:kazsocial.modules.models.services.admin:ModelAdminService.change_provider` |
+| `model.admin.provider.remove` | Remove a model provider | حذف مزوّد نماذج | wired | `py:kazsocial.modules.models.services.admin:ModelAdminService.remove_provider` |
+| `model.admin.provider.test` | Test a model provider | اختبار مزوّد نماذج | wired | `py:kazsocial.modules.models.services.admin:ModelAdminService.test_provider` |
+| `model.admin.route.remove` | Remove a job's models | حذف نماذج مهمة | wired | `py:kazsocial.modules.models.services.admin:ModelAdminService.remove_route` |
+| `model.admin.route.set` | Choose the models of a job | اختيار نماذج مهمة | wired | `py:kazsocial.modules.models.services.admin:ModelAdminService.set_route` |
+| `model.admin.versions` | Model settings versions | إصدارات إعدادات النماذج | wired | `py:kazsocial.modules.models.services.admin:ModelAdminService.versions` |
 | `model.budgets` | Model budgets per tenant | ميزانيات النماذج لكل جهة | wired | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.reserve_budget` |
 | `model.capabilities` | Model capabilities | قدرات النماذج | stub | `py:kazsocial.modules.models.ports:ModelCapability` |
 | `model.circuit_breaker` | Circuit breaker for failing providers | قاطع الدائرة للمزوّدين المتعثرين | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.breaker_open` |
@@ -901,6 +919,7 @@ calling it raises `NotWired`.
 | `moderation.blocklist.words` | Blocklist: Words | قائمة حظر: كلمات | stub | `py:kazsocial.modules.moderation.ports:BlocklistKind.WORDS` |
 | `moderation.blocklists` | Blocklists | قوائم الحظر | wired | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.save_list` |
 | `moderation.blocklists.edit` | Blocklist editing | تعديل قوائم الحظر | wired | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.add` |
+| `moderation.blocklists.entries` | Read a word list | قراءة قائمة كلمات | wired | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.entries` |
 | `moderation.blocklists.import` | Blocklist import | استيراد قوائم الحظر | stub | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.import_file` |
 | `moderation.blocklists.match` | Blocklist matching | مطابقة قوائم الحظر | wired | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.match` |
 | `moderation.bots.heuristic` | Bot signals | مؤشرات الحسابات الآلية | wired | `py:kazsocial.modules.moderation.adapters.bots:HeuristicBotDetector` |
@@ -941,6 +960,7 @@ calling it raises `NotWired`.
 | `moderation.check.threat` | Moderation check: Threat | فحص الإشراف: تهديد | stub | `py:kazsocial.modules.moderation.ports:Check.THREAT` |
 | `moderation.check.toxicity` | Moderation check: Toxicity | فحص الإشراف: لغة مسيئة | stub | `py:kazsocial.modules.moderation.ports:Check.TOXICITY` |
 | `moderation.check.ungrounded_claim` | Moderation check: Claim without a source | فحص الإشراف: ادعاء بلا مصدر | stub | `py:kazsocial.modules.moderation.ports:Check.UNGROUNDED_CLAIM` |
+| `moderation.checks.try` | Try a text against the checks | تجربة نص على الفحوص | wired | `py:kazsocial.modules.moderation.services.outgoing:DraftModeration.try_text` |
 | `moderation.data.blocklist_entries` | Blocklist entries | عناصر قوائم الحظر | stub | `table:blocklist_entries` |
 | `moderation.data.blocklists` | Blocklists | قوائم الحظر | stub | `table:blocklists` |
 | `moderation.data.policies` | Moderation policies | سياسات الإشراف | stub | `table:moderation_policies` |
@@ -2326,7 +2346,8 @@ calling it raises `NotWired`.
 | `governor.subjects.level.allowed` | Subject policy: Allowed | سياسة الموضوع: مسموح | stub | `py:kazsocial.modules.governor.ports:SubjectLevel.ALLOWED` |
 | `governor.subjects.level.careful` | Subject policy: Careful: a person approves | سياسة الموضوع: بحذر: يعتمده شخص | stub | `py:kazsocial.modules.governor.ports:SubjectLevel.CAREFUL` |
 | `governor.subjects.level.forbidden` | Subject policy: Forbidden | سياسة الموضوع: ممنوع | stub | `py:kazsocial.modules.governor.ports:SubjectLevel.FORBIDDEN` |
-| `governor.subjects.policies` | Subject policies | سياسات الموضوعات | stub | `py:kazsocial.modules.governor.services.subjects:SubjectPolicyService.save_policy` |
+| `governor.subjects.policies` | Subject policies | سياسات الموضوعات | wired | `py:kazsocial.modules.governor.services.subjects:SubjectPolicyService.save_policy` |
+| `governor.subjects.versions` | Subject policy versions | إصدارات سياسات الموضوعات | wired | `py:kazsocial.modules.governor.services.subjects:SubjectPolicyService.policy_versions` |
 | `governor.timing` | Posting time decision | قرار وقت النشر | wired | `py:kazsocial.modules.governor.services.timing:TimingService.may_post` |
 | `governor.timing.next_allowed` | Next allowed posting time | أقرب وقت مسموح للنشر | wired | `py:kazsocial.modules.governor.services.timing:TimingService.next_allowed` |
 | `governor.tool_policies.postgres` | Tool policies in Postgres | سياسات الأدوات في Postgres | stub | `py:kazsocial.modules.governor.adapters.tool_policies:PostgresToolPolicyStore` |

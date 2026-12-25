@@ -843,6 +843,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Subject policies', 'سياسات الموضوعات'),
         'py:kazsocial.modules.governor.services.subjects:SubjectPolicyService.save_policy',
+        status=Status.WIRED,
     ),
     Option(
         'governor.timing',
@@ -1121,5 +1122,11 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Table: decisions', 'جدول: القرارات'),
         'table:governor_decisions',
+    ),
+    Option(
+        "governor.subjects.versions", _M,
+        B("Subject policy versions", "إصدارات سياسات الموضوعات"),
+        "py:kazsocial.modules.governor.services.subjects:SubjectPolicyService.policy_versions",
+        status=Status.WIRED,
     ),
 )

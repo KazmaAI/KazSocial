@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+import re
 from collections.abc import Mapping
 from dataclasses import replace
 from zoneinfo import ZoneInfo
 
 from kazsocial.kernel.context import ActorKind, Context
-from kazsocial.kernel.errors import ConfigError, NotPermitted, not_wired
+from kazsocial.kernel.errors import ConfigError, NotPermitted, RefusedBeforeEffect, not_wired
 from kazsocial.kernel.i18n import Locale
 from kazsocial.kernel.ids import MemberId, WorkspaceId
 from kazsocial.modules.tenancy.ports import (
@@ -17,6 +20,8 @@ from kazsocial.modules.tenancy.ports import (
     SettingScope,
     SettingsStore,
 )
+
+_SECRET = re.compile(r"(?i)secret|token|password|passwd|api_?key|private_?key|credential")
 
 
 def _member(ctx: Context) -> MemberId:
@@ -71,12 +76,34 @@ class SettingsService:
         await self._change(ctx, changes, workspace_id=workspace_id)
 
     async def export_settings(self, ctx: Context) -> Mapping[str, object]:
-        """Every setting, for moving an organisation to another install (no secrets)."""
-        not_wired("tenancy.settings.export")
+        """The organisation's settings, with no secret among them, and the version they are."""
+        found = await self.settings.get_settings(ctx, SettingScope.TENANT)
+        kept = {k: v for k, v in sorted(found.items()) if not _SECRET.search(k)}
+        digest = hashlib.sha256(json.dumps(kept, sort_keys=True, default=str).encode()).hexdigest()
+        return {"organisation": kept, "version": digest}
 
-    async def import_settings(self, ctx: Context, data: Mapping[str, object]) -> int:
-        """Restore exported settings; secret references must be set again."""
-        not_wired("tenancy.settings.import")
+    async def import_settings(self, ctx: Context, data: Mapping[str, object], version: str) -> int:
+        """Apply the settings that differ, each one audited and held to the profile's floors.
+
+        *version* is the one :meth:`export_settings` gave of what is being replaced.
+        """
+        ctx.require("settings.manage")
+        given = data.get("organisation") if isinstance(data, Mapping) else None
+        if not isinstance(given, Mapping) or any(_SECRET.search(str(k)) for k in given):
+            raise RefusedBeforeEffect(
+                "That is not a settings file, or it holds a secret. "
+                "هذا ليس ملف إعدادات، أو أنه يحمل سرًّا.", reason="settings_file")
+        held = await self.export_settings(ctx)
+        if version != held["version"]:
+            raise RefusedBeforeEffect(
+                "The settings changed since you read them. تغيّرت الإعدادات بعد أن قرأتها.",
+                reason="version")
+        changed = 0
+        for key, value in given.items():
+            if held["organisation"].get(key) != value:
+                await self._change(ctx, {key: value})
+                changed += 1
+        return changed
 
     async def feature_enabled(self, ctx: Context, key: str, member_id: MemberId | None = None) -> bool:
         """Whether a feature is on here."""

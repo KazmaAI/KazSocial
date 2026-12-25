@@ -9,6 +9,7 @@ from kazsocial.kernel.errors import ConfigError, NotPermitted, PolicyRefused
 
 #: The refusals the functions of 0005_membership raise, as a policy id and a sentence.
 _REFUSALS = {
+    "KZ011": ("tenancy.version", "It changed since you read it. تغيّر بعد أن قرأته."),
     "KZ001": (
         "tenancy.last_administrator",
         "The last administrator stays. لا يمكن إزالة آخر مسؤول.",
