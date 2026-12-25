@@ -1680,6 +1680,8 @@ RESOURCES: tuple[Resource, ...] = (
         "memory.view",
         "memory.edit",
         delete="memory.forget",
+        actions=(_a(POST, "end", "memory.edit", "Say a fact stopped being true",
+                    "إنهاء معلومة لم تعد صحيحة"),),
     ),
     R(
         "memory/facts/{fact_id}/history",
