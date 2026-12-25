@@ -4,6 +4,7 @@ title_en = "Runtime"
 title_ar = "التشغيل"
 layer = 7
 kernel = ">=0.1,<1"
-requires = ["storage", "conversations", "channels", "profiles", "effects", "security"]
+requires = ["storage", "conversations", "channels", "profiles", "effects", "security", "tenancy", "audit",
+            "models", "observability"]
 prefixes = ["runtime."]
 table_prefixes = ["runtime_"]

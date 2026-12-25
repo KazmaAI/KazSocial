@@ -123,3 +123,44 @@ Still open:
   the request then ends as partly completed.
 - `composition.py` must give the four erasers the database and put them, with memory and conversations,
   in `DataSubjectService`.
+
+## Running core: costs, logs, health, alerts and numbers
+
+What was built:
+
+- Costs: a model call with no price is recorded with no cost (never 0), and usage totals count such
+  calls (`unknown_calls`). Budgets already check and hold in one locked step, per day or month, warn and
+  stop. A used-up limit keeps the waiting message and counts no attempt (`keeps_work`). Drafting now names
+  the `replying` role, so its cost is recorded by purpose and the gateway accepts it.
+- Logs: `observability.logs.json` and `.text` are wired: one masked line a record, a bounded queue and one
+  writing thread; a full queue or failing stream drops the line. Exceptions give types and places only; a
+  library's own prebuilt message is withheld.
+- Health: `HealthService` (open answer is one word; details need `health.view`).
+- Alerts: `observability.alerts.postgres` is wired; `AlertWatch`, the checks and the telling are in the
+  runtime module, run by the job `alerts.watch`. A broken audit chain is never closed by the watch.
+- Numbers: `home_numbers`, `response_times`, `model_spend` through `analytics.counts.postgres`.
+  New: `analytics.home_numbers`, the alert `conversations.messages_waiting`, and SQL count functions in
+  tenancy 0014, effects 0016, channels 0018, conversations 0056, governor 0035, models 0003.
+
+The composition (not mine) must connect:
+
+- Logs: build `JsonLogging` or `TextLogging`, `await install()` at start, `bind(ctx)` where work starts,
+  `flush()` and `close()` at stop.
+- `JobRun.parts`: `database`, `alerts` (PostgresAlerts with the database), `notifications`, `audit`,
+  `model_store`. Without `database` and `alerts` the watch does nothing.
+- Health: `HealthService(health_checks(ctx, parts))` with `database`, `migrator`, `vault`; serve
+  `alive()` and `open_answer()` openly, `details(ctx)` behind a signed-in route (API). The open answer
+  needs one `ctx` (the organisation, or the platform one).
+- Numbers: `MetricsService(store, sentiment, topics, pseudonyms, counts=PostgresCounts(...))`.
+
+What holds: tests/test_running_core.py, read by hand. Nothing was run.
+
+Still open:
+
+- No test or database run; all new SQL is checked by reading only.
+- `health.builtin` (BuiltinHealthProbe) and `health_checks` records stay stubs.
+- The operator is told through the log line only; members are those who hold `alert.manage`
+  organisation-wide. Both languages are sent in one notice.
+- A worker that has stopped cannot run its own watch: the server process should also call `watch()`
+  on a timer, or an outside monitor should read the readiness answer.
+- Alerts `secrets.vault_unreachable` and `migrations.pending` are health checks only.

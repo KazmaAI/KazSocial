@@ -27,6 +27,7 @@ OPTIONS: tuple[Option, ...] = (
         B("Alert history in Postgres", "سجل التنبيهات في بوستغريس"),
         "py:kazsocial.modules.observability.adapters.alerts:PostgresAlerts",
         requires=("storage.postgres",),
+        status=Status.WIRED,
     ),
     Option(
         "observability.errors.log", _M, B("Errors to the log only", "الأخطاء في السجل فقط"),
@@ -57,6 +58,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "observability.logs.json", _M, B("JSON logs", "سجلات بصيغة JSON"),
         "py:kazsocial.modules.observability.adapters.logs:JsonLogging",
+        status=Status.WIRED,
     ),
     Option(
         "observability.logs.otlp", _M,
@@ -67,6 +69,7 @@ OPTIONS: tuple[Option, ...] = (
         "observability.logs.text", _M,
         B("Plain-text logs (development)", "سجلات نصية (للتطوير)"),
         "py:kazsocial.modules.observability.adapters.logs:TextLogging",
+        status=Status.WIRED,
     ),
     Option(
         "observability.metrics.endpoint", _M,

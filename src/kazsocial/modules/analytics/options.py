@@ -7,7 +7,7 @@ Moved from ``kazsocial/options/areas/intelligence.py``. Ids keep their prefixes.
 from __future__ import annotations
 
 from kazsocial.kernel.i18n import Bilingual as B
-from kazsocial.kernel.options import Option
+from kazsocial.kernel.options import Option, Status
 
 _M = "analytics"
 
@@ -183,6 +183,20 @@ OPTIONS: tuple[Option, ...] = (
         'py:kazsocial.modules.analytics.services.metrics:MetricsService.engagement',
     ),
     Option(
+        'analytics.home_numbers',
+        _M,
+        B('Home screen numbers', 'أرقام الشاشة الرئيسية'),
+        'py:kazsocial.modules.analytics.services.metrics:MetricsService.home_numbers',
+        status=Status.WIRED,
+    ),
+    Option(
+        'analytics.counts.postgres',
+        _M,
+        B('Counts from Postgres', 'أعداد من بوستغريس'),
+        'py:kazsocial.modules.analytics.adapters.counts:PostgresCounts',
+        status=Status.WIRED,
+    ),
+    Option(
         'analytics.follower_growth',
         _M,
         B('Follower growth', 'نمو المتابعين'),
@@ -193,6 +207,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Response times', 'أزمنة الاستجابة'),
         'py:kazsocial.modules.analytics.services.metrics:MetricsService.response_times',
+        status=Status.WIRED,
     ),
     Option(
         'analytics.approval_times',
@@ -235,6 +250,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Model spending', 'الإنفاق على النماذج'),
         'py:kazsocial.modules.analytics.services.metrics:MetricsService.model_spend',
+        status=Status.WIRED,
     ),
     Option(
         'analytics.moderation',

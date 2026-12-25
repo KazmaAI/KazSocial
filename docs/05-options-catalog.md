@@ -34,9 +34,9 @@ calling it raises `NotWired`.
 | ui | 191 | 14 | 177 |
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
-| analytics | 85 | 0 | 85 |
+| analytics | 87 | 4 | 83 |
 | storage | 59 | 13 | 46 |
-| observability | 19 | 1 | 18 |
+| observability | 19 | 4 | 15 |
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 7 | 28 |
 | plugins | 11 | 4 | 7 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 22 | 583 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2796** | **603** | **2193** |
+| **all** | **2798** | **610** | **2188** |
 
 ## core
 
@@ -1727,6 +1727,7 @@ calling it raises `NotWired`.
 | `analytics.bi.superset` | Apache Superset | منصة Apache Superset | stub | `py:kazsocial.modules.analytics.adapters.bi:SupersetConnector` |
 | `analytics.bi.tableau` | Tableau | منصة Tableau | stub | `py:kazsocial.modules.analytics.adapters.bi:TableauConnector` |
 | `analytics.campaigns` | Campaign results | نتائج الحملات | stub | `py:kazsocial.modules.analytics.services.metrics:MetricsService.campaign_results` |
+| `analytics.counts.postgres` | Counts from Postgres | أعداد من بوستغريس | wired | `py:kazsocial.modules.analytics.adapters.counts:PostgresCounts` |
 | `analytics.data.report_schedules` | Report schedules | جداول التقارير | stub | `table:report_schedules` |
 | `analytics.data.reports` | Reports | التقارير | stub | `table:reports` |
 | `analytics.data.rollups` | Analytics roll-ups | تجميعات التحليلات | stub | `table:analytics_rollups` |
@@ -1739,6 +1740,7 @@ calling it raises `NotWired`.
 | `analytics.export.pdf` | PDF export | تصدير PDF | stub | `py:kazsocial.modules.analytics.adapters.exports:PdfExport` |
 | `analytics.export.xlsx` | Excel export | تصدير Excel | stub | `py:kazsocial.modules.analytics.adapters.exports:XlsxExport` |
 | `analytics.follower_growth` | Follower growth | نمو المتابعين | stub | `py:kazsocial.modules.analytics.services.metrics:MetricsService.follower_growth` |
+| `analytics.home_numbers` | Home screen numbers | أرقام الشاشة الرئيسية | wired | `py:kazsocial.modules.analytics.services.metrics:MetricsService.home_numbers` |
 | `analytics.metric.approval_time` | Metric: Approval time | مقياس: زمن الاعتماد | stub | `py:kazsocial.modules.analytics.ports:Metric.APPROVAL_TIME` |
 | `analytics.metric.bookmarks` | Metric: Bookmarks | مقياس: الإشارات المرجعية | stub | `py:kazsocial.modules.analytics.ports:Metric.BOOKMARKS` |
 | `analytics.metric.drafts_approved` | Metric: Drafts approved | مقياس: المسودات المعتمدة | stub | `py:kazsocial.modules.analytics.ports:Metric.DRAFTS_APPROVED` |
@@ -1765,7 +1767,7 @@ calling it raises `NotWired`.
 | `analytics.metric.sentiment_score` | Metric: Sentiment | مقياس: المشاعر العامة | stub | `py:kazsocial.modules.analytics.ports:Metric.SENTIMENT_SCORE` |
 | `analytics.metric.share_of_voice` | Metric: Share of voice | مقياس: حصة الحضور | stub | `py:kazsocial.modules.analytics.ports:Metric.SHARE_OF_VOICE` |
 | `analytics.metric.video_views` | Metric: Video views | مقياس: مشاهدات الفيديو | stub | `py:kazsocial.modules.analytics.ports:Metric.VIDEO_VIEWS` |
-| `analytics.model_spend` | Model spending | الإنفاق على النماذج | stub | `py:kazsocial.modules.analytics.services.metrics:MetricsService.model_spend` |
+| `analytics.model_spend` | Model spending | الإنفاق على النماذج | wired | `py:kazsocial.modules.analytics.services.metrics:MetricsService.model_spend` |
 | `analytics.moderation` | Moderation statistics | إحصاءات الإشراف | stub | `py:kazsocial.modules.analytics.services.metrics:MetricsService.moderation_stats` |
 | `analytics.post_performance` | Post performance | أداء المنشورات | stub | `py:kazsocial.modules.analytics.services.metrics:MetricsService.post_performance` |
 | `analytics.report.approval_times` | Report: Approval times | تقرير: أزمنة الاعتماد | stub | `py:kazsocial.modules.analytics.ports:ReportKind.APPROVAL_TIMES` |
@@ -1785,7 +1787,7 @@ calling it raises `NotWired`.
 | `analytics.reports` | Reports | التقارير | stub | `py:kazsocial.modules.analytics.services.reports:ReportService.build` |
 | `analytics.reports.run_due` | Sending due reports | إرسال التقارير المستحقة | stub | `py:kazsocial.modules.analytics.services.reports:ReportService.run_due` |
 | `analytics.reports.schedule` | Scheduled reports | التقارير المجدولة | stub | `py:kazsocial.modules.analytics.services.reports:ReportService.schedule` |
-| `analytics.response_times` | Response times | أزمنة الاستجابة | stub | `py:kazsocial.modules.analytics.services.metrics:MetricsService.response_times` |
+| `analytics.response_times` | Response times | أزمنة الاستجابة | wired | `py:kazsocial.modules.analytics.services.metrics:MetricsService.response_times` |
 | `analytics.rollups` | Analytics roll-ups | تجميع التحليلات | stub | `py:kazsocial.modules.analytics.services.metrics:MetricsService.roll_up` |
 | `analytics.saved_views` | Saved views | العروض المحفوظة | stub | `py:kazsocial.modules.analytics.services.reports:ReportService.save_view` |
 | `analytics.sentiment.aws` | Amazon Comprehend sentiment | تحليل المشاعر عبر Amazon Comprehend | stub | `py:kazsocial.modules.analytics.adapters.sentiment:AwsComprehendSentiment` |
@@ -1871,16 +1873,16 @@ calling it raises `NotWired`.
 |---|---|---|---|---|
 | `observability.alerts.catalogue` | Bilingual alert catalogue | فهرس التنبيهات باللغتين | wired | `py:kazsocial.modules.observability.ports:ALERT_CATALOGUE` |
 | `observability.alerts.firings` | Alert history | سجل التنبيهات | stub | `table:alert_firings` |
-| `observability.alerts.postgres` | Alert history in Postgres | سجل التنبيهات في بوستغريس | stub | `py:kazsocial.modules.observability.adapters.alerts:PostgresAlerts` |
+| `observability.alerts.postgres` | Alert history in Postgres | سجل التنبيهات في بوستغريس | wired | `py:kazsocial.modules.observability.adapters.alerts:PostgresAlerts` |
 | `observability.errors.log` | Errors to the log only | الأخطاء في السجل فقط | stub | `py:kazsocial.modules.observability.adapters.errors:LogOnlyErrorTracker` |
 | `observability.errors.sentry` | Sentry error tracking | تتبع الأخطاء عبر Sentry | stub | `py:kazsocial.modules.observability.adapters.errors:SentryErrorTracker` |
 | `observability.health.builtin` | Health, readiness and liveness probes | فحوص السلامة والجاهزية والحيوية | stub | `py:kazsocial.modules.observability.adapters.health:BuiltinHealthProbe` |
 | `observability.health.liveness` | Liveness probe | فحص الحيوية | stub | `py:kazsocial.modules.observability.ports:HealthProbePort.liveness` |
 | `observability.health.readiness` | Readiness probe | فحص الجاهزية | stub | `py:kazsocial.modules.observability.ports:HealthProbePort.readiness` |
 | `observability.health.records` | Health check records | سجلات فحوص السلامة | stub | `table:health_checks` |
-| `observability.logs.json` | JSON logs | سجلات بصيغة JSON | stub | `py:kazsocial.modules.observability.adapters.logs:JsonLogging` |
+| `observability.logs.json` | JSON logs | سجلات بصيغة JSON | wired | `py:kazsocial.modules.observability.adapters.logs:JsonLogging` |
 | `observability.logs.otlp` | OpenTelemetry logs (OTLP) | سجلات OpenTelemetry (OTLP) | stub | `py:kazsocial.modules.observability.adapters.logs:OtlpLogging` |
-| `observability.logs.text` | Plain-text logs (development) | سجلات نصية (للتطوير) | stub | `py:kazsocial.modules.observability.adapters.logs:TextLogging` |
+| `observability.logs.text` | Plain-text logs (development) | سجلات نصية (للتطوير) | wired | `py:kazsocial.modules.observability.adapters.logs:TextLogging` |
 | `observability.metrics.endpoint` | The /metrics endpoint | نقطة المقاييس /metrics | stub | `py:kazsocial.modules.observability.ports:MetricsPort.exposition` |
 | `observability.metrics.none` | No metrics | دون مقاييس | stub | `py:kazsocial.modules.observability.adapters.noop:NoMetrics` |
 | `observability.metrics.otel` | OpenTelemetry metrics | مقاييس OpenTelemetry | stub | `py:kazsocial.modules.observability.adapters.otel:OtelMetrics` |
