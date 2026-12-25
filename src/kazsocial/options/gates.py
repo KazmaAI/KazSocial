@@ -2451,6 +2451,162 @@ def long_lines(files: dict[str, str], limit: int = 110) -> list[str]:
             for i, line in enumerate(text.splitlines(), 1) if len(line) > limit]
 
 
+def _assigned_names(target: ast.AST) -> list[str]:
+    if isinstance(target, ast.Name):
+        return [target.id]
+    if isinstance(target, (ast.Tuple, ast.List)):
+        names: list[str] = []
+        for elt in target.elts:
+            names.extend(_assigned_names(elt))
+        return names
+    if isinstance(target, ast.Starred):
+        return _assigned_names(target.value)
+    return []
+
+
+def _type_check_only(test: ast.AST) -> bool:
+    """True when *test* is ``TYPE_CHECKING``, so its body does not run."""
+    if isinstance(test, ast.Name):
+        return test.id == "TYPE_CHECKING"
+    return isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+
+
+def _from_module(node: ast.ImportFrom, modname: str, is_package: bool) -> str:
+    if not node.level:
+        return node.module or ""
+    base = modname.split(".") if is_package else modname.split(".")[:-1]
+    parent = base[: len(base) - node.level + 1]
+    parts = [*parent, node.module] if node.module else parent
+    return ".".join(parts)
+
+
+def _brought(place: tuple) -> str:
+    if place[0] == "from":
+        return f"{place[1]}.{place[2]}"
+    return place[1]
+
+
+def _hide(modname: str, line: int, name: str, place: tuple, earlier: int) -> str:
+    return f"{modname}:{line} {name} hides {_brought(place)} imported at {earlier}"
+
+
+def _apply_import(
+    node: ast.Import | ast.ImportFrom, modname: str, is_package: bool,
+    current: dict[str, tuple], star: list,
+) -> list[str]:
+    """Record one import. A name from a different place than the live import is a problem."""
+    out: list[str] = []
+    if isinstance(node, ast.Import):
+        bindings = []
+        for alias in node.names:
+            bound = alias.asname or alias.name.split(".")[0]
+            module = alias.name if alias.asname else alias.name.split(".")[0]
+            bindings.append((bound, ("import", module), alias.lineno))
+    else:
+        module = _from_module(node, modname, is_package)
+        bindings = []
+        for alias in node.names:
+            if alias.name == "*":
+                bindings.append(("*", ("star", module), alias.lineno))
+            else:
+                bindings.append((alias.asname or alias.name, ("from", module, alias.name), alias.lineno))
+    for bound, place, line in bindings:
+        if bound == "*":
+            for name, (held, held_line) in list(current.items()):
+                if held[1] != place[1]:
+                    out.append(_hide(modname, line, name, held, held_line))
+            if star[0] is not None and star[0][0][1] != place[1]:
+                earlier = star[0][1]
+                out.append(f"{modname}:{line} import * hides names brought from {star[0][0][1]} at {earlier}")
+            current.clear()
+            star[0] = (place, line)
+            continue
+        if star[0] is not None and place[1] != star[0][0][1]:
+            brought, earlier = star[0][0][1], star[0][1]
+            out.append(f"{modname}:{line} {bound} hides a name import * from {brought} at {earlier}")
+        held = current.get(bound)
+        if held is not None and held[0] != place:
+            out.append(_hide(modname, line, bound, held[0], held[1]))
+        current[bound] = (place, line)
+    return out
+
+
+def _drop_assigned(node: ast.AST, current: dict[str, tuple]) -> None:
+    targets: list[ast.AST] = []
+    if isinstance(node, ast.Assign):
+        targets.extend(node.targets)
+    elif isinstance(node, ast.AnnAssign) and node.value is not None:
+        targets.append(node.target)
+    elif isinstance(node, ast.AugAssign):
+        targets.append(node.target)
+    elif isinstance(node, ast.Delete):
+        targets.extend(node.targets)
+    elif isinstance(node, (ast.For, ast.AsyncFor)):
+        targets.append(node.target)
+    elif isinstance(node, (ast.With, ast.AsyncWith)):
+        targets.extend(item.optional_vars for item in node.items if item.optional_vars is not None)
+    elif isinstance(node, ast.TypeAlias):
+        targets.append(node.name)
+    for target in targets:
+        for name in _assigned_names(target):
+            current.pop(name, None)
+
+
+def _walk_imports(
+    stmts: list[ast.stmt], modname: str, is_package: bool,
+    current: dict[str, tuple], star: list,
+) -> list[str]:
+    """Problems in *stmts*. *current* and *star* keep bindings that always run."""
+    out: list[str] = []
+    suites = (ast.Try, getattr(ast, "TryStar", ast.Try))
+    for node in stmts:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            current.pop(node.name, None)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            out.extend(_apply_import(node, modname, is_package, current, star))
+        elif isinstance(node, ast.If):
+            if _type_check_only(node.test):
+                out.extend(_walk_imports(node.orelse, modname, is_package, current, star))
+            else:
+                out.extend(_walk_imports(node.body, modname, is_package, dict(current), [star[0]]))
+                out.extend(_walk_imports(node.orelse, modname, is_package, dict(current), [star[0]]))
+        elif isinstance(node, (ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith)):
+            _drop_assigned(node, current)
+            fresh = dict(current)
+            out.extend(_walk_imports(node.body, modname, is_package, fresh, [star[0]]))
+            orelse = getattr(node, "orelse", [])
+            out.extend(_walk_imports(orelse, modname, is_package, dict(current), [star[0]]))
+        elif isinstance(node, suites):
+            out.extend(_walk_imports(node.body, modname, is_package, dict(current), [star[0]]))
+            for handler in node.handlers:
+                branch = dict(current)
+                if handler.name:
+                    branch.pop(handler.name, None)
+                out.extend(_walk_imports(handler.body, modname, is_package, branch, [star[0]]))
+            out.extend(_walk_imports(node.orelse, modname, is_package, dict(current), [star[0]]))
+            out.extend(_walk_imports(node.finalbody, modname, is_package, dict(current), [star[0]]))
+        elif isinstance(node, ast.Match):
+            for case in node.cases:
+                out.extend(_walk_imports(case.body, modname, is_package, dict(current), [star[0]]))
+        else:
+            _drop_assigned(node, current)
+    return out
+
+
+def shadowed_import_problems(sources: dict[str, tuple[str, bool]]) -> list[str]:
+    """A module-level import that hides a name an earlier import brought from another place.
+
+    *sources* maps a module name to ``(source, is_package)``. Relative imports
+    are resolved from that name. A function, a class, ``if TYPE_CHECKING`` and
+    the other branch of ``if`` or ``try`` do not count: only an import that
+    runs and covers a name still held from a different place.
+    """
+    out = []
+    for modname, (text, is_package) in sorted(sources.items()):
+        out.extend(_walk_imports(ast.parse(text).body, modname, is_package, {}, [None]))
+    return out
+
+
 # -- schema -----------------------------------------------------------------
 
 GLOBAL_TABLES = frozenset({"tenants", "users", "user_identities", "user_credentials", "user_sessions",

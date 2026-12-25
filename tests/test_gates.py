@@ -346,6 +346,28 @@ def test_third_party_checker_catches_top_import() -> None:
     assert found == ["kazsocial.x.a:1 imports httpx at module top"]
 
 
+def test_an_import_does_not_hide_a_name_from_another_place(tmp_path: Path, sources) -> None:
+    """A made-up file shows the check, then the real tree must be clean."""
+    made = tmp_path / "made_up.py"
+    made.write_text(
+        "from one.place import REPLY\n"
+        "from one.place import REPLY\n"
+        "from another.place import REPLY\n"
+        "\n"
+        "def inside():\n"
+        "    from third.place import REPLY\n"
+        "\n"
+        "if False:\n"
+        "    from left.side import MARK\n"
+        "else:\n"
+        "    from right.side import MARK\n",
+        encoding="utf-8",
+    )
+    caught = gates.shadowed_import_problems({"made_up": (made.read_text(encoding="utf-8"), False)})
+    assert caught == ["made_up:3 REPLY hides one.place.REPLY imported at 2"]
+    assert gates.shadowed_import_problems(sources) == []
+
+
 def test_outside_packages_only_in_adapters_and_sdks_only_in_their_home(sources) -> None:
     assert gates.outside_package_problems(sources) == []
 
