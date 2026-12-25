@@ -300,6 +300,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B("Read a web page through the pinned fetch", "قراءة صفحة ويب عبر الجلب المثبّت"),
         "py:kazsocial.modules.security.adapters.http:PinnedPageReader",
+        status=Status.WIRED,
         notes="Knowledge ingestion reads pages with it; no address is fetched before it is checked.",
     ),
 )
