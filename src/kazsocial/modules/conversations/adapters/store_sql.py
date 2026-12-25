@@ -2866,6 +2866,8 @@ async def claim_intake_work(
         token = new_id()
         sql = (
             "update conv_intake_work as work set status = 'claimed', "
+            # Still held by the last holder: it ended without giving the work back.
+            "cut_off = work.cut_off + (work.status = 'claimed')::int, "
             "claimed_at = clock_timestamp(), claim_token = %s, "
             "claim_expires_at = clock_timestamp() + make_interval(secs => %s), "
             "next_attempt_at = null, again = false, claimed_revision = ("
@@ -2884,7 +2886,7 @@ async def claim_intake_work(
         sql += (
             "order by coalesce(next_attempt_at, queued_at), id "
             "for update skip locked limit 1) "
-            "returning interaction_id, claim_token, claim_expires_at, attempts"
+            "returning interaction_id, claim_token, claim_expires_at, attempts, cut_off"
         )
         row = await session.fetch_one(sql, tuple(params))
         if row is None:
@@ -2892,7 +2894,7 @@ async def claim_intake_work(
         return IntakeClaim(
             interaction_id=InteractionId(row["interaction_id"]),
             token=row["claim_token"], expires_at=row["claim_expires_at"],
-            attempts=int(row["attempts"]),
+            attempts=int(row["attempts"]), cut_off=int(row["cut_off"]),
         )
 
     return await _db(adapter).transaction(ctx, work)
@@ -2926,7 +2928,7 @@ async def finish_intake_work(adapter, ctx, claim: IntakeClaim) -> bool:
         row = await session.fetch_one(
             # Edited while it was claimed: it runs again, now that nothing runs.
             "update conv_intake_work set status = case when again then 'pending' "
-            "else 'done' end, again = false, claimed_at = null, "
+            "else 'done' end, again = false, cut_off = 0, claimed_at = null, "
             "claim_token = null, claim_expires_at = null, next_attempt_at = null "
             "where tenant_id = %s and interaction_id = %s and claim_token = %s "
             "and status = 'claimed' returning id",
@@ -2981,7 +2983,7 @@ async def release_intake_work(
             status, attempts, unread, delay = IntakeWorkStatus.PENDING, 0, 0, None
         await session.execute(
             "update conv_intake_work set status = %s, attempts = %s, unread_tries = %s, "
-            "again = false, claimed_at = null, "
+            "again = false, cut_off = 0, claimed_at = null, "
             "claim_token = null, claim_expires_at = null, "
             "next_attempt_at = case when %s::float8 is null then null "
             "else greatest(clock_timestamp() + make_interval(secs => %s::float8), "

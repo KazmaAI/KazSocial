@@ -75,15 +75,17 @@ For a local server add `--local yes`, and set `allow_private = true` under `[mod
 Without a moderation model every reply waits for a person. An outside model is used only where
 the organisation's settings let its text leave the machine.
 
-## 5. The approval bot
+## 5. The approval bot (optional)
+
+Replies that wait for a yes are always in the **Approvals** page of the web. A chat app is an extra:
+it brings each one to you as a card.
 
 ```sh
 docker compose run --rm operator add-bot --name desk
 ```
 
 It asks for the bot token and prints a one-time code. Send that code to the bot in a direct
-chat from your own Telegram. You are then linked as the person who approves. No reply can wait
-for approval until a bot is connected.
+chat from your own Telegram. You are then linked as a person who approves.
 
 ## 6. The account
 
@@ -133,7 +135,8 @@ once and makes the same first rule.
 
 In the X developer portal make an app with OAuth 2.0 of the confidential "Web App" type, with
 permission to read, write and send direct messages. Then record it, with the plan you pay for
-(`free`, `basic`, `pro`, `enterprise` or `pay_per_use`):
+(`free`, `basic`, `pro`, `enterprise` or `pay_per_use`). Either fill in **Register your X app** on
+the accounts page, or run:
 
 ```sh
 docker compose run --rm operator add-x-app --name desk --client-id CLIENT_ID --plan basic
@@ -142,27 +145,30 @@ docker compose run --rm operator add-x-app --name desk --client-id CLIENT_ID --p
 It asks for the client secret and prints the return address,
 `https://your.domain/v1/x-accounts/callback`. Add exactly that address to the app at X. Sign in
 to KazSocial, open the accounts page, choose the workspace and the app, open the address it
-gives and approve at X. Then make the account's first rules:
+gives and approve at X.
 
-```sh
-docker compose run --rm operator add-account --network x --handle NAME
-```
-
-Mentions, replies and private messages are now drafted and wait for a person. KazSocial reads X
-by asking it from time to time; nothing has to be registered for that. X's rules apply to what
-you send: it answers only people who wrote to the account first.
+As soon as the account is connected, mentions, replies and private messages are drafted and wait
+for a person. This is true of every account, however you connect it, and connecting it again adds
+nothing. (`add-account --network x --handle NAME` makes the same rules, if they are missing.)
+KazSocial reads X by asking it from time to time; nothing has to be registered for that. X's
+rules apply to what you send: it answers only people who wrote to the account first.
 
 ## 7. The first approved reply
 
+A new organisation starts on hold: nothing is put forward for approval or sent. Sign in, open the
+**Getting started** page and press **Start**.
+
 From another account send the connected account a private message (on X, a mention also works).
-A card with the drafted reply arrives in your Telegram chat. Press **Approve**: the reply is
-sent. On X the first reading can take a few minutes, and only what arrived after the sign-in is
+The drafted reply appears in the **Approvals** page, and as a card in your Telegram chat if you
+connected the bot. Approve it in either place: the reply is sent. On X the first reading can take a few minutes, and only what arrived after the sign-in is
 read.
 
-Nobody may approve a reply they wrote themselves. A reply a member writes and submits needs a
-second member to approve it.
+A reply a member writes and submits needs another member to approve it. Where nobody else may
+approve, as when one person runs the organisation, its writer approves it in the **Approvals**
+page after confirming the exact words a second time, and the record says so. Once a second
+member may approve, this is refused. A policy that asks for a second person always refuses it.
 
-If no card arrives, see Trouble below.
+If nothing appears, see Trouble below.
 
 ## 8. Backup and restore
 
@@ -224,8 +230,7 @@ secret is written to either.
 | `'...' is missing from the settings file` | Add the entry to `config/kazsocial.toml`. |
 | `set an https public_url` | `public_url` in the file must start with `https://`. |
 | The bot does not answer the code | Telegram must reach `public_url` over https, and the web service must run. A code works for 15 minutes at most: run `add-bot` again. |
-| `No approval desk serves this request` | Do step 5. |
-| `You cannot approve your own request` | Another member approves. |
+| `You cannot approve your own request` | Another member approves. If nobody else may, approve it in the Approvals page. |
 | `That callback address is not one the app lists` | `public_url` changed. Run `add-x-app` again and choose the new app. |
 | `No such X account is connected` | Sign in on the accounts page first; `--handle` is the account's X name. |
 | An account asks to sign in again | The platform refused its token. Connect it again. |

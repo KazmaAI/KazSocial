@@ -63,6 +63,11 @@ _CHANGED = (
     "These words changed since you saw them. Read the request again. "
     "تغيّر هذا النص منذ قرأته. اقرأ الطلب من جديد."
 )
+_CONFIRM = (
+    "You wrote these words. Confirm them once more to approve them yourself. "
+    "أنت كتبت هذا النص. أكِّده مرة أخرى لتعتمده بنفسك."
+)
+_OWN = "the member may not approve their own request"
 _GONE = "The words of this draft were erased. مُحيت كلمات هذه المسودة."
 _TOO_LONG = "The text is longer than the network takes. النص أطول مما تقبله الشبكة."
 _REQUEST = (
@@ -86,6 +91,8 @@ class ApprovalView:
     can_edit: bool
     #: Why a person is asked, as the governor recorded it. None: it recorded nothing.
     why: Bilingual | None = None
+    #: They wrote it and nobody else may decide: a yes repeats the exact words.
+    own_words: bool = False
 
 
 async def _why(session, ctx: Context, draft_id, version: int) -> Bilingual | None:
@@ -307,12 +314,16 @@ class ApprovalService:
         comment: str = "",
         *,
         seen_version: int | None = None,
+        own_words: str = "",
     ) -> ApprovalRequest:
         """Approve or reject, once, the exact version that was seen.
 
         The database holds the rules and writes the audit line
         (``kazsocial_guard_approval_decision``, 0034). A chat card decides
         through its own row, not through here.
+
+        Where the member who wrote the words is the only one who may decide,
+        their yes counts once ``own_words`` repeats them exactly, on the web.
         """
         member = _member(ctx)
         if kind not in (DecisionKind.APPROVE, DecisionKind.REJECT):
@@ -331,7 +342,23 @@ class ApprovalService:
                 "select kazsocial_approval_refusal(%s, %s, %s)",
                 (ctx.tenant_id, member, request_id),
             )
-            if blocked is not None:
+            confirmed = (
+                str(blocked) == _OWN and kind is DecisionKind.APPROVE
+                and surface is DecisionSurface.WEB
+                and await session.fetch_value(
+                    "select kazsocial_own_words_block(%s, %s, %s)",
+                    (ctx.tenant_id, member, request_id),
+                ) is None
+            )
+            if confirmed:
+                if not own_words:
+                    raise PolicyRefused(_CONFIRM, policy_id="approval.own_words")
+                shown = next((
+                    item.text for item in await self.drafts.versions(ctx, DraftId(row["draft_id"]))
+                    if item.number == seen_version), None)
+                if own_words != shown:
+                    raise PolicyRefused(_CHANGED, policy_id="approval.version")
+            elif blocked is not None:
                 raise PolicyRefused(
                     {"already decided": _ALREADY, "the request is closed": _CLOSED,
                      "the request has expired": _CLOSED}.get(str(blocked), _MAY_NOT),
@@ -343,10 +370,10 @@ class ApprovalService:
                 raise PolicyRefused(_CHANGED, policy_id="approval.version")
             await session.execute(
                 "insert into approval_decisions (id, tenant_id, request_id, decided_by, "
-                "decision, channel, comment, draft_version) "
-                "values (%s, %s, %s, %s, %s, %s, %s, %s)",
+                "decision, channel, comment, draft_version, own_words) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (new_id(), ctx.tenant_id, request_id, member, kind.value, surface.value,
-                 comment or None, seen_version),
+                 comment or None, seen_version, confirmed),
             )
             return _request(await self._locked(session, ctx, request_id))
 
@@ -362,17 +389,20 @@ class ApprovalService:
             seen = await session.fetch_one(
                 "select kazsocial_approval_refusal(%s, %s, %s) as refusal, "
                 "kazsocial_may_edit_request(%s, %s, %s, %s) as edit, "
+                "kazsocial_own_words_block(%s, %s, %s) is null as own, "
                 "kazsocial_member_may(%s, %s, 'approval.view', %s, %s, "
                 "kazsocial_workspace_org_unit(%s, %s)) as view",
                 (ctx.tenant_id, member, request_id,
                  ctx.tenant_id, member, request_id, row["draft_id"],
+                 ctx.tenant_id, member, request_id,
                  ctx.tenant_id, member, row["workspace_id"], row["account"],
                  ctx.tenant_id, row["workspace_id"]),
             )
             return row, seen, await _why(session, ctx, row["draft_id"], row["draft_version"])
 
         row, seen, why = await database.transaction(ctx, work)
-        can_decide = seen["refusal"] is None
+        own = seen["refusal"] == _OWN and seen["own"] is True
+        can_decide = seen["refusal"] is None or own
         if not (can_decide or seen["view"]):
             raise PolicyRefused(_NOT_FOUND, policy_id="approval.not_found")
         draft_id = DraftId(row["draft_id"])
@@ -381,7 +411,7 @@ class ApprovalService:
             request=_request(row), draft_id=draft_id, asked_version=row["draft_version"],
             current_version=draft.current_version,
             versions=tuple(await self.drafts.versions(ctx, draft_id)),
-            can_decide=can_decide, can_edit=bool(seen["edit"]), why=why,
+            can_decide=can_decide, can_edit=bool(seen["edit"]), why=why, own_words=own,
         )
 
     async def revise(
@@ -488,9 +518,10 @@ class ApprovalService:
         database = self._store_of("approvals.queue")
         where = [
             "r.tenant_id = %s", "r.status = 'pending'", "r.draft_id is not null",
-            "kazsocial_approval_refusal(r.tenant_id, %s, r.id) is null",
+            "(kazsocial_approval_refusal(r.tenant_id, %s, r.id) is null "
+            "or kazsocial_own_words_block(r.tenant_id, %s, r.id) is null)",
         ]
-        values: list[object] = [ctx.tenant_id, member]
+        values: list[object] = [ctx.tenant_id, member, member]
         for column, value in (
             ("r.workspace_id", query.workspace_id),
             ("kazsocial_draft_account(r.tenant_id, r.draft_id)", query.account_id),

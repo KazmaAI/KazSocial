@@ -54,10 +54,13 @@ class AccountConnectService:
         networks,
         store: ConversationStorePort,
         open_webhook: Callable[[Context, ConnectedAccountId], Awaitable[str]],
+        connected: Callable[[Context, ConnectedAccountId], Awaitable[None]] | None = None,
     ) -> None:
         self.networks = networks
         self.store = store
         self.open_webhook = open_webhook
+        #: Told of each account that connects; composition makes its first flows there.
+        self.connected = connected
 
     async def offered(self, ctx: Context) -> tuple[NetworkOffer, ...]:
         """The networks the organisation can use, from what each module declares."""
@@ -93,6 +96,7 @@ class AccountConnectService:
                 policy_id="conversations.account.workspace")
         address = await self._address(ctx, adapter, network_id, account.id) if new else ""
         await self._note(ctx, _CONNECT, workspace_id, account.id, "account.connected")
+        await self._tell(ctx, account.id)
         return Connected(account, address)
 
     async def connect_with_keys(
@@ -113,7 +117,12 @@ class AccountConnectService:
             ctx, workspace_id, {**keys, "verify_token": word})
         address = await self._address(ctx, adapter, network_id, account.id)
         await self._note(ctx, _CONNECT, workspace_id, account.id, "account.connected")
+        await self._tell(ctx, account.id)
         return Connected(account, address, word if address else "")
+
+    async def _tell(self, ctx: Context, account_id: ConnectedAccountId) -> None:
+        if self.connected is not None:
+            await self.connected(ctx, account_id)
 
     async def renew(
         self, ctx: Context, account_id: ConnectedAccountId, *, token: str = "",

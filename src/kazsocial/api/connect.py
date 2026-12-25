@@ -11,7 +11,7 @@ from kazsocial.api import common
 from kazsocial.api.handlers import _need, _x_complete, route
 from kazsocial.api.http import ApiError, reply
 
-_X = ("x", "x.network")
+_X = "x.network"
 
 
 def _account(account) -> dict:
@@ -65,7 +65,7 @@ async def network_accounts(deps, r):
 async def start(deps, r):
     workspace = r.uuid_field("workspace_id")
     address = _return_address(deps, r)
-    if r.params["network_id"] in _X:
+    if r.params["network_id"] == _X:
         found = await _need(deps, r, "x_accounts").start_connection(
             r.ctx, workspace, app_id=r.uuid_field("app_id"), redirect_uri=address)
         return _started(found.authorize_url, None, found.expires_at)
@@ -77,7 +77,7 @@ async def start(deps, r):
 @route("POST", "networks/{network_id}/accounts/finish", secret_body=True)
 async def finish(deps, r):
     state, code = r.text("state", 1000), r.text("code", 2000)
-    if r.params["network_id"] in _X:
+    if r.params["network_id"] == _X:
         await _x_complete(deps, r, {"state": state, "code": code})
         return reply({"status": "connected"})
     service = _need(deps, r, "account_connect")
@@ -88,7 +88,7 @@ async def finish(deps, r):
 @route("POST", "networks/{network_id}/accounts/keys", secret_body=True)
 async def with_keys(deps, r):
     """For a network with no sign-in page. The keys are taken once, for the vault."""
-    if r.params["network_id"] in _X:
+    if r.params["network_id"] == _X:
         raise ApiError(409, "use_sign_in")
     service = _need(deps, r, "account_connect")
     keys = r.json().get("keys")
@@ -110,7 +110,7 @@ async def _one(deps, r):
 async def renew(deps, r):
     """A new token, or the platform's sign-in page again."""
     account = await _one(deps, r)
-    if account.network in _X:
+    if account.network == _X:
         raise ApiError(409, "use_x_accounts")
     token = r.text("token", 4096, required=False)
     address = _return_address(deps, r, required=not token)
@@ -124,7 +124,7 @@ async def renew(deps, r):
 @route("POST", "network-accounts/{account_id}/disconnect")
 async def disconnect(deps, r):
     account = await _one(deps, r)
-    if account.network in _X:
+    if account.network == _X:
         return reply(await _need(deps, r, "x_accounts").disconnect(r.ctx, account.id))
     await deps.account_connect.disconnect(r.ctx, account.id)
     return reply()

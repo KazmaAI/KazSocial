@@ -15,6 +15,10 @@ const WHERE = {
   documents: "/knowledge", voice: "/behaviour/personas", approvers: "/members",
 };
 
+// A step the agent works without: the web queue is enough for approvals.
+const OPTIONAL = ["chat_app"];
+const todo = (step) => step.done === false && !OPTIONAL.includes(step.id);
+
 const read = async () => ({
   steps: (await request("GET", "/v1/setup", { quiet: true })).data.items,
   stops: await stops(),
@@ -34,7 +38,7 @@ async function stops() {
 export async function setupDone() {
   try {
     const found = await read();
-    return found.steps.every((step) => step.done !== false) && !found.stops?.length;
+    return !found.steps.some(todo) && !found.stops?.length;
   } catch (failure) {
     return false;
   }
@@ -54,10 +58,11 @@ export function setup() {
 }
 
 function step({ id, done }) {
-  const known = done === true ? "done" : done === false ? "todo" : "unknown";
+  const left = OPTIONAL.includes(id) ? "optional" : "todo";
+  const known = done === true ? "done" : done === false ? left : "unknown";
   return h("li", { class: "card stack" },
     row(h("h2", null, t(`setup.step.${id}`)),
-      badge(t(`setup.state.${known}`), done === true ? "good" : "warning")),
+      badge(t(`setup.state.${known}`), done === true ? "good" : known === "optional" ? "" : "warning")),
     h("p", null, t(`setup.why.${id}`)),
     h("p", null, link(WHERE[id], t(`setup.open.${id}`))));
 }
@@ -99,7 +104,7 @@ export function trial(whole = false) {
 
 function start({ steps, stops: held }, reload) {
   if (held === null) return card(h("h2", null, t("setup.start")), h("p", null, t("setup.no_start")));
-  const missing = steps.filter((s) => s.done === false).length;
+  const missing = steps.filter(todo).length;
   if (held.length) {
     return card(h("h2", null, t("setup.start")), h("p", null, t("setup.held")),
       missing ? h("p", { class: "notice warning" }, t("setup.missing", { count: missing })) : "",

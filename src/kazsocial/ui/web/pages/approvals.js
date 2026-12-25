@@ -123,13 +123,25 @@ function draw(found, again) {
     },
   });
 
+  const yes = (body) => send(() => request("POST", `/v1/approval-requests/${asked.id}/approve`, {
+    body, ifMatch: tag,
+  }), t("approval.approved"), !shown.by_agent);
+
+  // Their own words, and nobody else may decide: a second yes, over the exact words.
+  const confirmOwn = () => dialog({
+    title: t("approval.own_title"),
+    body: h("div", { class: "stack" }, h("p", null, t("approval.own_body")),
+      h("div", { class: "words", dir: "auto", lang: shown.language || null }, shown.text)),
+    label: t("approval.own_confirm"),
+    submit: () => yes({ own_words: shown.text }),
+  });
+
   const approve = () => dialog({
     title: t("approval.approve_title"),
     body: t("approval.approve_body"),
     label: t("approval.approve"),
-    submit: () => send(() => request("POST", `/v1/approval-requests/${asked.id}/approve`, {
-      body: {}, ifMatch: tag,
-    }), t("approval.approved"), !shown.by_agent),
+    // The second dialog opens once this one has closed.
+    submit: () => (view.own_words ? void setTimeout(confirmOwn) : yes({})),
   });
 
   const reject = () => dialog({
@@ -196,7 +208,7 @@ function draw(found, again) {
         ? button(t("approval.approve"), approve, { class: "primary" }) : null,
       pending && editable ? button(t("approval.edit"), edit) : null,
       keepable && may("knowledge.manage") ? button(t("approval.keep"), keep) : null,
-      pending && view.can_decide && shown && !moved
+      pending && view.can_decide && !view.own_words && shown && !moved
         ? button(t("approval.reject"), reject, { class: "danger" }) : null));
 
   return [heading(t("page.approval")), words, context, why,

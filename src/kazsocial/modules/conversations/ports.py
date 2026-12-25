@@ -715,6 +715,8 @@ class IntakeClaim:
     token: UUID
     expires_at: datetime
     attempts: int = 0
+    #: Holders before this one that ended without finishing or giving it back.
+    cut_off: int = 0
 
 
 @dataclass(frozen=True, slots=True)

@@ -112,18 +112,22 @@ class DeskDirectory:
         if desk is None:
             # The desk asks the adapters when it needs one, so a connection whose
             # adapter is missing fails alone, not every desk with it.
-            desk = ApprovalDesk(
-                self._database, None,
-                self._opener, self._executed,
-                adapters=self._adapters, registries=self._registries,
-                effects=self._effects, wake=self._wake, revise=self._revise,
-                limit=self._limit, length=self._length,
-            )
-            desk._cards_changed = self._cards_changed
+            desk = self._new_desk()
             self._desks[key] = desk
         desk.connection = connection
         if owner is not None:
             self._owners[key] = owner
+        return desk
+
+    def _new_desk(self) -> ApprovalDesk:
+        desk = ApprovalDesk(
+            self._database, None,
+            self._opener, self._executed,
+            adapters=self._adapters, registries=self._registries,
+            effects=self._effects, wake=self._wake, revise=self._revise,
+            limit=self._limit, length=self._length,
+        )
+        desk._cards_changed = self._cards_changed
         return desk
 
     async def _stored(self, ctx) -> tuple[ApprovalDesk, ...]:
@@ -201,9 +205,15 @@ class DeskDirectory:
         """Open (or reuse) the request of this proposal once.
 
         The request is the organisation's. The desk only reaches the governor
-        that stores it, so a request names no single connection.
+        that stores it, so a request names no single connection. The web queue is
+        enough: with no chat app on, it is opened without one, after the same stop switch.
         """
-        desk = await self.desk_for(ctx, account_id=interaction.account_id)
+        try:
+            desk = await self.desk_for(ctx, account_id=interaction.account_id)
+        except PolicyRefused:  # no chat app is connected
+            desk = None
+        if desk is None or not await desk._open(ctx):
+            desk = self._new_desk()
         return await desk.open_request(
             ctx, interaction, draft, version, proposed, policy_id,
         )
@@ -219,14 +229,10 @@ class DeskDirectory:
         others waiting: they are all asked first, then its fault is raised, so
         the call is made again. A stop of the organisation or of the account
         stops every one. A call that passed one over and reached nobody
-        refuses: no reviewer is skipped in silence.
+        refuses: no reviewer is skipped in silence. With no chat app there is
+        no card to send: the request waits in the web queue.
         """
         desks = await self._stored(ctx)
-        if not desks:
-            raise PolicyRefused(
-                "No approval desk serves this request. لا مكتب اعتماد يخدم هذا الطلب.",
-                policy_id="approval.desk",
-            )
         delivered = []
         failed = []
         off = 0

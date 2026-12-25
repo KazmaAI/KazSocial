@@ -115,6 +115,8 @@ from kazsocial.modules.audit.adapters.audit import PostgresAuditLog
 from kazsocial.modules.governor.adapters.approvals_postgres import PostgresApprovalStore
 from kazsocial.modules.audit.services.service import AuditService
 from kazsocial.modules.security.adapters.vault import BuiltinVault
+from kazsocial.composition.first_flows import on_connect
+from kazsocial.modules.agent.adapters.records import PostgresAgentRecords
 from kazsocial.composition.desks import DeskDirectory
 from kazsocial.composition.switches import _DraftsWhileActive, _SwitchesWhileActive, _WakingApprovals
 from kazsocial.composition.lending import _ChannelAdapters, _LENDABLE, _lend, _member_may
@@ -416,6 +418,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     maintenance = PrivateTextService(store)
     housekeeping = _Clearings(
         maintenance.clear_expired_private_text, host.apply_content_limits, host.erase_due,
+        PostgresAgentRecords(config).close_cut_off_runs,
         self_timed=(host.apply_content_limits,),
     )
     # The worker's limit on one run leaves every clearing and every network its time.
@@ -445,7 +448,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         policies, moderation, store, needs.registries, PostgresApprovalStore(config),
     )) or {}
     _say_off(off)
-    return Runtime(
+    made = Runtime(
         inbox=inbox, metrics=metrics,
         database=needs.database, registry=registry, store=store, journal=journal,
         flows=flow_store, governor=governor, effects=effects, drafting=drafting,
@@ -456,3 +459,6 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         privacy=privacy, x=x, x_client=x_client, off=off, policy_store=policies,
         objects=needs.objects, rules=rules,
     )
+    if "accounts" in made.x:
+        made.x["accounts"].connected = on_connect(made)
+    return made

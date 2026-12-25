@@ -2,7 +2,7 @@
 
 Written by `scripts/route_gaps.py --write`. Each answers 501 in English and Arabic with its option id, and no screen offers a button for one.
 
-626 of 939 routes.
+624 of 938 routes.
 
 ## a2a
 
@@ -1091,8 +1091,6 @@ Not built: nothing behind it does this yet.
 
 Not built: nothing behind it does this yet.
 
-- `POST /v1/x-apps`
-- `PATCH /v1/x-apps/{id}`
 - `DELETE /v1/x-apps/{id}`
 
 ## x-chat

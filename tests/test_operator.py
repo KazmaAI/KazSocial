@@ -12,6 +12,8 @@ import pytest
 
 from kazsocial import composition
 from kazsocial.composition import commands, policy_from
+from kazsocial.composition.first_flows import ask_first
+from kazsocial.composition.desks import DeskDirectory
 from kazsocial.config import deployment
 from kazsocial.kernel import loader
 from kazsocial.kernel.context import Actor, ActorKind, Context
@@ -24,7 +26,10 @@ from kazsocial.modules.audit import jobs as audit_jobs
 from kazsocial.modules.channels.notifications import NotificationPreferences
 from kazsocial.modules.channels.services.notifications import NotificationService
 from kazsocial.modules.conversations.ports import Visibility
+from kazsocial.modules.conversations.services.accounts import AccountConnectService
 from kazsocial.modules.events import jobs
+from kazsocial.modules.governor.ports import ApprovalMode, ApprovalPolicy, ApprovalPolicyId
+from kazsocial.modules.networks.x.services.accounts import XAccountService
 from kazsocial.modules.runtime.ports import NetworkWebhookReply
 from kazsocial.modules.storage.adapters.objects.local import LocalObjectStore
 
@@ -330,27 +335,112 @@ def test_a_restore_erases_the_forgotten_again_as_the_owner() -> None:
     assert "operator restore-forgets" in script.replace("\\\n    ", "")
 
 
+class _FirstRules:
+    """The policies and flows of one made-up organisation."""
+
+    def __init__(self, *policies) -> None:
+        self.policies, self.made = list(policies), []
+
+    async def list_policies(self, ctx):
+        assert "approval.view" in ctx.permissions
+        return tuple(self.policies)
+
+    async def save_policy(self, ctx, policy):
+        assert "approval_policy.manage" in ctx.permissions
+        self.policies.append(policy)
+        return policy
+
+    async def flows(self, ctx):
+        assert "behaviour.view" in ctx.permissions
+        return tuple(self.made)
+
+    async def create(self, ctx, flow):
+        assert "behaviour.manage" in ctx.permissions
+        self.made.append(flow)
+
+
+def _account(network="instagram.network"):
+    return SimpleNamespace(id=uuid4(), network=network, handle="made_up", workspace_id=uuid4())
+
+
 def test_a_connected_account_gets_a_flow_whose_replies_wait_for_a_person() -> None:
-    saved: dict = {}
-
-    class _Policies:
-        async def save_policy(self, ctx, policy):
-            assert "approval_policy.manage" in ctx.permissions
-            saved["policy"] = policy
-
-    class _Flows:
-        async def create(self, ctx, flow):
-            assert "behaviour.manage" in ctx.permissions
-            saved["flow"] = flow
-
-    runtime = SimpleNamespace(rules={"approvals": _Policies()}, flow=_Flows())
-    account = SimpleNamespace(id=uuid4(), network="instagram.network", handle="made_up")
-    run(commands._ask_first(_ctx(), runtime, account))
-    policy, flow = saved["policy"], saved["flow"]
+    rules, account = _FirstRules(), _account()
+    run(ask_first(_ctx(), rules, rules, account))
+    [policy], [flow] = rules.policies, rules.made
     assert policy.action_types == {"conversations.send_private"}
-    assert policy.account_ids == {account.id}
+    # For every account: the flow is for the network, and names a policy that fits each one.
+    assert not policy.account_ids and policy.workspace_id is None
     assert (flow.action_id, flow.approval.value) == ("flows.send_private", "policy")
     assert flow.approval_policy_id == policy.id and flow.network_id == account.network
+
+
+def test_the_first_flows_are_made_once() -> None:
+    rules, account = _FirstRules(), _account("x.network")
+    run(ask_first(_ctx(), rules, rules, account))
+    first = (len(rules.policies), len(rules.made))
+    assert first == (2, 4)  # public replies and private messages
+    run(ask_first(_ctx(), rules, rules, account))
+    run(ask_first(_ctx(), rules, rules, _account("x.network")))
+    assert (len(rules.policies), len(rules.made)) == first
+
+
+def test_the_first_flow_names_the_policy_the_organisation_already_has() -> None:
+    theirs = ApprovalPolicy(
+        ApprovalPolicyId(uuid4()), "Theirs", frozenset({"conversations.send_private"}),
+        ApprovalMode.FOUR_EYES)
+    rules = _FirstRules(theirs)
+    run(ask_first(_ctx(), rules, rules, _account()))
+    assert rules.policies == [theirs] and rules.made[0].approval_policy_id == theirs.id
+
+
+def test_connecting_on_the_web_tells_the_account_to_the_hook() -> None:
+    told: list = []
+    account = SimpleNamespace(
+        id=uuid4(), workspace_id=uuid4(), external_id="1", closed=False, status="connected")
+
+    class _Store:
+        async def accounts(self, ctx, workspace_id, network_id):
+            return ()
+
+        async def note_account_action(self, ctx, *args):
+            return None
+
+    class _Adapter:
+        async def finish_connect(self, ctx, state, code):
+            return account
+
+        async def connect_with_keys(self, ctx, workspace_id, keys):
+            return account
+
+    async def hook(ctx, account_id):
+        told.append(account_id)
+
+    networks = SimpleNamespace(network=lambda _: _Adapter(), intake=lambda _: "poll")
+    service = AccountConnectService(networks, _Store(), None, connected=hook)
+    run(service.finish(_ctx(), "instagram.network", account.workspace_id, "s", "c"))
+    run(service.connect_with_keys(_ctx(), "whatsapp.network", account.workspace_id, {}))
+    assert told == [account.id, account.id]
+
+
+def test_signing_in_to_x_tells_the_account_to_the_hook() -> None:
+    told: list = []
+    found = SimpleNamespace(id=uuid4())
+
+    class _Auth:
+        async def oauth2_exchange(self, ctx, callback):
+            return SimpleNamespace(x_user="1")
+
+    class _Records:
+        async def account_by_x_user(self, ctx, x_user):
+            return found
+
+    async def hook(ctx, account_id):
+        told.append(account_id)
+
+    service = XAccountService(_Auth(), None, _Records(), None, None, None, None)
+    service.connected = hook
+    assert run(service.complete_connection(_ctx(), object())) is found
+    assert told == [found.id]
 
 
 def test_add_model_writes_through_the_one_model_service(monkeypatch) -> None:
@@ -665,3 +755,27 @@ def test_an_upgrade_starts_only_the_roles_that_run() -> None:
     root = Path(composition.__file__).parents[3]
     script = (root / "deploy" / "upgrade" / "upgrade.sh").read_text(encoding="utf-8")
     assert "for role in worker api; do" in script
+
+
+def test_an_approval_opens_with_no_chat_app_and_sends_no_card() -> None:
+    opened: list = []
+
+    async def opener(ctx, proposed, draft_id, version, policy_id):
+        opened.append((proposed.text, draft_id, version, policy_id))
+        return "request-1"
+
+    class _Journal:
+        class _kill_switches:
+            @staticmethod
+            async def engaged_for(ctx, **about):
+                return None
+
+    directory = DeskDirectory(None, None, None, opener, None, effects=_Journal())
+    interaction = SimpleNamespace(id=uuid4(), account_id=uuid4(), person_id=None)
+    draft = SimpleNamespace(id=uuid4(), action="conversations.reply")
+    version = SimpleNamespace(number=1, text="A made-up reply")
+    policy = uuid4()
+    found = run(directory.open_request(_ctx(), interaction, draft, version, None, policy))
+    assert found == "request-1"
+    assert opened == [("A made-up reply", draft.id, 1, policy)]
+    assert run(directory.send_card(_ctx(), interaction, found, draft, version)) == ()

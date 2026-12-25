@@ -493,7 +493,8 @@ class ApprovalDesk:
         the original one: action, account, subject, draft, version and digest.
         Nothing here names an action of its own.
         """
-        await self._require_open(ctx)
+        if self.connection is not None:  # without one, the web queue holds the request
+            await self._require_open(ctx)
         _require_text(version)
         if self._effects is None:
             raise ConfigError("The approval card has no journal. بطاقة الاعتماد بلا سجل.")

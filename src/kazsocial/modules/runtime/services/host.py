@@ -83,6 +83,10 @@ class _Closed(Exception):
     """The work's account or module closed after its claim: the work is kept."""
 
 
+#: Ends of the process after which a message is no longer run.
+CUT_OFF_LIMIT = 3
+
+
 class Host:
     """Routes an account to its network adapter and stores what that adapter reports."""
 
@@ -881,6 +885,16 @@ class Host:
                 return handed
             handled += 1
             interaction_id = claim.interaction_id
+            if claim.cut_off >= CUT_OFF_LIMIT:
+                # It ended the process each time: a person takes it, and it is not run again.
+                try:
+                    await self._flows._hand_to_person(ctx, interaction_id)
+                except Exception as exc:  # the claim stays, and is counted again
+                    logger.warning("A message was not handed to a person: %s", type(exc).__name__)
+                    skipped.add(interaction_id)
+                    continue
+                await self._conversations.finish_intake_work(ctx, claim)
+                continue
             lost = asyncio.Event()
             hand = asyncio.create_task(self._hand(ctx, interaction_id))
             renewal = asyncio.create_task(self._renew(ctx, claim, lease_s, lost))
