@@ -12,9 +12,11 @@ the vault is a :class:`SecretValue`, which never prints itself.
 
 from __future__ import annotations
 
+import itertools
 import re
+import time
 from abc import abstractmethod
-from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -23,6 +25,7 @@ from enum import StrEnum
 from typing import ClassVar, NewType, NoReturn
 from urllib.parse import urlsplit
 from uuid import UUID
+from weakref import WeakKeyDictionary
 
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import ConfigError, not_wired
@@ -318,6 +321,18 @@ class SignatureAlgorithm(StrEnum):
     ED25519 = "ed25519"
 
 
+class PublicKeyAlgorithm(StrEnum):
+    """Signatures that are only verified here, never made.
+
+    The stored "secret" is the platform's public key, as PEM (``secret_encoding``
+    TEXT) or base64 DER (BASE64).
+    """
+
+    RSA_PKCS1V15 = "rsa_pkcs1v15"
+    RSA_PSS = "rsa_pss"
+    ECDSA_P256 = "ecdsa_p256"
+
+
 class SignatureDigest(StrEnum):
     """The hash inside an HMAC signature."""
 
@@ -373,7 +388,7 @@ class SignatureScheme:
     timestamp, a message id or a template.
     """
 
-    algorithm: SignatureAlgorithm = SignatureAlgorithm.HMAC_SHA256
+    algorithm: SignatureAlgorithm | PublicKeyAlgorithm = SignatureAlgorithm.HMAC_SHA256
     signature_header: str = "webhook-signature"
     timestamp_header: str | None = "webhook-timestamp"
     message_id_header: str | None = "webhook-id"
@@ -385,8 +400,10 @@ class SignatureScheme:
     secret_prefix: str = "whsec_"
     timestamp_unit: TimestampUnit = TimestampUnit.SECONDS
     shared_token: bool = False
-    #: The hash of an HMAC signature; Ed25519 has its own and takes no other.
+    #: The hash of an HMAC or RSA signature. Ed25519 and ECDSA P-256 take no other.
     digest: SignatureDigest = SignatureDigest.SHA256
+    #: An ECDSA signature as the 64 bytes r and s, not DER.
+    ecdsa_raw: bool = False
 
     def __post_init__(self) -> None:
         """Refuse a declaration that proves nothing, in English and Arabic."""
@@ -407,23 +424,32 @@ class SignatureScheme:
         if not isinstance(self.signed, str):
             refuse("The signed template must be text.", "يجب أن يكون قالب التوقيع نصاً.")
         for given, known in (
-            (self.algorithm, SignatureAlgorithm),
+            (self.algorithm, (SignatureAlgorithm, PublicKeyAlgorithm)),
             (self.signature_encoding, SignatureEncoding),
             (self.secret_encoding, SignatureEncoding),
             (self.timestamp_unit, TimestampUnit),
             (self.digest, SignatureDigest),
         ):
             if not isinstance(given, known):
+                kind = getattr(known, "__name__", "SignatureAlgorithm")
                 refuse(
-                    f"The scheme names an unknown {known.__name__}.",
-                    f"المخطط يسمي {known.__name__} مجهولاً.",
+                    f"The scheme names an unknown {kind}.",
+                    f"المخطط يسمي {kind} مجهولاً.",
                 )
         if self.digest is not SignatureDigest.SHA256 and (
-            self.shared_token or self.algorithm is not SignatureAlgorithm.HMAC_SHA256
+            self.shared_token or self.algorithm not in (
+                SignatureAlgorithm.HMAC_SHA256, PublicKeyAlgorithm.RSA_PKCS1V15,
+                PublicKeyAlgorithm.RSA_PSS,
+            )
         ):
             refuse(
-                "Only an HMAC signature names another digest.",
-                "توقيع HMAC وحده يسمي خلاصة أخرى.",
+                "Only an HMAC or RSA signature names another digest.",
+                "توقيع HMAC أو RSA وحده يسمي خلاصة أخرى.",
+            )
+        if self.ecdsa_raw and self.algorithm is not PublicKeyAlgorithm.ECDSA_P256:
+            refuse(
+                "Only an ECDSA signature has a raw form.",
+                "توقيع ECDSA وحده له صيغة خام.",
             )
         if self.shared_token:
             if (
@@ -485,6 +511,103 @@ class SignatureScheme:
                     f"{field_name} header is declared.",
                     f"قالب التوقيع يغطي {{{field_name}}} لكن لا ترويسة {field_name} معلنة.",
                 )
+
+
+class TokenAlgorithm(StrEnum):
+    """How a platform signs a token (JWT). The module names it; the token never does."""
+
+    RS256 = "RS256"
+    PS256 = "PS256"
+    ES256 = "ES256"
+    EDDSA = "EdDSA"
+
+
+@dataclass(frozen=True, slots=True)
+class TokenScheme:
+    """A platform that proves a delivery with a signed token in a header.
+
+    The key set is read from ``keys_url`` by the core, kept for an hour and read
+    again, at most once in five minutes, when a token does not verify. The
+    "secret" of the account is the audience the token must name (the app's id at
+    the platform). A token signs no body: unless ``body_claim`` names a claim
+    that holds the body's SHA-256 in hex, it proves who sent the request and
+    not what was sent.
+    """
+
+    algorithm: TokenAlgorithm
+    keys_url: str
+    issuer: str
+    header: str = "authorization"
+    prefix: str = "Bearer "
+    body_claim: str = ""
+
+    def __post_init__(self) -> None:
+        good = (
+            isinstance(self.algorithm, TokenAlgorithm)
+            and isinstance(self.keys_url, str) and self.keys_url.startswith("https://")
+            and isinstance(self.issuer, str) and self.issuer.strip()
+            and isinstance(self.header, str) and self.header
+            and isinstance(self.prefix, str) and isinstance(self.body_claim, str)
+        )
+        if not good:
+            raise ConfigError(
+                "A token scheme names a TokenAlgorithm, an https key address, the issuer "
+                "and the header. مخطط الرمز يسمي خوارزمية الرمز وعنوان المفاتيح بـ https "
+                "والمُصدر والترويسة."
+            )
+
+
+_KEY_SET: ContextVar[str] = ContextVar("kazsocial_signing_keys", default="")
+#: How long a key set is used, how soon it may be read again, and after a failed read.
+_KEYS_FOR_S = 3600.0
+_KEYS_AGAIN_S = 300.0
+_KEYS_FAILED_S = 30.0
+_KEYS_MAX_BYTES = 65_536
+#: By HTTP client, so that a test's client never fills another's cache.
+_KEY_CACHE: WeakKeyDictionary = WeakKeyDictionary()
+
+
+@contextmanager
+def keys_as(document: str) -> Iterator[None]:
+    """For the caller of a verifier: the platform's key set (JWKS) for this delivery."""
+    token = _KEY_SET.set(document)
+    try:
+        yield
+    finally:
+        _KEY_SET.reset(token)
+
+
+def keys_in_use() -> str:
+    return _KEY_SET.get()
+
+
+async def signing_keys(
+    ctx: Context, http, scheme: TokenScheme, *, again: bool = False,
+    clock: Callable[[], float] = time.monotonic,
+) -> str:
+    """The key set at ``scheme.keys_url``, read through the pinned client and kept.
+
+    *again* reads it anew when the kept one is five minutes old: a platform that
+    changed its keys. A read that fails raises; nothing is verified on a guess.
+    """
+    kept = _KEY_CACHE.setdefault(http, {})
+    at, document = kept.get(scheme.keys_url, (None, ""))
+    now = clock()
+    if at is not None:
+        age = now - at
+        if document and age < _KEYS_FOR_S and not (again and age >= _KEYS_AGAIN_S):
+            return document
+        if not document and age < _KEYS_FAILED_S:
+            raise ConfigError("The key set could not be read. تعذّرت قراءة المفاتيح.")
+    kept[scheme.keys_url] = (now, "")
+    response = await http.request(ctx, OutboundRequest(
+        method="GET", url=scheme.keys_url, timeout_s=5.0, max_bytes=_KEYS_MAX_BYTES,
+    ))
+    if response.status != 200 or not response.body or len(response.body) > _KEYS_MAX_BYTES:
+        raise ConfigError("The key set could not be read. تعذّرت قراءة المفاتيح.")
+    document = response.body.decode("utf-8")
+    kept[scheme.keys_url] = (now, document)
+    return document
 
 
 #: The Standard Webhooks scheme (standardwebhooks.com): ``webhook-id``,
@@ -605,10 +728,14 @@ def _candidates(presented: str, scheme: SignatureScheme):
             yield item
 
 
+#: A rotation sends a few signatures. A public-key check is not repeated without end.
+_MAX_CANDIDATES = 8
+
+
 def _any_candidate(presented: str, scheme: SignatureScheme, check) -> bool:
-    """True when some candidate passes *check*. Every candidate is checked."""
+    """True when some candidate passes *check*. Every one of the first few is checked."""
     matched = False
-    for item in _candidates(presented, scheme):
+    for item in itertools.islice(_candidates(presented, scheme), _MAX_CANDIDATES):
         try:
             raw = _decode_text(item, scheme.signature_encoding)
         except (ValueError, TypeError):
@@ -618,7 +745,7 @@ def _any_candidate(presented: str, scheme: SignatureScheme, check) -> bool:
 
 
 def verify_signed_request(
-    scheme: SignatureScheme,
+    scheme: SignatureScheme | TokenScheme,
     secret: str,
     headers: Mapping[str, str],
     body: bytes,
@@ -627,6 +754,10 @@ def verify_signed_request(
     tolerance_s: int,
 ) -> bool:
     """Whether *headers* sign *body* under *scheme*, in constant time.
+
+    With a :class:`TokenScheme` the secret is the audience, the key set is the
+    one the core read for this delivery, and *tolerance_s* is the clock's
+    leeway.
 
     Every failure is ``False``, never an exception: a missing, repeated or
     empty header, a bad encoding, an empty or unresolved secret, a wrong
@@ -647,6 +778,16 @@ def verify_signed_request(
     if not isinstance(body, (bytes, bytearray, memoryview)):
         return False
     body = bytes(body)
+    if isinstance(scheme, TokenScheme):
+        present, presented = _header_once(headers, scheme.header)
+        if not present or not presented.startswith(scheme.prefix):
+            return False
+        from kazsocial.modules.security.adapters.signing import verify_token
+
+        return verify_token(
+            scheme, secret, presented[len(scheme.prefix):], body, keys_in_use(),
+            now=now, leeway_s=tolerance_s,
+        )
     present, presented = _header_once(headers, scheme.signature_header)
     if not present or not presented:
         return False
@@ -695,6 +836,14 @@ def verify_signed_request(
 
         return _any_candidate(
             presented, scheme, lambda raw: verify_ed25519(key_bytes, raw, message),
+        )
+    if scheme.algorithm is not SignatureAlgorithm.HMAC_SHA256:
+        from kazsocial.modules.security.adapters.signing import verify_public
+
+        return _any_candidate(
+            presented, scheme, lambda raw: verify_public(
+                scheme.algorithm, scheme.digest, key_bytes, raw, message,
+                ecdsa_raw=scheme.ecdsa_raw),
         )
     from kazsocial.modules.security.adapters.signing import mac
 

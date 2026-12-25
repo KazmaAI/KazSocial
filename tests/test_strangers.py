@@ -27,7 +27,7 @@ from kazsocial.modules.conversations.ports import (
 from kazsocial.modules.runtime.services.deletions import ask_deletions
 from kazsocial.modules.runtime.services.jobs import OwnSecrets, confined
 from kazsocial.modules.security.ports import (
-    SignatureAlgorithm, SignatureEncoding, SignatureScheme, TokenAlgorithm, TokenScheme,
+    PublicKeyAlgorithm, SignatureEncoding, SignatureScheme, TokenAlgorithm, TokenScheme,
     keys_as, verify_signed_request,
 )
 
@@ -216,13 +216,13 @@ def _proves(scheme, key, signature, body=b"hello"):
 
 
 @pytest.mark.parametrize("algorithm", [
-    SignatureAlgorithm.RSA_PKCS1V15, SignatureAlgorithm.RSA_PSS])
+    PublicKeyAlgorithm.RSA_PKCS1V15, PublicKeyAlgorithm.RSA_PSS])
 def test_an_rsa_signature_is_proved(algorithm) -> None:
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    pad = padding.PKCS1v15() if algorithm is SignatureAlgorithm.RSA_PKCS1V15 else padding.PSS(
+    pad = padding.PKCS1v15() if algorithm is PublicKeyAlgorithm.RSA_PKCS1V15 else padding.PSS(
         padding.MGF1(hashes.SHA256()), padding.PSS.DIGEST_LENGTH)
     signature = private.sign(b"hello", pad, hashes.SHA256())
     scheme = _scheme(algorithm)
@@ -243,7 +243,7 @@ def test_an_ecdsa_signature_is_proved_in_both_forms(raw) -> None:
     if raw:
         r, s = decode_dss_signature(signature)
         signature = r.to_bytes(32, "big") + s.to_bytes(32, "big")
-    scheme = _scheme(SignatureAlgorithm.ECDSA_P256, ecdsa_raw=raw)
+    scheme = _scheme(PublicKeyAlgorithm.ECDSA_P256, ecdsa_raw=raw)
     assert _proves(scheme, _pem(private), signature) is True
     assert _proves(scheme, _pem(private), signature, b"other") is False
     other = ec.generate_private_key(ec.SECP384R1())
