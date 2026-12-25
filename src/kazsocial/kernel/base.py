@@ -33,6 +33,16 @@ def is_tenantless(func: Callable[..., Any]) -> bool:
     return bool(getattr(func, "__kazsocial_tenantless__", False))
 
 
+def contract(func: F) -> F:
+    """A port method with a working default that belongs in the guide contract.
+
+    It is not abstract. The guide lists it because the port marks it, not
+    because a generator knows its name.
+    """
+    func.__kazsocial_contract__ = True  # type: ignore[attr-defined]
+    return func
+
+
 def pure(func: F) -> F:
     """Mark a port method that only computes from its inputs.
 

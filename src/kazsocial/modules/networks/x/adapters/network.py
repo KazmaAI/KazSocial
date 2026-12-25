@@ -75,7 +75,7 @@ _TOO_LONG = (
 _QUOTA_FULL = "No post is left in the ledger. لم تبقَ منشورات في السجل."
 _CANNOT = "It cannot be proved from our posts. لا يُثبَت من منشوراتنا."
 
-_DRAFT_SQL = "select text, reply_to from kazsocial_draft_of_effect(%s, %s, %s)"
+_DRAFT_SQL = "select text, reply_to from kazsocial_draft_of_effect(%s, %s, %s, %s)"
 _STORED_POSTS = (
     "select x_post_id from x_posts "
     "where tenant_id = %s and x_account_id = %s and deleted_on_x_at is null "
@@ -314,6 +314,7 @@ class XNetwork(Adapter, NetworkPort):
         }
         if remaining is not None:
             extras["posts_remaining"] = remaining
+        # Create Post allows more for Premium and names no account field.
         return NetworkCapabilities(
             network=NetworkId("x.network"), public_replies=True, private_messages=True,
             public_posts=True, extras=extras, max_text_length=280,
@@ -754,6 +755,16 @@ async def _send(adapter, ctx, permit, account_id, effect, action, kind, text, ca
     return result
 
 
+_LINK = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
+
+
+def _media_flags(text: str, keys: object) -> tuple[bool, bool]:
+    """An attachment is media keys. Unreadable when nothing but a link remains."""
+    attached = bool(keys)
+    left = _LINK.sub(" ", text or "")
+    return attached, attached and not left.strip()
+
+
 def _occurred(when: datetime | None, read_at: datetime) -> datetime:
     """A missing time is when we read it. Nothing is marked older than that."""
     if isinstance(when, datetime):
@@ -774,6 +785,7 @@ def _received_post(account, post, names: dict[str, Mapping[str, object]], read_a
             kind = "conversations.public_reply"
         else:
             kind = "conversations.summon"
+    attached, hidden = _media_flags(post.text or "", getattr(post, "media_keys", ()))
     return ReceivedInteraction(
         network=NetworkId("x.network"), external_account_id=account.external_id, kind=kind,
         external_id=str(post.id), external_user_id=author,
@@ -781,13 +793,17 @@ def _received_post(account, post, names: dict[str, Mapping[str, object]], read_a
         text=post.text or "", handle=str(person.get("username") or ""),
         display_name=str(person.get("name") or ""), language=post.lang,
         conversation_external_id=None if post.conversation_id is None else str(post.conversation_id),
-        in_reply_to_external_id=reply_to,
+        in_reply_to_external_id=reply_to, has_attachment=attached, unreadable=hidden,
+        automated=person.get("org_only") is True,
     )
 
 
 def _from_map(account, item: Mapping[str, object], read_at: datetime) -> ReceivedInteraction:
     when = _when_post(item.get("created_at"))
     conversation = item.get("conversation_id")
+    attachments = item.get("attachments") if isinstance(item.get("attachments"), Mapping) else {}
+    keys = attachments.get("media_keys") if isinstance(attachments, Mapping) else ()
+    attached, hidden = _media_flags(str(item.get("text") or ""), keys)
     return ReceivedInteraction(
         network=NetworkId("x.network"), external_account_id=account.external_id,
         kind="conversations.mention", external_id=str(item.get("id") or ""),
@@ -795,12 +811,14 @@ def _from_map(account, item: Mapping[str, object], read_at: datetime) -> Receive
         occurred_at=_occurred(when, read_at), visibility=Visibility.PUBLIC,
         text=str(item.get("text") or ""),
         conversation_external_id=None if not conversation else str(conversation),
+        has_attachment=attached, unreadable=hidden,
     )
 
 
 def _received_dm(account, event, names: dict[str, Mapping[str, object]], read_at: datetime):
     sender = "" if event.sender is None else str(event.sender)
     person = names.get(sender, {})
+    attached, hidden = _media_flags(event.text or "", getattr(event, "media_keys", ()))
     return ReceivedInteraction(
         network=NetworkId("x.network"), external_account_id=account.external_id,
         kind="conversations.private_message", external_id=str(event.id), external_user_id=sender,
@@ -808,6 +826,8 @@ def _received_dm(account, event, names: dict[str, Mapping[str, object]], read_at
         text=event.text or "", handle=str(person.get("username") or ""),
         display_name=str(person.get("name") or ""),
         conversation_external_id=None if event.conversation is None else str(event.conversation),
+        has_attachment=attached, unreadable=hidden,
+        automated=person.get("org_only") is True,
     )
 
 
@@ -895,17 +915,30 @@ def _when_post(value: object) -> datetime | None:
     return found
 
 
+def _sent_version(key: str) -> int | None:
+    """The version in an effect key: action:target[:draft]:version[:eRevision]."""
+    parts = str(key or "").split(":")
+    if parts and parts[-1].startswith("e") and parts[-1][1:].isdigit():
+        parts = parts[:-1]
+    if not parts or not parts[-1].isdigit():
+        return None
+    return int(parts[-1])
+
+
 def _simulator(adapter) -> bool:
     return getattr(adapter.config.get("api"), "_sim", None) is not None
 
 
 async def _our_post(adapter, ctx, account, record) -> tuple[str, str] | None:
     database = adapter.config.get("database")
-    if database is None:
+    version = _sent_version(getattr(record, "idempotency_key", ""))
+    if database is None or version is None:
         return None
 
     async def work(session):
-        return await session.fetch_one(_DRAFT_SQL, (ctx.tenant_id, record.id, account.id))
+        return await session.fetch_one(
+            _DRAFT_SQL, (ctx.tenant_id, record.id, account.id, version),
+        )
 
     try:
         row = await database.transaction(ctx, work)
@@ -1001,7 +1034,7 @@ _FLOORS = (
     _floor("x.floor.automated_label", "The account is labelled as automated",
            "الحساب موسوم بأنه آلي", ("conversations.reply", "conversations.send_private")),
     _floor("x.floor.no_uninvited_mention", "No uninvited mention", "لا إشارة بدون دعوة",
-           ("conversations.reply",)),
+           ("conversations.reply", "conversations.publish")),
     _floor("x.floor.private_after_contact", "A private message only after they wrote",
            "رسالة خاصة فقط بعد أن يكتب الشخص", ("conversations.send_private",)),
     _floor("conversations.floor.private_opt_out", "Opt-out words stop private messages",

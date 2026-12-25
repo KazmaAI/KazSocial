@@ -37,7 +37,9 @@ stopped it.
 `publish`, `reply`, `send_private` and `delete` go through `XApiPort`.
 A post or a reply uses `XQuotaPort` when that port works. `reconcile` reads
 our own posts and says only what that read can prove. `text_length` is
-`weighted_length`, and `max_text_length` is 280 in those units.
+`weighted_length`, and `max_text_length` is 280 in those units. A longer
+Premium post is allowed by X and is not used here: the page names no number,
+and no user field returns the account's limit.
 
 ## What holds
 
@@ -103,7 +105,9 @@ our own posts and says only what that read can prove. `text_length` is
 - `NetworkPort.text_length` counts UTF-16 code units unless a platform
   overrides it. X overrides it with `weighted_length` and sets
   `max_text_length` to 280. `extras` still carries `weighted_maximum` 280
-  and `url_weight` 23. Premium's 25,000 is not guessed.
+  and `url_weight` 23. Create Post says a Premium account may go past 280
+  and does not say how far. No user field returns that number, so every
+  connected account keeps 280. No plan is mapped to a length.
 - A direct message is not a post, so it does not take a post slot.
 - A ledger that still raises `NotWired` is skipped. The round-9 ledger does
   not: `reserve`, `confirm`, `release` and `record_external` use its
@@ -112,9 +116,11 @@ our own posts and says only what that read can prove. `text_length` is
   released. A `NotRecorded` confirm keeps the done result and does not release.
 - Direct messages have no `since_id`. The cursor keeps the newest event id.
 - Reconciliation of a send with no id reads `getUsersPosts` through `call`.
-  The draft text comes from `kazsocial_draft_of_effect` in conversations
-  migration `0064_draft_of_effect.sql`. `network.py` does not name a
-  `conv_` table.
+  The sent text comes from `kazsocial_draft_of_effect` in
+  `0070_sent_version.sql`, joined on the version the effect key names.
+  `0064_draft_of_effect.sql` is the earlier three-argument function.
+  `network.py` does not name a `conv_` table. A key with no version
+  proves nothing and does not fall back to the draft's current text.
 
 ## What composition must pass
 
@@ -164,14 +170,15 @@ does not do these today:
   migrations and was not executed.
 - Media on `OutgoingContent` is not uploaded. A send is the text.
 - `user_posts` on the client is still `NotWired`.
-- A draft edited after the send no longer matches, and reconcile stays unknown.
 - The stand-in tests were not run on this PC.
 - The web draft answer does not state a length. Nothing there was changed.
 
 ## Finishing the network
 
-- `0064_draft_of_effect.sql` adds `kazsocial_draft_of_effect`. It is the next
-  conversations migration after `0057_running_counts.sql`.
+- `0064_draft_of_effect.sql` adds `kazsocial_draft_of_effect`. It follows
+  `0063_has_attachment.sql`, not `0057`. `0070_sent_version.sql` replaces
+  the function with a fourth argument, the version that was sent. It does
+  not read `current_version`.
 - A missing `created_at` on a post or a direct message is the time of the
   reading. It is not `connected_at`, and the item is not dropped as old.
 - `disconnect` saves the account disconnected, then deletes activity
@@ -200,3 +207,38 @@ characters, NFC, every URL counts 23, emoji sequences count 2, and the
 weights are the twitter-text config it links. That config (v3) gives weight
 1 to U+0000–U+10FF and to U+2000–U+200D, U+2010–U+201F and U+2032–U+2037.
 Everything else weighs 2.
+
+## A connected account's post limit, read on 25 December 2026
+
+https://docs.x.com/x-api/posts/create-or-edit-post : "At most 280 characters
+unless the account has X Premium." The page does not say how many.
+https://docs.x.com/fundamentals/counting-characters states only 280.
+User fields on get-users include `subscription_type` (`None`, `Basic`,
+`Premium`, `PremiumPlus`) and no character-limit field. Media duration
+follows Premium; that is not the post length. A long post is read back in
+`note_tweet`, which does not say what this account may send. `capabilities`
+therefore keeps `max_text_length` 280.
+
+## Intake, proof and a new post
+
+- A post or a direct message with media keys is `has_attachment`. It is
+  `unreadable` only when stripping `http` and `www` links leaves no words.
+  The interaction then stores empty text. A caption is kept.
+- `automated` is `user.get("org_only") is True`. Mentions, direct messages
+  and user reads ask for `org_only`. Parody, a verified mark and follower
+  counts are not a bot. `lookup_person` still sets `suspected_bot` false.
+- An unknown send is proved from the version in the effect key
+  (`action:target[:draft]:version[:eRevision]`). `0065` joins that version.
+  No publication column was added. `modules/flows` already writes the key
+  and was not edited.
+- `conversations.publish` is `publish` with role `new`, and
+  `conversations.delete` is `delete` with role `external`. A new post is
+  not a reply, so the engaged-first floor allows it. A mention of someone
+  who did not write to us is refused on publish and on reply.
+  `flows.post` still refuses a draft with no interaction. That file was
+  not changed.
+- The guide lists a port default when the port marks it `@contract`.
+  `text_length` is marked. The generated tables did not change. `--check`
+  matched, so `--write` was not run.
+- The new tests were traced by importing each function. Pytest was not run.
+  The schema was not loaded.

@@ -70,11 +70,11 @@ _POST_EXPANSIONS = (
     "attachments.media_keys", "attachments.poll_ids", "author_id", "edit_history_post_ids",
     "in_reply_to_user_id", "referenced_posts",
 )
-_POST_USER_FIELDS = ("id", "name", "username")
+_POST_USER_FIELDS = ("id", "name", "org_only", "username")
 #: What a user record reads.
 _USER_FIELDS = (
     "created_at", "description", "id", "location", "name", "parody", "profile_image_url",
-    "protected", "public_metrics", "url", "username", "verified_type",
+    "org_only", "protected", "public_metrics", "url", "username", "verified_type",
 )
 _DM_FIELDS = ("attachments", "created_at", "dm_conversation_id", "event_type", "id", "text")
 _DM_EXPANSIONS = ("attachments.media_keys", "referenced_posts", "sender_id")

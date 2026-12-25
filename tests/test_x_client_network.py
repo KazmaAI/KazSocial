@@ -401,21 +401,28 @@ class _Quota:
 
 
 class _Rows:
-    """The publication's draft, as the real tables would return it."""
+    """The publication's draft, as the real tables would return it.
 
-    def __init__(self, text: str, reply_to: str | None = None) -> None:
+    The text is the version the call names. Another version is not this text.
+    """
+
+    def __init__(self, text: str, reply_to: str | None = None, version: int = 1) -> None:
         self.text = text
         self.reply_to = reply_to
+        self.version = version
         self.sql: list[str] = []
+        self.params: list[object] = []
 
     async def transaction(self, ctx: object, work: object) -> object:
         del ctx
         return await work(self)  # type: ignore[operator]
 
     async def fetch_one(self, sql: str, params: object = ()) -> dict[str, object] | None:
-        del params
         self.sql.append(sql)
+        self.params.append(params)
         if "kazsocial_draft_of_effect" not in sql:
+            return None
+        if not isinstance(params, tuple) or len(params) < 4 or params[3] != self.version:
             return None
         return {"text": self.text, "reply_to": self.reply_to}
 
@@ -742,8 +749,8 @@ def test_reconcile_says_only_what_a_read_of_our_posts_can_prove() -> None:
 
     record = EffectRecord(
         id=effect, kind="conversations.publish", target=str(account.id),
-        status=EffectStatus.UNKNOWN, idempotency_key="made-up-key", attempt=1,
-        created_at=when,
+        status=EffectStatus.UNKNOWN, idempotency_key="conversations.publish:made-up:1",
+        attempt=1, created_at=when,
     )
     rows = _Rows("A made-up harbour note")
     api.timeline = [{
@@ -821,8 +828,8 @@ def test_reconcile_counts_the_proved_post_with_its_text_and_kind() -> None:
     when = datetime(2026, 6, 2, tzinfo=timezone.utc)
     record = EffectRecord(
         id=effect, kind="conversations.reply", target=str(account.id),
-        status=EffectStatus.UNKNOWN, idempotency_key="made-up-key", attempt=1,
-        created_at=when,
+        status=EffectStatus.UNKNOWN, idempotency_key="conversations.reply:made-up:1",
+        attempt=1, created_at=when,
     )
     rows = _Rows("A made-up harbour note", reply_to="7000")
     api = _Api()
@@ -838,6 +845,153 @@ def test_reconcile_counts_the_proved_post_with_its_text_and_kind() -> None:
     assert proved.outcome is Outcome.DONE and proved.external_id == "9002"
     assert quota.external == [(XPublicationKind.REPLY, "A made-up harbour note", "9002")]
     assert quota.released == []
+    assert rows.params and rows.params[0][3] == 1
+
+
+def test_reconcile_uses_the_version_that_was_sent() -> None:
+    """A later edit of the draft is not what went out."""
+    account = _connected("100")
+    ctx = _ctx()
+    effect = _effect()
+    when = datetime(2026, 6, 2, tzinfo=timezone.utc)
+    record = EffectRecord(
+        id=effect, kind="conversations.publish", target=str(account.id),
+        status=EffectStatus.UNKNOWN, idempotency_key="conversations.publish:made-up:1:e2",
+        attempt=1, created_at=when,
+    )
+    rows = _Rows("the sent words", version=1)
+    api = _Api()
+    api.timeline = [{
+        "id": "9002", "text": "the sent words", "author_id": "100",
+        "created_at": "2026-06-02T00:00:01Z",
+    }, {
+        "id": "9003", "text": "edited later", "author_id": "100",
+        "created_at": "2026-06-02T00:00:02Z",
+    }]
+    proved = asyncio.run(_network(
+        account, api, journal=_Journal(record), rows=rows,
+    ).reconcile(ctx, account.id, effect))
+    assert proved.outcome is Outcome.DONE and proved.external_id == "9002"
+    assert rows.params and rows.params[0][3] == 1
+
+    bare = EffectRecord(
+        id=effect, kind="conversations.publish", target=str(account.id),
+        status=EffectStatus.UNKNOWN, idempotency_key="made-up-key", attempt=1,
+        created_at=when,
+    )
+    missed = asyncio.run(_network(
+        account, api, journal=_Journal(bare), rows=rows,
+    ).reconcile(ctx, account.id, effect))
+    assert missed.outcome is Outcome.UNKNOWN
+
+    from pathlib import Path
+
+    sql = Path(
+        "src/kazsocial/modules/conversations/migrations/0070_sent_version.sql",
+    ).read_text(encoding="utf-8")
+    assert "v.number = p_version" in sql
+    assert "current_version" not in sql
+
+
+def test_a_new_post_is_published_and_an_uninvited_mention_is_refused() -> None:
+    """Kind POST, with no reply target, uses publish and then reconcile.
+
+    A mention of someone who did not write to us is refused. Deleting one
+    of our posts returns the outcome the call gave.
+    """
+    from kazsocial.modules.conversations.ports import ProposedAction
+    from kazsocial.modules.networks.x.kinds import ACTION_METHODS
+
+    assert ("conversations.publish", "publish", "new") in ACTION_METHODS
+    assert ("conversations.delete", "delete", "external") in ACTION_METHODS
+
+    account = _connected("100")
+    ctx = _ctx()
+    effect = _effect()
+    api = _Api()
+    api.write = EffectResult(Outcome.UNKNOWN, effect, detail="X did not say.")
+    quota = _Quota()
+    sent = asyncio.run(_network(account, api, quota).publish(
+        ctx, _permit(ctx, "conversations.publish", account.id), account.id, _content(effect, "A new note"),
+    ))
+    assert sent.outcome is Outcome.UNKNOWN
+    assert [name for name, _arg in api.calls] == ["create_post"]
+    assert quota.released == []
+
+    when = datetime(2026, 6, 2, tzinfo=timezone.utc)
+    record = EffectRecord(
+        id=effect, kind="conversations.publish", target=str(account.id),
+        status=EffectStatus.UNKNOWN, idempotency_key="conversations.publish:made-up:1",
+        attempt=1, created_at=when,
+    )
+    rows = _Rows("A new note")
+    api.timeline = [{
+        "id": "9100", "text": "A new note", "author_id": "100",
+        "created_at": "2026-06-02T00:00:01Z",
+    }]
+    proved = asyncio.run(_network(
+        account, api, quota, journal=_Journal(record), rows=rows,
+    ).reconcile(ctx, account.id, effect))
+    assert proved.outcome is Outcome.DONE and proved.external_id == "9100"
+    assert quota.external[-1][0] is XPublicationKind.POST
+    assert rows.params and rows.params[-1][3] == 1
+
+    class _Db:
+        async def transaction(self, ctx: object, work: object) -> object:
+            del ctx
+            return await work(self)
+
+        async def fetch_value(self, sql: str, params: object = ()) -> object:
+            del params
+            if "automated_label" in sql:
+                return "present"
+            if "remaining" in sql:
+                return 5
+            return None
+
+    network = _network(account, _Api())
+    network.config["database"] = _Db()
+    network.config["store"] = _Store(account)
+
+    async def verdicts(text: str, action: str = "conversations.publish"):
+        found = await network.check(ctx, ProposedAction(
+            action=action, account_id=account.id, text=text,
+        ))
+        return {item.floor_id: item.allowed for item in found}
+
+    plain = asyncio.run(verdicts("A new note"))
+    assert plain["x.floor.engaged_first"] is True
+    assert plain["x.floor.no_uninvited_mention"] is True
+    named = asyncio.run(verdicts("hello @stranger"))
+    assert named["x.floor.engaged_first"] is True
+    assert named["x.floor.no_uninvited_mention"] is False
+
+    api = _Api()
+    for outcome, external in (
+        (Outcome.DONE, "9100"), (Outcome.REFUSED, None), (Outcome.UNKNOWN, None),
+    ):
+        api.write = EffectResult(outcome, effect, external_id=external, detail="said")
+        result = asyncio.run(_network(account, api).delete(
+            ctx, _permit(ctx, "conversations.delete", account.id), account.id, "9100",
+        ))
+        assert result.outcome is outcome
+
+
+def test_a_connected_account_keeps_the_limit_of_280() -> None:
+    """X's create-post page allows more for Premium and does not say the number.
+
+    No user field returns that account's limit, so capabilities stay at 280.
+    """
+    import inspect
+
+    from kazsocial.modules.networks.x.adapters.network import XNetwork
+
+    account = _connected()
+    caps = asyncio.run(_network(account, _Api()).capabilities(_ctx(), account.id))
+    assert caps.max_text_length == 280
+    assert "25000" not in inspect.getsource(XNetwork.capabilities)
+    assert "25_000" not in inspect.getsource(XNetwork.capabilities)
+
 
 
 def test_a_duplicate_and_a_lost_confirm_do_not_release() -> None:
@@ -1189,3 +1343,79 @@ def test_the_limiter_is_asked_before_the_call_and_told_the_headers_after() -> No
     with pytest.raises(RefusedBeforeEffect):
         asyncio.run(blocked.get_user(_ctx(), account, XUserRef("42")))
     assert http.sent == [] and order == ["before"]
+
+
+def test_media_is_marked_and_a_bare_media_link_cannot_be_read() -> None:
+    """A picture keeps its caption. A post or DM that is only the media link does not."""
+    from kazsocial.modules.networks.x.ports import XMediaKey
+
+    account = _connected("100")
+    when = datetime(2026, 6, 1, tzinfo=timezone.utc)
+    caption = XPost(
+        id=XPostRef("40"), text="A caption https://t.co/madeup", author=XUserRef("7"),
+        created_at=when, media_keys=(XMediaKey("3_1"),),
+    )
+    bare = XPost(
+        id=XPostRef("41"), text="https://t.co/onlymedia", author=XUserRef("7"),
+        created_at=when, media_keys=(XMediaKey("3_2"),),
+    )
+    words = _post("42", "7", "just words")
+    api = _Api()
+    api.mention_pages = [XPage(items=(caption, bare, words))]
+    api.dm_pages = [XPage(items=(
+        XDmEvent(
+            id=XDmEventRef("80"), kind="MessageCreate", sender=XUserRef("7"),
+            text="see this", created_at=when, media_keys=(XMediaKey("3_3"),),
+        ),
+        XDmEvent(
+            id=XDmEventRef("81"), kind="MessageCreate", sender=XUserRef("7"),
+            text="https://t.co/dmmedia", created_at=when, media_keys=(XMediaKey("3_4"),),
+        ),
+    ))]
+    found = {
+        item.external_id: item
+        for item in asyncio.run(_network(account, api).fetch_new(_ctx(), account.id, None)).interactions
+    }
+    assert found["40"].has_attachment and not found["40"].unreadable
+    assert "caption" in found["40"].text
+    assert found["41"].has_attachment and found["41"].unreadable and found["41"].text == ""
+    assert not found["42"].has_attachment and not found["42"].unreadable
+    assert found["80"].has_attachment and not found["80"].unreadable and found["80"].text == "see this"
+    assert found["81"].has_attachment and found["81"].unreadable and found["81"].text == ""
+
+
+def test_only_org_only_marks_the_sender_automated() -> None:
+    """X's own org_only flag. A parody mark, or a missing flag, is not a bot."""
+    account = _connected("100")
+    when = datetime(2026, 6, 1, tzinfo=timezone.utc)
+    api = _Api()
+    api.mention_pages = [XPage(
+        items=(
+            _post("40", "7", "from a bot"),
+            _post("41", "8", "from a person"),
+            _post("42", "9", "a parody"),
+        ),
+        includes={"users": [
+            {"id": "7", "username": "bot", "name": "Bot", "org_only": True},
+            {"id": "8", "username": "sam", "name": "Sam", "org_only": False, "parody": True},
+            {"id": "9", "username": "pat", "name": "Pat", "parody": True},
+        ]},
+    )]
+    api.dm_pages = [XPage()]
+    found = {
+        item.external_id: item
+        for item in asyncio.run(_network(account, api).fetch_new(_ctx(), account.id, None)).interactions
+    }
+    assert found["40"].automated is True
+    assert found["41"].automated is False
+    assert found["42"].automated is False
+
+    _xdk()
+    http = _Http(_json(200, {"data": {
+        "id": "42", "username": "made_up", "name": "Made Up",
+        "public_metrics": {
+            "followers_count": 1, "following_count": 1, "listed_count": 0, "post_count": 1,
+        },
+    }}))
+    asyncio.run(_client(http).get_user(_ctx(), _account(), XUserRef("42")))
+    assert "org_only" in _query(http)["user.fields"][0]
