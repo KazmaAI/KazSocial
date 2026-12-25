@@ -47,9 +47,9 @@ calling it raises `NotWired`.
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 24 | 20 | 4 |
-| networks.x | 588 | 5 | 583 |
+| networks.x | 602 | 13 | 589 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2738** | **283** | **2455** |
+| **all** | **2752** | **291** | **2461** |
 
 ## core
 
@@ -2389,7 +2389,7 @@ calling it raises `NotWired`.
 | `x.account.move` | Move an account to another workspace | نقل حساب إلى مساحة عمل أخرى | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.move_to_workspace` |
 | `x.account.policy.connection` | Account connection policy | سياسة ربط الحسابات | stub | `py:kazsocial.modules.networks.x.ports:XConnectionPolicy` |
 | `x.account.probe` | Measure what the account may do | قياس ما يُسمح للحساب بفعله | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.probe_capabilities` |
-| `x.account.records.postgres` | Store of X apps, accounts and tokens | مخزن تطبيقات X وحساباتها ورموز وصولها | stub | `py:kazsocial.modules.networks.x.adapters.records:PostgresXAccountRecords` |
+| `x.account.records.postgres` | Store of X apps, accounts and tokens | مخزن تطبيقات X وحساباتها ورموز وصولها | wired | `py:kazsocial.modules.networks.x.adapters.records:PostgresXAccountRecords` |
 | `x.account.refresh` | Refresh an account's tokens | تجديد رموز وصول الحساب | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.refresh_tokens` |
 | `x.account.refresh_due` | Refresh tokens before they expire | تجديد الرموز قبل انتهاء صلاحيتها | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.refresh_due` |
 | `x.account.restriction_detection` | Notice a suspended, locked or limited account | اكتشاف الحساب المعلَّق أو المقفل أو المقيَّد | stub | `py:kazsocial.modules.networks.x.services.accounts:XAccountService.detect_restrictions` |
@@ -2697,11 +2697,25 @@ calling it raises `NotWired`.
 | `x.api.users_id_unblock` | Unblock User | إلغاء حظر مستخدم | stub | `xop:usersIdUnblock` |
 | `x.api.validate_account_activity_subscription` | Validate Subscription | التحقق من الاشتراك | stub | `xop:validateAccountActivitySubscription` |
 | `x.api.validate_webhooks` | Validate Webhook | التحقق من خطاف الويب | stub | `xop:validateWebhooks` |
-| `x.api.webhooks.account_activity` | Webhooks: Account Activity and X Activity | خطافات الويب: نشاط الحساب ونشاط X | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks` |
-| `x.api.webhooks.crc` | Answer X's CRC challenge | الرد على تحدي CRC من X | stub | `py:kazsocial.modules.networks.x.ports:XWebhookPort.answer_crc` |
+| `x.api.webhooks.account_activity` | Webhooks: Account Activity and X Activity | خطافات الويب: نشاط الحساب ونشاط X | wired | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks` |
+| `x.api.webhooks.account_activity.account_subscribed` | Check an account's subscription | فحص اشتراك حساب | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.account_subscribed` |
+| `x.api.webhooks.account_activity.activity_subscriptions` | List X Activity subscriptions | عرض اشتراكات نشاط X | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.activity_subscriptions` |
+| `x.api.webhooks.account_activity.create_activity_subscription` | Create an X Activity subscription | إنشاء اشتراك في نشاط X | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.create_activity_subscription` |
+| `x.api.webhooks.account_activity.delete_activity_subscriptions` | Delete X Activity subscriptions | حذف اشتراكات نشاط X | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.delete_activity_subscriptions` |
+| `x.api.webhooks.account_activity.delete_webhook` | Delete a webhook | حذف خطاف ويب | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.delete_webhook` |
+| `x.api.webhooks.account_activity.register_webhook` | Register a webhook URL | تسجيل عنوان خطاف ويب | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.register_webhook` |
+| `x.api.webhooks.account_activity.replay_webhook` | Ask X to replay missed events | طلب إعادة إرسال الأحداث الفائتة من X | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.replay_webhook` |
+| `x.api.webhooks.account_activity.revalidate_webhook` | Ask X to check a webhook again | طلب إعادة فحص خطاف ويب من X | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.revalidate_webhook` |
+| `x.api.webhooks.account_activity.subscribe_account` | Subscribe an account to Account Activity | اشتراك حساب في نشاط الحساب | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.subscribe_account` |
+| `x.api.webhooks.account_activity.subscribed_accounts` | List a webhook's subscribed accounts | عرض الحسابات المشتركة في خطاف ويب | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.subscribed_accounts` |
+| `x.api.webhooks.account_activity.subscription_count` | Count the app's subscriptions | عدّ اشتراكات التطبيق | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.subscription_count` |
+| `x.api.webhooks.account_activity.unsubscribe_account` | Remove an account's subscription | إلغاء اشتراك حساب | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.unsubscribe_account` |
+| `x.api.webhooks.account_activity.update_activity_subscription` | Change an X Activity subscription | تعديل اشتراك في نشاط X | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.update_activity_subscription` |
+| `x.api.webhooks.account_activity.webhooks` | List the app's webhooks | عرض خطافات ويب التطبيق | stub | `py:kazsocial.modules.networks.x.adapters.webhooks:AccountActivityWebhooks.webhooks` |
+| `x.api.webhooks.crc` | Answer X's CRC challenge | الرد على تحدي CRC من X | wired | `py:kazsocial.modules.networks.x.ports:XWebhookPort.answer_crc` |
 | `x.api.webhooks.replay` | Replay missed webhook events | إعادة إرسال أحداث خطاف الويب الفائتة | stub | `py:kazsocial.modules.networks.x.ports:XWebhookPort.replay_webhook` |
 | `x.api.webhooks.routing` | Route webhook events to their organisation | توجيه أحداث خطاف الويب إلى جهتها | stub | `py:kazsocial.modules.networks.x.ports:XAccountRecordsPort.route_x_user` |
-| `x.api.webhooks.signature` | Check webhook signatures | التحقق من تواقيع خطافات الويب | stub | `py:kazsocial.modules.networks.x.ports:XWebhookPort.verify_signature` |
+| `x.api.webhooks.signature` | Check webhook signatures | التحقق من تواقيع خطافات الويب | wired | `py:kazsocial.modules.networks.x.ports:XWebhookPort.verify_signature` |
 | `x.approval.bookmark` | Approval of bookmarks | اعتماد الإشارات | stub | `py:kazsocial.modules.networks.x.kinds:ACTION_KINDS` |
 | `x.approval.community_note` | Approval of Community Notes | اعتماد ملاحظات المجتمع | stub | `py:kazsocial.modules.networks.x.kinds:ACTION_KINDS` |
 | `x.approval.community_post` | Approval of Community posts | اعتماد منشورات المجتمعات | stub | `py:kazsocial.modules.networks.x.kinds:ACTION_KINDS` |
@@ -2712,12 +2726,12 @@ calling it raises `NotWired`.
 | `x.approval.profile_change` | Approval of the X profile | اعتماد ملف إكس | stub | `py:kazsocial.modules.networks.x.kinds:ACTION_KINDS` |
 | `x.approval.quote` | Approval of quote posts | اعتماد الاقتباسات | stub | `py:kazsocial.modules.networks.x.kinds:ACTION_KINDS` |
 | `x.approval.thread` | Approval of threads | اعتماد السلاسل | stub | `py:kazsocial.modules.networks.x.kinds:ACTION_KINDS` |
-| `x.auth.app_bearer` | App-only access (bearer token) | وصول باسم التطبيق فقط (رمز الحامل) | stub | `py:kazsocial.modules.networks.x.adapters.app_bearer:AppBearerAuth` |
-| `x.auth.callback` | Receive X's sign-in callback | استقبال رد X بعد تسجيل الدخول | stub | `py:kazsocial.modules.networks.x.ports:XAuthPort.parse_callback` |
+| `x.auth.app_bearer` | App-only access (bearer token) | وصول باسم التطبيق فقط (رمز الحامل) | wired | `py:kazsocial.modules.networks.x.adapters.app_bearer:AppBearerAuth` |
+| `x.auth.callback` | Receive X's sign-in callback | استقبال رد X بعد تسجيل الدخول | wired | `py:kazsocial.modules.networks.x.ports:XAuthPort.parse_callback` |
 | `x.auth.oauth1` | Sign in with X (OAuth 1.0a) | تسجيل الدخول عبر X (OAuth 1.0a) | stub | `py:kazsocial.modules.networks.x.adapters.oauth1:OAuth1UserAuth` |
-| `x.auth.oauth2_pkce` | Sign in with X (OAuth 2.0 with PKCE) | تسجيل الدخول عبر X (OAuth 2.0 مع PKCE) | stub | `py:kazsocial.modules.networks.x.adapters.oauth2_pkce:OAuth2PkceAuth` |
+| `x.auth.oauth2_pkce` | Sign in with X (OAuth 2.0 with PKCE) | تسجيل الدخول عبر X (OAuth 2.0 مع PKCE) | wired | `py:kazsocial.modules.networks.x.adapters.oauth2_pkce:OAuth2PkceAuth` |
 | `x.auth.request_signing` | Sign every request in one place | توقيع كل طلب في موضع واحد | stub | `py:kazsocial.modules.networks.x.ports:XAuthPort.authorization_header` |
-| `x.auth.revoke` | Revoke access at X | إبطال الوصول لدى X | stub | `py:kazsocial.modules.networks.x.ports:XAuthPort.oauth2_revoke` |
+| `x.auth.revoke` | Revoke access at X | إبطال الوصول لدى X | wired | `py:kazsocial.modules.networks.x.ports:XAuthPort.oauth2_revoke` |
 | `x.network` | X | إكس | wired | `py:kazsocial.modules.networks.x.adapters.network:XNetwork` |
 | `x.network.fetch_new` | Poll for mentions through the network port | استطلاع الإشارات عبر منفذ الشبكة | stub | `py:kazsocial.modules.networks.x.adapters.network:XNetwork.fetch_new` |
 | `x.quota_used` | X quota used | المستهلك من حصة إكس | stub | `py:kazsocial.modules.networks.x.kinds:QUOTA_USED` |
