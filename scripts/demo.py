@@ -249,6 +249,12 @@ class _Vault:
 class _Rules:
     """Empty answers, so a missing rule is not treated as permission."""
 
+    async def bot_signals(self, ctx, account_id, external_user_id, interaction_id=None):
+        from kazsocial.modules.moderation.ports import BotSignals
+
+        del ctx, account_id, external_user_id, interaction_id
+        return BotSignals()
+
     async def subject_policies(self, ctx):
         del ctx
         return ()
@@ -256,6 +262,24 @@ class _Rules:
     async def posting_caps(self, ctx, account_id):
         del ctx, account_id
         return None
+
+    async def blocklists(self, ctx):
+        del ctx
+        return ()
+
+    async def engagement_rules(self, ctx, account_id):
+        del ctx, account_id
+
+    async def escalations(self, ctx, state):
+        del ctx, state
+        return ()
+
+    async def results(self, ctx, subject_ref):
+        del ctx, subject_ref
+        return ()
+
+    async def record_result(self, ctx, record):
+        del ctx, record
 
     async def quiet_hours(self, ctx):
         del ctx
