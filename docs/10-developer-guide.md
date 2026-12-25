@@ -1165,9 +1165,6 @@ webhook leaves `deletions` unwired. One item is a `NetworkDeletion`
 | `deleted_at` | `datetime` | `-` |
 <!-- /contract:deletion -->
 
-*`build_runtime` does not yet give the job
-its part (`host`); until it does, nothing is asked.*
-
 **A reply refused before anybody was asked.** A floor, a closed reply window, a
 governor rule or a missing approval desk can end a matched flow before anyone is
 asked. It leaves a refused run and one `flows.run_refused` event with the reason.
