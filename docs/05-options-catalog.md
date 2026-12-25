@@ -17,7 +17,7 @@ calling it raises `NotWired`.
 | agent | 74 | 4 | 70 |
 | behaviour | 49 | 0 | 49 |
 | memory | 102 | 50 | 52 |
-| knowledge | 96 | 38 | 58 |
+| knowledge | 98 | 41 | 57 |
 | models | 98 | 17 | 81 |
 | tools | 43 | 0 | 43 |
 | moderation | 84 | 15 | 69 |
@@ -26,7 +26,7 @@ calling it raises `NotWired`.
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
 | effects | 9 | 6 | 3 |
-| security | 58 | 10 | 48 |
+| security | 58 | 11 | 47 |
 | privacy | 45 | 0 | 45 |
 | audit | 17 | 0 | 17 |
 | events | 29 | 1 | 28 |
@@ -35,7 +35,7 @@ calling it raises `NotWired`.
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
 | analytics | 85 | 0 | 85 |
-| storage | 59 | 11 | 48 |
+| storage | 59 | 12 | 47 |
 | observability | 19 | 1 | 18 |
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 5 | 30 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 15 | 590 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2759** | **371** | **2388** |
+| **all** | **2761** | **376** | **2385** |
 
 ## core
 
@@ -658,10 +658,12 @@ calling it raises `NotWired`.
 | `knowledge.data.collections` | Knowledge collections | مجموعات المعرفة | stub | `table:kb_collections` |
 | `knowledge.data.document_versions` | Document versions | إصدارات المستندات | stub | `table:kb_document_versions` |
 | `knowledge.data.documents` | Knowledge documents | مستندات المعرفة | stub | `table:kb_documents` |
+| `knowledge.data.file_deletions` | Files waiting to be removed | ملفات تنتظر الحذف | stub | `table:kb_file_deletions` |
 | `knowledge.data.vectors` | Knowledge vectors | متجهات المعرفة | stub | `table:kb_vectors` |
 | `knowledge.embeddings` | Knowledge embeddings | التمثيلات المتجهية للمعرفة | wired | `py:kazsocial.modules.knowledge.services.ingest:IngestService.embed` |
 | `knowledge.expiry` | Knowledge expiry | انتهاء صلاحية المعرفة | wired | `py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.expire_due` |
 | `knowledge.expiry.reminders` | Expiry reminders | التذكير بانتهاء الصلاحية | stub | `py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.remind_owners` |
+| `knowledge.files.removal` | Removing the files of deleted documents | حذف ملفات المستندات المحذوفة | wired | `py:kazsocial.modules.knowledge.services.lifecycle:KnowledgeLifecycle.remove_deleted_files` |
 | `knowledge.index.azure_ai_search` | Knowledge index on Azure AI Search | فهرس المعرفة على Azure AI Search | stub | `py:kazsocial.modules.knowledge.adapters.search_engines:AzureAISearchIndex` |
 | `knowledge.index.elasticsearch` | Knowledge index on Elasticsearch | فهرس المعرفة على Elasticsearch | stub | `py:kazsocial.modules.knowledge.adapters.search_engines:ElasticsearchIndex` |
 | `knowledge.index.opensearch` | Knowledge index on OpenSearch | فهرس المعرفة على OpenSearch | stub | `py:kazsocial.modules.knowledge.adapters.search_engines:OpenSearchIndex` |
@@ -684,7 +686,7 @@ calling it raises `NotWired`.
 | `knowledge.parser.azure_document_intelligence` | Azure AI Document Intelligence layout | تحليل التخطيط عبر Azure AI Document Intelligence | stub | `py:kazsocial.modules.knowledge.adapters.parsers:AzureLayoutParser` |
 | `knowledge.parser.csv` | CSV reader | قارئ جداول CSV | wired | `py:kazsocial.modules.knowledge.adapters.parsers:CsvParser` |
 | `knowledge.parser.docling` | Docling | مكتبة Docling | stub | `py:kazsocial.modules.knowledge.adapters.parsers:DoclingParser` |
-| `knowledge.parser.docx` | Word reader | قارئ مستندات Word | stub | `py:kazsocial.modules.knowledge.adapters.parsers:DocxParser` |
+| `knowledge.parser.docx` | Word reader | قارئ مستندات Word | wired | `py:kazsocial.modules.knowledge.adapters.parsers:DocxParser` |
 | `knowledge.parser.email` | Email reader | قارئ رسائل البريد الإلكتروني | stub | `py:kazsocial.modules.knowledge.adapters.parsers:EmailParser` |
 | `knowledge.parser.epub` | E-book reader | قارئ الكتب الإلكترونية | stub | `py:kazsocial.modules.knowledge.adapters.parsers:EpubParser` |
 | `knowledge.parser.google_document_ai` | Google Document AI layout | تحليل التخطيط عبر Google Document AI | stub | `py:kazsocial.modules.knowledge.adapters.parsers:GoogleDocumentAiParser` |
@@ -694,7 +696,7 @@ calling it raises `NotWired`.
 | `knowledge.parser.llamaparse` | LlamaParse | خدمة LlamaParse | stub | `py:kazsocial.modules.knowledge.adapters.parsers:LlamaParseParser` |
 | `knowledge.parser.markdown` | Markdown reader | قارئ نصوص Markdown | wired | `py:kazsocial.modules.knowledge.adapters.parsers:MarkdownParser` |
 | `knowledge.parser.opendocument` | OpenDocument reader | قارئ مستندات OpenDocument | stub | `py:kazsocial.modules.knowledge.adapters.parsers:OpenDocumentParser` |
-| `knowledge.parser.pdf` | PDF reader | قارئ ملفات PDF | stub | `py:kazsocial.modules.knowledge.adapters.parsers:PdfParser` |
+| `knowledge.parser.pdf` | PDF reader | قارئ ملفات PDF | wired | `py:kazsocial.modules.knowledge.adapters.parsers:PdfParser` |
 | `knowledge.parser.pptx` | PowerPoint reader | قارئ عروض PowerPoint | stub | `py:kazsocial.modules.knowledge.adapters.parsers:PptxParser` |
 | `knowledge.parser.rtf` | Rich text reader | قارئ النصوص المنسّقة RTF | stub | `py:kazsocial.modules.knowledge.adapters.parsers:RtfParser` |
 | `knowledge.parser.text` | Plain text reader | قارئ النصوص العادية | wired | `py:kazsocial.modules.knowledge.adapters.parsers:TextParser` |
@@ -1230,7 +1232,7 @@ calling it raises `NotWired`.
 | `security.rate_limit.memory` | In-process rate limiter | محدِّد معدل داخل العملية | wired | `py:kazsocial.modules.security.adapters.rate_limit:InProcessRateLimiter` |
 | `security.rate_limit.redis` | Rate limiter on Redis or Valkey | محدِّد معدل على Redis أو Valkey | stub | `py:kazsocial.modules.security.adapters.rate_limit:RedisRateLimiter` |
 | `security.rate_limit.sign_in` | Sign-in rate limits | حدود معدل تسجيل الدخول | stub | `py:kazsocial.config.security:SignInRateLimits` |
-| `security.read_url.pinned` | Read a web page through the pinned fetch | قراءة صفحة ويب عبر الجلب المثبّت | stub | `py:kazsocial.modules.security.adapters.http:PinnedPageReader` |
+| `security.read_url.pinned` | Read a web page through the pinned fetch | قراءة صفحة ويب عبر الجلب المثبّت | wired | `py:kazsocial.modules.security.adapters.http:PinnedPageReader` |
 | `security.sbom` | Software bill of materials (SBOM) | قائمة مكونات البرمجيات (SBOM) | stub | `py:kazsocial.plugins.supply_chain:generate_sbom` |
 | `security.secret_scan.builtin` | Built-in secret scanner | ماسح الأسرار المدمج | stub | `py:kazsocial.modules.security.adapters.secret_scan:BuiltinSecretScanner` |
 | `security.secret_scan.gitleaks` | Gitleaks secret scanner | ماسح الأسرار Gitleaks | stub | `py:kazsocial.modules.security.adapters.secret_scan:GitleaksScanner` |
@@ -1803,7 +1805,7 @@ calling it raises `NotWired`.
 | `objects.r2` | Cloudflare R2 | تخزين Cloudflare R2 | stub | `py:kazsocial.modules.storage.adapters.objects.s3:R2ObjectStore` |
 | `objects.retention_lock` | Object lock and legal holds | قفل الكائنات والحفظ القانوني | stub | `py:kazsocial.modules.storage.ports:ObjectStorePort.set_retention` |
 | `objects.s3` | Amazon S3 | خدمة التخزين Amazon S3 | stub | `py:kazsocial.modules.storage.adapters.objects.s3:S3ObjectStore` |
-| `objects.scan.clamav` | ClamAV malware scanning | فحص البرمجيات الخبيثة عبر ClamAV | stub | `py:kazsocial.modules.storage.adapters.objects.scanners:ClamAvScanner` |
+| `objects.scan.clamav` | ClamAV malware scanning | فحص البرمجيات الخبيثة عبر ClamAV | wired | `py:kazsocial.modules.storage.adapters.objects.scanners:ClamAvScanner` |
 | `objects.scan.icap` | ICAP antivirus gateway | بوابة مكافحة الفيروسات عبر ICAP | stub | `py:kazsocial.modules.storage.adapters.objects.scanners:IcapScanner` |
 | `objects.scan.none` | No malware scanning (development) | دون فحص للبرمجيات الخبيثة (للتطوير) | stub | `py:kazsocial.modules.storage.adapters.objects.scanners:NullScanner` |
 | `objects.scan_policy` | Uploads unusable until scanned clean | الملفات المرفوعة محجوبة حتى يثبت خلوها | stub | `py:kazsocial.modules.storage.ports:ScanPolicy` |

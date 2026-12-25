@@ -142,12 +142,15 @@ def _answer(row: Mapping) -> ApprovedAnswer:
 
 
 def _chunk_hit(row: Mapping) -> KnowledgeHit:
+    audience = KnowledgeAudience(row["audience"])
+    # Internal words inform an answer and are never offered as a quote.
+    quote = row["body"][:_QUOTE] if audience is KnowledgeAudience.PUBLIC else ""
     cited = Citation(
-        CitationKind.KNOWLEDGE_CHUNK, str(row["id"]), title=row["title"], quote=row["body"][:_QUOTE],
+        CitationKind.KNOWLEDGE_CHUNK, str(row["id"]), title=row["title"], quote=quote,
         url=row["source_url"], version=row["version"])
     return KnowledgeHit(
-        IndexedKind.CHUNK, row["id"], row["body"], float(row["score"]), cited,
-        KnowledgeAudience(row["audience"]), DocumentId(row["document_id"]))
+        IndexedKind.CHUNK, row["id"], row["body"], float(row["score"]), cited, audience,
+        DocumentId(row["document_id"]))
 
 
 def _answer_hit(row: Mapping, asked: str) -> KnowledgeHit:
@@ -414,6 +417,27 @@ class PostgresKnowledgeStore(Adapter, KnowledgeStorePort, KnowledgeIndexPort, Er
 
         await self._run(ctx, work)
 
+    async def files_to_remove(self, ctx: Context, limit: int) -> tuple[str, ...]:
+        async def work(session):
+            # Touching the rows sends one that keeps failing to the back of the line.
+            rows = await session.fetch_all(
+                "update kb_file_deletions set updated_at = now() where tenant_id = %s and id in ("
+                "select q.id from kb_file_deletions q where q.tenant_id = %s and not exists ("
+                "select 1 from kb_document_versions v where v.tenant_id = q.tenant_id "
+                "and v.media_key = q.media_key) order by q.updated_at, q.id limit %s) "
+                "returning media_key", (ctx.tenant_id, ctx.tenant_id, max(0, limit)))
+            return tuple(row["media_key"] for row in rows)
+
+        return await self._run(ctx, work)
+
+    async def file_gone(self, ctx: Context, media_key: str) -> None:
+        async def work(session):
+            await session.execute(
+                "delete from kb_file_deletions where tenant_id = %s and media_key = %s",
+                (ctx.tenant_id, media_key))
+
+        await self._run(ctx, work)
+
     async def expiring(self, ctx: Context, before: datetime) -> tuple[DocumentRef, ...]:
         async def work(session):
             ws = ctx.workspace_id
@@ -520,7 +544,8 @@ class PostgresKnowledgeStore(Adapter, KnowledgeStorePort, KnowledgeIndexPort, Er
                 "insert into kb_sources (id, tenant_id, collection_id, kind, uri, secret_ref_id, include, "
                 "exclude, sync_every_minutes, cursor, max_items) "
                 "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
-                "on conflict (id) do update set collection_id = excluded.collection_id, kind = excluded.kind, "
+                "on conflict (id) do update set collection_id = excluded.collection_id, "
+                "kind = excluded.kind, "
                 "uri = excluded.uri, secret_ref_id = excluded.secret_ref_id, include = excluded.include, "
                 "exclude = excluded.exclude, sync_every_minutes = excluded.sync_every_minutes, "
                 "cursor = excluded.cursor, max_items = excluded.max_items",
@@ -666,7 +691,8 @@ class PostgresKnowledgeStore(Adapter, KnowledgeStorePort, KnowledgeIndexPort, Er
                 # Only vectors of one model are compared: the one written last with these dimensions.
                 rows = await session.fetch_all(
                     "select " + columns + ", 1 - (vec.embedding <=> %s::vector) as score from "
-                    + tables + " join kb_vectors vec on vec.tenant_id = ch.tenant_id and vec.chunk_id = ch.id "
+                    + tables + " join kb_vectors vec on vec.tenant_id = ch.tenant_id "
+                    "and vec.chunk_id = ch.id "
                     "where ch.tenant_id = %s and vec.dimensions = %s and vec.model = ("
                     "select m.model from kb_vectors m where m.tenant_id = %s and m.dimensions = %s "
                     "order by m.updated_at desc, m.id desc limit 1) and " + live

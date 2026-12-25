@@ -2356,6 +2356,8 @@ SDK_HOMES: dict[str, str] = {
     "psycopg": "kazsocial.modules.storage.adapters",  # Postgres driver, only behind the storage adapters
     "httpx": "kazsocial.modules.security.adapters",  # pinned HTTP client, only behind HttpClientPort
     "cryptography": "kazsocial.modules.security.adapters",  # signatures and ciphers, never hand-written
+    "pypdf": "kazsocial.modules.knowledge.adapters",  # PDF text
+    "docx": "kazsocial.modules.knowledge.adapters",  # python-docx: Word text
 }
 
 

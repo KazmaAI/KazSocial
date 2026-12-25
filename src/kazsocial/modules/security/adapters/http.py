@@ -5,8 +5,10 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import logging
+import re
 from collections.abc import AsyncIterator
 from dataclasses import replace
+from datetime import UTC, datetime
 from urllib.parse import SplitResult, urljoin, urlsplit
 
 from kazsocial.kernel import callguard
@@ -19,6 +21,7 @@ from kazsocial.kernel.errors import (
     DeliveryUnknown,
     RefusedBeforeEffect,
 )
+from kazsocial.modules.security.adapters._page_text import page_text
 from kazsocial.modules.security.ports import (
     AddressVerdict,
     FetchedPage,
@@ -61,6 +64,9 @@ _PLAIN_HEADERS = frozenset({"accept", "accept-encoding", "accept-language", "use
 _PORTS = {"http": 80, "https": 443}
 _REDIRECTS = {301, 302, 303, 307, 308}
 _HOPS = 5
+#: A page read for knowledge: its largest size and the longest one request may take.
+_PAGE_BYTES = 5 * 1024 * 1024
+_PAGE_SECONDS = 20.0
 
 
 class _Redact(logging.Filter):
@@ -171,6 +177,23 @@ async def _resolve(host: str) -> tuple[str, ...] | None:
     except (OSError, ValueError):
         return None
     return tuple(found) if found else None
+
+
+async def open_local_stream(
+    host: str, port: int, *, timeout_s: float = 10.0
+) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    """A TCP connection to a local service, such as a malware scanner; public addresses are refused.
+
+    The connection goes to the address that was checked. A module outside this
+    one is handed it, and never opens its own.
+    """
+    hosts = await _resolve(host)
+    if not hosts or not all(
+        _permitted(_kind(address), allow_private=True, local_only=True) for address in hosts
+    ):
+        raise DeliveryNotStarted("The address was refused. رُفض العنوان.")
+    async with asyncio.timeout(timeout_s):
+        return await asyncio.open_connection(hosts[0], port)
 
 
 def _split(url: str) -> SplitResult | None:
@@ -479,13 +502,55 @@ class EgressProxyHttpClient(Adapter, HttpClientPort):
         self._not_wired()
 
 
-class PinnedPageReader(Adapter, UrlReaderPort):
-    """One web page's main text, read through the pinned HTTP client. Stub: raises NotWired.
+def _read_page(mime: str, content_type: str, body: bytes) -> tuple[str, str, str | None]:
+    if mime not in ("text/html", "application/xhtml+xml", "text/plain", "text/markdown"):
+        return "", "", None
+    named = re.search(r"charset=[\"']?([\w.:-]+)", content_type, re.IGNORECASE) or re.search(
+        r"<meta[^>]+charset=[\"']?([\w.:-]+)", body[:4096].decode("ascii", "replace"), re.IGNORECASE)
+    try:
+        decoded = body.decode(named.group(1) if named else "utf-8-sig", "replace")
+    except LookupError:
+        decoded = body.decode("utf-8", "replace")
+    decoded = decoded.lstrip("\ufeff").replace("\x00", "")
+    if mime.endswith("html") or mime.endswith("xml"):
+        return page_text(decoded)
+    return "", decoded.strip(), None
 
-    What knowledge ingestion uses; the tools that read a page for the agent wrap a reader too.
+
+class PinnedPageReader(Adapter, UrlReaderPort):
+    """One web page's visible text, read through the pinned HTTP client.
+
+    Public https addresses only; every redirect is followed here, so that each
+    hop is checked and the page says where it came from. A page over the size
+    limit is refused by the client, and content that is not text has none.
     """
 
     option_id = "security.read_url.pinned"
 
     async def read_url(self, ctx: Context, url: str, max_chars: int) -> FetchedPage:
-        self._not_wired()
+        http = self.config.get("http") or PinnedHttpClient()
+        at = url
+        for _ in range(_HOPS + 1):
+            answer = await http.request(ctx, OutboundRequest(
+                "GET", at, headers={"accept": "text/html, text/plain;q=0.9"}, timeout_s=_PAGE_SECONDS,
+                max_bytes=_PAGE_BYTES))
+            location = answer.headers.get("location", "")
+            if answer.status not in _REDIRECTS or not location:
+                break
+            try:
+                at = urljoin(at, location)
+            except ValueError:
+                raise RefusedBeforeEffect(
+                    "The redirect address is malformed. عنوان التحويل غير صحيح.",
+                    reason="bad_address") from None
+        else:
+            raise RefusedBeforeEffect("Too many redirects. تحويلات كثيرة.", reason="too_many_redirects")
+        kind = answer.headers.get("content-type", "")
+        mime = kind.split(";", 1)[0].strip().lower()
+        title, text, language = "", "", None
+        if 200 <= answer.status < 300:
+            title, text, language = await asyncio.to_thread(_read_page, mime, kind, answer.body)
+        cut = max(0, max_chars)
+        return FetchedPage(
+            url=url, final_url=at, status=answer.status, mime_type=mime, title=title[:300], text=text[:cut],
+            fetched_at=datetime.now(UTC), language=language, truncated=len(text) > cut)

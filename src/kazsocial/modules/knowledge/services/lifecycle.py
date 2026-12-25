@@ -21,15 +21,19 @@ from kazsocial.modules.knowledge.ports import (
     KnowledgeIndexPort,
     KnowledgeStorePort,
 )
+from kazsocial.modules.storage.ports import ObjectStorePort
 from kazsocial.modules.tenancy.ports import PageRequest
 
 
 class KnowledgeLifecycle:
     """Expires, reminds, compares, restores and retains."""
 
-    def __init__(self, store: KnowledgeStorePort, index: KnowledgeIndexPort) -> None:
+    def __init__(
+        self, store: KnowledgeStorePort, index: KnowledgeIndexPort, objects: ObjectStorePort | None = None
+    ) -> None:
         self._store = store
         self._index = index
+        self._objects = objects
 
     async def expire_due(self, ctx: Context, now: datetime) -> int:
         """Take documents and answers past their expiry out of search; the count.
@@ -57,6 +61,25 @@ class KnowledgeLifecycle:
                 count += 1
             except RefusedBeforeEffect:
                 continue
+        return count
+
+    async def remove_deleted_files(self, ctx: Context, limit: int = 200) -> int:
+        """Remove from the object store the files of deleted documents; the count removed.
+
+        A file the store holds back, or fails to delete, stays queued for a later
+        run: deleting a file twice does no harm.
+        """
+        if self._objects is None:
+            raise RefusedBeforeEffect(
+                "There is no file store. لا يوجد مخزن للملفات.", reason="no_object_store")
+        count = 0
+        for key in await self._store.files_to_remove(ctx, limit):
+            try:
+                await self._objects.delete(ctx, key)
+            except Exception:  # noqa: BLE001 - whatever the store says, the file may still be there
+                continue
+            await self._store.file_gone(ctx, key)
+            count += 1
         return count
 
     async def remind_owners(self, ctx: Context, within_days: int) -> int:

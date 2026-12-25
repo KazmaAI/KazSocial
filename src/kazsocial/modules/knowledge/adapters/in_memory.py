@@ -84,6 +84,12 @@ class InMemoryKnowledgeStore(Adapter, KnowledgeStorePort, KnowledgeIndexPort):
     async def delete_document(self, ctx: Context, document_id: DocumentId) -> None:
         self._not_wired()
 
+    async def files_to_remove(self, ctx: Context, limit: int) -> tuple[str, ...]:
+        self._not_wired()
+
+    async def file_gone(self, ctx: Context, media_key: str) -> None:
+        self._not_wired()
+
     async def expiring(self, ctx: Context, before: datetime) -> tuple[DocumentRef, ...]:
         self._not_wired()
 
