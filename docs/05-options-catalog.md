@@ -13,7 +13,7 @@ calling it raises `NotWired`.
 |---|---:|---:|---:|
 | core | 19 | 17 | 2 |
 | tenancy | 139 | 19 | 120 |
-| identity | 146 | 6 | 140 |
+| identity | 146 | 8 | 138 |
 | agent | 74 | 4 | 70 |
 | behaviour | 49 | 0 | 49 |
 | memory | 102 | 0 | 102 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 24 | 20 | 4 |
 | networks.x | 588 | 5 | 583 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2733** | **218** | **2515** |
+| **all** | **2733** | **220** | **2513** |
 
 ## core
 
@@ -351,7 +351,7 @@ calling it raises `NotWired`.
 | `identity.sso.metadata` | Service provider metadata | البيانات الوصفية لمزوّد الخدمة | stub | `py:kazsocial.modules.identity.services.sso:SsoService.provider_metadata` |
 | `identity.sso.test` | Test a sign-in connection | اختبار اتصال الدخول | stub | `py:kazsocial.modules.identity.services.sso:SsoService.test_connection` |
 | `identity.store.access_policies` | Sign-in policies and SSO connections in Postgres | سياسات الدخول واتصالات الدخول الموحّد في Postgres | wired | `py:kazsocial.modules.identity.adapters.policies_postgres:PostgresAccessPolicies` |
-| `identity.store.machine_access` | API keys and service accounts in Postgres | مفاتيح الواجهة البرمجية وحسابات الخدمة في Postgres | stub | `py:kazsocial.modules.identity.adapters.machine_postgres:PostgresMachineAccess` |
+| `identity.store.machine_access` | API keys and service accounts in Postgres | مفاتيح الواجهة البرمجية وحسابات الخدمة في Postgres | wired | `py:kazsocial.modules.identity.adapters.machine_postgres:PostgresMachineAccess` |
 | `identity.store.users` | Users and linked identities in Postgres | المستخدمون والهويات المرتبطة في Postgres | wired | `py:kazsocial.modules.identity.adapters.users_postgres:PostgresUserStore` |
 | `identity.table.api_keys` | Table: API keys | جدول: مفاتيح الواجهة البرمجية | stub | `table:api_keys` |
 | `identity.table.ip_allowlists` | Table: IP allowlists | جدول: قوائم العناوين المسموحة | stub | `table:ip_allowlists` |
@@ -367,7 +367,7 @@ calling it raises `NotWired`.
 | `identity.table.users` | Table: users (global) | جدول: المستخدمون (عامة) | stub | `table:users` |
 | `identity.table.workload_identities` | Table: workload identities | جدول: هويات أعباء العمل | stub | `table:workload_identities` |
 | `identity.tenant_switch` | Switch between organisations | التنقّل بين الجهات | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.switch_organisation` |
-| `identity.tokens.builtin` | One-time tokens and codes | الرموز والأكواد لمرة واحدة | stub | `py:kazsocial.modules.identity.adapters.tokens:BuiltinOneTimeTokens` |
+| `identity.tokens.builtin` | One-time tokens and codes | الرموز والأكواد لمرة واحدة | wired | `py:kazsocial.modules.identity.adapters.tokens:BuiltinOneTimeTokens` |
 | `identity.workload_identity` | Workload identity, with no stored keys | هوية أعباء العمل دون مفاتيح مخزّنة | stub | `py:kazsocial.modules.identity.services.machine:MachineAccessService.add_workload_identity` |
 
 ## agent

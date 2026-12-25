@@ -628,6 +628,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('API keys and service accounts in Postgres', 'مفاتيح الواجهة البرمجية وحسابات الخدمة في Postgres'),
         'py:kazsocial.modules.identity.adapters.machine_postgres:PostgresMachineAccess',
+        status=Status.WIRED,
     ),
     Option(
         'identity.store.access_policies',
@@ -642,6 +643,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('One-time tokens and codes', 'الرموز والأكواد لمرة واحدة'),
         'py:kazsocial.modules.identity.adapters.tokens:BuiltinOneTimeTokens',
+        status=Status.WIRED,
     ),
     Option(
         'identity.password.argon2',
