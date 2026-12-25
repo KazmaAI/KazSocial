@@ -3571,7 +3571,7 @@ own; the module records the platform's terms and its data duties in
 ### The supported composition
 
 Do not assemble the runtime by hand. `build_runtime` in
-[src/kazsocial/composition.py](../src/kazsocial/composition.py) builds the whole
+[src/kazsocial/composition/__init__.py](../src/kazsocial/composition/__init__.py) builds the whole
 runtime from the installed modules and a documented set of dependencies:
 the stores, the governor, the effect service, the drafting service, the flow
 loop, the `Host`, the one worker, and one desk per chat connection.

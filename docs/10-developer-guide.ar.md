@@ -3234,7 +3234,7 @@ Authorization. لا تخزّن الرمز ولا نسخة منه في صف.
 ### التركيبة المدعومة
 
 لا تجمع زمن التشغيل بيدك. `build_runtime` في
-[src/kazsocial/composition.py](../src/kazsocial/composition.py) يبني زمن التشغيل كله
+[src/kazsocial/composition/__init__.py](../src/kazsocial/composition/__init__.py) يبني زمن التشغيل كله
 من الوحدات المثبتة ومن مجموعة اعتماديات موثقة: المخازن، والحاكم، وخدمة الأثر،
 وخدمة الصياغة، وحلقة التدفق، و`Host`، والعامل الواحد، ومكتبا واحدا لكل اتصال
 دردشة.
