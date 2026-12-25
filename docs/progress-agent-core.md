@@ -241,6 +241,24 @@ first-use page, not built:
 - Screen (web-pages): the answer, its sources by title, the reason in the
   reader's language, and a line that nothing was sent. It costs model calls.
 
+## What a message answers, style and notice
+
+- `AnsweredWordsPort` (conversations) is read at draft time for public messages:
+  our post from the record, else the network. Four texts, 500 characters each,
+  fenced, never stored. It is left out first when space runs out. A failed read
+  is logged and the draft is made without it, unmarked.
+- Instagram implements it (comment, post caption, parent comment); the field
+  names were not checked against Meta's page today. A caption mention of another
+  account's media gives nothing. Messenger and WhatsApp are private only.
+- X must pass: implement `answered` with the parent post's words (`ours=True` for
+  our own), one read; set `asks_disclosure` only if X wants the notice in each
+  reply.
+- The first reply style in use is told to the model. Code adds its sign-off and
+  marks `too_long` by the network's `text_length`.
+- A persona with its own notice gets it on every draft; a network with
+  `asks_disclosure` gets it, or the default notice, though none was written.
+  Added after the model. A person's later edit can remove it.
+
 ## Still open
 
 - `AgentRequest.history` is put with the memory in the model's context, so it is
