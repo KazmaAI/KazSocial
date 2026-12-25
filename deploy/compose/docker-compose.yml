@@ -6,7 +6,6 @@
 #   cp config/kazsocial.example.toml config/kazsocial.toml    # then edit it
 #   docker build -t kazsocial:latest ../..
 #   docker compose up -d                              # the core
-#   docker compose --profile minio up -d              # with MinIO for objects
 #   docker compose --profile scan up -d               # with ClamAV for uploads
 #   docker compose --profile cache up -d              # with Valkey for cache and rate limits
 #   docker compose up -d --scale api=2 --scale worker=3   # several replicas
@@ -136,17 +135,6 @@ services:
     profiles: [not-wired]
     command: ["dispatcher"]
 
-  minio:
-    image: ${MINIO_IMAGE:-minio/minio:latest}
-    profiles: [minio]
-    command: ["server", "/data", "--console-address", ":9001"]
-    environment:
-      MINIO_ROOT_USER_FILE: /run/secrets/minio_root_user
-      MINIO_ROOT_PASSWORD_FILE: /run/secrets/minio_root_password
-    secrets: [minio_root_user, minio_root_password]
-    volumes:
-      - minio-data:/data
-
   clamav:
     image: ${CLAMAV_IMAGE:-clamav/clamav:stable}
     profiles: [scan]
@@ -169,13 +157,8 @@ secrets:
     file: ./secrets/kazsocial_dispatcher_db_password
   kazsocial_master_key:
     file: ./secrets/kazsocial_master_key
-  minio_root_user:
-    file: ./secrets/minio_root_user
-  minio_root_password:
-    file: ./secrets/minio_root_password
 
 volumes:
   postgres-data:
   kazsocial-data:
-  minio-data:
   clamav-data:

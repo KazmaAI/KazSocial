@@ -136,8 +136,7 @@ runs. For Windows see `deploy/windows`, for systemd `deploy/systemd`, for Kubern
 `/var/lib/kazsocial/objects`, encrypted, and `restore.sh` erases again what was erased after the
 backup before the files and the database are used. Not covered, so do it yourself:
 
-- **MinIO and S3** cannot be chosen yet: KazSocial stores files only in the local folder. The
-  MinIO service in the Compose file and `objects.s3` in the Helm values store nothing today.
+- **MinIO and S3** cannot be chosen yet: KazSocial stores files only in the local folder.
 - **systemd, Windows and Kubernetes** have no backup script. Back up the database and the
   `objects` folder of your configuration at the same time, and keep the backup encrypted. After
   any restore, erase again what was erased since, before people use it.
