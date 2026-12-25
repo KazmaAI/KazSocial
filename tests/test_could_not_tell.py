@@ -572,6 +572,11 @@ def test_a_failed_read_neither_ends_nor_releases_nor_sends(
 # ASIDE: the read serves the next poll or bookkeeping, not this reply. The reply
 #   that is already decided may go out while it fails, still exactly once.
 _PRIVATE_GATE = frozenset("""
+store.blocklists<decide.check_moderation|blocklists
+store.results<decide._triaged|moderation_results
+store.match_blocklists<_judge.with_blocklists|blocklists
+store.policies<policies.policy_for|moderation_policies
+store_sql.get_person<loop._screen|conv_people
 loop._send_key<loop._record|kazsocial_effect_never_left
 decide.check_circuit<decide.recheck|kazsocial_tenant_setting_text
 decide.check_feature<decide.recheck|kazsocial_option_enabled
@@ -700,6 +705,11 @@ loop._record_due_executions<loop.look|kazsocial_record_due_executions
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
 """.split())
 _ASK_GATE = frozenset("""
+store.blocklists<decide.check_moderation|blocklists
+store.results<decide._triaged|moderation_results
+store.match_blocklists<_judge.with_blocklists|blocklists
+store.policies<policies.policy_for|moderation_policies
+store_sql.get_person<loop._screen|conv_people
 loop._send_key<loop._record|kazsocial_effect_never_left
 ports.tenant_active<loop._active|kazsocial_tenant_active
 ports.tenant_active<composition.draft_reply|kazsocial_tenant_active
@@ -831,6 +841,8 @@ desk.next_card_cleanup_at<loop._next_resume_at|channel_card_cleanups
 store_sql._unsettled<store_sql.settle_publications|conv_publications
 """.split())
 _APPROVED_GATE = frozenset("""
+store.blocklists<decide.check_moderation|blocklists
+store.results<decide._triaged|moderation_results
 loop._send_key<loop._record|kazsocial_effect_never_left
 decide.check_circuit<decide.recheck|kazsocial_tenant_setting_text
 decide.check_feature<decide.recheck|kazsocial_option_enabled
