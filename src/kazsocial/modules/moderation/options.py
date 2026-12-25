@@ -66,6 +66,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Moderation by a model', 'الإشراف بنموذج'),
         'py:kazsocial.modules.moderation.adapters.classifiers:ModelClassifier',
+        status=Status.WIRED,
         notes=("The tenant's moderation route (a ChatModelPort given by wiring), with structured "
                'output and the text inside the data fence.'),
     ),
@@ -74,6 +75,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Personal data patterns', 'أنماط البيانات الشخصية'),
         'py:kazsocial.modules.moderation.adapters.pii:PatternPiiDetector',
+        status=Status.WIRED,
         notes=('Gulf civil and national ids, IBAN with its checksum, cards with Luhn, phones; linear '
                'patterns only.'),
     ),
@@ -131,9 +133,9 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Injection patterns', 'أنماط حقن التعليمات'),
         'py:kazsocial.modules.moderation.adapters.injection:HeuristicInjectionDetector',
+        status=Status.WIRED,
         notes=('Override phrases in English and Arabic, hidden and tag characters, encodings, fence '
-               "imitation; port from Kazma's safety/prompt_fence.py (is_override_delta, "
-               'filter_injection).'),
+               'imitation.'),
     ),
     Option(
         'moderation.injection.azure_prompt_shields',
@@ -186,20 +188,21 @@ OPTIONS: tuple[Option, ...] = (
         'py:kazsocial.modules.moderation.adapters.store:PostgresModerationStore',
         status=Status.WIRED,
         notes=('moderation_policies, moderation_results, blocklists and blocklist_entries, through '
-               "the platform's DatabasePort. The policy and blocklist reads are wired; the other "
-               "methods are still stubs."),
+               "the platform's DatabasePort. Phrases and hashtags go in a words list."),
     ),
     Option(
         'moderation.blocklists',
         _M,
         B('Blocklists', 'قوائم الحظر'),
         'py:kazsocial.modules.moderation.services.blocklists:BlocklistService.save_list',
+        status=Status.WIRED,
     ),
     Option(
         'moderation.blocklists.edit',
         _M,
         B('Blocklist editing', 'تعديل قوائم الحظر'),
         'py:kazsocial.modules.moderation.services.blocklists:BlocklistService.add',
+        status=Status.WIRED,
     ),
     Option(
         'moderation.blocklists.import',
@@ -212,12 +215,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Blocklist matching', 'مطابقة قوائم الحظر'),
         'py:kazsocial.modules.moderation.services.blocklists:BlocklistService.match',
+        status=Status.WIRED,
     ),
     Option(
         'moderation.incoming',
         _M,
         B('Incoming triage', 'فرز الوارد'),
         'py:kazsocial.modules.moderation.services.incoming:TriageService.triage',
+        status=Status.WIRED,
     ),
     Option(
         'moderation.incoming.account',
@@ -230,42 +235,49 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Signals to escalation', 'تحويل المؤشرات إلى التصعيد'),
         'py:kazsocial.modules.moderation.services.incoming:TriageService.escalation_triggers',
+        status=Status.WIRED,
     ),
     Option(
         'moderation.outgoing',
         _M,
         B('Outgoing draft checks', 'فحص المسودات الصادرة'),
         'py:kazsocial.modules.moderation.services.outgoing:DraftModeration.check_draft',
+        status=Status.WIRED,
     ),
     Option(
         'moderation.outgoing.before_publish',
         _M,
         B('Check before publishing', 'الفحص قبل النشر'),
         'py:kazsocial.modules.moderation.services.outgoing:DraftModeration.check_before_publish',
+        status=Status.WIRED,
     ),
     Option(
         'moderation.outgoing.redact',
         _M,
         B('Personal data removal from replies', 'حذف البيانات الشخصية من الردود'),
         'py:kazsocial.modules.moderation.services.outgoing:DraftModeration.redact_personal_data',
+        status=Status.WIRED,
     ),
     Option(
         'moderation.policies',
         _M,
         B('Moderation policies', 'سياسات الإشراف'),
         'py:kazsocial.modules.moderation.services.policies:ModerationPolicyService.policy_for',
+        status=Status.WIRED,
     ),
     Option(
         'moderation.policies.save',
         _M,
         B('Moderation policy editing', 'تعديل سياسات الإشراف'),
         'py:kazsocial.modules.moderation.services.policies:ModerationPolicyService.save_policy',
+        status=Status.WIRED,
     ),
     Option(
         'moderation.policies.decide',
         _M,
         B('Moderation verdict', 'حكم الإشراف'),
         'py:kazsocial.modules.moderation.services.policies:ModerationPolicyService.decide',
+        status=Status.WIRED,
     ),
     Option(
         'moderation.overrides',
@@ -356,6 +368,30 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Moderation check: Unsafe link', 'فحص الإشراف: رابط غير آمن'),
         'py:kazsocial.modules.moderation.ports:Check.LINK_SAFETY',
+    ),
+    Option(
+        'moderation.check.general_assistant',
+        _M,
+        B('Moderation check: General assistant task', 'فحص الإشراف: مهمة مساعد عام'),
+        'py:kazsocial.modules.moderation.ports:Check.GENERAL_ASSISTANT',
+    ),
+    Option(
+        'moderation.check.sensitive_id_request',
+        _M,
+        B('Moderation check: Asking for a sensitive number', 'فحص الإشراف: طلب رقم حساس'),
+        'py:kazsocial.modules.moderation.ports:Check.SENSITIVE_ID_REQUEST',
+    ),
+    Option(
+        'moderation.check.health_information',
+        _M,
+        B('Moderation check: Health information', 'فحص الإشراف: معلومات صحية'),
+        'py:kazsocial.modules.moderation.ports:Check.HEALTH_INFORMATION',
+    ),
+    Option(
+        'moderation.check.third_party_conversation',
+        _M,
+        B("Moderation check: Another person's conversation", 'فحص الإشراف: محادثة شخص آخر'),
+        'py:kazsocial.modules.moderation.ports:Check.THIRD_PARTY_CONVERSATION',
     ),
     Option(
         'moderation.check.abuse',
