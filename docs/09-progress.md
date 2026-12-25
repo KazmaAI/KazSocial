@@ -8,6 +8,13 @@ updates it before it stops (the rule is in [AGENTS.md](../AGENTS.md),
 The plan itself is in [docs/08-modules.md](08-modules.md), "The move, in
 order". This file says how far along that plan the code is.
 
+## Start here
+
+*25 Dec 2026.* **The newest work is on the branch `round9`, not here.** `main` is
+the last version whose full test run was clean. Switch to `round9` and read "Start
+here" in this same file there: it says what is being built now, what comes next and
+which rules hold. Nothing goes to `main` before a clean full run.
+
 ## Where we are
 
 *Last updated 25 Dec 2026, on `main`. The full run is on GitHub Actions:
