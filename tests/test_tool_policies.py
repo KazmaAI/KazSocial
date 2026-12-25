@@ -129,7 +129,7 @@ def test_a_built_in_tool_is_found_by_its_option_id() -> None:
 
 
 def test_applying_a_profile_allows_the_three_reading_tools_and_no_other() -> None:
-    text = (SOURCE / "governor/migrations/0037_tool_policies.sql").read_text("utf-8")
+    text = (SOURCE / "governor/migrations/0038_tool_policies.sql").read_text("utf-8")
     assert "after insert on profile_installs" in text
     for tool in ("tool.knowledge_search", "tool.memory_recall", "tool.read"):
         assert f"'{tool}'" in text
