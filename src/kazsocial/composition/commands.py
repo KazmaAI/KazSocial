@@ -18,6 +18,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
+from kazsocial.modules.governor.adapters.tool_policies import PostgresToolPolicyStore
+from kazsocial.modules.governor.services.policies import ToolPolicyService
 from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 from kazsocial.modules.governor.ports import ApprovalMode, ApprovalPolicy, ApprovalPolicyId
 from kazsocial.modules.observability.adapters.logs import JsonLogging
@@ -297,6 +299,8 @@ def _screen_parts(runtime: Runtime, database, vault, members, sessions, totp, to
         "knowledge_store": knowledge.get("store"), "collections": knowledge.get("collections"),
         "ingest": knowledge.get("ingest"), "search": knowledge.get("search"),
         "answers": knowledge.get("answers"), "objects": runtime.objects,
+        "tool_policies": ToolPolicyService(
+            PostgresToolPolicyStore(base), registries_at_start(tuple(loader.find_modules()))),
         "memory_store": memory, "writer": writer, "forget": privacy.get("forget"),
         "privacy_store": store, "subjects": privacy.get("requests"),
         "consent": privacy.get("consent"), "retention": privacy.get("retention"),

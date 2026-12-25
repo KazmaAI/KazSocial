@@ -125,8 +125,8 @@ person and the card says why.
   row the organisation has, so it never loosens a stricter choice.
 - Rows carry the option id, because `ToolPolicyService` accepts only a declared
   tool. The agent matches a built-in tool by its name or its option id, and an
-  MCP tool by its name only. `ToolPolicyService` still refuses an MCP tool's
-  name, so an MCP tool cannot be allowed through it.
+  MCP tool by `tool.mcp.<name>`. `ToolPolicyService` accepts that id, so an
+  MCP tool can be allowed; without a row it stays denied.
 - A save carries the version that was read (0 for a new row). A change over
   someone else's is refused. Only the system, or a member with
   `tool_policy.manage`, writes. Every write and removal is audited.
@@ -134,9 +134,8 @@ person and the card says why.
   tool whatever a row says.
 - There is one row for a tool in a workspace, whatever its account (the
   existing unique index).
-- The web API's generic `tool-policies` resource writes the table directly. It
-  raises the version by the trigger, but checks no tool id and writes its own
-  audit only.
+- `GET`, `POST tool-policies`, `PATCH` and `DELETE tool-policies/{id}` go
+  through `ToolPolicyService`. A change sends the `version` that was read.
 - A profile applied before `0037` wrote no rows. Nothing is released, so there
   is no backfill: apply the profile again, or add the rows.
 

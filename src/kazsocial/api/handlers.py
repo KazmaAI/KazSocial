@@ -64,6 +64,7 @@ class Deps:
     ingest: object = None
     search: object = None
     answers: object = None
+    tool_policies: object = None
     objects: object = None
     memory_store: object = None
     writer: object = None

@@ -425,6 +425,7 @@ what intake returns, `OutgoingContent` is what a send is given, and
 | `edited_at` | `datetime \| None` | `None` |
 | `edit_external_id` | `str \| None` | `None` |
 | `unreadable` | `bool` | `False` |
+| `has_attachment` | `bool` | `False` |
 | `withdrawals_only` | `bool` | `False` |
 <!-- /contract:received -->
 
