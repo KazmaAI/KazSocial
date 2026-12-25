@@ -10,16 +10,18 @@ import struct
 import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
+from uuid import UUID
 
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import ConfigError
 from kazsocial.kernel.ids import TenantId, UserId, new_id
 from kazsocial.kernel.base import Adapter, tenantless
-from kazsocial.db.registry import PLATFORM_TENANT_ID
 from kazsocial.modules.identity.adapters.calls import run, value
 from kazsocial.modules.identity.ports import TotpEnrolment, TotpPort
 from kazsocial.modules.security.ports import SecretValue
 
+#: The platform organisation (identity migration 0002).
+_PLATFORM = UUID("00000000-0000-7000-8000-000000000001")
 _STEP = 30
 _ENROL_FOR = timedelta(minutes=10)
 
@@ -63,7 +65,7 @@ class BuiltinTotp(Adapter, TotpPort):
     @staticmethod
     def _ctx() -> Context:
         return Context(
-            tenant_id=TenantId(PLATFORM_TENANT_ID),
+            tenant_id=TenantId(_PLATFORM),
             actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="totp",
         )
 

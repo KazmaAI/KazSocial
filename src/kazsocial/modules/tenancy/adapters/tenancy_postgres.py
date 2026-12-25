@@ -563,7 +563,7 @@ class PostgresMemberStore(Adapter, MemberStore):
                 # effect when the address has one; a refusal below undoes it.
                 await session.execute(
                     "select kazsocial_create_user(%s, %s, %s, %s, %s)",
-                    (new_id(), email, folded, "", "en"),
+                    (new_id(), email, folded, "", request.locale.value),
                 )
             return await session.fetch_value(
                 "select kazsocial_create_invitation("

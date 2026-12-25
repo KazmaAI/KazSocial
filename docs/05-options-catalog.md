@@ -13,7 +13,7 @@ calling it raises `NotWired`.
 |---|---:|---:|---:|
 | core | 19 | 17 | 2 |
 | tenancy | 139 | 26 | 113 |
-| identity | 148 | 18 | 130 |
+| identity | 149 | 19 | 130 |
 | agent | 74 | 4 | 70 |
 | behaviour | 49 | 0 | 49 |
 | memory | 102 | 50 | 52 |
@@ -25,7 +25,7 @@ calling it raises `NotWired`.
 | notifications | 30 | 9 | 21 |
 | scheduling | 20 | 0 | 20 |
 | jobs | 40 | 0 | 40 |
-| effects | 9 | 4 | 5 |
+| effects | 9 | 6 | 3 |
 | security | 58 | 10 | 48 |
 | privacy | 45 | 0 | 45 |
 | audit | 17 | 0 | 17 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 15 | 590 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2758** | **368** | **2390** |
+| **all** | **2759** | **371** | **2388** |
 
 ## core
 
@@ -260,6 +260,7 @@ calling it raises `NotWired`.
 | `identity.ldap.generic` | LDAP directory | دليل LDAP | stub | `py:kazsocial.modules.identity.adapters.ldap:LdapDirectory` |
 | `identity.lockout` | Lockout after repeated failures | القفل بعد محاولات فاشلة متكررة | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.check_lockout` |
 | `identity.magic_link` | Sign in with an emailed link | الدخول برابط عبر البريد | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.send_magic_link` |
+| `identity.mail.smtp` | Account mail over SMTP with TLS | بريد الحساب عبر SMTP مع TLS | wired | `py:kazsocial.modules.identity.adapters.mail_smtp:SmtpMail` |
 | `identity.mfa.challenge` | Two-step sign-in | التحقق بخطوتين | wired | `py:kazsocial.modules.identity.services.sign_in:SignInService.second_factor` |
 | `identity.mfa.phishing_resistant` | Phishing-resistant factors only | عوامل مقاومة للتصيّد فقط | stub | `py:kazsocial.modules.identity.ports:MfaPolicy.phishing_resistant_only` |
 | `identity.mfa.recovery_codes` | Recovery codes | رموز الاسترداد | wired | `py:kazsocial.modules.identity.adapters.recovery_codes:BuiltinRecoveryCodes` |
@@ -1171,8 +1172,8 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `effects.api_idempotency` | Idempotency-Key on the API | مفتاح منع التكرار في الواجهة البرمجية | stub | `py:kazsocial.modules.effects.services.idempotency:IdempotencyService.run` |
-| `effects.idempotency.postgres` | Idempotency keys in Postgres | مفاتيح منع التكرار في بوستغريس | stub | `py:kazsocial.modules.effects.adapters.effects:PostgresIdempotencyStore` |
+| `effects.api_idempotency` | Idempotency-Key on the API | مفتاح منع التكرار في الواجهة البرمجية | wired | `py:kazsocial.modules.effects.services.idempotency:IdempotencyService.run` |
+| `effects.idempotency.postgres` | Idempotency keys in Postgres | مفاتيح منع التكرار في بوستغريس | wired | `py:kazsocial.modules.effects.adapters.effects:PostgresIdempotencyStore` |
 | `effects.idempotency_records` | Stored idempotency keys | مفاتيح منع التكرار المخزنة | stub | `table:idempotency_keys` |
 | `effects.journal.postgres` | Effect journal in Postgres | دفتر الإجراءات الخارجية في بوستغريس | wired | `py:kazsocial.modules.effects.adapters.effects:PostgresEffectJournal` |
 | `effects.journal_records` | Effect journal records | سجلات دفتر الإجراءات | stub | `table:effect_journal` |
