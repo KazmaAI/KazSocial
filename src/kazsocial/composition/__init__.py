@@ -115,6 +115,7 @@ from kazsocial.modules.governor.adapters.approvals_postgres import PostgresAppro
 from kazsocial.modules.audit.services.service import AuditService
 from kazsocial.modules.security.adapters.vault import BuiltinVault
 from kazsocial.composition.first_flows import on_connect
+from kazsocial.modules.agent.adapters.records import PostgresAgentRecords
 from kazsocial.composition.desks import DeskDirectory
 from kazsocial.composition.switches import _DraftsWhileActive, _SwitchesWhileActive, _WakingApprovals
 from kazsocial.composition.lending import _ChannelAdapters, _LENDABLE, _lend, _member_may
@@ -416,6 +417,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     maintenance = PrivateTextService(store)
     housekeeping = _Clearings(
         maintenance.clear_expired_private_text, host.apply_content_limits, host.erase_due,
+        PostgresAgentRecords(config).close_cut_off_runs,
         self_timed=(host.apply_content_limits,),
     )
     # The worker's limit on one run leaves every clearing and every network its time.

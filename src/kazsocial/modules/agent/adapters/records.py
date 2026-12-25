@@ -41,6 +41,8 @@ _SECRET_KEY = re.compile(
 )
 _STORED = "The agent record was not stored. لم يُحفظ سجل الوكيل."
 _MISSING = "The run is not stored. التشغيل غير محفوظ."
+#: Far past the longest a turn may take (``TurnLimits.max_seconds``): nobody runs it now.
+_CUT_OFF_S = 600
 
 _STATUS_IN = {
     "succeeded": RunStatus.DONE,
@@ -284,6 +286,19 @@ class PostgresAgentRecords(Adapter, AgentRecordPort):
             raise
         except Exception as exc:
             raise ConfigError(_STORED) from exc
+
+    async def close_cut_off_runs(self, ctx: Context) -> None:
+        """Close the runs a stopped process left open, with the reason "interrupted"."""
+        async def work(session) -> None:
+            await session.execute(
+                "update agent_runs set status = 'failed', error_code = 'interrupted', "
+                "finished_at = clock_timestamp() where tenant_id = %s "
+                "and status in ('running', 'queued') "
+                "and started_at < clock_timestamp() - make_interval(secs => %s)",
+                (ctx.tenant_id, _CUT_OFF_S),
+            )
+
+        await _database(self).transaction(ctx, work)
 
     async def get_run(self, ctx: Context, run_id: AgentRunId) -> AgentRun:
         database = _database(self)

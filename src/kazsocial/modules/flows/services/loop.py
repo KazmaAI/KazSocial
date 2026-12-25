@@ -987,6 +987,13 @@ class FlowService:
             "flows.send_private" if private else "flows.answer", reason,
         )
 
+    async def _hand_to_person(self, ctx, interaction_id) -> None:
+        """A message that ended the process each time it was read: a run that says so."""
+        await self._tell_unanswered(ctx, interaction_id, PolicyRefused(
+            "The agent stopped three times while reading this message. A person must answer it. "
+            "توقف الوكيل ثلاث مرات أثناء قراءة هذه الرسالة. يجب أن يرد عليها شخص.",
+            policy_id="flows.interrupted"))
+
     def _denial_for_staff(self, decision) -> tuple[str, str]:
         """Why the governor refused. For a floor it is the floor's declared title."""
         said = decision.reason
