@@ -28,6 +28,8 @@ FLOW_TRIGGERS = (
 FLOW_ACTIONS = (
     Declaration("flows.answer", B("Answer in public", "الرد علنًا"),
                 "A question. Asks the governor, then publishes with a permit."),
+    Declaration("flows.publish", B("Publish a new post", "نشر منشور جديد"),
+                "A member's own post. Always asks a person first."),
     Declaration("flows.draft", B("Draft for a person", "مسودة لشخص"),
                 "A task, such as 'draft a post'. No public reply."),
     Declaration("flows.send_private", B("Send a private message", "إرسال رسالة خاصة"),

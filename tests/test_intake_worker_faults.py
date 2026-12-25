@@ -421,8 +421,8 @@ class _Queues(_OpenProfile):
     async def finish_intake_work(self, ctx, claim):
         return await self.of(ctx).finish_intake_work(ctx, claim)
 
-    async def release_intake_work(self, ctx, claim, *, retry=True, error=""):
-        return await self.of(ctx).release_intake_work(ctx, claim, retry=retry, error=error)
+    async def release_intake_work(self, ctx, claim, *, retry=True, error="", **kept):
+        return await self.of(ctx).release_intake_work(ctx, claim, retry=retry, error=error, **kept)
 
     async def release_interaction_text(self, ctx, interaction_id):
         pass

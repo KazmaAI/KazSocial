@@ -30,6 +30,7 @@ from kazsocial.kernel.i18n import Bilingual as B
 from kazsocial.kernel.ids import WorkspaceId, new_id
 from kazsocial.kernel.permit import Permit
 from kazsocial.modules.conversations.ports import (
+    ConnectForm,
     AccountStatus,
     ConnectedAccount,
     ConnectedAccountId,
@@ -143,10 +144,10 @@ def _message(account: str, item: dict, standby: bool) -> ReceivedInteraction | N
         # A deletion only takes away, so a wrong time does not lose it.
         return said("instagram.message_deleted", at or datetime.now(timezone.utc))
     text = found.get("text", "")
-    mentioned = any(
-        entry.get("type") == "story_mention"
-        for entry in graph.objects(message.get("attachments")))
-    if at is None or not isinstance(text, str) or not (text or mentioned):
+    attachments = graph.objects(found.get("attachments"))
+    mentioned = any(entry.get("type") == "story_mention" for entry in attachments)
+    attached = bool(attachments)
+    if at is None or not isinstance(text, str) or not (text or attached):
         return None
     if mentioned:
         kind = "instagram.story.mention"
@@ -157,6 +158,7 @@ def _message(account: str, item: dict, standby: bool) -> ReceivedInteraction | N
     open_window = not standby and kind in _WROTE
     return said(
         kind, at, text=text, conversation_external_id=None if standby else user,
+        has_attachment=attached, unreadable=attached and not text,
         reply_window_ends_at=at + STANDARD_WINDOW if open_window else None,
         edited_at=at if edit else None, withdrawals_only=standby)
 
@@ -293,6 +295,7 @@ class InstagramNetwork(Adapter, NetworkPort):
     """Instagram, behind NetworkPort."""
 
     option_id = _NETWORK
+    CONNECT = ConnectForm(sign_in=True)
     runtime_needs = {"store": ("get_account", "save_account")}
     EVENT_EFFECTS = EVENT_EFFECTS
 

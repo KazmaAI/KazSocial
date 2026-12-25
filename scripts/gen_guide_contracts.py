@@ -27,6 +27,7 @@ from kazsocial.modules.channels.ports import (
 )
 from kazsocial.modules.conversations.ports import (
     ConnectedAccount,
+    NetworkDeletion,
     NetworkPort,
     OutgoingContent,
     ReceivedInteraction,
@@ -121,11 +122,21 @@ def _parameter_table(function, lang: str) -> list[str]:
 
 
 def port_methods(port: type) -> list[str]:
-    """The names a port declares abstract, in the order it declares them."""
-    return [
+    """The names a port declares abstract, in the order it declares them.
+
+    ``NetworkPort.text_length`` has a working default, so it is not abstract,
+    and the contract still names it.
+    """
+    names = [
         name for name, value in vars(port).items()
         if getattr(value, "__isabstractmethod__", False)
     ]
+    if port.__name__ == "NetworkPort" and "text_length" in vars(port):
+        if "capabilities" in names:
+            names.insert(names.index("capabilities") + 1, "text_length")
+        else:
+            names.append("text_length")
+    return names
 
 
 def _signature(function) -> str:
@@ -165,6 +176,7 @@ def _blocks(lang: str) -> dict[str, list[str]]:
             Button, lang, titled=True,
         ),
         "parsed-message": _field_table(IncomingMessage, lang),
+        "deletion": _field_table(NetworkDeletion, lang),
         "acknowledge": _parameter_table(ChannelPort.acknowledge, lang),
         "methods": _method_blocks(),
         "received": _field_table(ReceivedInteraction, lang),

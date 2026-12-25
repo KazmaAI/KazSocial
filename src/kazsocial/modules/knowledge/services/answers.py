@@ -35,6 +35,18 @@ def _words(text: str) -> frozenset[str]:
     return frozenset(re.findall(r"\w+", fold(text)))
 
 
+#: Mail addresses, handles, and numbers of seven digits or more, spaced or not.
+_PERSONAL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<!\w)@\w+|\+?\d(?:[\s().-]?\d){6,}")
+
+
+def _without(text: str, private: tuple[str, ...]) -> str:
+    """*text* without what belongs to the one person who asked."""
+    for name in sorted((item.strip() for item in private), key=len, reverse=True):
+        if name:
+            text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", "", text, flags=re.IGNORECASE)
+    return " ".join(_PERSONAL.sub("", text).split())
+
+
 class ApprovedAnswerService:
     """Proposes, approves, matches and withdraws approved answers."""
 
@@ -50,6 +62,22 @@ class ApprovedAnswerService:
         return await self._store.save_approved_answer(ctx, ApprovedAnswer(
             id=ApprovedAnswerId(uuid4()), questions=tuple(asked.values()), answer=answer,
             state=AnswerState.DRAFT))
+
+    async def offer_correction(
+        self, ctx: Context, question: str, answer: Bilingual, private: tuple[str, ...] = (),
+    ) -> ApprovedAnswerId:
+        """A member's corrected reply as a draft answer. Approving it stays a separate step.
+
+        Mail addresses, handles, long numbers and the words in *private* (the
+        person's names) are taken out of the question and of both answers. A
+        name not given here stays: the member reads the draft before approving.
+        """
+        if ctx.actor.kind is not ActorKind.MEMBER:
+            raise RefusedBeforeEffect(
+                "A person decides what becomes an answer. يقرر شخص ما يصبح إجابة.",
+                reason="not_a_person")
+        clean = Bilingual(_without(answer.en, private), _without(answer.ar, private))
+        return await self.propose(ctx, (_without(question, private),), clean)
 
     async def approve(self, ctx: Context, answer_id: ApprovedAnswerId, by: MemberId) -> None:
         """Approve an answer; it becomes searchable and quotable."""

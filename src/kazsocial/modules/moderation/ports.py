@@ -221,6 +221,8 @@ class Blocklist:
     kind: BlocklistKind
     workspace_id: WorkspaceId | None = None
     action: ModerationAction = ModerationAction.BLOCK
+    #: Which stored state this is. A save over an existing list names it.
+    version: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -439,6 +441,14 @@ class ModerationStorePort(Port):
     @abstractmethod
     async def save_blocklist(self, ctx: Context, blocklist: Blocklist) -> BlocklistId:
         """Add or change a blocklist."""
+
+    @abstractmethod
+    async def delete_policy(self, ctx: Context, policy_id: ModerationPolicyId) -> None:
+        """Remove one check policy. Results already recorded stay, without it."""
+
+    @abstractmethod
+    async def delete_blocklist(self, ctx: Context, list_id: BlocklistId) -> None:
+        """Remove one list and its words."""
 
     @abstractmethod
     async def add_entries(self, ctx: Context, entries: tuple[BlocklistEntry, ...]) -> int:

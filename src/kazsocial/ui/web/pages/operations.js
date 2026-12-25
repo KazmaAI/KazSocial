@@ -33,7 +33,8 @@ function firing(one, again) {
   const see = (id, sent) => request("POST", `/v1/alerts/${id}/acknowledge`, sent);
   const close = (id, sent) => request("POST", `/v1/alerts/${id}/resolve`, sent);
   return h("li", { class: "card stack" },
-    h("h2", null, known ? t(`alert.${one.alert_id}.title`) : one.alert_id),
+    h("h2", { dir: "auto" }, known ? t(`alert.${one.alert_id}.title`)
+      : (one.title && (one.title[language()] || one.title.en)) || one.alert_id),
     known ? h("p", null, t(`alert.${one.alert_id}.advice`)) : null,
     h("p", { class: "muted" }, t("alerts.since"), " ", date(one.fired_at)),
     one.acknowledged_by ? h("p", null, badge(t("alerts.seen"))) : null,

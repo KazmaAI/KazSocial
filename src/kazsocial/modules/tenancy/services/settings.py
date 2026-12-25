@@ -83,7 +83,7 @@ class SettingsService:
         return {"organisation": kept, "version": digest}
 
     async def import_settings(self, ctx: Context, data: Mapping[str, object], version: str) -> int:
-        """Apply the settings that differ, each one audited and held to the profile's floors.
+        """Apply the settings that differ, all or none, each audited and held to the floors.
 
         *version* is the one :meth:`export_settings` gave of what is being replaced.
         """
@@ -98,12 +98,13 @@ class SettingsService:
             raise RefusedBeforeEffect(
                 "The settings changed since you read them. تغيّرت الإعدادات بعد أن قرأتها.",
                 reason="version")
-        changed = 0
-        for key, value in given.items():
-            if held["organisation"].get(key) != value:
-                await self._change(ctx, {key: value})
-                changed += 1
-        return changed
+        changes = {
+            key: value for key, value in given.items() if held["organisation"].get(key) != value}
+        if changes:
+            if self.changer is None:
+                raise ConfigError("Settings cannot be changed here. لا يمكن تعديل الإعدادات هنا.")
+            await self.changer.change_many(ctx, changes)
+        return len(changes)
 
     async def feature_enabled(self, ctx: Context, key: str, member_id: MemberId | None = None) -> bool:
         """Whether a feature is on here."""

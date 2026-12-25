@@ -469,6 +469,7 @@ class ToolPolicy:
     max_calls_per_run: int | None = None
     approver_role: str | None = None
     version: int = 0  # the version that was read; 0 for a new row
+    id: UUID | None = None  # the stored row
 
 
 class ToolPolicyStorePort(Port):

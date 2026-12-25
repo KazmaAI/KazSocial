@@ -274,8 +274,23 @@ Open:
 
 No test was run; nothing but imports, `rules.py` and `--collect-only`. Built:
 job `runtime.deletions`, confined jobs for modules that are not built in, RSA,
-ECDSA P-256 and signed-token proofs (`tests/test_strangers.py`). Not done: the
-rest of points 5 and 6 of the brief.
+ECDSA P-256 and signed-token proofs (`tests/test_strangers.py`). Points 5 and
+6, later the same day: the starter tables got their times and the touch trigger;
+the guide was brought to the web routes, the content checks, `send_message`, a
+card's expiry and a deletion's fields; `fixture_signature` and
+`fixture_public_key` let a module sign its own fixture; docs/08-modules.md says
+the move is made. Two sketched platforms (polled, deletions only when asked;
+Ed25519 with threads) pass the check's read-only part with no problem.
+
+Still open:
+
+- Threads in a staff chat: the core keeps `thread_ref` and never answers inside
+  the thread (`reply_in_thread` is `NotWired`).
+- Escalation rules cannot be written (`NotWired`), and a signed token for a
+  staff channel is not read (no key set is fetched).
+- The guide was compared by symbol and by the statements about what is wired,
+  not proved sentence by sentence; docs/08-modules.md got its status lines, not
+  a rewrite of 2,500 lines of record.
 
 Composition (`composition.py`) must:
 
@@ -302,3 +317,29 @@ Routes (`api/`) pass to that service:
 `keys` is a mapping of text. It holds `external_id` and what the network asks;
 the service adds `verify_token`. `webhook_address` and `verify_word` are shown
 once: keep them out of logs.
+
+## Escalation rules: what is missing (25 Dec, not built)
+
+`escalation_rules` names one role or member and `respond_within_minutes`;
+`escalations` holds what was raised. Larger than a few hours, in this order:
+
+1. A migration for the chain: ordered steps (role or member, minutes before the
+   next), and on an escalation the step it is at and when that step is due.
+2. `save_escalation_rule` with a version and rights (`NotWired` today), as
+   `save_subject_policy` does, and its service and API.
+3. `EscalationService.evaluate`: the moderation checks of
+   `escalation_triggers` and subject rules mapped to `EscalationTrigger`.
+4. The flow loop raises the escalation and holds the reply when `hold_reply`.
+5. A job that moves an unacknowledged one to its next step, and
+   `overdue`.
+6. A notification to the people of the step, on each move.
+
+Today nothing raises an escalation by itself.
+
+## A group-chat and a video platform, from the guide (25 Dec)
+
+On paper against the guide, no module built. Not answered by the core:
+
+- A chat app that delivers ordinary channel messages only over a socket (as
+  Discord's gateway) cannot be a network: `stream` is declared only.
+- A comment's draft is not given the video or post it hangs under.

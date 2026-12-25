@@ -196,27 +196,54 @@ Still open:
   `await self.drafts.versions(ctx, draft_id)`; drop its own `_require`.
 
 
-## A submitted reply is sent, and its card names the writer
+## A member's own replies and posts
 
 Built. No test was run and no database was used.
 
-- `FlowService.submit_reply` sends a member's submitted reply by the path every
-  reply takes: a waiting run, the card, the governor again after approval, the
-  final question, the journal, one attempt. It always asks the approval policy.
-  `DraftService` uses it when it is given `flows`.
-- The approval card of words a member wrote says who wrote them
-  (`kazsocial_member_name`, tenancy 0018).
+- `FlowService.submit_reply` sends a member's submitted reply or new post by
+  the one path every reply takes: a waiting run, the card, the governor again
+  after approval, the final question, the journal, one attempt. It always asks
+  the approval policy. A new post hangs on its draft and version.
+- The card says who wrote the words, and for a new post that it is a new
+  public post. The writer is told when it is refused, expires or ends late.
+- A submission may name a time it must not leave before (flows 0023). It can be
+  changed or taken back until it begins. An expired approval does not send.
+  Over an hour late it is not sent and the writer is asked to submit again.
+- A submission that ends without going reopens the draft and retires its
+  approval (flows 0024, conversations 0064, governor 0040).
+- The agent writes a post from a brief as the member's draft (`draft.create`).
+- `FlowService.delete_post` deletes one of our own posts (`post.delete`),
+  through the governor and the journal. A post the platform reports deleted is
+  marked deleted (conversations 0065).
+- Touched outside this module, all small: X got `publish` and `delete`
+  bindings, and its "engaged first" floor now applies to replies only
+  (x-client); the card and the writer's notice (channels).
+
+Composition (telegram-desk) must pass:
+
+- `DraftService(store, registries, database, approvals, flows=flow)`. Without
+  it, submit only opens a request and nothing is sent.
+- `FlowService` needs `drafting`, the governor, the effect service and a chat
+  approval desk, as it does for replies.
+
+Routes (staff-accounts) and screens (web-pages):
+
+- `POST /v1/drafts/{id}/submit` with an optional `send_at` (with its time
+  zone; the screen shows and takes the workspace's zone).
+- `PUT /v1/drafts/{id}/schedule` (`at`) and `DELETE /v1/drafts/{id}/schedule`
+  to `DraftService.schedule` and `unschedule`.
+- `POST /v1/drafts/from-brief` (account, topic, points, links, language,
+  persona) to `FlowService.draft_from_brief`.
+- `DELETE /v1/publications/{id}` to `FlowService.delete_post`, with a
+  "this cannot be undone" question; a publications list that shows state
+  `deleted`.
 
 Still open:
 
-- Composition (telegram-desk) must pass it: `DraftService(..., approvals,
-  flows=flow)`. Until then submit only opens a request and nothing sends it.
-- A new post (one that answers no message) cannot be sent: `submit_reply`
-  refuses it. Keys, the waiting run, the final question and the approval match
-  are all bound to an interaction.
-- A refusal or an expiry is told to staff, as for every reply, not to the writer
-  in person.
-- Without a chat approval desk the submission is refused, as every reply is.
-- Not started: a time to send, the agent writing a post, deleting our own post.
-- Screens: the draft screen's "submit" uses `POST /v1/drafts/{id}/submit`
-  (staff-accounts, web-pages).
+- Where the organisation asks approval for public actions, a deletion is
+  refused: an approval needs a draft.
+- The X client's `delete_post` gets an effect id of the adapter's own, not the
+  journal's; x-client should check that its client accepts it.
+- A reply edited while it waits is asked about again, as before; an edited
+  post is refused and submitted again.
+- Threads, several posts at once, campaigns and repeated posts: not built.

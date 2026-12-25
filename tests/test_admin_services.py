@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
+from kazsocial.modules.security.ports import SecretRef, SecretRefId
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import NotPermitted, RefusedBeforeEffect
 from kazsocial.modules.governor.services.subjects import SubjectPolicyService
@@ -58,7 +59,7 @@ class _Vault:
 
     async def put(self, ctx, name, value, *, purpose):
         self.held.append(value.reveal())
-        return f"ref-{len(self.held)}"
+        return SecretRef(SecretRefId(UUID(int=len(self.held))))
 
     async def delete(self, ctx, ref):
         self.held.append(("deleted", ref))
@@ -70,7 +71,8 @@ def test_a_key_goes_to_the_vault_once_and_is_nowhere_else() -> None:
     run(service.add_provider(_ctx("model.manage"), "model.provider.openai_compatible", "made up",
                              kind=ProviderKind.HOSTED, key=KEY))
     assert vault.held == [KEY]
-    assert KEY not in repr(store.saved[0]) and store.saved[0].secret_ref == "ref-1"
+    assert KEY not in repr(store.saved[0])
+    assert store.saved[0].secret_ref == SecretRef(SecretRefId(UUID(int=1)))
 
 
 def test_model_changes_need_the_right_and_a_version() -> None:
@@ -129,9 +131,11 @@ def _document(kind, uri=None) -> DocumentRef:
 def test_refresh_reads_a_page_again_and_indexes_a_file_again() -> None:
     ingest = _Ingest()
     page = _document(SourceKind.WEB_PAGE, "https://site.test/a")
-    run(KnowledgeAdminService(_Documents(page), ingest, None).refresh(_ctx("knowledge.manage"), page.id, STAMP))
+    run(KnowledgeAdminService(_Documents(page), ingest, None).refresh(
+        _ctx("knowledge.manage"), page.id, STAMP))
     held = _document(SourceKind.UPLOAD)
-    run(KnowledgeAdminService(_Documents(held), ingest, None).refresh(_ctx("knowledge.manage"), held.id, STAMP))
+    run(KnowledgeAdminService(_Documents(held), ingest, None).refresh(
+        _ctx("knowledge.manage"), held.id, STAMP))
     assert ingest.asked == [("page", "https://site.test/a"), ("index", held.id)]
 
 
@@ -180,6 +184,10 @@ class _Changer:
     async def change(self, ctx, key, value, **where):
         self.changed.append(key)
         self.settings.kept[key] = value
+
+    async def change_many(self, ctx, changes):
+        for key, value in changes.items():
+            await self.change(ctx, key, value)
 
 
 def test_settings_leave_without_secrets_and_come_back_against_their_version() -> None:

@@ -64,6 +64,7 @@ class Deps:
     ingest: object = None
     search: object = None
     answers: object = None
+    tool_policies: object = None
     objects: object = None
     memory_store: object = None
     writer: object = None
@@ -74,6 +75,7 @@ class Deps:
     holds: object = None
     retention: object = None
     behaviour_store: object = None
+    occasions: object = None
     behaviour: object = None
     stances: object = None
     audit: object = None
@@ -301,6 +303,9 @@ async def change_me(deps, r):
 @route("DELETE", "me/totp", secret_body=True)
 async def remove_totp(deps, r):
     service = _need(deps, r, "accounts")
+    policies = getattr(deps.sign_in, "policies", None)
+    if policies is not None and (await policies.get_policies(r.ctx)).mfa.required:
+        raise ApiError(409, "second_step_required")
     await service.remove_totp(r.ctx, r.text("password", 1024), r.text("code", 10))
     return reply()
 
@@ -415,7 +420,26 @@ async def members(deps, r):
 
 @route("GET", "members/{id}")
 async def member(deps, r):
-    return reply(await _reads(deps, r, "members").member(r.ctx, r.id()))
+    return shown(await _reads(deps, r, "members").member(r.ctx, r.id()))
+
+
+async def _member_version(deps, r) -> str:
+    return tag(await _reads(deps, r, "members").member(r.ctx, r.id()))
+
+
+@route("PATCH", "members/{id}", version=_member_version)
+async def change_member(deps, r):
+    """Name or kind."""
+    data = r.json()
+    if not data or not all(isinstance(v, str) and len(v) <= 200 for v in data.values()):
+        raise ApiError(400, "field.invalid")
+    service = _need(deps, r, "member_service")
+    return reply(await service.change_member(r.ctx, r.id(), data))
+
+
+@route("POST", "invitations/{id}/resend")
+async def resend(deps, r):
+    return reply(await _need(deps, r, "member_service").resend_invitation(r.ctx, r.id()))
 
 
 @route("POST", "members/{id}/suspend")
@@ -656,7 +680,7 @@ async def approval_request(deps, r):
     return reply({
         "request": _request(view.request), "asked_version": view.asked_version,
         "current_version": view.current_version, "versions": view.versions,
-        "can_decide": view.can_decide, "can_edit": view.can_edit,
+        "can_decide": view.can_decide, "can_edit": view.can_edit, "why": view.why,
     }, headers=[("etag", f'"{view.current_version}"')])
 
 
@@ -764,8 +788,8 @@ async def release(deps, r):
 # --- webhooks: the raw bytes and headers, as they came ----------------------
 
 
-@route("GET", "hooks/x/{subscription_key}")
-@route("POST", "hooks/x/{subscription_key}")
+@route("GET", "hooks/networks/{subscription_key}")
+@route("POST", "hooks/networks/{subscription_key}")
 async def network_hook(deps, r):
     found = None
     if deps.app_events is not None:

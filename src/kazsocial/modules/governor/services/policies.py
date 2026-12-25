@@ -139,6 +139,12 @@ class ToolPolicyService:
         self.store = store
         self._registries = registries
 
+    async def policies(
+        self, ctx: Context, workspace_id: WorkspaceId | None = None,
+    ) -> tuple[ToolPolicy, ...]:
+        """The stored policies."""
+        return await self.store.tool_policies(ctx, workspace_id)
+
     async def save(self, ctx: Context, policy: ToolPolicy) -> None:
         """Add or change a tool policy."""
         if isinstance(policy, ToolPolicy):

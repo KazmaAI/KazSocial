@@ -30,7 +30,7 @@ from kazsocial.modules.channels.ports import (
     Button, Capability, ChannelConnection, ChatType, MessageKind, OutgoingCard, RefusedByApp,
     OutgoingMessage,
 )
-from kazsocial.modules.conversations.ports import ProposedAction
+from kazsocial.modules.conversations.ports import ProposedAction, utf16_units
 from kazsocial.modules.governor.ports import CARD_CLEANUP
 
 logger = logging.getLogger(__name__)
@@ -86,16 +86,18 @@ def can_reply(capabilities) -> bool:
     )
 
 
-def card_words(version, locale, writer: str = "") -> str:
-    """The draft's words, who wrote them when a member did, and why the agent
-    asked for a person, when it did."""
-    if not version.needs_person:
-        if not writer:
-            return version.text
-        lead = "بقلم" if locale == Locale.AR else "Written by"
-        return f"{version.text}\n\n{lead} {writer}"
-    english, _, arabic = version.person_reason.partition(" | ")
+def card_words(version, locale, writer: str = "", *, new_post: bool = False) -> str:
+    """The draft's words, that they are a new public post when they are, who
+    wrote them when a member did, and why the agent asked for a person."""
     arabic_card = locale == Locale.AR
+    if not version.needs_person:
+        notes = []
+        if new_post:
+            notes.append("منشور عام جديد" if arabic_card else "A new public post")
+        if writer:
+            notes.append(f"{'بقلم' if arabic_card else 'Written by'} {writer}")
+        return version.text + ("\n\n" + "\n".join(notes) if notes else "")
+    english, _, arabic = version.person_reason.partition(" | ")
     reason = arabic if arabic_card else english
     lead = "يطلب الوكيل أن تقرأ هذا" if arabic_card else "The agent asks you to read this"
     return f"{version.text}\n\n⚠ {lead}: {reason}" if reason else f"{version.text}\n\n⚠ {lead}."
@@ -277,6 +279,8 @@ _RECORDED = {
 }
 #: The longest one answer to a press may take. Chat apps wait a few seconds.
 _ACK_DEADLINE_S = 2.5
+#: A thread's name may be seen by others in the chat: fixed words only.
+_THREAD_TITLE = "Approval · اعتماد"
 #: Marks a sent card whose message row could not be written, to write it later.
 _NOTE_OWED = "Sent; its record is still to be written. أُرسلت وسجلها لم يُكتب بعد."
 #: The waits before each try to record a sent card.
@@ -309,6 +313,12 @@ _CLEANUP_DEADLINE_S = 30.0
 _CLEANUP_GIVES_UP = "7 days"
 
 
+def _inside(message) -> dict[str, str]:
+    """The thread a message was written in, to answer there."""
+    thread = getattr(message, "thread_ref", None)
+    return {"thread": thread} if thread else {}
+
+
 def gone_card(locale: Locale = Locale.EN) -> OutgoingCard:
     """The card that says the message is gone: no words of it, no draft, no button."""
     title, body = _GONE_CARD.get(locale, _GONE_CARD[Locale.EN])
@@ -320,7 +330,7 @@ class ApprovalDesk:
 
     def __init__(
         self, database, channel, opener, executed, links=None, adapters=None, registries=None,
-        effects=None, wake=None, revise=None, limit=None,
+        effects=None, wake=None, revise=None, limit=None, length=None,
     ) -> None:
         self._database = database
         self._channel = channel
@@ -339,6 +349,9 @@ class ApprovalDesk:
         self._revise = revise
         #: ``(ctx, draft_id)``: the longest text the draft's network takes, or None.
         self._limit = limit
+        #: ``(ctx, draft_id, text)``: that length in the network's own units.
+        #: None keeps the UTF-16 count.
+        self._length = length
 
     @property
     def connection(self) -> ChannelConnection | None:
@@ -657,8 +670,8 @@ class ApprovalDesk:
         if proposed is None:
             proposed = ProposedAction(
                 action=getattr(draft, "action", ""), account_id=interaction.account_id,
-                interaction_id=interaction.id, person_id=interaction.person_id,
-                text=version.text,
+                interaction_id=getattr(interaction, "interaction_id", interaction.id),
+                person_id=interaction.person_id, text=version.text,
             )
         return await self._opener(ctx, proposed, draft.id, version.number, policy_id)
 
@@ -899,14 +912,22 @@ class ApprovalDesk:
             )
             locale = _locale(connection.default_locale)
             card = replace(approval_card(
-                card_words(version, locale, writer), card_id, locale,
+                card_words(
+                    version, locale, writer,
+                    new_post=getattr(interaction, "new_post", False),
+                ), card_id, locale,
                 buttons=Capability.BUTTONS in capabilities,
                 edit=self._revise is not None and can_reply(capabilities),
             ), expires_at=expires_at)
+            chat = str(link.direct_chat_id)
+            thread = await self._thread_of(
+                ctx, connection, chat,
+                await self._first_card(ctx, connection, chat, draft.id),
+            )
+            if thread is not None:
+                card = replace(card, thread_ref=thread)
             try:
-                sent = await self._adapter(connection).send_card(
-                    ctx, connection, str(link.direct_chat_id), card,
-                )
+                sent = await self._adapter(connection).send_card(ctx, connection, chat, card)
             except RefusedByApp as exc:  # settled: it would be refused again
                 return EffectResult(Outcome.REFUSED, record.id, detail=exc.safe_message)
             # The card is out: whatever happens to its row, the journal keeps its id.
@@ -932,6 +953,53 @@ class ApprovalDesk:
 
         return " ".join(str(await self._database.transaction(ctx, read) or "").split())[:80]
 
+    async def _thread_of(
+        self, ctx: Context, connection, chat: str, root: str | None, inside: str | None = None,
+    ) -> str | None:
+        """The thread one approval lives in, or None: then the message goes to the chat.
+
+        *inside* is the thread the words were written in, *root* the first
+        card. A thread only gathers messages, so no failure keeps one back.
+        """
+        app = self._adapter(connection)
+        if getattr(app, "THREADS_UNDER_MESSAGES", False) is not True:
+            return None
+        if inside:
+            return inside
+        if not root:
+            return None
+        try:
+            return await app.start_thread(
+                ctx, connection, chat, root.split(",")[0], _THREAD_TITLE,
+            ) or None
+        except Exception as exc:
+            logger.warning("A thread was not opened: %s", type(exc).__name__)
+            return None
+
+    async def _first_card(self, ctx: Context, connection, chat: str, draft_id) -> str | None:
+        """The first card of this draft in this chat, where the app has threads."""
+        app = self._adapter(connection)
+        if getattr(app, "THREADS_UNDER_MESSAGES", False) is not True:
+            return None
+
+        async def work(session):
+            return await session.fetch_value(
+                "select m.external_message_id from channel_messages m "
+                "join channel_approval_cards c on c.tenant_id = m.tenant_id "
+                "and c.approval_request_id = m.approval_request_id "
+                "and c.member_id = m.member_id "
+                "where m.tenant_id = %s and m.connection_id = %s and m.external_chat_id = %s "
+                "and m.kind = 'card' and m.direction = 'outbound' and c.draft_id = %s "
+                "and m.external_message_id is not null order by m.sent_at, m.id limit 1",
+                (ctx.tenant_id, connection.id, chat, draft_id),
+            )
+
+        try:
+            return await self._database.transaction(ctx, work)
+        except Exception as exc:  # a message outside the thread is still the message
+            logger.warning("The first card was not found: %s", type(exc).__name__)
+            return None
+
     def _adapter(self, connection: ChannelConnection):
         """The connection's own chat app. One injected adapter is the step 9 path."""
         if self._adapters is not None:
@@ -951,7 +1019,7 @@ class ApprovalDesk:
         connection = self._connection()
         await self._say(
             ctx, connection, str(message.chat_id), _HELP,
-            f"help:{connection.id}:{message.external_id}",
+            f"help:{connection.id}:{message.external_id}", **_inside(message),
         )
 
     async def redeem(self, ctx: Context, message) -> bool:
@@ -1014,6 +1082,7 @@ class ApprovalDesk:
             return _NOT_OPEN
         await self._require_open(ctx)
         edit_id = new_id()
+        draft: list = []
 
         async def work(session):
             link = await session.fetch_one(
@@ -1057,11 +1126,17 @@ class ApprovalDesk:
                  card["approval_request_id"], card["draft_id"], card["draft_version"],
                  str(message.chat_id), EDIT_MINUTES),
             )
+            draft.append(card["draft_id"])
             return _EDIT_ASK
 
         told = await self._database.transaction(ctx, work)
         if told == _EDIT_ASK:
-            await self._say(ctx, connection, str(message.chat_id), told, f"edit-ask:{edit_id}")
+            chat = str(message.chat_id)
+            root = await self._first_card(ctx, connection, chat, draft[0]) if draft else None
+            await self._say(
+                ctx, connection, chat, told, f"edit-ask:{edit_id}",
+                **_inside(message), **({"root": root} if root else {}),
+            )
         return told
 
     async def _take_edit(self, ctx, connection, message) -> None:
@@ -1127,7 +1202,11 @@ class ApprovalDesk:
                 await self._close_edited(ctx, card)
             # A new request and new cards for the new version, by the flow loop.
             await self.reviewers_changed(ctx)
-        await self._say(ctx, connection, chat, told, f"edit-end:{edit['id']}")
+        root = await self._first_card(ctx, connection, chat, edit["draft_id"])
+        await self._say(
+            ctx, connection, chat, told, f"edit-end:{edit['id']}",
+            **_inside(message), **({"root": root} if root else {}),
+        )
 
     async def _journal(self, ctx, connection, kind: str, key: str, send) -> None:
         """One journaled message about an edit. A failure is logged, never retried."""
@@ -1167,18 +1246,23 @@ class ApprovalDesk:
         row = await self._database.transaction(ctx, work)
         return None if row is None else connection_from_row(row)
 
-    async def _say(self, ctx, connection, chat: str, words: str, key: str) -> None:
-        await self._journal(
-            ctx, connection, "channel.send", key,
-            lambda app: app.send_message(ctx, connection, chat, OutgoingMessage(
-                text=words, locale=_locale(connection.default_locale),
-            )),
-        )
+    async def _say(
+        self, ctx, connection, chat: str, words: str, key: str, *,
+        thread: str | None = None, root: str | None = None,
+    ) -> None:
+        async def send(app):
+            ref = await self._thread_of(ctx, connection, chat, root, thread)
+            await app.send_message(ctx, connection, chat, OutgoingMessage(
+                text=words, locale=_locale(connection.default_locale), thread_ref=ref,
+            ))
+
+        await self._journal(ctx, connection, "channel.send", key, send)
 
     async def _fits(self, ctx, connection, message, text: str) -> bool:
         """Whether the words fit the network. Too long: the limit is named, the edit stays open.
 
-        Counted in UTF-16 units. A limit that cannot be read takes no words.
+        Counted with the network's ``text_length`` when one is given, otherwise
+        in UTF-16 units. A limit that cannot be read takes no words.
         """
         if self._limit is None:
             return True
@@ -1196,13 +1280,17 @@ class ApprovalDesk:
         if draft_id is None:
             return True  # nothing is open, so the claim finds nothing either
         limit = await self._limit(ctx, draft_id)
-        if limit is None or len(text.encode("utf-16-le", "surrogatepass")) // 2 <= limit:
+        if self._length is None:
+            units = utf16_units(text)
+        else:
+            units = await self._length(ctx, draft_id, text)
+        if limit is None or units <= limit:
             return True
         await self._say(
             ctx, connection, str(message.chat_id),
             f"Too long: this network takes at most {limit} characters. Send a shorter text. "
             f"النص طويل: أقصى ما تقبله هذه الشبكة {limit} حرفا. أرسل نصا أقصر.",
-            f"edit-long:{connection.id}:{message.external_id}",
+            f"edit-long:{connection.id}:{message.external_id}", **_inside(message),
         )
         return False
 

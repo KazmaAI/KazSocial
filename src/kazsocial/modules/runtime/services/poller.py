@@ -27,6 +27,7 @@ import logging
 from contextvars import ContextVar
 from datetime import datetime, timezone
 
+from kazsocial.kernel.context import bind_log
 from kazsocial.kernel.base import tenantless
 from kazsocial.kernel.effects import MAX_DEFER_S
 from kazsocial.modules.storage.ports import connections_limited
@@ -268,6 +269,7 @@ class Poller:
 
     async def _poll(self, ctx, account_id, token, interval: float, failures: int) -> None:
         """One account's poll, its deadline, and when it runs next."""
+        bind_log(ctx)
         turns = _Turns(self._database)
 
         async def asked() -> None:

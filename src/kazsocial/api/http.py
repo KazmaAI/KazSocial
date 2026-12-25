@@ -28,7 +28,7 @@ from kazsocial.api import web
 from kazsocial.api.contract import HttpMethod, PROBLEM_JSON, RateClass, Route, RouteAuth, scope_allows
 from kazsocial.api.routes import ROUTES
 from kazsocial.kernel import errors
-from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.context import Actor, ActorKind, Context, bind_log
 from kazsocial.kernel.i18n import Locale
 from kazsocial.kernel.paging import PageRequest
 from kazsocial.modules.effects.ports import StoredResponse
@@ -248,6 +248,11 @@ CLEAR_COOKIE = ("set-cookie", f"{COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; 
 
 def _pattern(path: str) -> re.Pattern:
     return re.compile(re.sub(r"\\\{(\w+)\\\}", r"(?P<\1>[^/]+)", re.escape(path)) + r"\Z")
+
+
+#: What a person who has not passed the second step may still do in an organisation that
+#: asks one: see who they are and set up the app. Then they sign in again with its code.
+_BEFORE_SECOND_STEP = frozenset({"/v1/me", "/v1/me/totp", "/v1/me/totp/confirm"})
 
 
 class Application:
@@ -524,8 +529,17 @@ class Application:
             tenant_id=session.tenant_id, actor=Actor(ActorKind.MEMBER, member.id),
             trace_id=request.request_id, locale=request.locale,
         )
+        if (getattr(session, "second_factor_at", None) is None
+                and request.route.path not in _BEFORE_SECOND_STEP
+                and await self.second_step_required(system)):
+            raise ApiError(403, "second_step_required")
         await self._permitted(request)
         return str(member.id)
+
+    async def second_step_required(self, ctx: Context) -> bool:
+        """Whether the organisation asks a second step of every member."""
+        policies = getattr(self.deps.sign_in, "policies", None)
+        return policies is not None and (await policies.get_policies(ctx)).mfa.required
 
     async def _key(self, request: Request, authorization: str) -> str:
         """A bearer key acts as its owner, within its scopes. Keys with no owner
@@ -551,6 +565,7 @@ class Application:
 
     async def _permitted(self, request: Request) -> None:
         """The route's permission, held for the whole organisation."""
+        bind_log(request.ctx)
         permission = request.route.permission
         if not await self.deps.may(request.ctx, request.ctx.actor.id, permission, None):
             raise errors.NotPermitted(permission)

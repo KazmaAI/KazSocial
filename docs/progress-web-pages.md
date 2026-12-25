@@ -57,18 +57,40 @@ data by a script outside the repository.
   or the screen shows its id.
 - `tests/test_staff_screens.py` has five new tests, written after the scripts.
 
+## Built: the last five points
+
+- A draft has "Ask for approval", with done, refused and unknown answers.
+- The private list names the person and shows what is not read. Opening a
+  conversation's newest messages marks it read (`api/desk.py`, on the events GET,
+  because no route is declared for marking).
+- The approvals service gives the governor's recorded reason (`ApprovalView.why`)
+  and the approval screen shows it, in both languages.
+- The authenticator's QR code is drawn by `ui/web/qr.js`. Its squares were
+  compared with the Python `qrcode` library for 20 lengths, versions 1 to 15:
+  all the same. It has not been scanned with a phone.
+- A new alert shows the server's title. Drawing again keeps the keyboard's place.
+- Looked at with made-up data: the colleague, label, escalate and snooze dialogs
+  (focus goes in, is labelled, returns), and a name on every control.
+
+## Built: pages wired, corrections, special days
+
+- Wired: ui.page.inbox, conversation, drafts, draft, analytics, health, alerts
+  and approved_answers. A test holds that every screen is a wired page. All
+  other pages stay stubs and have no screen, so no menu entry.
+- "Keep as an approved answer" on an approved request whose words a person
+  wrote; `/knowledge/approved-answers` approves and withdraws.
+- Special days are written, changed and removed on the voice screen.
+- New handlers are in `api/additions.py`, declared in `api/routes.py`.
+- An edit refused because the record changed elsewhere closes and shows it anew.
+- Keyboard: every signed-in screen was swept in English for unnamed or
+  unfocusable controls (none) and in Arabic for unnamed ones (none), with made-up
+  or empty data. Real keys were pressed only on the approved answers page.
+
 ## Open
 
-- The route `GET /v1/inbox` must read `private=true|false` into
-  `InboxFilter.private`; 37c6dd31 ignores it, so that filter does nothing there.
-  It returns `InboxRow` whole, so the rest needs no change.
-- No route marks a private conversation read, so no unread mark is shown.
-- A private conversation's rows name no person: `GET /v1/dm-conversations` gives
-  none.
-- Private conversations have no page entry in `ui/pages.py`; they are a view of
-  the inbox with no address of their own.
-- No screen asks for approval of a draft: `POST /v1/drafts/{id}/submit` has no
-  handler.
-- Why a policy asked for a person: the request still holds one fixed sentence.
-- No QR code for the authenticator.
+- No Web Risk key screen: no route for `WebRiskService` exists yet (staff-accounts).
+- The public sign-in screens were not swept again.
+- Removing a behaviour record or a word list sends no version.
+- A request has a reason only where the governor recorded a decision.
+- No screen reader program was run. The QR code was not scanned with a phone.
 - Composition does not yet serve `Application` (docs/progress-web-api.md).

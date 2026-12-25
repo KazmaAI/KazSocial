@@ -17,7 +17,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.context import Actor, ActorKind, Context, bind_log
 from kazsocial.kernel.effects import EffectResult, Outcome
 from kazsocial.kernel.errors import (
     ConfigError,
@@ -353,6 +353,7 @@ class ChannelService:
             tenant_id=tenant_id, actor=Actor(ActorKind.SYSTEM, new_id()),
             trace_id="channel-webhook",
         )
+        bind_log(ctx)
         desk = await self.desks.for_connection(ctx, connection)
         with addressed_as(address_of(self.webhook_url, webhook_key)):
             if body and not await desk.verified(ctx, headers, body):
@@ -568,8 +569,15 @@ class ChannelService:
         thread_ref: str,
         message: OutgoingMessage,
     ) -> EffectResult:
-        """Answer inside a thread, keeping a conversation together."""
-        not_wired("channel.threads")
+        """Answer inside a thread, keeping a conversation together.
+
+        *thread_ref* is what a parsed message or ``start_thread`` gave. Queued
+        and journaled as any send; the stop switch is asked first.
+        """
+        connection = await self.store.get_connection(ctx, connection_id)
+        return await self._queue(
+            ctx, connection, chat_id, message=replace(message, thread_ref=thread_ref),
+        )
 
     async def edit_sent(self, ctx: Context, outbox_id: OutboxId, message: OutgoingMessage) -> EffectResult:
         """Edit a message the bot already sent."""

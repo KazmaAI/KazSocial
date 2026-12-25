@@ -156,6 +156,12 @@ class FlowStorePort(Port):
     """
 
     @abstractmethod
+    async def finish_waiting(
+        self, ctx: Context, run_id: FlowRunId, decision_id, status: FlowRunStatus,
+    ) -> None:
+        """Finish a run that waited for a person, with the decision that ended the wait."""
+
+    @abstractmethod
     async def create_flow(self, ctx: Context, flow: Flow) -> FlowId:
         """Store a flow."""
 
@@ -230,6 +236,21 @@ class FlowStorePort(Port):
         self, ctx: Context, *, now: datetime | None = None, limit: int = 50
     ) -> list[FlowRun]:
         """Waiting runs whose cards are not all sent and whose next attempt is due."""
+
+    async def send_time(self, ctx: Context, run_id: FlowRunId) -> tuple:
+        """``(send_at, send_reached_at)``. A store that keeps no times has none."""
+        return (None, None)
+
+    async def mark_due(self, ctx: Context, run_id: FlowRunId) -> None:
+        """Note that the run's time was reached."""
+
+    async def change_send_time(self, ctx: Context, run_id: FlowRunId, at: datetime) -> bool:
+        """A new time, or False when the run's time has begun or it no longer waits."""
+        return False
+
+    async def waiting_of_draft(self, ctx: Context, draft_id: DraftId) -> FlowRunId | None:
+        """The run that waits for approval of this draft."""
+        return None
 
     @abstractmethod
     async def held_since(

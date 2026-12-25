@@ -32,7 +32,9 @@ from kazsocial.modules.networks.x.options import OPTIONS
 from kazsocial.modules.networks.x.ports import (
     XAccountId, XAuthKind, XDmMessage, XPostRef, XPostRequest, XReadOptions, XUserRef,
 )
-from kazsocial.modules.security.ports import OutboundRequest, OutboundResponse, SecretRef, SecretRefId, SecretValue
+from kazsocial.modules.security.ports import (
+    OutboundRequest, OutboundResponse, SecretRef, SecretRefId, SecretValue,
+)
 
 _ROOT = Path(__file__).resolve().parents[1]
 _TOKEN = "made-up-access-token-9f3a"
@@ -594,10 +596,12 @@ def test_each_wired_call_uses_the_session_once_and_the_catalogue_path() -> None:
     paths = {item["id"]: (item["method"], item["path"]) for item in catalogue["operations"]}
     cases = [
         ("getUsersMe", lambda client: client.me(_ctx(), _account()), _user_body(), "GET"),
-        ("getUsersById", lambda client: client.get_user(_ctx(), _account(), XUserRef(_USER)), _user_body(), "GET"),
+        ("getUsersById", lambda client: client.get_user(_ctx(), _account(), XUserRef(_USER)),
+         _user_body(), "GET"),
         ("getUsersByUsername", lambda client: client.get_user_by_username(_ctx(), _account(), "made_up"),
          _user_body(), "GET"),
-        ("getPostsById", lambda client: client.get_post(_ctx(), _account(), XPostRef(_POST)), _post_body(), "GET"),
+        ("getPostsById", lambda client: client.get_post(_ctx(), _account(), XPostRef(_POST)),
+         _post_body(), "GET"),
         ("getPostsByIds", lambda client: client.get_posts(_ctx(), _account(), (XPostRef(_POST),)),
          {"data": [{"id": _POST, "text": "one"}]}, "GET"),
         ("getUsersMentions", lambda client: client.mentions(_ctx(), _account(), XUserRef(_USER)),

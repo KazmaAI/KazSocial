@@ -286,7 +286,7 @@ def _interaction(row: dict) -> Interaction:
         in_reply_to_external_id=row["in_reply_to_external_id"],
         deleted_on_network_at=row["deleted_on_network_at"],
         edited_at=row["edited_at"], revision=int(row["revision"]),
-        unreadable=bool(row["unreadable"]),
+        unreadable=bool(row["unreadable"]), has_attachment=bool(row.get("has_attachment")),
     )
 
 
@@ -1760,9 +1760,10 @@ async def _apply_edit(session, ctx, item: Interaction, bad: bool, token, immedia
     await session.execute(
         "update conv_interactions set text = %s, text_expires_at = %s, language = %s, "
         "edited_at = %s, revision = revision + 1, source_erased_at = null, "
-        "unreadable = false, text_digest = %s where tenant_id = %s and id = %s",
+        "unreadable = false, text_digest = %s, has_attachment = has_attachment or %s "
+        "where tenant_id = %s and id = %s",
         (text, expires, item.language, item.edited_at, _word_digest(text),
-         ctx.tenant_id, found),
+         item.has_attachment, ctx.tenant_id, found),
     )
     await _supersede(session, ctx, found)
     if token is not None:
@@ -2791,16 +2792,16 @@ async def advance_intake(
                 "insert into conv_interactions (id, tenant_id, account_id, network, kind, "
                 "external_id, visibility, occurred_at, received_at, person_id, conversation_id, "
                 "text, consent_record_id, text_expires_at, language, in_reply_to_external_id, "
-                "edited_at, text_digest, unreadable) "
+                "edited_at, text_digest, unreadable, has_attachment) "
                 "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
-                "%s) "
+                "%s, %s) "
                 "on conflict (tenant_id, account_id, external_id) do nothing",
                 (
                     item.id, ctx.tenant_id, item.account_id, str(item.network), item.kind,
                     item.external_id, item.visibility.value, item.occurred_at, item.received_at,
                     item.person_id, item.conversation_id, text, item.consent_record_id,
                     expires, item.language, item.in_reply_to_external_id, item.edited_at,
-                    _word_digest(text), item.unreadable,
+                    _word_digest(text), item.unreadable, item.has_attachment,
                 ),
             )
             row = await session.fetch_one(

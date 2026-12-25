@@ -64,6 +64,20 @@ class OrganisationSettingsChange(Adapter, SettingChanger):
         self, ctx: Context, setting_id: str, value: SettingValue, *, workspace_id=None
     ) -> None:
         """See :class:`SettingChanger`."""
+        store = await self._allowed(ctx, {setting_id: value})
+        scope = SettingScope.TENANT if workspace_id is None else SettingScope.WORKSPACE
+        where = () if workspace_id is None else (workspace_id,)
+        await store.set_setting(  # type: ignore[attr-defined]
+            ctx, scope, setting_id, value, *where,
+        )
+
+    async def change_many(self, ctx: Context, changes: Mapping[str, SettingValue]) -> None:
+        """See :class:`SettingChanger`. Every value is checked before any is written."""
+        store = await self._allowed(ctx, changes)
+        await store.set_settings(ctx, changes)  # type: ignore[attr-defined]
+
+    async def _allowed(self, ctx: Context, changes: Mapping[str, SettingValue]):
+        """The store to write to, once every one of *changes* is allowed."""
         if ctx.actor.kind is not ActorKind.MEMBER:
             raise NotPermitted("settings.manage")
         database, store = self.config.get("database"), self.config.get("store")
@@ -82,17 +96,14 @@ class OrganisationSettingsChange(Adapter, SettingChanger):
                 "No profile is applied to this organisation.",
                 "لم يُطبَّق ملف تعريف على هذه الجهة.",
             )))
-        refusal = change_refusal(
-            str(installed), load_registered(self.config.get("modules") or ()),  # type: ignore[arg-type]
-            self.registries, setting_id, value,  # type: ignore[arg-type]
-        )
-        if refusal is not None:
-            raise ProfileRefused(refusal)
-        scope = SettingScope.TENANT if workspace_id is None else SettingScope.WORKSPACE
-        where = () if workspace_id is None else (workspace_id,)
-        await store.set_setting(  # type: ignore[attr-defined]
-            ctx, scope, setting_id, value, *where,
-        )
+        profiles = load_registered(self.config.get("modules") or ())  # type: ignore[arg-type]
+        for setting_id, value in changes.items():
+            refusal = change_refusal(
+                str(installed), profiles, self.registries, setting_id, value,  # type: ignore[arg-type]
+            )
+            if refusal is not None:
+                raise ProfileRefused(refusal)
+        return store
 
 
 class OrganisationSettings(Adapter, SettingReader):

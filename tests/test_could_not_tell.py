@@ -591,8 +591,8 @@ decide.check_approval<decide.recheck|kazsocial_tenant_setting_text
 loop._send_stopped<loop.act|kazsocial_send_stopped
 decide.send_settings<loop.act|kazsocial_send_settings
 ports.tenant_active<loop._active|kazsocial_tenant_active
-ports.tenant_active<composition.draft_reply|kazsocial_tenant_active
-ports.tenant_active<composition.engaged_for|kazsocial_tenant_active
+ports.tenant_active<switches.draft_reply|kazsocial_tenant_active
+ports.tenant_active<switches.engaged_for|kazsocial_tenant_active
 ports.tenant_active<host._operational|kazsocial_tenant_active
 ports.tenant_active<host.organisation_active|kazsocial_tenant_active
 decide.check_approval<decide.decide|kazsocial_action_visibility
@@ -703,8 +703,8 @@ store_sql.get_account<loop._ask_agent|conv_accounts
 store_sql.versions<loop._record|conv_draft_versions
 """.split())
 _PRIVATE_ASIDE = frozenset("""
-composition._stored<composition.clear_cards|channel_connections
-composition._stored<composition.next_card_cleanup_at|channel_connections
+desks._stored<desks.clear_cards|channel_connections
+desks._stored<desks.next_card_cleanup_at|channel_connections
 flow_sql.restore_slot<loop._deliver|flow_answers
 store_sql._unsettled<store_sql.settle_publications|conv_publications
 loop._record_due_executions<loop.look|kazsocial_record_due_executions
@@ -718,12 +718,12 @@ store.policies<policies.policy_for|moderation_policies
 store_sql.get_person<loop._screen|conv_people
 loop._send_key<loop._record|kazsocial_effect_never_left
 ports.tenant_active<loop._active|kazsocial_tenant_active
-ports.tenant_active<composition.draft_reply|kazsocial_tenant_active
-ports.tenant_active<composition.engaged_for|kazsocial_tenant_active
+ports.tenant_active<switches.draft_reply|kazsocial_tenant_active
+ports.tenant_active<switches.engaged_for|kazsocial_tenant_active
 ports.tenant_active<host._operational|kazsocial_tenant_active
 ports.tenant_active<host.organisation_active|kazsocial_tenant_active
-composition._stored<composition.desk_for|channel_connections
-composition._stored<composition.send_card|channel_connections
+desks._stored<desks.desk_for|channel_connections
+desks._stored<desks.send_card|channel_connections
 decide._open_request<desk._request_id|approval_requests
 decide._open_request<desk._request_id|kazsocial_resolve_approval_policy
 decide._permitting_request<decide.check_approval|approval_requests
@@ -803,7 +803,7 @@ store_sql.due_intake_accounts<host.due_accounts|conv_intake_work
 store_sql.finish_intake_work<host.drain|conv_intake_work
 store_sql.finish_intake_work<host.drain|conv_interactions
 store_sql.finish_intake_work<host.drain|kazsocial_release_interaction_text
-store_sql.get_account<composition.desk_for|conv_accounts
+store_sql.get_account<desks.desk_for|conv_accounts
 store_sql.get_account<decide._open_request|conv_accounts
 store_sql.get_account<decide.check_feature|conv_accounts
 store_sql.get_account<decide.check_network_floors|conv_accounts
@@ -843,8 +843,8 @@ store_sql.versions<loop._record|conv_draft_versions
 store_sql.versions<loop._resend_cards|conv_draft_versions
 """.split())
 _ASK_ASIDE = frozenset("""
-composition._stored<composition.clear_cards|channel_connections
-composition._stored<composition.next_card_cleanup_at|channel_connections
+desks._stored<desks.clear_cards|channel_connections
+desks._stored<desks.next_card_cleanup_at|channel_connections
 desk.claim<desk.clear_cards|channel_card_cleanups
 desk._show_closed<desk.clear_cards|kazsocial_request_closing
 desk.next_card_cleanup_at<loop._next_resume_at|channel_card_cleanups
@@ -866,7 +866,7 @@ decide._permit_life<decide._issue_permit|kazsocial_approval_expires_at
 loop._send_stopped<loop.act|kazsocial_send_stopped
 decide.send_settings<loop.act|kazsocial_send_settings
 ports.tenant_active<loop._active|kazsocial_tenant_active
-ports.tenant_active<composition.engaged_for|kazsocial_tenant_active
+ports.tenant_active<switches.engaged_for|kazsocial_tenant_active
 ports.tenant_active<host.organisation_active|kazsocial_tenant_active
 decide._claim_approval<decide.permit|approval_requests
 decide._permitting_request<decide.check_approval|approval_requests
@@ -889,6 +889,7 @@ flow_sql.runs_for_interaction<loop._waiting_run|flow_runs
 flow_sql.runs_for_interaction<network._slot_held|flow_runs
 flow_sql.waiting_runs_without_cards<loop.look|flow_runs
 flow_sql.waiting_state<loop._waiting|flow_runs
+flow_sql.send_time<loop._wait_for_time|flow_runs
 journal_sql.begin<service.perform|effect_journal
 journal_sql.finish<service.perform|effect_journal
 loop._approval_lapsed<loop._end_if_lapsed|kazsocial_approval_lapsed
@@ -950,8 +951,8 @@ store_sql.versions<loop._record|conv_draft_versions
 """.split())
 # The due accounts are read for new messages, beside an approved send and not for it.
 _APPROVED_ASIDE = frozenset("""
-composition._stored<composition.clear_cards|channel_connections
-composition._stored<composition.next_card_cleanup_at|channel_connections
+desks._stored<desks.clear_cards|channel_connections
+desks._stored<desks.next_card_cleanup_at|channel_connections
 desk.claim<desk.clear_cards|channel_card_cleanups
 desk._show_closed<desk.clear_cards|kazsocial_request_closing
 desk.next_card_cleanup_at<loop._next_resume_at|channel_card_cleanups

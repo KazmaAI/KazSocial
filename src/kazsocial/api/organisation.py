@@ -12,6 +12,7 @@ from kazsocial.api.http import ApiError, reply
 from kazsocial.api.library import _ask
 from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.paging import PageRequest
+from kazsocial.modules.identity.ports import MfaPolicy
 from kazsocial.modules.tenancy.ports import Principal, PrincipalKind, Scope, ScopeKind
 
 _EVERYWHERE = Scope(ScopeKind.TENANT)
@@ -112,6 +113,26 @@ async def restore_workspace(deps, r):
 async def delete_workspace(deps, r):
     """``name`` is the workspace's own name, typed again."""
     await _need(deps, r, "org").delete_workspace(r.ctx, r.id(), r.text("name", 200))
+    return reply()
+
+
+def _policies(deps, r):
+    return _need(deps, r, "sign_in").policies
+
+
+@route("GET", "organisation/second-step")
+async def second_step(deps, r):
+    found = await _policies(deps, r).get_policies(r.ctx)
+    return reply({"required": found.mfa.required})
+
+
+@route("POST", "organisation/second-step")
+async def require_second_step(deps, r):
+    """For sessions already open too: from the next request."""
+    required = r.json().get("required")
+    if not isinstance(required, bool):
+        raise ApiError(400, "field.invalid")
+    await _policies(deps, r).set_mfa_policy(r.ctx, MfaPolicy(required=required))
     return reply()
 
 

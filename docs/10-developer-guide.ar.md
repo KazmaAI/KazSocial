@@ -66,8 +66,7 @@ JSON يميزه حقل أو ترويسة في الطلب. ولا تستطيع ا
 المتن فيمكن التحقق منه (انظر «توقيع داخل المتن»).
 
 تسجّل وحدتك قواعدها بالطريقة نفسها، في `kinds.py`، مع الصفحة والتاريخ في
-الملاحظات. قناة الموظفين لا تعلن قواعد (القسم 5).
-قناة الموظفين لا تعلن معرّف شبكة ولا نوع تفاعل ولا قاعدة.
+الملاحظات. قناة الموظفين لا تعلن معرّف شبكة ولا نوع تفاعل ولا قاعدة (القسم 5).
 
 ## 3. ابدأ من القالب
 
@@ -391,6 +390,7 @@ deletions(ctx, account_id, since)
 | `edited_at` | `datetime \| None` | `None` |
 | `edit_external_id` | `str \| None` | `None` |
 | `unreadable` | `bool` | `False` |
+| `has_attachment` | `bool` | `False` |
 | `withdrawals_only` | `bool` | `False` |
 | `automated` | `bool` | `False` |
 <!-- /contract:received -->
@@ -455,6 +455,12 @@ follow_checked_redirects و client_certificate و delivers_nothing. `headers` و
 حقول `NetworkCapabilities`: network و public_replies و private_messages و
 edits و deletes و polls و quotes و public_posts و reply_window و
 approved_templates و max_text_length و media_kinds و extras.
+
+`text_length(ctx, text)` هو طول النص بوحدات `max_text_length` نفسها. طريقة
+المنفذ نفسها تعد وحدات UTF-16، وهكذا يعد مكتب الاعتماد حين لا تضبط المنصة
+شيئا. لا تقارن مسودة بـ `max_text_length` إلا عبر `text_length`. منصة يختلف
+عدّها، كالطول المرجّح لدى X، تتجاوز الطريقة وتضبط `max_text_length` بتلك
+الوحدات.
 
 `reply_window` في `NetworkCapabilities` له ثلاث قيم. `True`: للمنصة نافذة
 رد. `False`: صفحة المنصة نفسها تذكر أنه لا نافذة. `None`، وهي الأصل: لم
@@ -636,6 +642,12 @@ if __name__ == "guide_example":
 مشغّلان، لكن مفتاح الإيقاف لا يمنع الاستطلاع، والكتابة من الإدخال لا تمر
 بسجل الأثر ولا بالمفتاح، ووحدتك لا تستطيع قراءة المفتاح. و`receive` لا يكتب
 شيئا.
+
+**ما ترجعه.** ما هو موجه للحساب فقط: ما يسميه أو يرد عليه أو يُكتب له، مع الحذف
+والحظر وطلبات التوقف. في محادثة جماعية أو قناة اترك كل رسالة سواها: ما ترجعه يُخزَّن.
+واترك ما كتبه الحساب نفسه؛ فالنواة لا تجيبه، وتحفظه رسالة شخص. ولا تُعطى المسودة
+المنشور الذي يتدلى تحته التعليق: لا حقل له، والنواة لا تنادي `conversation`.
+والمؤشر ملكك وقد يكون أي نص، كموضع لكل منشور من منشوراتك بصيغة JSON.
 
 **الاستطلاع الأول، ومؤشر ترفضه المنصة.** كل ما ترجعه يُخزَّن ويُسلَّم للتدفقات
 مهما كان قديما، لكن ما تؤرخه المنصة قبل أول وصل للحساب في هذه الجهة لا يُسلَّم
@@ -1022,8 +1034,17 @@ async def answer_delivery(self, headers, body) -> DeliveryAnswer | None:
 ترجعه يطبَّق كحذف جاء بخطاف: `DeletionKind.CONTENT` يسمي رسالة، و `PERSON` يسمي
 معرّف الشخص في المنصة. ارفع خطأ عند أي فشل: فلا يُمحى شيء ولا تتحرك العلامة.
 و `CredentialsRefused` تطلب دخولا جديدا، ولقراءة الحساب الواحد 15 ثانية. والشبكة
-التي تبلّغ بالحذف عبر الخطاف تترك `deletions` غير موصلة. *`build_runtime` لا
-يعطي المهمة جزءها (`host`) بعد؛ وحتى يفعل لا يُسأل شيء.*
+التي تبلّغ بالحذف عبر الخطاف تترك `deletions` غير موصلة.
+
+والعنصر الواحد `NetworkDeletion` (`from kazsocial.modules.conversations.ports`):
+
+<!-- contract:deletion -->
+| الحقل | النوع | الافتراضي |
+|---|---|---|
+| `kind` | `DeletionKind` | `-` |
+| `external_id` | `str` | `-` |
+| `deleted_at` | `datetime` | `-` |
+<!-- /contract:deletion -->
 
 **رد رُفض قبل أن يُسأل أحد.** قاعدة أو مهلة رد مغلقة أو قاعدة للضابط أو غياب مكتب
 اعتماد قد تنهي تدفقا مطابقا قبل أن يُسأل أحد. يبقى تشغيل مرفوض وحدث واحد
@@ -1391,6 +1412,9 @@ KazSocial هو `deleted`، شاهدا جديدا وتغييرا في `kind` وح
 الاحتفاظ بالنص الخاص بعد انتهاء أجله يحتاج سجل موافقة. صف له أجل صالح
 يبقى حتى ذلك الأجل. لا تستنتج صفة حساسة ولا تخزّنها.
 
+أعط كل جدول `created_at` و `updated_at`، وللثاني محفّزه
+(`before update ... execute function kazsocial_touch_updated_at()`) كما في القالب.
+
 ### ما تلزمك المنصة بمحوه أو إيقافه
 
 خمسة أمور قد تطلبها شروط المنصة. أعلن ما يخصك أو ارفعه، والنواة تمحو وتوقف.
@@ -1402,6 +1426,9 @@ KazSocial هو `deleted`، شاهدا جديدا وتغييرا في `kind` وح
 | سحب المالك موافقته | ارفع `kazsocial.kernel.errors.ConsentWithdrawn(message)` من `fetch_new` أو الإرسال أو `reconcile`. وينادي المشغل `runtime.host.erase_account(ctx, account_id)`. | مع `ConsentWithdrawn` يُغلق الربط نهائيا ويُبلّغ الموظفون ويُمحى ما خُزّن كما سبق. والربط من جديد ينشئ حسابا جديدا. |
 | لا يُحفظ المحتوى إلا مدة محددة | اضبط `CONTENT_MAX_AGE = timedelta(days=30)` على صنف المحوّل. | تمحو من نفسها كلمات الرسائل الأقدم وما صُنع منها. |
 | يجب أن يعتمد شخص ما يخرج | أرجع من `check` القيمة `FloorVerdict(floor_id, False, reason, needs_person=True)`. | ينتظر الرد حتى يعتمده شخص. |
+
+**نسخة احتياطية مستعادة.** قائمة المحو تُبنى من فهرس قاعدة البيانات، فجداولك فيها
+ولا تضيف الوحدة شيئا. ويلزم كل جدول مفتاح أساسي، فالقائمة ترفض ما ليس له.
 
 **سحب الموافقة.** ارفع `ConsentWithdrawn` فقط حين تقول المنصة نفسها إن المالك سحب موافقته. الرمز المنتهي، أو أي جواب لا يقول ذلك، هو `CredentialsRefused` ولا يمحو شيئا: يسجل صاحب الحساب دخوله من جديد ويبقى الحساب نفسه.
 
@@ -1452,8 +1479,6 @@ JOBS = (Job("place.tidy", 3600, _tidy, option_id="place.network"),)
 - **المهمة تسأل ولا ترسل أبدا.** الطلب الذي يمكن أن يكتب يُرفض؛ قل
   `delivers_nothing=True` في تجديد رمز أو استعلام يُرسل بـ POST. الإرسال للحاكم.
   وهذا في عميل النواة وحده (انظر ما لا تستطيع النواة إيقافه).
-- *`build_runtime` لا يعير `adapters` و `http` و `secrets` بعد؛ وحتى يفعل ليس
-  للمهمة إلا `database`.*
 
 ### دفتر الأثر والإذن والحاكم
 
@@ -2345,6 +2370,23 @@ if __name__ == "guide_example":
 ولا التقييد، والحفظ الذي `last_seen` فيه أقدم لا يغيّر اسم الشخص. والربط الذي أغلقه
 سحب الموافقة لا يُحفظ ثانية أبدا: اربط بمعرّف جديد.
 
+**كيف ترسم الشاشات منصتك.** أعلن `CONNECT` على محولك فتظهر المنصة في شاشة
+الموظفين وحدها: عنوانها هو `title_en` و `title_ar` لوحدتك. ومن دونه لا تعرض
+الشاشة طريقة للربط.
+
+```python
+CONNECT = ConnectForm(
+    sign_in=False,  # True: تعمل start_connect و finish_connect
+    keys=(
+        ConnectField("external_id", Bilingual("Box number", "رقم الصندوق")),
+        ConnectField("token", Bilingual("Token", "الرمز"), secret=True),
+    ),
+)
+```
+
+تسمي `keys` ما تقرؤه `connect_with_keys`. والحقل المعلَّم `secret` يُكتب ككلمة
+مرور، وأنت تضعه في الخزنة. ولا تطلب `verify_token`: تضيفه النواة.
+
 **منصة بلا صفحة دخول** (رمز من لوحتها، أو كلمة مرور بوت). اترك
 `start_connect` و `finish_connect` غير موصلتين، ووصّل `connect_with_keys` و
 `renew_token`. ليستا مجردتين، فلا يعددهما جدول الطرق المولَّد في القسم 5. في
@@ -2367,9 +2409,10 @@ AccountConnectService(runtime.registry, runtime.store, runtime.host.open_webhook
   عندك إن تعذر. فوصّل `disconnect` أيضا.
 - `renew(ctx, account_id, token=...)` في الخدمة نفسها تنادي `renew_token`.
 
-`build_runtime` لا يبني هذه الخدمة، ومسارات HTTP لها
-(`networks/{network_id}/accounts/keys` وأخواتها) لا معالج لها بعد: تطبيقك
-يبنيها. ويبين [examples/line](../examples/line) النصف الآخر: جدولا خاصا بك
+يبنيها تطبيق الويب ويخدمها (`POST networks/{network_id}/accounts/keys`
+وأخواتها)؛ و `build_runtime` وحده لا يبنيها. و `webhook_address` فيها هو المفتاح:
+العنوان الذي يُعطى للمنصة هو `<العنوان العام>/v1/hooks/x/<المفتاح>`.
+ويبين [examples/line](../examples/line) النصف الآخر: جدولا خاصا بك
 لمرجع الرمز (لا الرمز أبدا) يُقرأ عند كل إرسال: `save_token_ref` في
 [محوّله](../examples/line/kazsocial_line_network/adapters/network.py).
 
@@ -2838,7 +2881,7 @@ if __name__ == "guide_example":
 و`tests/test_guide_contracts.py` يفشل عندما يتخلف دليل. الدليلان يطبعان الصفوف نفسها.
 
 **الطرق.** كل طرق `ChannelPort` و`ChannelLinkStore` و`NetworkPort` بمعاملاتها.
-لا شيء في المنتج ينادي `ChannelPort.send_message` اليوم: المكتب يرسل البطاقات.
+المكتب يرسل البطاقات، ويستعمل `send_message` لجواب أمر مكتوب وللرسائل المصفوفة.
 
 <!-- contract:methods -->
 `ChannelPort`
@@ -2889,6 +2932,7 @@ set_direct_chat(ctx: Context, link_id: ChannelLinkId, direct_chat_id: str) -> No
 
 ```text
 capabilities(ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities
+text_length(ctx: Context, text: str) -> int
 floors(ctx: Context) -> tuple[NetworkFloor, ...]
 check(ctx: Context, proposed: ProposedAction) -> tuple[FloorVerdict, ...]
 start_connect(ctx: Context, workspace_id: WorkspaceId, redirect_uri: str) -> ConnectStart
@@ -2993,12 +3037,21 @@ deletions(ctx: Context, account_id: ConnectedAccountId, since: datetime) -> tupl
 | `url` | `str \| None` | `None` |
 <!-- /contract:card -->
 
-تدوم البطاقة ما دام طلب اعتمادها. والنواة لا تملأ `expires_at`؛ والضغط بعد
+تدوم البطاقة ما دام طلب اعتمادها. والنواة تملأ `expires_at` منه؛ والضغط بعد
 انتهاء البطاقة يُرفض برسالة (`PolicyRefused`، السياسة `approval.member`).
 
 **الرسالة المحللة.** `parse_webhook` يرجع عناصر `IncomingMessage`، لا سجلا من عندك.
 `button_payload` ما حمله الزر، و`callback_ref` ما يأخذه `acknowledge`. وللشبكة يرجع
 `receive` عناصر `ReceivedInteraction` بدلا منها.
+
+**الخيوط.** حيث يتدلى الخيط تحت رسالة واحدة (Slack و Teams و Discord)، اضبط
+`THREADS_UNDER_MESSAGES = True` على الصنف وصل `start_thread`: يعيد الخيط تحت تلك
+الرسالة، والموجود إن وُجد. ويرسل `send_message` و `send_card` داخل `thread_ref`،
+ويبلّغ `parse_webhook` عن رسالة داخل خيط بالمحادثة الأم في `chat_id` وبالخيط في
+`thread_ref`. فيبقي المكتب الاعتماد الواحد وتعديله وبطاقته الجديدة في خيط واحد،
+ويجيب الأمر حيث كتب. وتعذّر فتح الخيط لا يحبس رسالة. وبلا العلم، كما في Telegram،
+لا يتغير شيء. و `runtime.channels.reply_in_thread(ctx, connection_id, chat_id,
+thread_ref, message)` يرسل داخل خيط.
 
 <!-- contract:parsed-message -->
 | الحقل | النوع | الافتراضي |
@@ -3098,6 +3151,22 @@ WEBHOOK_KEYS = TokenScheme(
 لأن المتحقق لا يحفظ حالة. الذي يرفضها هو المتلقي الذي يخزّن الأثر: مكتب الاعتماد
 يحسم البطاقة مرة واحدة (صفها يغادر `pending`)، وسجل الآثار يحجز مفتاح طلب ورابط
 واحد مرة واحدة. خزّن الأثر تحت معرّف المنصة ودع ذلك المخزن يرفض الثاني.
+
+**مثال لمفتاح عام أو رمز موقع.** لا يستورد `fixtures.py` مكتبة توقيع. وقّع بمفتاح
+مختلق بـ`fixture_signature` و`fixture_public_key` من
+`kazsocial.modules.security.ports`:
+
+```text
+SEED = "00" * 32   # Ed25519: 64 محرفا ستعشريا. RSA و ECDSA: مفتاح خاص بصيغة PEM.
+
+def sign(body):
+    signature = fixture_signature(SignatureAlgorithm.ED25519, SEED, TIMESTAMP + body)
+    return {"x-place-signature": signature.hex(), "x-place-timestamp": TIMESTAMP.decode()}
+
+SIGNED_WEBHOOK = {"secret": fixture_public_key(SignatureAlgorithm.ED25519, SEED),
+                  "wrong_secret": fixture_public_key(SignatureAlgorithm.ED25519, "11" * 32),
+                  ...}
+```
 
 مثال قابل للتشغيل لكل خوارزمية، من قالب القناة: HMAC-SHA256 بمتجه RFC 4231،
 وEd25519 بمتجه RFC 8032. المخطط بيانات: تتغير بين المنصات هذه الحقول فقط.
@@ -3199,9 +3268,8 @@ Authorization. لا تخزّن الرمز ولا نسخة منه في صف.
 قواعد الجهة لا ترفع استثناء: يُجاب التسليم بـ200، وتُعالج بقية رسائله، ويُبلَّغ
 الضاغط عبر `acknowledge`. أما القرار النصي (`approve <id>`) فلا يُجاب،
 احتُسب أو رُفض. وعطل قاعدة البيانات يرفع
-استثناء: أجب عنه بـHTTP 503 ليعيد التطبيق الإرسال. والعنوان
-`hooks/channels/{webhook_key}` معلن ولا خادم له بعد: خادم HTTP لديك ينادي
-`receive_webhook`.
+استثناء: أجب عنه بـHTTP 503 ليعيد التطبيق الإرسال. ويخدمه تطبيق الويب على
+`hooks/channels/{webhook_key}`؛ ومن دونه ينادي خادم HTTP لديك `receive_webhook`.
 
 **نبضة تحقق.** `handshake` تحسب الجواب: أرجع `WebhookReply` يقبله التطبيق، ويرجع
 `parse_webhook` `()` للنبضة. و`handshake` نقية: الطلب الفارغ يرجع `None`.
@@ -3234,7 +3302,7 @@ Authorization. لا تخزّن الرمز ولا نسخة منه في صف.
 ### التركيبة المدعومة
 
 لا تجمع زمن التشغيل بيدك. `build_runtime` في
-[src/kazsocial/composition.py](../src/kazsocial/composition.py) يبني زمن التشغيل كله
+[src/kazsocial/composition](../src/kazsocial/composition/__init__.py) يبني زمن التشغيل كله
 من الوحدات المثبتة ومن مجموعة اعتماديات موثقة: المخازن، والحاكم، وخدمة الأثر،
 وخدمة الصياغة، وحلقة التدفق، و`Host`، والعامل الواحد، ومكتبا واحدا لكل اتصال
 دردشة.
@@ -3296,16 +3364,12 @@ class PlaceNetwork(Adapter, NetworkPort):
 وقراءة تفشل ترفع الخطأ، فيمنع الحاكم. والمخزن نفسه يكتب ساعات الهدوء وفترات
 التعتيم وسقوف النشر وقواعد الرد ووضع الأزمة والتصعيدات، ويكتب
 `PostgresApprovalStore` سياسات الاعتماد. وكل كتابة تفحص الحق وتترك سطر تدقيق
-في المعاملة نفسها. والإرسال المتجاوز لسقف النشر يُؤجَّل حتى يسمح السقف. أما
-سياسات الموضوع وقواعد التصعيد فلا تُكتب بعد (`NotWired`). ولا يبني
-`build_runtime` الخدمات التي تكتب القواعد؛ فالتطبيق الذي يقدمها يبنيها فوق هذه
-المخازن. ومخزن الإشراف يحفظ السياسات والأحكام وقوائم
-الحظر. وما دامت هناك سياسة لمرحلة ما قبل النشر تطلب خطوة الإشراف في الحاكم
-اعتماد شخص لكل إرسال. و`Governor` المعطى `publish=` (فحوص الصادر) يحكم على
-الكلمات بدلا من ذلك: يسمح أو يطلب شخصا أو يرفض كما تقول السياسة وقوائم الحظر.
-و`FlowService` المعطى `triage=` يفرز كل رسالة جديدة أولا، وما يوقفه الفرز يصل
-إلى خطوة الحاكم. أعط الاثنين أو لا تعط أيا منهما. و`build_runtime` لا يعطي
-أيا منهما بعد.
+في المعاملة نفسها. والإرسال المتجاوز لسقف النشر يُؤجَّل حتى يسمح السقف. وسياسات
+الموضوع تُكتب هناك أيضا؛ أما قواعد التصعيد فلا بعد (`NotWired`). والخدمات التي
+تكتب القواعد مبنية في `runtime.rules`. ومخزن الإشراف يحفظ السياسات والأحكام وقوائم
+الحظر. ويعطي `build_runtime` الحاكم فحوص الصادر (`publish=`) التي تسمح أو تطلب
+شخصا أو ترفض كما تقول السياسة وقوائم الحظر، ويعطي `FlowService` `triage=` الذي
+يفرز كل رسالة جديدة أولا. والتركيبة التي من صنعك تعطي الاثنين أو لا تعطي أيا منهما.
 
 الاتصال هو `ChannelConnection`. `secret_refs` فيه يسمي رمز البوت وسر الخطاف في
 الخزنة؛ والتركيبة تمرر المراجع لا السر. الطلب للمؤسسة: يفتح مرة واحدة، وبطاقاته
@@ -3781,7 +3845,7 @@ if __name__ == "__main__":
 2. انسخ قالب الشبكة أو قالب القناة. املأ الاسم والبادئة.
 3. اضبط معرّف البيان والبادئة وبادئة الجداول. اطلب الوحدات التي تستورد
    منافذها، و`storage` عندما يشير ترحيل إلى `tenants`.
-4. للشبكة أعلن معرّف الشبكة والأنواع والإجراءات العلنية والقواعد. للقناة لا تعلن معرّف شبكة.
+4. للشبكة أعلن معرّف الشبكة والأنواع والإجراءات العلنية والقواعد.
    قناة الموظفين لا تعلن معرّف شبكة ولا نوع تفاعل ولا قاعدة. أعلن المعرّفات
    الموقوفة. العناوين بالإنجليزية والعربية.
 5. أضف خيارا لكل قدرة. وجّه كل رابط إلى شفرة حقيقية أو جدول حقيقي.

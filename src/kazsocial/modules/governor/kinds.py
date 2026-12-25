@@ -55,5 +55,7 @@ def require_tool(registries: object, tool_id: str) -> None:
 
     if not (tool_id.startswith("tool.") or ".tool." in tool_id):
         raise RefusedBeforeEffect("That tool is not registered.", reason="unregistered_tool")
-    require(registries, RegistryKind.OPTIONS, tool_id,
+    # One MCP server's tool is named ``tool.mcp.<name>``: no option of its own.
+    declared = "tool.mcp" if tool_id.startswith("tool.mcp.") and tool_id != "tool.mcp." else tool_id
+    require(registries, RegistryKind.OPTIONS, declared,
             message="That tool is not registered.", reason="unregistered_tool")

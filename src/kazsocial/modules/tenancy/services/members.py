@@ -8,12 +8,14 @@ tells them through events instead of calling them (docs/08-modules.md).
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import timedelta
 
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import ConfigError, PolicyRefused, not_wired
 from kazsocial.kernel.i18n import Locale
 from kazsocial.kernel.ids import MemberId, OrgUnitId, UserId, WorkspaceId, new_id
+from kazsocial.kernel.paging import PageRequest
 from kazsocial.modules.tenancy.ports import RoleStore
 from kazsocial.modules.events.ports import OutboxPort
 from kazsocial.modules.tenancy.ports import (
@@ -87,8 +89,52 @@ class MemberService:
         not_wired("tenancy.invitations.bulk")
 
     async def resend_invitation(self, ctx: Context, invitation_id: InvitationId) -> Invitation:
-        """Send an invitation again with a fresh expiry."""
-        not_wired("tenancy.invitations.resend")
+        """Send an emailed invitation again: a new link and expiry, and the old link stops.
+
+        The new one is made first, so a refusal leaves the old one as it was. The note
+        typed the first time is not stored and is not sent again.
+        """
+        if self.mail is None:
+            raise ConfigError("No mail sender is set up. لم يُضبط مرسل البريد.")
+        old = await self._invitation(ctx, invitation_id)
+        if old.kind is not InvitationKind.EMAIL or old.status not in (
+                InvitationStatus.PENDING, InvitationStatus.EXPIRED):
+            raise PolicyRefused(
+                "Only an emailed invitation that was not used or revoked is sent again. "
+                "لا تُعاد إلا دعوة بالبريد لم تُستعمل ولم تُلغَ.",
+                policy_id="tenancy.invitation.closed")
+        fresh, token = await self.members.create_invitation(
+            ctx,
+            InvitationRequest(
+                kind=InvitationKind.EMAIL, role_keys=old.role_keys, email=old.email,
+                workspace_id=old.workspace_id, locale=ctx.locale),
+            MemberId(ctx.actor.id),
+        )
+        if old.status is InvitationStatus.PENDING:
+            await self.members.set_invitation_status(ctx, invitation_id, InvitationStatus.REVOKED)
+        await self.mail.invitation(str(fresh.email), token, ctx.locale, "")
+        return fresh
+
+    async def _invitation(self, ctx: Context, invitation_id: InvitationId) -> Invitation:
+        page = PageRequest(limit=200)
+        while True:
+            found = await self.members.list_invitations(ctx, page)
+            for item in found.items:
+                if item.id == invitation_id:
+                    return item
+            if not found.next_cursor:
+                raise PolicyRefused(
+                    "There is no such invitation. لا توجد هذه الدعوة.",
+                    policy_id="tenancy.not_found")
+            page = PageRequest(limit=200, cursor=found.next_cursor)
+
+    async def change_member(
+        self, ctx: Context, member_id: MemberId, changes: Mapping[str, object]
+    ) -> Member:
+        """A member's name or kind. The store asks ``member.manage`` and writes the line."""
+        if set(changes) - {"display_name", "kind"}:
+            raise ConfigError("Only the name and kind change here. يتغير هنا الاسم والنوع فقط.")
+        return await self.members.update_member(ctx, member_id, changes)
 
     async def revoke_invitation(self, ctx: Context, invitation_id: InvitationId) -> None:
         """Revoke an invitation; its link stops working."""

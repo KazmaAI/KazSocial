@@ -315,7 +315,7 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
     async def blocklists(self, ctx: Context) -> tuple[Blocklist, ...]:
         async def work(session):
             return await session.fetch_all(
-                "select id, name, kind, action, workspace_id from blocklists where active "
+                "select id, name, kind, action, workspace_id, updated_at from blocklists where active "
                 "order by created_at, id",
             )
 
@@ -326,6 +326,7 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
             Blocklist(
                 id=row["id"], name=str(row["name"]), kind=kinds[str(row["kind"])],
                 workspace_id=row["workspace_id"], action=actions[str(row["action"])],
+                version=row["updated_at"].isoformat() if row.get("updated_at") else "",
             )
             for row in await _db(self).transaction(ctx, work)
         )
@@ -344,20 +345,25 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
                 "قائمة الحظر تحظر أو تطلب المراجعة أو تتجاهل.")
 
         async def work(session):
+            if not blocklist.version:
+                return await session.fetch_one(
+                    "insert into blocklists (id, tenant_id, workspace_id, name, kind, action) "
+                    "values (%s, %s, %s, %s, %s, %s) on conflict (id) do nothing returning id",
+                    (blocklist.id, ctx.tenant_id, blocklist.workspace_id, blocklist.name, kind,
+                     action),
+                )
             return await session.fetch_one(
-                "insert into blocklists (id, tenant_id, workspace_id, name, kind, action) "
-                "values (%s, %s, %s, %s, %s, %s) "
-                "on conflict (id) do update set workspace_id = excluded.workspace_id, "
-                "name = excluded.name, action = excluded.action "
-                "where blocklists.tenant_id = excluded.tenant_id and blocklists.kind = excluded.kind "
+                "update blocklists set workspace_id = %s, name = %s, action = %s "
+                "where tenant_id = %s and id = %s and kind = %s and updated_at = %s::timestamptz "
                 "returning id",
-                (blocklist.id, ctx.tenant_id, blocklist.workspace_id, blocklist.name, kind, action),
+                (blocklist.workspace_id, blocklist.name, action, ctx.tenant_id, blocklist.id, kind,
+                 blocklist.version),
             )
 
         if await _db(self).transaction(ctx, work) is None:
             raise _refused(
-                "The list was not saved. Its kind cannot change.",
-                "لم تُحفظ القائمة. لا يتغير نوعها.")
+                "The list was not saved. It changed since you read it, or its kind differs.",
+                "لم تُحفظ القائمة. تغيّرت بعد أن قرأتها، أو اختلف نوعها.")
         return blocklist.id
 
     async def add_entries(self, ctx: Context, entries: tuple[BlocklistEntry, ...]) -> int:
@@ -401,6 +407,26 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
             )
 
         return await _db(self).transaction(ctx, work)
+
+    async def delete_policy(self, ctx: Context, policy_id: ModerationPolicyId) -> None:
+        await self._delete(ctx, "delete from moderation_policies where tenant_id = %s and id = %s",
+                           policy_id, "moderation_policy")
+
+    async def delete_blocklist(self, ctx: Context, list_id: BlocklistId) -> None:
+        await self._delete(ctx, "delete from blocklists where tenant_id = %s and id = %s",
+                           list_id, "blocklist")
+
+    async def _delete(self, ctx: Context, statement: str, row_id, kind: str) -> None:
+        """One row and its audit line, or neither."""
+        async def work(session):
+            if not await session.execute(statement, (ctx.tenant_id, row_id)):
+                raise _refused("It is not stored.", "غير مسجّل.")
+            await session.fetch_value(
+                "select kazsocial_audit_append(%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s)",
+                (ctx.tenant_id, ctx.actor.kind.value, ctx.actor.id, None, f"{kind}.removed",
+                 kind, str(row_id), "{}", ctx.trace_id))
+
+        await _db(self).transaction(ctx, work)
 
     async def match_blocklists(
         self, ctx: Context, folded_text: str, external_user_id: str | None, domains: tuple[str, ...]

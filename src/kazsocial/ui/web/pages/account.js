@@ -3,6 +3,7 @@
 import { request } from "../api.js";
 import { h, link } from "../dom.js";
 import { has, t } from "../i18n.js";
+import { qr } from "../qr.js";
 import {
   badge, button, card, date, dialog, form, heading, loaded, name, notice, secret, table,
 } from "../parts.js";
@@ -118,9 +119,11 @@ function secondStep() {
     start.disabled = true;
     try {
       const { data } = await request("POST", "/v1/me/totp");
-      const key = setupKey(data.provisioning_uri);
+      const uri = data.provisioning_uri;
+      const key = setupKey(uri);
       shown.replaceChildren(h("p", null, t("account.add_body")),
-        secret(key ? [key, data.provisioning_uri] : [data.provisioning_uri],
+        qr(uri, t("account.qr_label")),
+        secret(key ? [key, uri] : [uri],
           () => shown.replaceChildren(confirm())));
     } catch (failure) {
       notice(failure.words, "danger");

@@ -31,7 +31,7 @@ PAGE_PATHS = frozenset({
     "/settings/api-keys",
     "/behaviour/rules",
     "/behaviour/personas",
-    "/knowledge",
+    "/knowledge", "/knowledge/approved-answers",
     "/models",
     "/channels",
     "/network-accounts",
