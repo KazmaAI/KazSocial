@@ -356,7 +356,7 @@ def test_counts_that_cannot_be_read_keep_the_message_for_later() -> None:
 
 
 def test_a_burst_and_a_go_on_are_counted_in_sql() -> None:
-    sql = (SRC / "conversations" / "migrations" / "0060_turns.sql").read_text(encoding="utf-8")
+    sql = (SRC / "conversations" / "migrations" / "0062_turns.sql").read_text(encoding="utf-8")
     assert "turns_allowed_at" in sql and "p_interaction uuid" in sql
     # Messages still waiting count, all but the one that would be answered next.
     assert "greatest(" in sql and "- 1, 0)" in sql

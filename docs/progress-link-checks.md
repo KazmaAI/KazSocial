@@ -99,7 +99,7 @@ link the agent writes asks; without `outside` Google is never asked.
 - `ThreadService.allow_turns` (`conversations.thread.allow_turns`,
   `mention.manage`, audited) lets one conversation go on: the count starts
   again from now for it. A message already held stays with the person.
-  Migration `conversations/0060_turns`. The web still needs a route for it.
+  Migration `conversations/0062_turns`. The web still needs a route for it.
 - A bot-count read that fails now keeps the message for later. A detector that
   fails still asks a person.
 - A profile that switches the Web Risk option off is respected.

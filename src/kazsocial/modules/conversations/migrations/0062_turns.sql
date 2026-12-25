@@ -1,4 +1,4 @@
--- 0060_turns: the bound of turns with one sender counts messages that are still
+-- 0062_turns: the bound of turns with one sender counts messages that are still
 -- waiting, and a person may let one conversation go on.
 
 alter table conv_threads add column turns_allowed_at timestamptz;
