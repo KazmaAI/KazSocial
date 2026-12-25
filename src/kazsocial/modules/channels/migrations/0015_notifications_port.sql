@@ -50,6 +50,7 @@ create table notification_preferences (
     unique (tenant_id, member_id),
     foreign key (tenant_id, member_id) references members (tenant_id, id) on delete cascade
 );
+create index notification_preferences_tenant_idx on notification_preferences (tenant_id, created_at);
 create trigger notification_preferences_touch before update on notification_preferences
     for each row execute function kazsocial_touch_updated_at();
 alter table notification_preferences enable row level security;

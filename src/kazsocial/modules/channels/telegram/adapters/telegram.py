@@ -322,6 +322,13 @@ class TelegramChannel(Adapter, ChannelPort):
         )
         return SentMessage(external_id=_message_id(result), chat_id=chat_id)
 
+    @classmethod
+    def for_check(cls) -> dict[str, object]:
+        """The module's stand-in answers for Telegram in the module check."""
+        from ..fixtures import check_doubles
+
+        return check_doubles()
+
     async def download_file(
         self, ctx: Context, connection: ChannelConnection, file: FileRef, max_bytes: int
     ) -> bytes:

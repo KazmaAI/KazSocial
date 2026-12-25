@@ -260,7 +260,7 @@ def test_a_note_that_waits_for_a_lock_does_not_starve_the_others(ready) -> None:
         world = await consent._filled(ready)
         first = await _copy(world)
         second = await world.store.save_account(
-            world.ctx, replace(_anew(first), external_id="another"))
+            world.ctx, replace(_anew(first), external_id=f"another-{first.id}"))
         await world.store.note_platform_said(world.ctx, first.id)
         await world.store.note_platform_said(world.ctx, second)
         holder = await psycopg.AsyncConnection.connect(ready.vault._values[repair._REF])
@@ -871,7 +871,7 @@ def test_a_stop_is_not_lost_to_a_person_coming_back_at_that_moment(
         later = datetime.now(timezone.utc) + timedelta(minutes=1)
         coming = asyncio.create_task(inbound._deliver(
             world, gaps._said("back", "hello again", at=later, private=False)))
-        await _waits(ready, coming, "pg_advisory_xact_lock_shared")
+        await _waits(ready, coming, "kazsocial_hold_ids")
         release.set()
         await asyncio.wait_for(asyncio.gather(stopping, coming), 90)
         assert "never_reply" in await _tags(ready, world.account.id, "p1")
@@ -1183,18 +1183,19 @@ def test_a_connection_waits_for_the_platform_accounts_lock(ready) -> None:  # no
         world = await consent._filled(ready)
         copy = await _copy(world)
         held, release = asyncio.Event(), asyncio.Event()
+        other = f"another-{copy.id}"
 
         async def holding(session):
             await session.execute(
                 "select kazsocial_hold_platform(%s, %s, %s)",
-                (world.ctx.tenant_id, str(copy.network), "another"))
+                (world.ctx.tenant_id, str(copy.network), other))
             held.set()
             await release.wait()
 
         first = asyncio.create_task(store_sql._db(world.store).transaction(world.ctx, holding))
         await asyncio.wait_for(held.wait(), 60)
         second = asyncio.create_task(world.store.save_account(
-            world.ctx, replace(_anew(copy), external_id="another")))
+            world.ctx, replace(_anew(copy), external_id=other)))
         await _waits(ready, second, "select kazsocial_hold_platform")
         release.set()
         await asyncio.wait_for(asyncio.gather(first, second), 90)
@@ -1565,7 +1566,7 @@ def test_a_locked_account_does_not_keep_the_scheduled_erasing_from_the_next(
         world = await consent._filled(ready)
         first = await _copy(world)
         second = await world.store.save_account(
-            world.ctx, replace(_anew(first), external_id="another"))
+            world.ctx, replace(_anew(first), external_id=f"another-{first.id}"))
         for account in (first.id, second):
             await ready.migrator.execute(
                 f"update conv_accounts set erase_due_at = now() where id = '{account}'")

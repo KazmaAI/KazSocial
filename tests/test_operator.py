@@ -6,7 +6,7 @@ import asyncio
 import logging
 from pathlib import Path
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -252,7 +252,11 @@ def test_one_message_makes_one_record_in_the_database() -> None:
 class _Chat:
     """The member's linked chat: every send arrives."""
 
-    async def send_to_member(self, ctx, member_id, message, once):
+    def __init__(self) -> None:
+        self.about = []
+
+    async def send_to_member(self, ctx, member_id, message, once, request_id=None):
+        self.about.append((once, request_id))
         return SimpleNamespace(outcome=Outcome.DONE)
 
 
@@ -292,11 +296,16 @@ def test_what_waits_for_a_person_is_told_once_also_with_no_rule(event, kind, ref
     payload = {"event_id": str(uuid4()), "request_id": str(uuid4())}
 
     async def check():
-        service.channels = _Chat()
+        service.channels = chat
         assert await service.on_event(_ctx(), event, payload) == 1
         assert await service.on_event(_ctx(), event, payload) == 0
 
+    chat = _Chat()
+
     run(check())
+    # Every send names one outbox id, so the chat gets one message, and says which
+    # request its words belong to.
+    assert len(set(chat.about)) == 1 and chat.about[0][1] == UUID(payload["request_id"])
     assert [(k, r) for k, r, _ in store.asked][0] == (kind, ref)
     assert len(store.made) == 1
 
@@ -558,7 +567,7 @@ def _composed(monkeypatch):
     modules = tuple(loader.find_modules())
     runtime = composition.build_runtime(composition.RuntimeNeeds(
         database=_EmptyDatabase(), registries=registries_at_start(modules), modules=modules,
-        secrets=object(), models=object(), policies=object(), moderation=object()))
+        secrets=object(), models=SimpleNamespace(gateway=object()), policies=object(), moderation=object()))
     return runtime, lent
 
 
@@ -723,10 +732,16 @@ def test_a_signed_in_x_account_gets_rules_that_wait_for_a_person() -> None:
             return (account,)
 
     class _Policies:
+        async def list_policies(self, ctx):
+            return tuple(policies)
+
         async def save_policy(self, ctx, policy):
             policies.append(policy)
 
     class _Flows:
+        async def flows(self, ctx):
+            return tuple(made)
+
         async def create(self, ctx, flow):
             made.append(flow)
 

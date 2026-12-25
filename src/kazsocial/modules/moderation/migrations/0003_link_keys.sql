@@ -18,6 +18,4 @@ create trigger moderation_link_keys_touch before update on moderation_link_keys
     for each row execute function kazsocial_touch_updated_at();
 alter table moderation_link_keys enable row level security;
 alter table moderation_link_keys force row level security;
-create policy moderation_link_keys_tenant on moderation_link_keys
-    using (tenant_id = current_setting('kazsocial.tenant_id')::uuid)
-    with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
+create policy moderation_link_keys_tenant on moderation_link_keys using (tenant_id = current_setting('kazsocial.tenant_id')::uuid) with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
