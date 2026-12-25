@@ -136,12 +136,14 @@ class PostgresNotificationStore(Adapter, NotificationStore):
             await session.execute(
                 "insert into notifications (id, tenant_id, rule_id, member_id, event_type, "
                 "title_en, title_ar, body_en, body_ar, status, urgency, locale, link, data, "
-                "digest, dedupe_key) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
-                "%s, %s, %s, %s) on conflict (tenant_id, member_id, dedupe_key) do nothing",
+                "digest, dedupe_key, approval_request_id) values (%s, %s, %s, %s, %s, %s, %s, "
+                "%s, %s, %s, %s, %s, %s, %s, %s, %s, "
+                "kazsocial_existing_request(%s, cast(%s as uuid))) on conflict (tenant_id, member_id, dedupe_key) do nothing",
                 (notification.id, ctx.tenant_id, notification.rule_id, notification.member_id,
                  message.event_type, titles["en"], titles["ar"], bodies["en"], bodies["ar"],
                  str(notification.state), str(message.urgency), str(message.locale),
-                 message.link, json.dumps(data), data.get("digest") or "none", key),
+                 message.link, json.dumps(data), data.get("digest") or "none", key,
+                 ctx.tenant_id, data.get("request_id")),
             )
             return await session.fetch_one(
                 "select * from notifications where tenant_id = %s and member_id = %s "
