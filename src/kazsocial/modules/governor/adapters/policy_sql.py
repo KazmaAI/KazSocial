@@ -81,7 +81,7 @@ async def matching_policies(adapter, ctx, action: str, account_id) -> tuple[Appr
         workspace = None
         if account_id is not None:
             workspace = await session.fetch_value(
-                "select workspace_id from conv_accounts where id = %s", (account_id,))
+                "select kazsocial_account_workspace(%s, %s)", (ctx.tenant_id, account_id))
         rows = await session.fetch_all(
             _SELECT + "where p.active and p.action = %s "
             "and (p.account_id is null or p.account_id = %s) "
