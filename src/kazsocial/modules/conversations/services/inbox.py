@@ -1,85 +1,486 @@
-"""The inbox every network shares. A stub: every method raises NotWired."""
+"""The inbox every network shares, for the staff of one workspace.
+
+Every read and write asks the member's right on the item's account. A private
+item also asks ``dm.view``, and reading one writes an audit line without words.
+A write names ``seen``, the item's ``updated_at`` as the member read it: a row
+that changed since then is not written over. Nothing here sends: an answer is a
+draft that goes to the flow's own reply, with its governor and approvals.
+"""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from datetime import datetime
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import not_wired
-from kazsocial.kernel.ids import MemberId, WorkspaceId
+from kazsocial.kernel.errors import NotPermitted, NotWired
+from kazsocial.kernel.ids import MemberId, WorkspaceId, new_id
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.modules.conversations.ports import (
     ConversationStorePort,
+    Draft,
     DraftId,
+    DraftState,
+    DraftVersion,
     InboxFilter,
     InboxItem,
     InboxItemId,
     InboxStatus,
     InteractionId,
+    Publication,
+    ThreadMessage,
 )
+from kazsocial.modules.conversations.services import access, exchange
+from kazsocial.modules.conversations.services.drafts import DraftRecord, read_records, write_draft
+
+_MOST_PER_PAGE = 200
+_MOST_LABELS = 20
+_LABEL_LENGTH = 40
+_REASON_LENGTH = 500
+#: The statuses a member sets by hand. The others have their own methods.
+_BY_HAND = (InboxStatus.OPEN, InboxStatus.HANDLED, InboxStatus.IGNORED)
+
+#: ``(ctx, interaction_id, draft_id)``: the flow's reply, with every check it has.
+Send = Callable[[Context, InteractionId, DraftId], Awaitable[object]]
+
+
+@dataclass(frozen=True, slots=True)
+class InboxEntry:
+    """One item with the exchange it belongs to and what was written about it."""
+
+    item: InboxItem
+    private: bool
+    #: Oldest first.
+    messages: tuple[ThreadMessage, ...]
+    drafts: tuple[DraftRecord, ...]
+    publications: tuple[Publication, ...]
+
+
+def _item(row) -> InboxItem:
+    return InboxItem(
+        id=row["id"], account_id=row["account_id"], interaction_id=row["interaction_id"],
+        status=InboxStatus(row["status"]), received_at=row["received_at"],
+        assignee=row["assignee_id"], snoozed_until=row["snoozed_until"],
+        labels=tuple(row["labels"] or ()), priority=row["priority"],
+        updated_at=row["updated_at"], escalation_reason=row["escalation_reason"],
+    )
+
+
+def _see(private: bool) -> tuple[str, ...]:
+    return ("mention.view", "dm.view") if private else ("mention.view",)
 
 
 class InboxService:
     """One inbox for every network: assignment, status, snooze, labels and escalation."""
 
-    def __init__(self, store: ConversationStorePort) -> None:
+    def __init__(
+        self, store: ConversationStorePort, database=None, send: Send | None = None,
+        registries: object | None = None,
+    ) -> None:
         self._store = store
+        self._database = database
+        self._send = send
+        self._registries = registries
+
+    # -- reading ---------------------------------------------------------------
 
     async def items(
         self, ctx: Context, workspace_id: WorkspaceId, query: InboxFilter, page: PageRequest,
     ) -> PageOf[InboxItem]:
-        """Inbox items of one workspace, newest first.
+        """Inbox items of one workspace, newest first. No words are returned."""
+        database = access.database_of(self._database, "conversations.inbox.list")
+        where, params = self._where(ctx, workspace_id, query)
+        if page.cursor:
+            at, found = exchange.position(page.cursor)
+            where += " and (n.received_at, n.id) < (%s, %s)"
+            params += [at, found]
+        limit = min(max(page.limit, 1), _MOST_PER_PAGE)
 
-        The table has no workspace column. The service uses the accounts of
-        *workspace_id*.
-        """
-        not_wired("conversations.inbox.list")
+        async def work(session):
+            return await session.fetch_all(
+                "select n.* from conv_inbox_items n " + where
+                + " order by n.received_at desc, n.id desc limit %s",
+                (*params, limit + 1),
+            )
 
-    async def item(self, ctx: Context, item_id: InboxItemId) -> InboxItem:
-        """One inbox item."""
-        not_wired("conversations.inbox.get")
-
-    async def add(self, ctx: Context, item: InboxItem) -> InboxItem:
-        """Put one interaction in the inbox.
-
-        The kind, the source and the author are the interaction.
-        """
-        not_wired("conversations.inbox.add")
-
-    async def assign(self, ctx: Context, item_id: InboxItemId, member_id: MemberId | None) -> None:
-        """Assign the item, or clear the assignee when *member_id* is None."""
-        not_wired("conversations.inbox.assign")
-
-    async def set_status(self, ctx: Context, item_id: InboxItemId, status: InboxStatus) -> None:
-        """Mark the item handled, ignored or open. Closing an item uses this."""
-        not_wired("conversations.inbox.status")
-
-    async def snooze(self, ctx: Context, item_id: InboxItemId, until: datetime) -> None:
-        """Hide the item until *until*."""
-        not_wired("conversations.inbox.snooze")
-
-    async def label(self, ctx: Context, item_id: InboxItemId, labels: tuple[str, ...]) -> None:
-        """Replace the item's labels."""
-        not_wired("conversations.inbox.label")
-
-    async def escalate(self, ctx: Context, item_id: InboxItemId, reason: str) -> None:
-        """Raise the item. The reason is recorded with the escalation."""
-        not_wired("conversations.inbox.escalate")
+        rows = await database.transaction(ctx, work)
+        kept = rows[:limit]
+        after = None
+        if len(rows) > limit:
+            after = f"{kept[-1]['received_at'].isoformat()}|{kept[-1]['id']}"
+        return PageOf(tuple(_item(row) for row in kept), after)
 
     async def counts(
         self, ctx: Context, workspace_id: WorkspaceId, query: InboxFilter,
     ) -> Mapping[InboxStatus, int]:
         """How many items of one workspace are in each status."""
-        not_wired("conversations.inbox.counts")
+        database = access.database_of(self._database, "conversations.inbox.counts")
+        where, params = self._where(ctx, workspace_id, query)
 
-    async def dismiss(self, ctx: Context, interaction_id: InteractionId) -> None:
-        """Dismiss the interaction. Its inbox item becomes ignored.
+        async def work(session):
+            return await session.fetch_all(
+                "select n.status, count(*) as found from conv_inbox_items n " + where
+                + " group by n.status",
+                tuple(params),
+            )
 
-        A dismissal asks ``ConversationStorePort.release_interaction_text``.
+        rows = await database.transaction(ctx, work)
+        found = {InboxStatus(row["status"]): row["found"] for row in rows}
+        return {status: found.get(status, 0) for status in InboxStatus}
+
+    def _where(self, ctx: Context, workspace_id, query: InboxFilter) -> tuple[str, list]:
+        """The joins and conditions of a list: the rights are asked for every row."""
+        member = access.member_of(ctx, "mention.view")
+        if ctx.workspace_id is not None and ctx.workspace_id != workspace_id:
+            raise NotPermitted("mention.view")
+        where = (
+            "join conv_accounts a on a.tenant_id = n.tenant_id and a.id = n.account_id "
+            "join conv_interactions i on i.tenant_id = n.tenant_id and i.id = n.interaction_id "
+            f"where n.tenant_id = %s and a.workspace_id = %s and {access.MAY} "
+            f"and (i.visibility = 'public' or {access.MAY})"
+        )
+        params: list = [
+            ctx.tenant_id, workspace_id, member, "mention.view", member, "dm.view",
+        ]
+        if query.account_ids:
+            where += " and n.account_id = any(%s)"
+            params.append(list(query.account_ids))
+        if query.statuses:
+            where += " and n.status = any(%s)"
+            params.append(sorted(status.value for status in query.statuses))
+        if query.assignee is not None:
+            where += " and n.assignee_id = %s"
+            params.append(query.assignee)
+        if query.label is not None:
+            where += " and %s = any(n.labels)"
+            params.append(query.label)
+        return where, params
+
+    async def item(self, ctx: Context, item_id: InboxItemId) -> InboxEntry:
+        """One item, its whole exchange and what was drafted and published about it."""
+        database = access.database_of(self._database, "conversations.inbox.get")
+
+        async def work(session):
+            row = await self._row(session, ctx, item_id)
+            private = row["visibility"] == "private"
+            workspace = await access.require(
+                session, ctx, row["account_id"], "inbox item", _see(private),
+            )
+            at = await session.fetch_one(
+                "select account_id, conversation_id from conv_interactions "
+                "where tenant_id = %s and id = %s",
+                (ctx.tenant_id, row["interaction_id"]),
+            )
+            conversation = None if at is None else at["conversation_id"]
+            found = await session.fetch_all(
+                "select id from conv_interactions where tenant_id = %s and account_id = %s "
+                "and (id = %s or conversation_id = %s) and (visibility = 'public' or %s) "
+                "order by occurred_at desc, id desc limit %s",
+                (ctx.tenant_id, row["account_id"], row["interaction_id"], conversation,
+                 private, exchange.MOST),
+            )
+            ids = [r["id"] for r in found]
+            messages = await exchange.inbound(session, ctx, ids)
+            messages += await exchange.outbound(session, ctx, conversation, ids)
+            drafts, publications = await read_records(
+                session, ctx, conversation, ids, private=private,
+            )
+            if private:
+                await access.audit(
+                    session, ctx, workspace, "private.read", "inbox_item", item_id,
+                )
+            return InboxEntry(
+                _item(row), private, tuple(sorted(messages, key=lambda m: (m.at, str(m.id)))),
+                drafts, publications,
+            )
+
+        return await database.transaction(ctx, work)
+
+    async def _row(self, session, ctx: Context, item_id, *, lock: bool = False):
+        row = await session.fetch_one(
+            "select n.*, i.visibility from conv_inbox_items n "
+            "join conv_interactions i on i.tenant_id = n.tenant_id and i.id = n.interaction_id "
+            "where n.tenant_id = %s and n.id = %s" + (" for update of n" if lock else ""),
+            (ctx.tenant_id, item_id),
+        )
+        if row is None:
+            raise access.missing("inbox item")
+        return row
+
+    # -- writing ---------------------------------------------------------------
+
+    async def add(self, ctx: Context, item: InboxItem) -> InboxItem:
+        """Put one interaction in the inbox. One item for one interaction.
+
+        The kind, the source and the author are the interaction. An
+        interaction that already has its item returns that item unchanged.
         """
-        not_wired("conversations.inbox.dismiss")
+        database = access.database_of(self._database, "conversations.inbox.add")
 
-    async def draft_reply(self, ctx: Context, interaction_id: InteractionId) -> DraftId:
+        async def work(session):
+            found = await self._interaction(session, ctx, item.interaction_id, "mention.manage")
+            await session.execute(
+                "insert into conv_inbox_items (id, tenant_id, account_id, interaction_id, "
+                "status, received_at) values (%s, %s, %s, %s, 'open', %s) "
+                "on conflict (tenant_id, interaction_id) do nothing",
+                (item.id, ctx.tenant_id, found["account_id"], item.interaction_id,
+                 found["received_at"]),
+            )
+            row = await session.fetch_one(
+                "select * from conv_inbox_items where tenant_id = %s and interaction_id = %s",
+                (ctx.tenant_id, item.interaction_id),
+            )
+            await access.audit(
+                session, ctx, found["workspace_id"], "inbox.add", "inbox_item", row["id"],
+            )
+            return _item(row)
+
+        return await database.transaction(ctx, work)
+
+    async def _interaction(self, session, ctx: Context, interaction_id, *need: str) -> dict:
+        row = await session.fetch_one(
+            "select id, account_id, conversation_id, visibility, received_at, "
+            "deleted_on_network_at, source_erased_at from conv_interactions "
+            "where tenant_id = %s and id = %s",
+            (ctx.tenant_id, interaction_id),
+        )
+        if row is None:
+            raise access.missing("interaction")
+        workspace = await access.require(
+            session, ctx, row["account_id"], "interaction",
+            _see(row["visibility"] == "private"), need,
+        )
+        return {**row, "workspace_id": workspace}
+
+    async def _locked(self, session, ctx: Context, item_id, seen: datetime, *need: str):
+        """The item held for a write, when the member may and nobody wrote since *seen*."""
+        row = await self._row(session, ctx, item_id, lock=True)
+        workspace = await access.require(
+            session, ctx, row["account_id"], "inbox item",
+            _see(row["visibility"] == "private"), ("mention.manage", *need),
+        )
+        if seen is None or row["updated_at"] != seen:
+            raise access.changed()
+        return row, workspace
+
+    async def _change(
+        self, ctx: Context, option_id: str, item_id, seen: datetime, action: str,
+        assignments: str, params: tuple, check=None,
+    ) -> InboxItem:
+        database = access.database_of(self._database, option_id)
+
+        async def work(session):
+            row, workspace = await self._locked(session, ctx, item_id, seen)
+            if check is not None:
+                await check(session, row)
+            await session.execute(
+                f"update conv_inbox_items set {assignments} where tenant_id = %s and id = %s",
+                (*params, ctx.tenant_id, item_id),
+            )
+            await access.audit(session, ctx, workspace, action, "inbox_item", item_id)
+            return _item(await self._row(session, ctx, item_id))
+
+        return await database.transaction(ctx, work)
+
+    async def assign(
+        self, ctx: Context, item_id: InboxItemId, member_id: MemberId | None, seen: datetime,
+    ) -> InboxItem:
+        """Assign the item to a member who may see it, or clear the assignee."""
+
+        async def may_take(session, row):
+            if member_id is None:
+                return
+            for permission in _see(row["visibility"] == "private"):
+                held = await session.fetch_value(
+                    f"select {access.MAY} from conv_accounts a "
+                    "where a.tenant_id = %s and a.id = %s",
+                    (member_id, permission, ctx.tenant_id, row["account_id"]),
+                )
+                if held is not True:
+                    raise access.refused(
+                        "assignee", "That member may not see this item.",
+                        "لا يحق لهذا العضو رؤية هذا العنصر.",
+                    )
+
+        status = InboxStatus.OPEN if member_id is None else InboxStatus.ASSIGNED
+        return await self._change(
+            ctx, "conversations.inbox.assign", item_id, seen, "inbox.assign",
+            "assignee_id = %s, status = %s, snoozed_until = null", (member_id, status.value),
+            may_take,
+        )
+
+    async def set_status(
+        self, ctx: Context, item_id: InboxItemId, status: InboxStatus, seen: datetime,
+    ) -> InboxItem:
+        """Mark the item handled, ignored or open."""
+        if status not in _BY_HAND:
+            raise access.refused(
+                "status", "Set open, handled or ignored here.",
+                "يُضبط هنا: مفتوح أو معالَج أو متجاهَل فقط.",
+            )
+        return await self._change(
+            ctx, "conversations.inbox.status", item_id, seen, "inbox.status",
+            "status = %s, snoozed_until = null", (status.value,),
+        )
+
+    async def snooze(
+        self, ctx: Context, item_id: InboxItemId, until: datetime, seen: datetime,
+    ) -> InboxItem:
+        """Hide the item until *until*. The inbox job brings it back."""
+        if until is None or until.tzinfo is None or until <= datetime.now(timezone.utc):
+            raise access.refused(
+                "time", "Choose a time in the future, with its zone.",
+                "اختر وقتاً في المستقبل مع منطقته الزمنية.",
+            )
+        return await self._change(
+            ctx, "conversations.inbox.snooze", item_id, seen, "inbox.snooze",
+            "status = 'snoozed', snoozed_until = %s", (until,),
+        )
+
+    async def label(
+        self, ctx: Context, item_id: InboxItemId, labels: tuple[str, ...], seen: datetime,
+    ) -> InboxItem:
+        """Replace the item's labels."""
+        clean = list(dict.fromkeys(label.strip() for label in labels if label.strip()))
+        if len(clean) > _MOST_LABELS or any(len(label) > _LABEL_LENGTH for label in clean):
+            raise access.refused(
+                "labels", "At most 20 labels of 40 characters.",
+                "20 وسماً على الأكثر، كل منها 40 حرفاً.",
+            )
+        return await self._change(
+            ctx, "conversations.inbox.label", item_id, seen, "inbox.label",
+            "labels = %s", (clean,),
+        )
+
+    async def escalate(
+        self, ctx: Context, item_id: InboxItemId, reason: str, seen: datetime,
+    ) -> InboxItem:
+        """Raise the item to a person. The reason is stored on the item."""
+        said = (reason or "").strip()[:_REASON_LENGTH]
+        if not said:
+            raise access.refused("reason", "Say why.", "اذكر السبب.")
+        return await self._change(
+            ctx, "conversations.inbox.escalate", item_id, seen, "inbox.escalate",
+            "status = 'escalated', snoozed_until = null, priority = greatest(priority, 1), "
+            "escalation_reason = %s", (said,),
+        )
+
+    async def dismiss(
+        self, ctx: Context, interaction_id: InteractionId, seen: datetime | None = None,
+    ) -> InboxItem:
+        """Dismiss the interaction. Its item becomes ignored, and private text is released.
+
+        Private words with a valid consent stay, by the release's own rule.
+        """
+        database = access.database_of(self._database, "conversations.inbox.dismiss")
+
+        async def work(session):
+            item_id = await session.fetch_value(
+                "select id from conv_inbox_items where tenant_id = %s and interaction_id = %s",
+                (ctx.tenant_id, interaction_id),
+            )
+            if item_id is None:
+                raise access.missing("inbox item")
+            _, workspace = await self._locked(session, ctx, item_id, seen)
+            await session.execute(
+                "update conv_inbox_items set status = 'ignored', snoozed_until = null "
+                "where tenant_id = %s and id = %s",
+                (ctx.tenant_id, item_id),
+            )
+            await session.execute(
+                "select kazsocial_release_interaction_text(%s, %s)",
+                (ctx.tenant_id, interaction_id),
+            )
+            await access.audit(session, ctx, workspace, "inbox.dismiss", "inbox_item", item_id)
+            return _item(await self._row(session, ctx, item_id))
+
+        return await database.transaction(ctx, work)
+
+    # -- answering -------------------------------------------------------------
+
+    async def draft_reply(
+        self, ctx: Context, interaction_id: InteractionId, *, text: str = "",
+        language: str = "und",
+    ) -> DraftId:
         """Open a draft that replies to this interaction. Nothing is sent."""
-        not_wired("conversations.inbox.reply")
+        database = access.database_of(self._database, "conversations.inbox.reply")
+
+        async def work(session):
+            return await self._write_reply(session, ctx, interaction_id, text, language)
+
+        return await database.transaction(ctx, work)
+
+    async def _write_reply(self, session, ctx, interaction_id, text: str, language: str, *need):
+        found = await self._interaction(session, ctx, interaction_id, "draft.create", *need)
+        if found["deleted_on_network_at"] is not None or found["source_erased_at"] is not None:
+            raise access.refused(
+                "source_gone", "What this would answer is gone.", "ما كان الرد سيجيبه قد أزيل.",
+            )
+        private = found["visibility"] == "private"
+        member = access.member_of(ctx, "draft.create")
+        now = datetime.now(timezone.utc)
+        draft = Draft(
+            id=DraftId(new_id()), account_id=found["account_id"],
+            action="conversations.send_private" if private else "conversations.reply",
+            state=DraftState.DRAFTING, created_at=now, in_reply_to=interaction_id,
+            conversation_id=found["conversation_id"], created_by=member,
+        )
+        first = DraftVersion(
+            id=new_id(), draft_id=draft.id, number=1, text=text, language=language,
+            written_at=now, written_by=member,
+        )
+        await write_draft(session, ctx, self._registries, draft, first)
+        await access.audit(
+            session, ctx, found["workspace_id"], "draft.create", "draft", draft.id,
+        )
+        return draft.id
+
+    async def answer(
+        self, ctx: Context, item_id: InboxItemId, text: str, language: str, seen: datetime,
+    ) -> tuple[DraftId, object]:
+        """A member's own words, sent only by the flow's reply.
+
+        The item is taken and the draft stored first, so a second member with
+        the older ``seen`` is refused. The result is what the flow returned:
+        sent, or waiting for approval. What the send raises is raised, and an
+        unknown outcome is not tried again.
+        """
+        if self._send is None:
+            raise NotWired("conversations.inbox.answer")
+        database = access.database_of(self._database, "conversations.inbox.answer")
+        if not (text or "").strip():
+            raise access.refused("empty", "Write the answer.", "اكتب الرد.")
+
+        async def work(session):
+            row = await self._row(session, ctx, item_id, lock=True)
+            send_right = "dm.send" if row["visibility"] == "private" else "reply.publish"
+            _, workspace = await self._locked(session, ctx, item_id, seen, send_right)
+            interaction_id = row["interaction_id"]
+            busy = await session.fetch_value(
+                "select exists (select 1 from conv_drafts d "
+                "left join conv_publications p on p.tenant_id = d.tenant_id and p.draft_id = d.id "
+                "where d.tenant_id = %s and d.in_reply_to_id = %s "
+                "and (d.state in ('submitted', 'approved', 'scheduled') "
+                "or p.state in ('pending', 'outcome_unknown')))",
+                (ctx.tenant_id, interaction_id),
+            )
+            if busy:
+                raise access.refused(
+                    "in_progress",
+                    "An answer is already waiting or its outcome is not known.",
+                    "يوجد رد ينتظر بالفعل أو لم تُعرف نتيجته.",
+                )
+            draft_id = await self._write_reply(
+                session, ctx, interaction_id, text, language, send_right,
+            )
+            await session.execute(
+                "update conv_inbox_items set status = 'assigned', assignee_id = %s, "
+                "snoozed_until = null where tenant_id = %s and id = %s",
+                (ctx.actor.id, ctx.tenant_id, item_id),
+            )
+            await access.audit(session, ctx, workspace, "inbox.answer", "inbox_item", item_id)
+            return interaction_id, draft_id
+
+        interaction_id, draft_id = await database.transaction(ctx, work)
+        return draft_id, await self._send(ctx, interaction_id, draft_id)

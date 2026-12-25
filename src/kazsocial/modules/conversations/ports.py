@@ -542,6 +542,8 @@ class Conversation:
     #: When a timed window stops a free-form private reply. Read it with the
     #: account's ``reply_window``: ``none`` has no end, ``timed`` with no end is closed.
     reply_window_ends_at: datetime | None = None
+    #: When a member last marked it read.
+    read_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -706,6 +708,9 @@ class InboxItem:
     snoozed_until: datetime | None = None
     labels: tuple[str, ...] = ()
     priority: int = 0
+    #: What a write names as seen: a row changed since then refuses the write.
+    updated_at: datetime | None = None
+    escalation_reason: str = ""
 
 
 # -- values ---------------------------------------------------------------------
@@ -1004,6 +1009,8 @@ class ThreadMessage:
     inbound: bool
     text: str
     at: datetime
+    #: Why there are no words: deleted_on_network, erased, expired or removed.
+    taken: str = ""
 
 
 @dataclass(frozen=True, slots=True)

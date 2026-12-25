@@ -117,3 +117,43 @@ For the runtime builder: `PostgresBehaviourStore` and `PostgresAuditLog` take
 `BehaviourService(store, occasions)`; `StanceService(store)`;
 `StyleService(store, models)`; `AuditService(log)`. For the agent: call
 `BehaviourService.profile_for`, not the store, to get the occasion's voice.
+
+## The staff's inbox and backups (same branch)
+
+Built. No test was run and no database was used.
+
+- `conversations/services`: `inbox.py`, `private.py` (threads), `drafts.py`, with
+  `access.py` (rights and audit), `exchange.py` (what is shown) and `upkeep.py`.
+  Migration `0054_inbox.sql`: `conv_threads.read_at`,
+  `conv_inbox_items.escalation_reason` (cleared when the words are erased).
+- Job `conversations.inbox.return`: adds new interactions to the inbox (last 30
+  days), brings back snoozed items, and reopens items assigned and untouched for
+  24 hours. It needs the part `inbox_upkeep`.
+- `deploy/backup`: `backup.sh`, `check.sh`, `erasures.sh`, `restore.sh`,
+  `restore-drill.sh`. No Python starts a process.
+- `BackupRunner.reapply_forgets`. The `deploy.backup.*` and `deploy.restore*`
+  options stay stubs: their methods cannot run `pg_dump`.
+
+What holds:
+
+- A write to an item names the `updated_at` it read; a later writer is refused.
+  A draft's new version names the next number.
+- Private items and drafts need `dm.view`; reading their words writes
+  `private.read` with no words. Empty words are returned with why (`taken`).
+- A member sets a draft only to discarded, or a rejected one back to drafting.
+- A restored database is closed until the erasure list is replayed, and starts
+  with the stop switch engaged.
+
+Still open:
+
+- Composition builds none of these services: `database`, `send`
+  (`FlowService.reply_now`), `approvals`, `registries`, `inbox_upkeep`.
+- `draft.submit` stays a stub: `ApprovalService.request` is not wired.
+- No `restore-forgets` role. Until it exists, a restore whose ledger has
+  unapplied entries stays closed.
+- The erasure list carries the forget ledger and network deletions only. An
+  account erasure or a privacy request after the backup is not in either.
+- Uploaded files are not backed up.
+- `api/reads.py` (staff-accounts) reads a draft with `draft.view` alone, also a
+  private one, with no audit line. It should use `DraftService.versions`.
+- Migration number: memory-core has `0055`; renumber in the join if needed.

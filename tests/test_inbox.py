@@ -33,15 +33,15 @@ class Database:
     ``rights`` is what the member holds on the account.
     """
 
-    def __init__(self, rights=(), **rows) -> None:
-        self.rights, self.rows, self.ran = set(rights), rows, []
+    def __init__(self, rights=(), rows=None) -> None:
+        self.rights, self.rows, self.ran = set(rights), rows or {}, []
 
     async def transaction(self, ctx, work):
         return await work(self)
 
     def _find(self, sql, default):
         for key, value in self.rows.items():
-            if key.replace("_", " ") in sql:
+            if key in sql:
                 return value
         return default
 
@@ -79,7 +79,7 @@ def item_row(**changes):
 
 
 def test_a_later_member_does_not_overwrite_an_earlier_one() -> None:
-    database = Database({"mention.view", "mention.manage"}, for_update_of_n=item_row())
+    database = Database({"mention.view", "mention.manage"}, rows={"for update of n": item_row()})
     service = InboxService(None, database)
     with pytest.raises(RefusedBeforeEffect):
         run(service.label(CTX, uuid4(), ("made up",), NOW - timedelta(seconds=1)))
@@ -88,7 +88,7 @@ def test_a_later_member_does_not_overwrite_an_earlier_one() -> None:
 
 def test_a_private_item_needs_its_own_right() -> None:
     row = item_row(visibility="private")
-    database = Database({"mention.view", "mention.manage"}, for_update_of_n=row, inbox_item=row)
+    database = Database({"mention.view", "mention.manage"}, rows={"from conv_inbox_items n": row})
     with pytest.raises(Exception) as caught:
         run(InboxService(None, database).item(CTX, row["id"]))
     assert not isinstance(caught.value, NotWired)
@@ -97,17 +97,17 @@ def test_a_private_item_needs_its_own_right() -> None:
 
 def test_reading_a_private_item_writes_an_audit_line_without_words() -> None:
     row = item_row(visibility="private")
-    database = Database(
-        {"mention.view", "dm.view"}, inbox_item=row,
-        conversation_id_from={"conversation_id": None},
-    )
+    database = Database({"mention.view", "dm.view"}, rows={
+        "from conv_inbox_items n": row,
+        "select account_id, conversation_id": {"account_id": ACCOUNT, "conversation_id": None},
+    })
     run(InboxService(None, database).item(CTX, row["id"]))
     lines = database.said("kazsocial_audit_append")
     assert lines and "private.read" in lines[0] and "{}" in lines[0]
 
 
 def test_a_viewer_cannot_change_an_item() -> None:
-    database = Database({"mention.view"}, for_update_of_n=item_row())
+    database = Database({"mention.view"}, rows={"for update of n": item_row()})
     with pytest.raises(NotPermitted):
         run(InboxService(None, database).escalate(CTX, uuid4(), "made up", NOW))
 
@@ -151,7 +151,7 @@ def test_an_edit_of_an_old_version_is_refused() -> None:
         "id": uuid4(), "account_id": ACCOUNT, "state": "drafting", "current_version": 3,
         "source_erased_at": None, "private": False,
     }
-    database = Database({"draft.view", "draft.edit"}, for_update_of_d=draft)
+    database = Database({"draft.view", "draft.edit"}, rows={"for update of d": draft})
     version = DraftVersion(uuid4(), draft["id"], 3, "made up", "en", NOW)
     with pytest.raises(RefusedBeforeEffect):
         run(DraftService(None, database=database).edit(CTX, version))
@@ -159,7 +159,7 @@ def test_an_edit_of_an_old_version_is_refused() -> None:
 
 
 def test_private_conversations_need_the_private_right() -> None:
-    database = Database({"mention.view"}, from_conv_threads={"account_id": ACCOUNT})
+    database = Database({"mention.view"}, rows={"from conv_threads": {"account_id": ACCOUNT}})
     with pytest.raises(Exception) as caught:
         run(ThreadService(None, database).read(CTX, uuid4(), PageRequest()))
     assert not isinstance(caught.value, NotWired)

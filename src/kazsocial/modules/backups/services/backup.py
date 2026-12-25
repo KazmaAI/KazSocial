@@ -5,18 +5,23 @@ that has never been restored is not trusted: the restore drill restores the late
 database on a schedule, checks it, and raises ``restore_drill.failed`` when it does not hold.
 Credentials of backup targets are vault references; they never appear on a command line or in a child
 process's environment.
+
+No Python here starts a process. ``deploy/backup`` takes the dump, checks it, restores it into an
+empty database and runs the drill. What needs the application is the one step after a restore that
+SQL cannot do: ``BackupRunner.reapply_forgets``.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import not_wired
+from kazsocial.kernel.errors import NotWired, not_wired
 from kazsocial.modules.storage.ports import ObjectStorePort
 from kazsocial.modules.security.ports import SecretRef
 from kazsocial.modules.storage.ports import DatabasePort
@@ -59,10 +64,25 @@ class BackupResult:
 class BackupRunner:
     """Runs backups, restores and drills. Processes run off the event loop with a time bound."""
 
-    def __init__(self, db: DatabasePort, objects: ObjectStorePort, target: BackupTarget) -> None:
+    def __init__(
+        self, db: DatabasePort, objects: ObjectStorePort, target: BackupTarget,
+        converge: Callable[[Context], Awaitable[int]] | None = None,
+    ) -> None:
         self._db = db
         self._objects = objects
         self._target = target
+        #: The memory module's ``ForgetService.converge``.
+        self._converge = converge
+
+    async def reapply_forgets(self, ctx: Context) -> int:
+        """Apply one organisation's forget ledger to a restored database; how many entries ran.
+
+        The restore keeps the database closed until this returns. A failure is
+        raised, so the database stays closed. What a legal hold keeps stays.
+        """
+        if self._converge is None:
+            raise NotWired("deploy.restore")
+        return await self._converge(ctx)
 
     async def dump_postgres(self, ctx: Context) -> BackupResult:
         """``pg_dump --format=custom`` of the whole database, checksummed."""

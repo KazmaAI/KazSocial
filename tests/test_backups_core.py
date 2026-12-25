@@ -45,10 +45,10 @@ def test_a_restored_database_stays_closed_until_erasures_are_done() -> None:
 
 
 def test_the_key_is_never_copied_and_the_operator_is_told_in_both_languages() -> None:
-    script = read("backup.sh")
-    assert "secrets/" not in script
-    assert "master key is NOT in this backup" in script
-    assert "المفتاح الرئيسي ليس ضمن هذه النسخة" in script
+    script, shared = read("backup.sh"), read("common.sh")
+    assert "secrets" not in script and "key_notice" in script
+    assert "master key is NOT in this backup" in shared
+    assert "المفتاح الرئيسي ليس ضمن هذه النسخة" in shared
 
 
 def test_the_erasure_list_covers_both_records() -> None:

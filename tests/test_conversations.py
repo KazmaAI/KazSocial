@@ -1,4 +1,4 @@
-"""Conversations options: the inbox that every network shares, still unwired."""
+"""Conversations options: the inbox that every network shares."""
 
 from __future__ import annotations
 
@@ -25,36 +25,10 @@ def test_conversations_catalogue_counts() -> None:
     # Approvals stayed. The four shared tools moved to the tools module.
     # conv_intake_work is the fifteenth table option, conv_reply_tokens the sixteenth,
     # conv_delivery_reports the seventeenth, conv_opt_out_words the eighteenth,
-    # conv_opt_out_reports the nineteenth.
-    assert py == 53
+    # conv_opt_out_reports the nineteenth. inbox.answer and thread.mark_read
+    # are the 54th and 55th.
+    assert py == 55
     assert tables == 20
-
-
-def test_the_inbox_service_is_not_wired() -> None:
-    declared = {opt.id for opt in all_options()}
-    service = InboxService(None)  # type: ignore[arg-type]
-    expected = {
-        "items": "conversations.inbox.list",
-        "item": "conversations.inbox.get",
-        "add": "conversations.inbox.add",
-        "assign": "conversations.inbox.assign",
-        "set_status": "conversations.inbox.status",
-        "snooze": "conversations.inbox.snooze",
-        "label": "conversations.inbox.label",
-        "escalate": "conversations.inbox.escalate",
-        "counts": "conversations.inbox.counts",
-        "dismiss": "conversations.inbox.dismiss",
-        "draft_reply": "conversations.inbox.reply",
-    }
-    for name, func in vars(InboxService).items():
-        if name.startswith("_") or not inspect.iscoroutinefunction(func):
-            continue
-        method = getattr(service, name)
-        args = [None] * len(inspect.signature(method).parameters)
-        with pytest.raises(NotWired) as caught:
-            asyncio.run(method(*args))
-        assert caught.value.option_id == expected[name]
-        assert caught.value.option_id in declared
 
 
 def _each_method_raises_its_option(service: object, cls: type, expected: dict[str, str]) -> None:
@@ -99,6 +73,20 @@ def test_every_draft_and_flow_method_raises_not_wired() -> None:
         "publication": "conversations.publication.get",
         "publications": "conversations.publication.list",
     })
+    _each_method_raises_its_option(InboxService(None), InboxService, {  # type: ignore[arg-type]
+        "items": "conversations.inbox.list",
+        "item": "conversations.inbox.get",
+        "add": "conversations.inbox.add",
+        "assign": "conversations.inbox.assign",
+        "set_status": "conversations.inbox.status",
+        "snooze": "conversations.inbox.snooze",
+        "label": "conversations.inbox.label",
+        "escalate": "conversations.inbox.escalate",
+        "counts": "conversations.inbox.counts",
+        "dismiss": "conversations.inbox.dismiss",
+        "draft_reply": "conversations.inbox.reply",
+        "answer": "conversations.inbox.answer",
+    })
     _each_method_raises_its_option(FlowService(None), FlowService, {  # type: ignore[arg-type]
         "create": "flows.create",
         "update": "flows.update",
@@ -124,6 +112,7 @@ def test_every_draft_and_flow_method_raises_not_wired() -> None:
         "list": "conversations.thread.list",
         "get": "conversations.thread.get",
         "read": "conversations.thread.read",
+        "mark_read": "conversations.thread.mark_read",
         "archive": "conversations.thread.archive",
         "block": "conversations.thread.block",
         "draft_reply": "conversations.thread.draft_reply",

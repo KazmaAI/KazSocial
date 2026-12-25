@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 5 | 30 |
 | plugins | 11 | 4 | 7 |
-| conversations | 74 | 8 | 66 |
+| conversations | 76 | 35 | 41 |
 | evals | 41 | 0 | 41 |
 | flows | 22 | 7 | 15 |
 | governor | 162 | 16 | 146 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 16 | 589 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2772** | **412** | **2360** |
+| **all** | **2774** | **439** | **2335** |
 
 ## core
 
@@ -1987,31 +1987,32 @@ calling it raises `NotWired`.
 | `conversations.approval.reply` | Approval of replies | اعتماد الردود | stub | `py:kazsocial.modules.conversations.kinds:ACTION_KINDS` |
 | `conversations.approval.repost` | Approval of reposts | اعتماد إعادة النشر | stub | `py:kazsocial.modules.conversations.kinds:ACTION_KINDS` |
 | `conversations.approval.send_private` | Approval of private messages | اعتماد الرسائل الخاصة | wired | `py:kazsocial.modules.conversations.kinds:ACTION_KINDS` |
-| `conversations.draft.create` | Write a draft | كتابة مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.create` |
-| `conversations.draft.delete` | Delete a draft | حذف مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.delete` |
-| `conversations.draft.edit` | Revise a draft (new version) | تنقيح مسودة (نسخة جديدة) | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.edit` |
-| `conversations.draft.get` | Show a draft | عرض مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.get` |
-| `conversations.draft.list` | List drafts | عرض المسودات | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.list` |
+| `conversations.draft.create` | Write a draft | كتابة مسودة | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.create` |
+| `conversations.draft.delete` | Delete a draft | حذف مسودة | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.delete` |
+| `conversations.draft.edit` | Revise a draft (new version) | تنقيح مسودة (نسخة جديدة) | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.edit` |
+| `conversations.draft.get` | Show a draft | عرض مسودة | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.get` |
+| `conversations.draft.list` | List drafts | عرض المسودات | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.list` |
 | `conversations.draft.publish` | Publish an approved draft | نشر مسودة معتمدة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.publish` |
 | `conversations.draft.restore` | Restore an earlier version | استعادة نسخة سابقة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.restore` |
 | `conversations.draft.schedule` | Schedule a draft | جدولة مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.schedule` |
-| `conversations.draft.state` | Move a draft's state | تغيير حالة مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.set_state` |
+| `conversations.draft.state` | Move a draft's state | تغيير حالة مسودة | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.set_state` |
 | `conversations.draft.submit` | Send a draft for approval | إرسال مسودة للموافقة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.submit` |
 | `conversations.draft.unschedule` | Cancel a draft's schedule | إلغاء جدولة مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.unschedule` |
-| `conversations.draft.versions` | Draft version history | سجل نسخ المسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.versions` |
-| `conversations.draft.withdraw` | Withdraw a draft | سحب مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.withdraw` |
+| `conversations.draft.versions` | Draft version history | سجل نسخ المسودة | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.versions` |
+| `conversations.draft.withdraw` | Withdraw a draft | سحب مسودة | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.withdraw` |
 | `conversations.identity_links.consent` | Identity links across networks, only with consent | ربط الهوية عبر المنصات بموافقة صاحبها فقط | stub | `py:kazsocial.modules.conversations.ports:ConversationStorePort.confirm_link` |
-| `conversations.inbox.add` | Add to the inbox | إضافة إلى صندوق الوارد | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.add` |
-| `conversations.inbox.assign` | Assign to a team member | إسناد إلى عضو في الفريق | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.assign` |
-| `conversations.inbox.counts` | Inbox counts | أعداد صندوق الوارد | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.counts` |
-| `conversations.inbox.dismiss` | Dismiss | تجاهل | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.dismiss` |
-| `conversations.inbox.escalate` | Escalate to a supervisor | تصعيد إلى مشرف | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.escalate` |
-| `conversations.inbox.get` | Open an inbox item | فتح عنصر في صندوق الوارد | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.item` |
-| `conversations.inbox.label` | Label inbox items | وسم عناصر صندوق الوارد | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.label` |
-| `conversations.inbox.list` | Unified inbox | صندوق الوارد الموحّد | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.items` |
-| `conversations.inbox.reply` | Draft a reply | صياغة رد | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.draft_reply` |
-| `conversations.inbox.snooze` | Snooze until later | تأجيل إلى وقت لاحق | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.snooze` |
-| `conversations.inbox.status` | Mark handled, ignored or open | تعليم كمعالَج أو متجاهَل أو مفتوح | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.set_status` |
+| `conversations.inbox.add` | Add to the inbox | إضافة إلى صندوق الوارد | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.add` |
+| `conversations.inbox.answer` | Answer by hand | الرد يدوياً | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.answer` |
+| `conversations.inbox.assign` | Assign to a team member | إسناد إلى عضو في الفريق | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.assign` |
+| `conversations.inbox.counts` | Inbox counts | أعداد صندوق الوارد | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.counts` |
+| `conversations.inbox.dismiss` | Dismiss | تجاهل | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.dismiss` |
+| `conversations.inbox.escalate` | Escalate to a supervisor | تصعيد إلى مشرف | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.escalate` |
+| `conversations.inbox.get` | Open an inbox item | فتح عنصر في صندوق الوارد | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.item` |
+| `conversations.inbox.label` | Label inbox items | وسم عناصر صندوق الوارد | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.label` |
+| `conversations.inbox.list` | Unified inbox | صندوق الوارد الموحّد | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.items` |
+| `conversations.inbox.reply` | Draft a reply | صياغة رد | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.draft_reply` |
+| `conversations.inbox.snooze` | Snooze until later | تأجيل إلى وقت لاحق | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.snooze` |
+| `conversations.inbox.status` | Mark handled, ignored or open | تعليم كمعالَج أو متجاهَل أو مفتوح | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.set_status` |
 | `conversations.intake.advance` | Advance an intake cursor with the interactions it covers | تقديم مؤشر الاستقبال مع التفاعلات التي يغطيها | stub | `py:kazsocial.modules.conversations.ports:ConversationStorePort.advance_intake` |
 | `conversations.job.clear_expired_private_text` | Clear expired private text | مسح النص الخاص المنتهي | wired | `py:kazsocial.modules.conversations.services.private:PrivateTextService.clear_expired_private_text` |
 | `conversations.job.deletion_deadline` | Check the 24-hour deletion limit | فحص مهلة الحذف البالغة 24 ساعة | stub | `py:kazsocial.modules.conversations.services.private:PrivateTextService.check_deletion_deadline` |
@@ -2048,12 +2049,13 @@ calling it raises `NotWired`.
 | `conversations.table.publications` | Table: publications | جدول: المنشورات | stub | `table:conv_publications` |
 | `conversations.table.reply_tokens` | Table: reply tokens | جدول: رموز الرد | stub | `table:conv_reply_tokens` |
 | `conversations.table.threads` | Table: conversations | جدول: المحادثات | stub | `table:conv_threads` |
-| `conversations.thread.archive` | Archive a conversation | أرشفة محادثة | stub | `py:kazsocial.modules.conversations.services.private:ThreadService.archive` |
-| `conversations.thread.block` | Block a conversation | حظر محادثة | stub | `py:kazsocial.modules.conversations.services.private:ThreadService.block` |
-| `conversations.thread.draft_reply` | Draft a private reply | صياغة رد خاص | stub | `py:kazsocial.modules.conversations.services.private:ThreadService.draft_reply` |
-| `conversations.thread.get` | Show a conversation | عرض محادثة | stub | `py:kazsocial.modules.conversations.services.private:ThreadService.get` |
-| `conversations.thread.list` | List conversations | عرض المحادثات | stub | `py:kazsocial.modules.conversations.services.private:ThreadService.list` |
-| `conversations.thread.read` | Read a conversation | قراءة محادثة | stub | `py:kazsocial.modules.conversations.services.private:ThreadService.read` |
+| `conversations.thread.archive` | Archive a conversation | أرشفة محادثة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.archive` |
+| `conversations.thread.block` | Block a conversation | حظر محادثة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.block` |
+| `conversations.thread.draft_reply` | Draft a private reply | صياغة رد خاص | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.draft_reply` |
+| `conversations.thread.get` | Show a conversation | عرض محادثة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.get` |
+| `conversations.thread.list` | List conversations | عرض المحادثات | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.list` |
+| `conversations.thread.mark_read` | Mark a conversation as read | تعليم المحادثة كمقروءة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.mark_read` |
+| `conversations.thread.read` | Read a conversation | قراءة محادثة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.read` |
 
 ## evals
 
