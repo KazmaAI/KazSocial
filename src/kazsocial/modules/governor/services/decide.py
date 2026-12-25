@@ -1013,6 +1013,7 @@ class Governor:
         verdict = await self._publish.check_before_publish(ctx, ModerationInput(
             ModerationStage.BEFORE_PUBLISH, proposed.text, version.language,
             account_id=proposed.account_id,
+            by_agent=getattr(version, "by_agent", True),
             # A verdict is kept once, when it is first given.
             subject_ref=f"draft_version:{version.id}" if models else "",
         ), models=models)

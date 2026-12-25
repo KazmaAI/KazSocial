@@ -403,6 +403,9 @@ class ConnectedAccount:
     Its tokens never live here: the network module keeps them in the vault.
     """
 
+    __columns__: ClassVar[dict[str, str]] = {
+        "address_shared": "webhook_shared", "closed": "withdrawn_at"}
+
     id: ConnectedAccountId
     workspace_id: WorkspaceId
     network: NetworkId
@@ -1121,8 +1124,10 @@ class ConversationStorePort(Port):
     @abstractmethod
     async def accounts(
         self, ctx: Context, workspace_id: WorkspaceId | None, network: NetworkId | None,
+        viewer: MemberId | None = None,
     ) -> tuple[ConnectedAccount, ...]:
-        """The connected accounts, of one workspace or network, or all of them."""
+        """The connected accounts, of one workspace or network, or all of them. With a
+        *viewer*, those that member may see."""
 
     @abstractmethod
     async def set_account_status(

@@ -59,10 +59,9 @@ declare
     v_before text := coalesce(current_setting('kazsocial.tenant_id', true), '');
     v_tenant uuid;
 begin
-    for v_tenant in select id from tenants where status = 'active' order by id loop
+    for v_tenant in select kazsocial_active_tenant_ids() loop
         perform set_config('kazsocial.tenant_id', v_tenant::text, true);
-        if exists (select 1 from members
-                   where tenant_id = v_tenant and user_id = p_user and status = 'active') then
+        if kazsocial_user_is_member(v_tenant, p_user) then
             return next v_tenant;
         end if;
     end loop;
@@ -101,7 +100,8 @@ create function kazsocial_failed_sign_ins(p_user uuid, p_since timestamptz)
     language sql stable security definer set search_path = public, pg_temp
     as $$
     select coalesce(
-        (select failed_sign_ins from users where id = p_user and failed_since >= p_since), 0);
+        (select case when (u).failed_since >= p_since then (u).failed_sign_ins end
+         from (select kazsocial_user_row(p_user) as u) as one), 0);
 $$;
 
 -- passwords ------------------------------------------------------------------
@@ -123,8 +123,7 @@ create function kazsocial_set_password(p_id uuid, p_user uuid, p_verifier text, 
     language plpgsql security definer set search_path = public, pg_temp
     as $$
 begin
-    perform 1 from users where id = p_user and status = 'active' for update;
-    if not found then
+    if (kazsocial_locked_user(p_user)).status is distinct from 'active' then
         raise exception 'That person cannot be used. لا يمكن استخدام هذا الشخص.'
             using errcode = 'KZ002';
     end if;
@@ -226,7 +225,7 @@ create function kazsocial_replace_recovery_codes(p_user uuid, p_verifiers text[]
     language plpgsql security definer set search_path = public, pg_temp
     as $$
 begin
-    perform 1 from users where id = p_user for update;
+    perform kazsocial_locked_user(p_user);
     delete from user_credentials where user_id = p_user and kind = 'recovery_codes';
     insert into user_credentials (id, user_id, kind, verifier)
         select gen_random_uuid(), p_user, 'recovery_codes', item
@@ -292,7 +291,7 @@ create function kazsocial_confirm_totp(p_user uuid, p_id uuid, p_step bigint)
     language plpgsql security definer set search_path = public, pg_temp
     as $$
 begin
-    perform 1 from users where id = p_user for update;
+    perform kazsocial_locked_user(p_user);
     if not exists (select 1 from user_credentials
                    where id = p_id and user_id = p_user and kind = 'totp' and label = 'pending') then
         return false;
@@ -319,9 +318,7 @@ create function kazsocial_is_active_member(p_tenant uuid, p_user uuid)
     as $$
 begin
     perform kazsocial_bind_organisation(p_tenant);
-    return kazsocial_tenant_active(p_tenant) and exists (
-        select 1 from members
-        where tenant_id = p_tenant and user_id = p_user and status = 'active');
+    return kazsocial_tenant_active(p_tenant) and kazsocial_user_is_member(p_tenant, p_user);
 end;
 $$;
 
@@ -334,8 +331,7 @@ create function kazsocial_create_session(
 declare
     v_expires timestamptz := now() + make_interval(hours => p_hours);
 begin
-    perform 1 from users where id = p_user and status = 'active' for update;
-    if not found or (p_tenant is not null and not kazsocial_is_active_member(p_tenant, p_user)) then
+    if (kazsocial_locked_user(p_user)).status is distinct from 'active' or (p_tenant is not null and not kazsocial_is_active_member(p_tenant, p_user)) then
         raise exception 'This person may not sign in there. لا يحق لهذا الشخص الدخول هناك.'
             using errcode = 'insufficient_privilege', detail = 'identity.session';
     end if;
@@ -365,8 +361,7 @@ declare
     v_session user_sessions%rowtype;
 begin
     select s.* into v_session from user_sessions s
-        join users u on u.id = s.user_id and u.status = 'active'
-        where s.token_hash = p_hash and s.revoked_at is null
+        where (kazsocial_user_row(s.user_id)).status = 'active' and s.token_hash = p_hash and s.revoked_at is null
           and s.expires_at > now() and s.idle_expires_at > now();
     if not found or (v_session.active_tenant is not null
             and not kazsocial_is_active_member(v_session.active_tenant, v_session.user_id)) then
@@ -427,9 +422,8 @@ begin
     if current_setting('kazsocial.tenant_id')::uuid <> p_tenant
        or not (
            kazsocial_member_may(p_tenant, p_actor, 'member.manage')
-           or (kazsocial_member_active(p_tenant, p_actor) and exists (
-               select 1 from members
-               where tenant_id = p_tenant and id = p_actor and user_id = p_user))) then
+           or (kazsocial_member_active(p_tenant, p_actor) and coalesce(
+               (kazsocial_member_row(p_tenant, p_actor)).user_id = p_user, false))) then
         raise exception 'This member may not do that. لا يحق لهذا العضو ذلك.'
             using errcode = 'insufficient_privilege', detail = 'member.manage';
     end if;
@@ -494,8 +488,8 @@ begin
         where s.id = p_session and s.active_tenant = p_tenant and s.revoked_at is null
           and s.expires_at > now() and s.idle_expires_at > now()
           and current_setting('kazsocial.tenant_id')::uuid = p_tenant
-          and s.user_id = (select user_id from members
-                           where tenant_id = p_tenant and id = p_actor and status = 'active')
+          and s.user_id = (select case when (m).status = 'active' then (m).user_id end
+                           from (select kazsocial_member_row(p_tenant, p_actor) as m) as one)
         returning s.expires_at into v_expires;
     if v_expires is null then
         raise exception 'No such session. لا توجد هذه الجلسة.' using errcode = 'KZ002';
@@ -533,8 +527,7 @@ create function kazsocial_end_sessions_on_grant()
 begin
     update user_sessions set revoked_at = now()
         where active_tenant = new.tenant_id and revoked_at is null
-          and user_id in (select user_id from members
-                          where tenant_id = new.tenant_id and id = new.member_id);
+          and user_id = (kazsocial_member_row(new.tenant_id, new.member_id)).user_id;
     return null;
 end;
 $$;
@@ -549,10 +542,7 @@ create function kazsocial_end_sessions_on_permission()
 begin
     update user_sessions set revoked_at = now()
         where active_tenant = new.tenant_id and revoked_at is null
-          and user_id in (
-              select m.user_id from member_roles g
-              join members m on m.tenant_id = g.tenant_id and m.id = g.member_id
-              where g.tenant_id = new.tenant_id and g.role_id = new.role_id);
+          and user_id in (select kazsocial_role_holder_users(new.tenant_id, new.role_id));
     return null;
 end;
 $$;

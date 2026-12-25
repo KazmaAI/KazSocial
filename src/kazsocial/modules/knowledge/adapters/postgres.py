@@ -69,6 +69,21 @@ _SEEN = "(cast(%s as uuid) is null or c.visibility = 'tenant' or c.workspace_id 
 _OWNED = "(cast(%s as uuid) is null or (c.visibility = 'workspace' and c.workspace_id = %s))"
 _SEARCHED = "(c.visibility = 'tenant' or c.workspace_id = %s)"
 
+#: What may stand after an address without being part of it.
+_AFTER_ADDRESS = ".,;:!?)]}،؛؟*_`|"
+_REST = re.compile(r"[^\s<>\"']*")
+
+
+def names_address(body: str, address: str) -> bool:
+    """Whether *body* names exactly *address*, not a longer one that starts or ends with it."""
+    for found in re.finditer(re.escape(address), body):
+        before = body[found.start() - 1] if found.start() else " "
+        rest = _REST.match(body, found.end()).group()  # type: ignore[union-attr]
+        if not (before.isalnum() or before in "./-_=?&#@:%") and not rest.strip(_AFTER_ADDRESS):
+            return True
+    return False
+
+
 _ARABIC = re.compile("[\u0621-\u064a]")
 _ARTICLES = ("وال", "بال", "كال", "فال", "ال", "لل")
 
@@ -713,6 +728,42 @@ class PostgresKnowledgeStore(Adapter, KnowledgeStorePort, KnowledgeIndexPort, Er
                 held[key] = hit
         best = sorted(scores, key=lambda key: -scores[key])[:limit]
         return tuple(replace(held[key], score=scores[key]) for key in best)
+
+    async def holds_address(self, ctx: Context, address: str) -> bool:
+        """Whether a live public document or approved answer names exactly *address*.
+
+        The link check asks this of an address the agent wrote.
+        """
+        if not address:
+            return False
+        ws = ctx.workspace_id
+        now = datetime.now(timezone.utc)
+
+        async def work(session):
+            return await session.fetch_all(
+                "select ch.body as body from kb_chunks ch "
+                "join kb_document_versions v on v.tenant_id = ch.tenant_id "
+                "and v.id = ch.document_version_id and v.document_id = ch.document_id "
+                "join kb_documents d on d.tenant_id = v.tenant_id and d.id = v.document_id "
+                "and d.current_version = v.version "
+                "join kb_collections c on c.tenant_id = d.tenant_id and c.id = d.collection_id "
+                "where ch.tenant_id = %s and d.status = 'indexed' "
+                "and (d.expires_at is null or d.expires_at > %s) "
+                "and not c.archived and c.audience = 'public' and " + _SEARCHED
+                + " and strpos(ch.body, %s) > 0 "
+                "union all "
+                "select a.answer_en || ' ' || a.answer_ar from approved_answers a "
+                "left join kb_collections c on c.tenant_id = a.tenant_id and c.id = a.collection_id "
+                "where a.tenant_id = %s and a.state = 'approved' "
+                "and (a.valid_until is null or a.valid_until > %s) "
+                "and (a.workspace_id is null or a.workspace_id = %s) "
+                "and (a.collection_id is null or (not c.archived and c.audience = 'public' and "
+                + _SEARCHED + ")) "
+                "and strpos(a.answer_en || ' ' || a.answer_ar, %s) > 0 limit 50",
+                (ctx.tenant_id, now, ws, address, ctx.tenant_id, now, ws, ws, address))
+
+        rows = await self._run(ctx, work)
+        return any(names_address(str(row["body"]), address) for row in rows)
 
     # -- privacy -------------------------------------------------------------
     # The table register marks no knowledge table as holding a person's data: this
