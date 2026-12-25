@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextvars
 import json
 import logging
 import os
@@ -15,13 +14,11 @@ import traceback
 from datetime import datetime, timezone
 
 from kazsocial.kernel.base import Adapter
-from kazsocial.kernel.context import Context
+from kazsocial.kernel.context import Context, bind_log, log_fields
 from kazsocial.kernel.errors import KazSocialError
 from kazsocial.modules.observability.masking import mask_text, mask_value
 from kazsocial.modules.observability.ports import LoggingPort
 
-#: The organisation, workspace and trace of the work being done now.
-_FIELDS: contextvars.ContextVar[dict[str, str]] = contextvars.ContextVar("kazsocial_log", default={})
 _STANDARD = frozenset(vars(logging.makeLogRecord({}))) | {"message", "asctime", "taskName"}
 _WAITING = 10_000
 
@@ -67,7 +64,10 @@ def _fields(record: logging.LogRecord) -> dict[str, object]:
         "time": datetime.fromtimestamp(record.created, timezone.utc).isoformat(),
         "level": record.levelname, "logger": record.name, "message": _said(record),
     }
-    out.update(_FIELDS.get())
+    bound = log_fields()
+    if "trace_id" in bound:
+        bound["trace_id"] = mask_text(bound["trace_id"])
+    out.update(bound)
     for key, value in vars(record).items():
         if key not in _STANDARD:
             out[key] = mask_value(value, key)
@@ -135,11 +135,7 @@ class _Logging:
         self._handler = handler
 
     async def bind(self, ctx: Context) -> dict[str, str]:
-        fields = {"tenant_id": str(ctx.tenant_id), "trace_id": mask_text(ctx.trace_id)}
-        if ctx.workspace_id is not None:
-            fields["workspace_id"] = str(ctx.workspace_id)
-        _FIELDS.set(fields)
-        return fields
+        return {**bind_log(ctx), "trace_id": mask_text(ctx.trace_id)}
 
     async def flush(self) -> None:
         handler, until = self._handler, time.monotonic() + 2

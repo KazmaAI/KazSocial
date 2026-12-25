@@ -28,7 +28,7 @@ from kazsocial.api import web
 from kazsocial.api.contract import HttpMethod, PROBLEM_JSON, RateClass, Route, RouteAuth, scope_allows
 from kazsocial.api.routes import ROUTES
 from kazsocial.kernel import errors
-from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.context import Actor, ActorKind, Context, bind_log
 from kazsocial.kernel.i18n import Locale
 from kazsocial.kernel.paging import PageRequest
 from kazsocial.modules.effects.ports import StoredResponse
@@ -551,6 +551,7 @@ class Application:
 
     async def _permitted(self, request: Request) -> None:
         """The route's permission, held for the whole organisation."""
+        bind_log(request.ctx)
         permission = request.route.permission
         if not await self.deps.may(request.ctx, request.ctx.actor.id, permission, None):
             raise errors.NotPermitted(permission)

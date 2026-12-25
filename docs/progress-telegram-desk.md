@@ -141,7 +141,6 @@ Open:
 - `tests/test_could_not_tell.py` may not list the agent's new reads.
 - `account_connect`, `inbox`, `metrics`, `model_admin` and `knowledge_admin` have no web routes.
 - `add-account` does not connect X; it is connected through the web API.
-- Submitting a draft in `DraftService` is a stub. Nothing binds a log's trace where work starts.
 
 ## operator-7 (25 December 2026)
 
@@ -156,5 +155,19 @@ statements rest on the older tests. No test was run.
 Then composed: the draft service's flows, the web's remaining parts, the lent parts and host for
 outside modules' jobs, the full webhook address, and the link check's database. No test was added.
 
-Open: nothing binds a log's tenant and trace where work starts; the two guides' "`build_runtime`
-does not yet" sentences are not removed. Operator-7 point 5 (the file split) was dropped.
+Then:
+- One webhook address for every platform, `/v1/hooks/networks/{key}`; `hooks/x/{key}` is gone, so an
+  address registered at a platform before this must be registered again.
+- Each log line's organisation and trace are bound where work starts (`kernel.context.bind_log`): web
+  requests, webhooks, the worker's organisations, polls and periodic jobs.
+- Tests for the composed connections (written, not run).
+- The composition is split: `needs`, `lending`, `switches`, `privacy`, `database_role`, `desks`, `parts`;
+  `Runtime` and `build_runtime` stay in `__init__`.
+
+Point 4, read through: a stopped platform logs "A poll of account ... failed" with the error's type and
+waits longer each time, keeping the cursor; a send that did not leave is refused with its reason and one
+with no answer is unknown and asked about later, never sent again. Two workers share the work by leases
+on polls and jobs and one claim per effect. After a restart, the leases lapse and a send left running is
+reconciled, not repeated. A waiting agent run is lost. No fault was found by reading.
+
+Open: the webhook trace ids are fixed words, not one per delivery.
