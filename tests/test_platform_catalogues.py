@@ -103,6 +103,7 @@ def test_wired_options_are_few_and_real() -> None:
         "agent.records.postgres",
         "analytics.counts.postgres",
         "approvals.kill_switch.postgres",
+        "approvals.store.postgres",
         "audit.log.append",
         "audit.log.export",
         "audit.log.head",
