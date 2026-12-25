@@ -234,11 +234,11 @@ def test_the_question_a_person_was_sent_is_found_by_that_person(kept) -> None:
 
 
 def test_one_message_makes_one_record_in_the_database() -> None:
-    root = Path(composition.__file__).parent / "modules"
+    root = Path(composition.__file__).parents[1] / "modules"
     once = (root / "privacy" / "migrations" / "0008_once_per_message.sql").read_text("utf-8")
     assert "create unique index consent_records_answer_once" in once
     assert "create unique index data_subject_requests_source_once" in once
-    marked = (root / "conversations" / "migrations" / "0056_consent_asked.sql")
+    marked = (root / "conversations" / "migrations" / "0058_consent_asked.sql")
     assert "consent_asked_at" in marked.read_text("utf-8")
 
 
@@ -302,8 +302,8 @@ def test_an_event_nobody_is_told_of_by_default_stays_quiet() -> None:
 
 
 def test_a_waiting_approval_is_written_as_an_event_by_the_database() -> None:
-    found = (Path(composition.__file__).parent / "modules" / "governor" / "migrations"
-             / "0035_approval_requested.sql").read_text(encoding="utf-8")
+    found = (Path(composition.__file__).parents[1] / "modules" / "governor" / "migrations"
+             / "0036_approval_requested.sql").read_text(encoding="utf-8")
     assert "approvals.requested" in found and "after insert on approval_requests" in found
 
 

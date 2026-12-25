@@ -1,4 +1,4 @@
--- 0035_approval_requested: a request that waits for a person is an event.
+-- 0036_approval_requested: a request that waits for a person is an event.
 --
 -- A request is opened by more than one path. The database writes the event in
 -- the same transaction, so whoever may decide it can be told.

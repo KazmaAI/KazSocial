@@ -1,0 +1,638 @@
+"""The operator's commands, and what is read from the configuration file.
+
+The runtime itself is built by ``kazsocial.composition.build_runtime``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import importlib
+import json
+import logging
+import signal
+import threading
+from collections.abc import Mapping
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+from uuid import UUID
+from kazsocial.kernel.errors import ConfigError, PolicyRefused
+from kazsocial.kernel.ids import new_id
+from kazsocial.modules.channels.adapters.store_postgres import PostgresChannelLinks
+from kazsocial.modules.channels.ports import ChannelConnection
+from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
+from kazsocial.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
+from kazsocial.modules.models.adapters.store import PostgresModelStore
+from kazsocial.modules.models.ports import ProviderKind
+from kazsocial.kernel import loader
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.i18n import Locale
+from kazsocial.kernel.options import Status
+from kazsocial.kernel.registry import registries_at_start
+from kazsocial.modules.governor.adapters.approvals_postgres import PostgresApprovalStore
+from kazsocial.modules.governor.services.kill_switch import KillSwitchService
+from kazsocial.modules.governor.services.service import ApprovalService
+from kazsocial.modules.observability.adapters.alerts import PostgresAlerts
+from kazsocial.modules.channels.ports import ChannelConnectionId, ChannelKind
+from kazsocial.modules.conversations.ports import (
+    AccountStatus,
+    ConnectedAccount,
+    ConnectedAccountId,
+    NetworkId,
+    ReplyWindow,
+)
+from kazsocial.modules.effects.adapters.effects import PostgresIdempotencyStore
+from kazsocial.modules.effects.services.idempotency import IdempotencyService
+from kazsocial.modules.events.adapters.postgres import PostgresOutbox
+from kazsocial.modules.identity.adapters.mail_smtp import SmtpMail
+from kazsocial.modules.identity.adapters.machine_postgres import PostgresMachineAccess
+from kazsocial.modules.identity.adapters.password_pbkdf2 import Pbkdf2Passwords
+from kazsocial.modules.identity.adapters.policies_postgres import PostgresAccessPolicies
+from kazsocial.modules.identity.adapters.recovery_codes import BuiltinRecoveryCodes
+from kazsocial.modules.identity.adapters.sessions_postgres import PostgresSessionStore
+from kazsocial.modules.identity.adapters.tokens import BuiltinOneTimeTokens
+from kazsocial.modules.identity.adapters.totp import BuiltinTotp
+from kazsocial.modules.identity.adapters.users_postgres import PostgresUserStore
+from kazsocial.modules.identity.ports import TokenPurpose
+from kazsocial.modules.identity.services.accounts import AccountService
+from kazsocial.modules.identity.services.machine import MachineAccessService
+from kazsocial.modules.identity.services.sign_in import SignInService
+from kazsocial.modules.models.ports import (
+    ModelProviderConfig,
+    ModelProviderId,
+    ModelRole,
+    ModelRoute,
+    ModelRouteId,
+    ModelTarget,
+)
+from kazsocial.modules.profiles.services.profiles import add_module, apply_profile, load_registered
+from kazsocial.modules.runtime.ports import NetworkWebhookReply
+from kazsocial.modules.security.adapters.rate_limit import InProcessRateLimiter
+from kazsocial.modules.security.adapters.vault import BuiltinVault
+from kazsocial.modules.security.ports import SecretValue
+from kazsocial.modules.storage.adapters.objects.local import LocalObjectStore
+from kazsocial.modules.storage.adapters.postgres import PostgresDatabase, PostgresMigrator, connection_string
+from kazsocial.modules.storage.ports import RouteKind
+from kazsocial.modules.tenancy.adapters.authz_postgres import PostgresRoleStore
+from kazsocial.modules.tenancy.adapters.tenancy_postgres import PostgresMemberStore, PostgresTenantStore
+from kazsocial.modules.tenancy.ports import TenantKind, TenantRequest
+from kazsocial.modules.tenancy.services.members import MemberService
+from kazsocial.modules.tenancy.services.tenants import TenantService
+from kazsocial.composition import (
+    Runtime,
+    RuntimeNeeds,
+    _WakingApprovals,
+    _member_may,
+    build_runtime,
+)
+
+logger = logging.getLogger(__name__)
+
+
+# -- the operator's commands (kazsocial.config.deployment) -----------------------
+
+_LINK_FOR = timedelta(hours=1)
+#: The roles a first model plays.
+_FIRST_ROLES = (
+    ModelRole.DRAFTING, ModelRole.REPLYING, ModelRole.CLASSIFICATION, ModelRole.MODERATION,
+)
+_PROVIDERS = ("openai_compatible", "anthropic", "google_gemini")
+_NO_MODERATION = (
+    "Content checks have no model: every reply will wait for a person. Add one with add-model. "
+    "لا نموذج لمراجعة المحتوى: كل رد سينتظر شخصا. أضف نموذجا بالأمر add-model."
+)
+
+
+def _say(en: str, ar: str) -> str:
+    return f"{en} {ar}"
+
+
+def _secret_file(path: object) -> str:
+    try:
+        value = Path(str(path)).read_text(encoding="utf-8").strip("\r\n")
+    except (OSError, UnicodeError):
+        value = ""
+    if not value:
+        raise ConfigError(_say(
+            f"The secret file {path} cannot be read or is empty.",
+            f"ملف السر {path} فارغ أو تعذرت قراءته."))
+    return value
+
+
+class _Connection:
+    """One connection string, kept in memory, as the database adapter asks for it."""
+
+    def __init__(self, dsn: str) -> None:
+        self._dsn = dsn
+
+    async def reveal_connection(self, ref: str) -> str:
+        del ref
+        return self._dsn
+
+
+def _dsn_config(config: Mapping, *, owner: bool = False) -> dict[str, object]:
+    database = config.get("database", {})
+    user = database.get("owner_user", "kazsocial_owner") if owner else database.get(
+        "user", "kazsocial_app")
+    password = _secret_file(database.get("owner_password_file" if owner else "password_file"))
+    dsn = connection_string(
+        host=database.get("host", "localhost"), port=database.get("port", 5432),
+        dbname=database.get("name", "kazsocial"),
+        sslmode=database.get("sslmode", "verify-full"), user=user, password=password)
+    return {"dsn_ref": "secret://database", "secrets": _Connection(dsn)}
+
+
+def _runtime_needs(config: Mapping, database, modules, registries, vault) -> RuntimeNeeds:
+    public = str(config.get("public_url", "")).rstrip("/")
+    served = public.startswith("https://")
+    objects = config.get("objects", {})
+    scanner = config.get("scanner")
+    return RuntimeNeeds(
+        database=database, registries=registries, modules=modules, secrets=vault,
+        objects=None if not objects.get("folder") else LocalObjectStore({
+            "folder": objects["folder"],
+            "max_bytes": int(objects.get("max_mb", 100)) * 1024 * 1024,
+        }),
+        scanner=None if not scanner else (str(scanner["host"]), int(scanner["port"])),
+        master_key_file=config.get("secrets", {}).get("master_key_file"),
+        allow_private=bool(config.get("models", {}).get("allow_private", False)),
+        module_config={
+            f"networks.{name}": dict(config[name])
+            for name in ("instagram", "messenger") if config.get(name)
+        } or None,
+        network_webhook_url=f"{public}/v1/hooks/x/{{key}}" if served else None,
+        channel_webhook_url=f"{public}/v1/hooks/channels/{{key}}" if served else None,
+    )
+
+
+def _open_parts(config: Mapping):
+    """The app's database, the vault and the whole runtime, built and not started."""
+    modules = tuple(loader.find_modules())
+    registries = registries_at_start(modules)
+    database = PostgresDatabase(_dsn_config(config))
+    vault = BuiltinVault({
+        "database": database,
+        "master_key_path": config.get("secrets", {}).get("master_key_file"),
+    })
+    return database, vault, build_runtime(
+        _runtime_needs(config, database, modules, registries, vault))
+
+
+def _app_events(runtime: Runtime):
+    """X's deliveries, signed for a whole app: the web route asks this first."""
+    events = runtime.x.get("webhooks")
+    if events is None:
+        return None
+    from kazsocial.modules.networks.x.adapters.webhooks import app_route_key
+    from kazsocial.modules.networks.x.ports import XAppId
+    routes = PostgresTenantRoutes({"database": runtime.database})
+
+    async def take(key, method, query, headers, body):
+        try:
+            app_id = XAppId(UUID(str(key)))
+        except ValueError:
+            return None
+        tenant = await routes.resolve(RouteKind.NETWORK_WEBHOOK, app_route_key(app_id))
+        if tenant is None:
+            return None
+        try:
+            if str(method).upper() in ("GET", "HEAD"):
+                answer = await events.answer_crc(
+                    app_id, str(query.get("crc_token", "")), headers=dict(headers),
+                    nonce=str(query.get("nonce", "")))
+                return NetworkWebhookReply(
+                    status=200, body=json.dumps({"response_token": answer}).encode(),
+                    headers={"content-type": "application/json"}, challenge=True)
+            items = await events.receive_delivery(app_id, dict(headers), body)
+            ctx = Context(
+                tenant_id=tenant, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="x-webhook")
+            accounts = {
+                account.external_id: account for account in await runtime.store.accounts(
+                    ctx, None, NetworkId("x.network"))
+            }
+            taken = dropped = 0
+            for external, account in accounts.items():
+                mine = [item for item in items if item.external_account_id == external]
+                if mine:
+                    await runtime.host.take_delivered(ctx, account, mine)
+                    taken += len(mine)
+            dropped = len(items) - taken
+        except PolicyRefused:
+            return NetworkWebhookReply(status=401)
+        except Exception as exc:  # anything else: X must send it again
+            logger.warning("A delivery from X was not handled: %s", type(exc).__name__)
+            return NetworkWebhookReply(status=503, body=b"try again")
+        return NetworkWebhookReply(status=200, taken=taken, dropped=dropped)
+
+    return take
+
+
+def _x_accounts(runtime: Runtime, vault):
+    """X's account service, only with a client factory: without one X is off."""
+    records, auth = runtime.x.get("records"), runtime.x.get("sign_in")
+    if records is None or auth is None or auth.config.get("xdk_client") is None:
+        return None
+    from kazsocial.modules.networks.x.adapters.capability import DeclaredXPlan
+    from kazsocial.modules.networks.x.adapters.client_xdk import XdkApiClient
+    from kazsocial.modules.networks.x.services.accounts import XAccountService
+
+    base = {"database": runtime.database, "secrets": vault, **auth.config}
+    return XAccountService(
+        auth, XdkApiClient(base), records, DeclaredXPlan(base), vault,
+        PostgresOutbox(base), PostgresAlerts(base), webhooks=runtime.x.get("webhooks"),
+        conversations=runtime.store)
+
+
+def web_parts(config: Mapping) -> dict[str, object]:
+    """What ``api.handlers.Deps`` is built from."""
+    public = urlsplit(str(config.get("public_url", "")))
+    if public.scheme != "https" or not public.netloc:
+        raise ConfigError(_say(
+            "The web service needs an https public_url.", "خدمة الويب تحتاج public_url بـ https."))
+    database, vault, runtime = _open_parts(config)
+    base = {"database": database}
+    users, members = PostgresUserStore(base), PostgresMemberStore(base)
+    passwords, tokens = Pbkdf2Passwords(base), BuiltinOneTimeTokens(base)
+    sessions, recovery = PostgresSessionStore(base), BuiltinRecoveryCodes(base)
+    totp = BuiltinTotp({**base, "secrets": vault})
+    limiter = InProcessRateLimiter({})
+    mail = None
+    if config.get("mail"):
+        mail = SmtpMail({
+            **config["mail"], "link_base": str(config["public_url"]), "secrets": vault,
+            "users": users,
+        })
+    return {
+        "public_origin": f"{public.scheme}://{public.netloc}",
+        "limiter": limiter, "sessions": sessions, "members": members,
+        "may": _member_may(database),
+        "idempotency": IdempotencyService(PostgresIdempotencyStore(base)),
+        "sign_in": SignInService(
+            users, passwords, None, tokens, totp, None, recovery, {}, {}, sessions,
+            PostgresAccessPolicies(base), None, members, limiter, mail),
+        "accounts": AccountService(
+            users, passwords, tokens, sessions, totp, None, recovery, members, limiter),
+        "member_service": MemberService(
+            members, PostgresRoleStore(base), PostgresOutbox(base), mail),
+        "machine": MachineAccessService(PostgresMachineAccess(base), PostgresRoleStore(base)),
+        "channel_service": runtime.channels, "channel_store": runtime.connections,
+        "channel_links": PostgresChannelLinks(base), "secrets": vault,
+        "notifications": runtime.notifications, "conversations": runtime.store,
+        "x_accounts": _x_accounts(runtime, vault), "x_auth": runtime.x.get("sign_in"),
+        "approvals": _WakingApprovals(ApprovalService(
+            PostgresApprovalStore(base), PostgresRoleStore(base), None, {}, database=database,
+            drafts=runtime.store, revise=runtime.directory._revise,
+            limit=runtime.directory._limit), runtime.worker.wake),
+        "kill_switch": KillSwitchService(PostgresKillSwitch(base), database),
+        "host": runtime.host,
+        "app_events": _app_events(runtime),
+        "trusted_proxies": frozenset(config.get("web", {}).get("trusted_proxies", ())),
+    }
+
+
+async def _organisations(database) -> list[tuple[object, object]]:
+    """Each organisation that has an owner, with that member."""
+    found = []
+    for tenant in await database.tenant_ids():
+        ctx = Context(tenant_id=tenant, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="operator")
+
+        async def work(session, tenant=tenant):
+            return await session.fetch_value(
+                "select m.id from members m "
+                "join member_roles g on g.tenant_id = m.tenant_id and g.member_id = m.id "
+                "join roles r on r.tenant_id = g.tenant_id and r.id = g.role_id "
+                "where m.tenant_id = %s and r.key = 'owner' and m.status = 'active' "
+                "order by m.created_at limit 1",
+                (tenant,),
+            )
+
+        owner = await database.transaction(ctx, work)
+        if owner is not None:
+            found.append((tenant, owner))
+    return found
+
+
+async def _owner_context(database, config: Mapping) -> Context:
+    """The operator acts as the owner of the one organisation, or of the one the file names."""
+    wanted = str(config.get("organisation", {}).get("id", ""))
+    found = [
+        item for item in await _organisations(database) if not wanted or str(item[0]) == wanted]
+    if len(found) != 1:
+        raise ConfigError(_say(
+            "Make the first organisation with first-org, or name one as organisation.id.",
+            "أنشئ الجهة الأولى بالأمر first-org، أو سمها في organisation.id."))
+    tenant, owner = found[0]
+    ctx = Context(tenant_id=tenant, actor=Actor(ActorKind.MEMBER, owner), trace_id="operator")
+
+    async def work(session):
+        return await session.fetch_value(
+            "select id from workspaces where tenant_id = %s order by created_at limit 1",
+            (tenant,))
+
+    return ctx.in_workspace(await database.transaction(ctx, work))
+
+
+def _given(args: Mapping[str, str], name: str) -> str:
+    value = args.get(name, "").strip()
+    if not value:
+        raise ConfigError(_say(f"Give --{name}.", f"أعط --{name}."))
+    return value
+
+
+async def operate(command: str, config: Mapping, args: Mapping[str, str], ask, show, stop=None) -> None:
+    """Run one operator command.
+
+    ``ask(prompt)`` reads a secret without echo and ``show(text)`` prints to the
+    terminal only: a one-time link or code is never logged.
+    """
+    database, vault, runtime = _open_parts(config)
+
+    def secret(prompt: str) -> str:
+        if args.get("secret-file"):
+            return _secret_file(args["secret-file"])
+        value = ask(prompt)
+        if not value:
+            raise ConfigError(_say("Nothing was given.", "لم يُعط شيء."))
+        return value
+
+    try:
+        await _command(command, config, args, ask, show, secret, database, vault, runtime, stop)
+    finally:
+        await database.close()
+
+
+async def _command(command, config, args, ask, show, secret, database, vault, runtime, stop):
+    if command == "check":
+        await _check(config, database, show)
+    elif command == "first-org":
+        await _first_organisation(config, args, show, database)
+    elif command == "set-password":
+        await _set_password(args, ask, show, database)
+    elif command == "worker":
+        await _work(runtime, stop)
+    else:
+        ctx = await _owner_context(database, config)
+        if command == "add-secret":
+            ref = await vault.put(
+                ctx, f"operator/{_given(args, 'name')}/{new_id()}",
+                SecretValue(secret("Secret / السر: ")), purpose="operator.secret")
+            show(ref.uri())
+        elif command == "add-model":
+            await _add_model(args, secret, show, database, vault, ctx)
+        elif command == "add-bot":
+            await _add_bot(args, secret, show, vault, runtime, ctx)
+        elif command == "add-account":
+            await _add_account(config, args, ask, secret, show, vault, runtime, ctx)
+
+
+async def _check(config, database, show) -> None:
+    organisations = await _organisations(database)
+    if not organisations:
+        show(_say("No organisation yet: run first-org.", "لا توجد جهة بعد: شغّل first-org."))
+    store = PostgresModelStore({"database": database})
+    for tenant, owner in organisations:
+        ctx = Context(tenant_id=tenant, actor=Actor(ActorKind.MEMBER, owner), trace_id="operator")
+        roles = {route.role for route in await store.routes(ctx, None)}
+        if ModelRole.MODERATION not in roles:
+            show(f"{tenant}: {_NO_MODERATION}")
+        if ModelRole.DRAFTING not in roles:
+            show(f"{tenant}: " + _say("No drafting model.", "لا نموذج للصياغة."))
+    if not config.get("scanner"):
+        show(_say("No malware scanner: files cannot be uploaded.",
+                  "لا ماسح للبرمجيات الخبيثة: لا يمكن رفع الملفات."))
+    if not config.get("mail"):
+        show(_say("No mail: password links are printed here, and invitations cannot be sent.",
+                  "لا بريد: تُطبع روابط كلمة المرور هنا، ولا تُرسل الدعوات."))
+    show(_say("The database answers.", "قاعدة البيانات تستجيب."))
+
+
+async def _first_organisation(config, args, show, database) -> None:
+    name, email = _given(args, "name"), _given(args, "email")
+    profile_id = args.get("profile") or "profiles.personal"
+    try:
+        kind = TenantKind(args.get("kind") or "individual")
+        locale = Locale(args.get("language") or "en")
+    except ValueError:
+        raise ConfigError(_say(
+            "--kind is company, government, non_profit, education or individual, "
+            "--language en or ar.",
+            "‏--kind هو company أو government أو non_profit أو education أو individual، "
+            "و--language هو en أو ar.")) from None
+    if await _organisations(database):
+        raise ConfigError(_say(
+            "An organisation is already there.", "توجد جهة من قبل."))
+    modules = tuple(loader.find_modules())
+    registries = registries_at_start(modules)
+    profiles = load_registered(modules)
+    if profile_id not in profiles:
+        raise ConfigError(_say(
+            f"Profiles: {', '.join(sorted(profiles))}.", f"الملفات: {', '.join(sorted(profiles))}."))
+    region = config.get("organisation", {}).get("residency_region")
+    supplied = {"privacy.residency.region": region} if region else None
+    statements: list[str] = []
+
+    def apply(tenant: str) -> None:
+        apply_profile(
+            profiles[profile_id], profiles, modules, registries, tenant, statements.append,
+            supplied=supplied)
+
+    apply(str(new_id()))  # refuse a bad profile before anything is made
+    statements.clear()
+    owner = _dsn_config(config, owner=True)
+    owner_database = PostgresDatabase(owner)
+    try:
+        service = TenantService(
+            PostgresTenantStore({"database": owner_database}), None, None, None, None, None)
+        tenant = await service.provision(TenantRequest(
+            name=name, kind=kind, owner_email=email, name_ar=args.get("name-ar", ""),
+            default_locale=locale))
+    finally:
+        await owner_database.close()
+    apply(str(tenant.id))
+    await PostgresMigrator(owner).execute(statements[0])
+    show(_say(f"Organisation made: {tenant.id}", f"أُنشئت الجهة: {tenant.id}"))
+    base = {"database": database}
+    user = await PostgresUserStore(base).find_by_email(email)
+    token = await BuiltinOneTimeTokens(base).issue_token(
+        user.id, TokenPurpose.PASSWORD_RESET, _LINK_FOR)
+    public = str(config.get("public_url", "")).rstrip("/")
+    show(_say(
+        "Set the owner's password within one hour. This is shown once:",
+        "اضبط كلمة مرور المالك خلال ساعة. يظهر هذا مرة واحدة:"))
+    show(f"{public}/reset-password#token={token}")
+
+
+async def _set_password(args, ask, show, database) -> None:
+    link = _secret_file(args["link-file"]) if args.get("link-file") else ask(
+        "Link or token / الرابط أو الرمز: ")
+    token = link.strip().rsplit("#token=", 1)[-1]
+    if args.get("password-file"):
+        password = _secret_file(args["password-file"])
+    else:
+        password = ask("New password / كلمة المرور الجديدة: ")
+        if password != ask("Again / مرة أخرى: "):
+            raise ConfigError(_say("The two differ.", "الكلمتان مختلفتان."))
+    base = {"database": database}
+    service = SignInService(
+        PostgresUserStore(base), Pbkdf2Passwords(base), None, BuiltinOneTimeTokens(base), None,
+        None, None, {}, {}, None, None, None, None, InProcessRateLimiter({}), None)
+    if not await service.reset_password(token, password):
+        raise ConfigError(_say(
+            "That link cannot be used. It works once, for an hour.",
+            "لا يمكن استخدام هذا الرابط. يعمل مرة واحدة ولمدة ساعة."))
+    show(_say("The password is set.", "ضُبطت كلمة المرور."))
+
+
+async def _add_model(args, secret, show, database, vault, ctx) -> None:
+    kind, name, model = _given(args, "type"), _given(args, "name"), _given(args, "model")
+    if kind not in _PROVIDERS:
+        raise ConfigError(_say(f"--type is one of {', '.join(_PROVIDERS)}.",
+                               f"‏--type أحد {', '.join(_PROVIDERS)}."))
+    local = args.get("local", "no") == "yes"
+    ref = None
+    # A local server may take no key.
+    if not local or args.get("secret-file"):
+        ref = await vault.put(
+            ctx, f"model/{name}/{new_id()}", SecretValue(secret("API key / المفتاح: ")),
+            purpose="model.api_key")
+    store = PostgresModelStore({"database": database})
+    provider = ModelProviderId(new_id())
+    await store.save_provider(ctx, ModelProviderConfig(
+        id=provider, option_id=f"model.provider.{kind}", name=name,
+        kind=ProviderKind.SELF_HOSTED if local else ProviderKind.HOSTED,
+        base_url=args.get("url") or None, secret_ref=ref, region=args.get("region") or None))
+    wanted = [(role, model) for role in _FIRST_ROLES]
+    if args.get("embedding-model"):
+        wanted.append((ModelRole.EMBEDDINGS, args["embedding-model"]))
+    taken = {route.role for route in await store.routes(ctx, None) if route.workspace_id is None}
+    for role, chosen in wanted:
+        if role in taken:
+            show(_say(f"{role.value} already has a model.", f"للدور {role.value} نموذج من قبل."))
+            continue
+        await store.save_route(ctx, ModelRoute(
+            id=ModelRouteId(new_id()), role=role, primary=ModelTarget(provider, chosen),
+            max_output_tokens=1024))
+    show(_say(f"Model added: {provider}", f"أُضيف النموذج: {provider}"))
+
+
+async def _add_bot(args, secret, show, vault, runtime, ctx) -> None:
+    if runtime.channels.webhook_url is None:
+        raise ConfigError(_say(
+            "Telegram is received by webhook: set an https public_url.",
+            "يصل تيليجرام عبر الويب هوك: اضبط public_url بـ https."))
+    name = _given(args, "name")
+    ref = await vault.put(
+        ctx, f"channel/{name}/{new_id()}", SecretValue(secret("Bot token / رمز البوت: ")),
+        purpose="channel.bot_token")
+    check = await runtime.channels.connect(ctx, ChannelConnection(
+        id=ChannelConnectionId(new_id()), kind="telegram", name=name,
+        adapter="channel.telegram", secret_refs={"bot_token": ref.uri()}))
+    if not check.ok:
+        raise ConfigError(" ".join(check.problems) or _say("Telegram refused.", "رفض تيليجرام."))
+    code = await runtime.channels.issue_link_code(ctx, ctx.actor.id, ChannelKind.TELEGRAM)
+    show(_say(
+        "Connected. Send this code to the bot in a direct chat, once the web service runs:",
+        "تم الربط. أرسل هذا الرمز إلى البوت في محادثة خاصة بعد تشغيل خدمة الويب:"))
+    show(code.code)
+
+
+async def _turn_on(config: Mapping, module_id: str, ctx: Context) -> None:
+    """Turn a platform's module on for the organisation, with its wired options.
+
+    No profile turns a messaging platform on. The database runs the change as its
+    owner and has the last word; the same call again writes nothing.
+    """
+    modules = tuple(loader.find_modules())
+    package = next(module.package for module in modules if module.id == module_id)
+    wired = tuple(
+        option.id for option in importlib.import_module(f"{package}.options").OPTIONS
+        # The floors are on by themselves.
+        if option.status is Status.WIRED and ".floor." not in option.id
+    )
+    owner = PostgresMigrator(_dsn_config(config, owner=True))
+    tenant = str(ctx.tenant_id)
+    read = {
+        name: await owner.fetch_text(f"select {name}('{UUID(tenant)}'::uuid)::text")
+        for name in (
+            "kazsocial_tenant_settings_json", "kazsocial_tenant_option_choices_json")
+    }
+    statements: list[str] = []
+    add_module(
+        module_id, load_registered(modules), modules, registries_at_start(modules), tenant,
+        statements.append, options_on=wired,
+        query=lambda sql: next(text for name, text in read.items() if name in sql),
+    )
+    for statement in statements:
+        await owner.execute(statement)
+
+
+async def _add_account(config, args, ask, secret, show, vault, runtime, ctx) -> None:
+    network = _given(args, "network")
+    public = str(config.get("public_url", "")).rstrip("/")
+    if network == "x":
+        raise ConfigError(_say(
+            "X cannot be connected yet: no X client factory is built, so X is off.",
+            "لا يمكن ربط X بعد: لم يُبن مصنع عميل X، فوحدة X متوقفة."))
+    if network not in ("instagram", "messenger", "whatsapp"):
+        raise ConfigError(_say("--network is instagram, messenger, whatsapp or x.",
+                               "‏--network هو instagram أو messenger أو whatsapp أو x."))
+    await _turn_on(config, f"networks.{network}", ctx)
+    if network in ("instagram", "messenger"):
+        adapter = runtime.registry.network(f"{network}.network")
+        start = await adapter.start_connect(ctx, ctx.workspace_id, f"{public}/connected")
+        show(start.authorization_url)
+        answered = ask(_say(
+            "Sign in, then paste the address you were sent to (hidden): ",
+            "سجّل الدخول ثم الصق العنوان الذي وصلت إليه (مخفي): "))
+        query = parse_qs(urlsplit(answered.strip()).query)
+        state, code = query.get("state", [""])[0], query.get("code", [""])[0]
+        if state != start.state or not code:
+            raise ConfigError(_say("That address does not answer this sign-in.",
+                                   "هذا العنوان لا يخص تسجيل الدخول هذا."))
+        account = await adapter.finish_connect(ctx, state, code)
+    else:
+        phone, business = _given(args, "phone-id"), _given(args, "messaging-id")
+        handle = _given(args, "handle")
+
+        async def keep(name: str, prompt: str):
+            path = args.get(f"{name}-file")
+            value = _secret_file(path) if path else ask(prompt)
+            if not value:
+                raise ConfigError(_say("Nothing was given.", "لم يُعط شيء."))
+            return await vault.put(
+                ctx, f"whatsapp/{phone}/{name}/{new_id()}", SecretValue(value),
+                purpose="network.webhook" if name != "secret" else "network.token")
+
+        ref = await keep("secret", "Access token / رمز الوصول: ")
+        signing = await keep("app-secret", "App secret / سر التطبيق: ")
+        challenge = await keep("verify-token", "Verify token / رمز التحقق: ")
+        saved = await runtime.store.save_account(ctx, ConnectedAccount(
+            id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,
+            network=NetworkId("whatsapp.network"), external_id=phone, handle=handle,
+            status=AccountStatus.CONNECTED, connected_at=datetime.now(timezone.utc),
+            reply_window=ReplyWindow.TIMED, webhook_secret_ref=signing.id,
+            webhook_challenge_ref=challenge.id))
+        await runtime.registry.network("whatsapp.network").save_account_details(
+            ctx, saved, business, ref)
+        account = await runtime.store.get_account(ctx, saved)
+    show(_say(f"Account connected: {account.handle}", f"رُبط الحساب: {account.handle}"))
+    key = await runtime.host.open_webhook(ctx, account.id)
+    show(_say(
+        "Register this callback address at Meta and subscribe to messages. It is shown once:",
+        "سجّل عنوان الاستدعاء هذا لدى ميتا واشترك في الرسائل. يظهر مرة واحدة:"))
+    show(f"{public}/v1/hooks/x/{key}")
+
+
+async def _work(runtime: Runtime, stop) -> None:
+    """Run the worker and the periodic jobs until asked to stop."""
+    done = threading.Event() if stop is None else stop
+    if stop is None:
+        for name in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(name, lambda *_: done.set())
+    await runtime.start()
+    try:
+        logger.info("The worker runs. العامل يعمل.")
+        while not done.is_set():
+            await asyncio.sleep(1)
+    finally:
+        await runtime.stop()

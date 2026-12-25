@@ -212,13 +212,13 @@ def operate(command: str, config: dict, args: dict, ask, show) -> None:
     import sys
     import threading
 
-    from kazsocial import composition
+    from kazsocial.composition import commands
 
     factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
 
     def run(name: str, stop=None) -> None:
         with asyncio.Runner(loop_factory=factory) as runner:
-            runner.run(composition.operate(name, config, args, ask, show, stop))
+            runner.run(commands.operate(name, config, args, ask, show, stop))
 
     if command not in ("api", "all"):
         run(command)
@@ -228,7 +228,7 @@ def operate(command: str, config: dict, args: dict, ask, show) -> None:
     from kazsocial.api.http import Application
 
     web = config.get("web", {})
-    application = Application(Deps(**composition.web_parts(config)))
+    application = Application(Deps(**commands.web_parts(config)))
     stop = threading.Event()
     worker = None
     if command == "all":
