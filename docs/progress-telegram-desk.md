@@ -168,6 +168,18 @@ Point 4, read through: a stopped platform logs "A poll of account ... failed" wi
 waits longer each time, keeping the cursor; a send that did not leave is refused with its reason and one
 with no answer is unknown and asked about later, never sent again. Two workers share the work by leases
 on polls and jobs and one claim per effect. After a restart, the leases lapse and a send left running is
-reconciled, not repeated. A waiting agent run is lost. No fault was found by reading.
+reconciled, not repeated. Drafting never leaves an agent run waiting, so a restart loses no message: its claim lapses and it is
+drafted again. No fault was found by reading.
 
-Open: the webhook trace ids are fixed words, not one per delivery.
+
+## X connected and the operator's guide (25 December 2026)
+
+Built: X's client, limiter, sign-in, activity and revoke are composed; approvals and drafts count words
+in each network's units; `add-x-app` records X's app (`x.account.app.own` is wired); sign-in asks for
+the rights to reply; `add-account --network x` makes the signed-in account's first rules; each webhook
+delivery has its own trace; `upgrade.sh` starts only the worker and the web service; the first-start
+guides run to backup, update and trouble. Tests were written and not run. Nothing was installed.
+
+Open: the web has no page or route to make a flow; a reply a member writes needs a second member to
+approve it; no approval can open without a chat-app desk; an agent run cut off by a restart stays
+"running" in the run records; a message that stops the process each time is tried without end.
