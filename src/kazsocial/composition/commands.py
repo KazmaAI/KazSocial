@@ -23,6 +23,7 @@ from kazsocial.modules.agent.services.evaluation import CASES, cases_from, estim
 from kazsocial.modules.agent.services.trying import TryAnswer
 from kazsocial.modules.governor.services.subjects import SubjectPolicyService
 from kazsocial.modules.storage.services.migrations import discover as discover_migrations
+from kazsocial.modules.agent.services.trying import TryAnswer
 from kazsocial.modules.governor.adapters.tool_policies import PostgresToolPolicyStore
 from kazsocial.modules.governor.services.policies import ToolPolicyService
 from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
@@ -313,6 +314,7 @@ def _screen_parts(
     knowledge = runtime.knowledge or {}
     privacy, behaviour = runtime.privacy, runtime.behaviour or {}
     memory, store = privacy.get("memory"), privacy.get("store")
+    agent = runtime.drafting.agent
     writer = None
     if memory is not None:
         writer = MemoryWriter(
@@ -338,6 +340,7 @@ def _screen_parts(
         "holds": None if store is None else LegalHoldService(store),
         # Writing needs the store alone, not the calendar's expectations.
         "occasions": OccasionService((), PostgresBehaviourStore(base)),
+        "trying": None if agent is None else TryAnswer(agent),
         "behaviour_store": PostgresBehaviourStore(base), "behaviour": behaviour.get("profile"),
         "stances": behaviour.get("stances"), "audit": runtime.audit,
         "model_store": PostgresModelStore(base), "gateway": runtime.models,

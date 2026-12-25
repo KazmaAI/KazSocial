@@ -76,6 +76,8 @@ class Deps:
     retention: object = None
     behaviour_store: object = None
     occasions: object = None
+    #: The answer the agent would give, sent to nobody.
+    trying: object = None
     behaviour: object = None
     stances: object = None
     audit: object = None
