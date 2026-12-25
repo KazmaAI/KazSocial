@@ -1036,6 +1036,8 @@ class Runtime:
     privacy: Mapping[str, object] = field(default_factory=dict)
     #: The services that write approval, timing, engagement, escalation and crisis rules.
     rules: Mapping[str, object] = field(default_factory=dict)
+    #: X's API client, closed with the runtime.
+    x_client: object = None
     #: X's parts by name; empty when X is off.
     x: Mapping[str, object] = field(default_factory=dict)
     #: What is not configured, and why.
@@ -1081,6 +1083,8 @@ class Runtime:
         if self.jobs is not None:
             await self.jobs.stop()
         await self.worker.stop()
+        if self.x_client is not None:
+            self.x_client.close()
 
 
 #: Added to a clearing's time: a cancelled statement may need it to end.
@@ -1128,8 +1132,19 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         })
     http = needs.http if needs.http is not None else PinnedHttpClient()
     registry = needs.registry
+    x_client = None
     if registry is None:
-        own = {"module_config": needs.module_config} if needs.module_config else {}
+        given = {key: dict(value) for key, value in (needs.module_config or {}).items()}
+        if _has_x(needs.modules):
+            from kazsocial.modules.networks.x.adapters.client_xdk import XdkApiClient
+            from kazsocial.modules.networks.x.adapters.quota_ledger import PostgresXQuotaLedger
+
+            x_client = XdkApiClient({**config, "http": http, "secrets": secrets})
+            given["x.network"] = {
+                "api": x_client, "quota": PostgresXQuotaLedger(config),
+                **given.get("x.network", {}),
+            }
+        own = {"module_config": given} if given else {}
         registry = build_registry(needs.modules, needs.registries, {
             "database": needs.database,
             "http": http,
@@ -1200,11 +1215,14 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     if knowledge is not None and "ingest" not in knowledge:
         off["knowledge uploads"] = "they need a file store and a malware scanner"
     x = {}
-    if needs.xdk_client is None:
+    factory = needs.xdk_client
+    if factory is None and x_client is not None:
+        factory = x_client.xdk_client
+    if factory is None:
         off["X sign-in"] = "no X client factory is given"
     else:
         x = _build_part(
-            off, "X", lambda: _x_parts(needs, secrets, store, tenant_routes),
+            off, "X", lambda: _x_parts(needs, secrets, store, tenant_routes, factory),
         ) or {}
     if needs.objects is None:
         off["files"] = "no object store is configured"
@@ -1273,7 +1291,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         maintenance=maintenance, channels=channel_service, connections=channel_store,
         notifications=notifications, jobs=jobs, models=models, moderation=checks,
         knowledge=knowledge, behaviour=behaviour, audit=audit,
-        privacy=privacy, x=x, off=off, rules=_build_part(off, "rules", lambda: _rule_services(
+        privacy=privacy, x=x, x_client=x_client, off=off, rules=_build_part(off, "rules", lambda: _rule_services(
             policies, moderation, store, needs.registries, PostgresApprovalStore(config),
         )) or {},
     )
@@ -1426,9 +1444,13 @@ def _knowledge(needs: RuntimeNeeds, models, http) -> dict[str, object]:
     return parts
 
 
-def _x_parts(needs: RuntimeNeeds, secrets, store, routes) -> dict[str, object]:
+def _has_x(modules) -> bool:
+    return any(str(getattr(m, "package", "")).endswith(".networks.x") for m in modules)
+
+
+def _x_parts(needs: RuntimeNeeds, secrets, store, routes, factory) -> dict[str, object]:
     """X's records, sign-in, app access and quota ledger, when X is installed."""
-    if not any(str(getattr(m, "package", "")).endswith(".networks.x") for m in needs.modules):
+    if not _has_x(needs.modules):
         return {}
     from kazsocial.modules.networks.x.adapters.app_bearer import AppBearerAuth
     from kazsocial.modules.networks.x.adapters.oauth2_pkce import OAuth2PkceAuth
@@ -1443,7 +1465,7 @@ def _x_parts(needs: RuntimeNeeds, secrets, store, routes) -> dict[str, object]:
     })
     shared = {
         "database": needs.database, "secrets": secrets, "records": records, "routes": routes,
-        "store": store, "xdk_client": needs.xdk_client,
+        "store": store, "xdk_client": factory,
     }
     sign_in, app_bearer = OAuth2PkceAuth(shared), AppBearerAuth(shared)
     events = AccountActivityWebhooks({
