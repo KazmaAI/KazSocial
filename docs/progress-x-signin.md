@@ -1,7 +1,8 @@
 # x-signin: signing in with X
 
 Nothing here has been run: no tests, no database, no call to X. The tests in
-`tests/test_x_signin.py` collect (28); their database is a stand-in, so the SQL
+`tests/test_x_signin.py` collect (28) and `tests/test_x_activity.py` (22); their
+databases are stand-ins, so the SQL
 was checked by reading it against the migrations. `round9` is merged in.
 
 ## Built
@@ -12,15 +13,40 @@ was checked by reading it against the migrations. `round9` is merged in.
 - `x.auth.app_bearer` (wired): fetch, keep, invalidate and the request header.
 - `x.account.records.postgres` (wired): every method of `XAccountRecordsPort`.
   The sign-in adapters write the `x_*` tables only through it.
-- `x.api.webhooks.account_activity` (wired for receiving): the CRC answer, the
-  signature check and the parsing of Account Activity and X Activity deliveries.
-  Its 14 other methods are declared one by one as stubs.
+- `x.api.webhooks.account_activity` (wired): the CRC answer, the signature
+  check, parsing, `receive_delivery`, registering, listing, checking and
+  deleting a webhook, and listing, creating and deleting X Activity
+  subscriptions. Account Activity subscriptions, replay and changing a
+  subscription are stubs, one option each.
 - Capability options now wired: `x.auth.callback`, `x.auth.revoke`,
   `x.api.webhooks.crc`, `x.api.webhooks.signature`.
 - `tests/test_platform_catalogues.py`: the four adapters are added to the list
   of wired ones.
 
-## Why the webhooks option is wired
+## Receiving (X Activity)
+
+- `receive_delivery(app_id, headers, body)` refuses what X did not sign, closes
+  revoked accounts, and returns intake items: `conversations.mention`,
+  `conversations.public_reply`, `conversations.private_message` (answered to the
+  sender) and `x.post_deleted` (`EVENT_EFFECTS` in the adapter: deletes).
+- Counted once: items carry the post's or message's own id, which intake stores
+  once, and repeats in one delivery are dropped. `save_activity_event` keeps one
+  row per account, kind and thing.
+- Revoked access (decision 14): tokens revoked, subscription rows removed,
+  `require_sign_in(..., withdrawn=True)`, then disconnected. Only an account of
+  the app that signed; a revocation older than the sign-in is ignored.
+- Subscriptions: only `post.mention.create`, `post.reply.create`, `post.delete`
+  and `dm.received`, only for the account's own user id, to a registered
+  webhook. Quotes, likes, follows and sent messages are not subscribed.
+- `x.api.records.postgres` (wired): webhook subscriptions and activity events.
+  Stream rules, usage and compliance jobs are stubs. A stored event holds ids
+  only, never words, so what was said cannot be rebuilt from it: the delivery
+  is handed to intake in the request that brought it.
+- Migrations: `networks/x/0004_x_activity` (mode, subscription id, one row per
+  subscription) and `conversations/0052_user_route` (a disconnected account
+  loses its `<network>:<external_id>` route).
+
+## Why these options are wired
 
 The task wires three of its methods. `tests/test_x_adapters.py` refuses any body
 but `self._not_wired()` in an adapter whose class option is a stub, so the class
@@ -100,19 +126,26 @@ factory with this shape is written yet: `x-client` owns it.
 ## Open
 
 - Composition must give these adapters `database`, `secrets`, `records`,
-  `store`, `routes` and `xdk_client`. It gives none of the last three today.
+  `store`, `routes` and `xdk_client`; the webhooks adapter also `integration`
+  and `auth` (`x.auth.app_bearer`).
+- The runtime has no route for X's webhook. It must answer the CRC GET with
+  `answer_crc`, hand the POST to `receive_delivery`, and take each item into
+  the account whose `external_id` it names, answering non-2xx when that fails.
+  The host's own `receive_webhook` path needs `x.network`'s `verify_webhook`,
+  `accept_challenge`, `receive`, `EVENT_EFFECTS` and a `webhook` intake mode.
 - `pyproject.toml` is not changed here: `x-client` adds the `x` group
   (`xdk==0.19.0`). Without xdk the tests that need it skip.
-- Nothing adds the webhook's route. `register_webhook` must call
-  `routes.add(ctx, "network_webhook", app_route_key(app_id))`.
 - Nothing schedules `expire_auth_attempts`.
-- Disconnecting through the conversation store leaves the user's route, so
-  another organisation cannot connect that X user until the account is deleted
-  or set `disconnected` through these records.
+- Disconnecting does not unsubscribe at X: the caller of disconnect must call
+  `delete_activity_subscriptions` before the account or app is removed.
+- `post.delete` reports the account's own posts only. Others' deletions need
+  X's batch compliance.
 - A process that dies with a refresh out leaves the spent token's secret in the
   vault with no row naming it.
-- X says Account Activity ends on 31 March 2027. X Activity is parsed already;
-  its subscription methods are stubs.
+- Not verified: that the app's bearer token may create and list subscriptions of
+  private events; how `oauth.revoke` is delivered (it is not a type one can
+  subscribe); whether deleting a webhook drops its subscriptions; how often X
+  sends a delivery again.
 - The X Activity event types are those on the page as read; an unlisted
   one becomes `other`.
 
@@ -137,6 +170,9 @@ factory with this shape is written yet: `x-client` owns it.
   the raw body. The two pages differ on how often the CRC repeats.
 - https://docs.x.com/x-api/account-activity/introduction : the delivery keys and
   `for_user_id`; revoke under `user_event`.
+- https://docs.x.com/x-api/activity/introduction and
+  https://docs.x.com/x-api/activity/create-x-activity-subscription : the event
+  types, who must have authorized, and the subscription calls.
 - https://docs.x.com/x-api/account-activity/migrate/aaa-to-xaa-migration and
   https://docs.x.com/x-api/activity/event-payloads : the X Activity envelope
   (`data.event_type`, `data.filter.user_id`) and the event types.

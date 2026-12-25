@@ -355,8 +355,13 @@ def test_an_accounts_events_are_subscribed_once_and_removed() -> None:
 def test_nobody_elses_events_and_no_others_are_subscribed(event_type, user) -> None:
     adapter, _, log = _adapter()
     wanted = XActivitySubscription(event_type, {"user_id": user}, webhook=XWebhookRef("h1"))
+
+    async def run():
+        await adapter.register_webhook(_ctx(), ACCOUNT, HOOK)  # only the event or user is wrong
+        await adapter.create_activity_subscription(_ctx(), ACCOUNT, wanted)
+
     with pytest.raises(PolicyRefused):
-        asyncio.run(adapter.create_activity_subscription(_ctx(), ACCOUNT, wanted))
+        asyncio.run(run())
     assert "x.subscribe" not in log
 
 

@@ -152,6 +152,7 @@ def test_wired_options_are_few_and_real() -> None:
         "whatsapp.webhook.receive",
         "whatsapp.webhook.verify",
         "x.account.records.postgres",
+        "x.api.records.postgres",
         "x.api.webhooks.account_activity",
         "x.auth.app_bearer",
         "x.auth.oauth2_pkce",
