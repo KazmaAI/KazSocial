@@ -14,6 +14,7 @@ import { chat } from "./pages/chat.js";
 import { models } from "./pages/models.js";
 import { knowledge } from "./pages/knowledge.js";
 import { voice } from "./pages/voice.js";
+import { rules } from "./pages/rules.js";
 
 export const ROUTES = [
   { path: "/", page: "dashboard", title: "page.home", access: "member", menu: true, render: home },
@@ -49,6 +50,8 @@ export const ROUTES = [
     probe: "/v1/knowledge/collections", render: knowledge },
   { path: "/behaviour/personas", page: "personas", title: "page.voice", access: "member", menu: true,
     probe: "/v1/personas", render: voice },
+  { path: "/behaviour/rules", page: "behaviour_rules", title: "page.rules", access: "member", menu: true,
+    probe: "/v1/approval-policies", render: rules },
   { path: "/sign-in", page: "sign_in", title: "page.sign_in", access: "public", render: signIn },
   { path: "/sign-in/two-step", page: "two_step", title: "page.two_step", access: "public",
     render: twoStep },
