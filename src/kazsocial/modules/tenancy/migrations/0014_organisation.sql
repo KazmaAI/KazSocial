@@ -454,6 +454,11 @@ begin
         execute format('alter table %s disable trigger %s',
                        split_part(v_guard, '|', 1), split_part(v_guard, '|', 2));
     end loop;
+    -- Asked again: legal_holds is locked now, so no new hold can slip in.
+    if kazsocial_tenant_on_hold(p_tenant) then
+        raise exception 'A legal hold keeps this organisation. حجز قانوني يحفظ هذه الجهة.'
+            using errcode = 'KZ009';
+    end if;
     loop
         v_left := false;
         v_progress := false;
