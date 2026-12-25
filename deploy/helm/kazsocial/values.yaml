@@ -8,9 +8,11 @@ image:
   pullPolicy: IfNotPresent
 
 publicUrl: https://kazsocial.example.org
+# The addresses of your ingress proxy, whose X-Forwarded-For is believed.
+trustedProxies: []
 
-# Process roles. The scheduler and the dispatcher elect a leader through a Kubernetes Lease
-# (jobs.leases.kubernetes), so extra replicas wait as standbys.
+# Process roles. The scheduler and the dispatcher are not wired yet, so they have no replicas:
+# the worker runs the periodic jobs. Uploaded files are lost when a pod goes (emptyDir).
 roles:
   api:
     replicas: 2
@@ -20,10 +22,10 @@ roles:
     replicas: 2
     resources: {requests: {cpu: 250m, memory: 512Mi}, limits: {memory: 1Gi}}
   scheduler:
-    replicas: 2
+    replicas: 0
     resources: {requests: {cpu: 50m, memory: 256Mi}, limits: {memory: 512Mi}}
   dispatcher:
-    replicas: 2
+    replicas: 0
     resources: {requests: {cpu: 50m, memory: 256Mi}, limits: {memory: 512Mi}}
 
 database:

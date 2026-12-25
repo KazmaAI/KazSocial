@@ -13,7 +13,8 @@
 - تطبيق ميتا فيه مراسلة إنستغرام، والحساب المهني الذي يخدمه.
 - نموذج: مفتاح متوافق مع OpenAI أو Anthropic أو Google Gemini، أو خادم محلي.
 
-لا يمكن ربط X بعد: مصنع عميل X لم يُبن، فتبقى X متوقفة.
+لا تربط هذه الأوامر X. تُربط عبر واجهة الويب البرمجية (`x-accounts/connect`)، ولا يشملها
+هذا المسار.
 
 ## 1. الأسرار والإعداد
 
@@ -52,8 +53,9 @@ docker compose run --rm operator first-org --name "شركتي" --email you@examp
 docker compose run --rm operator set-password
 ```
 
-يطبع `first-org` رابطا مرة واحدة، يعمل ساعة واحدة. لا توجد صفحة ويب له بعد، فالصق الرابط
-في `set-password` الذي يطلب كلمة المرور دون إظهارها.
+يطبع `first-org` رابطا مرة واحدة، يعمل ساعة واحدة. بعد إعداد وكيل TLS افتحه في المتصفح واختر
+كلمة المرور هناك، ثم سجّل الدخول من عنوانك. ومن دون متصفح شغّل `set-password` والصق الرابط:
+يطلب كلمة المرور دون إظهارها.
 
 ## 4. النموذج
 
@@ -94,16 +96,17 @@ app_secret_ref = "secret://..."
 verify_token_ref = "secret://..."
 ```
 
-في تطبيق ميتا اسمح بعنوان العودة `https://your.domain/connected`. ثم:
+في تطبيق ميتا اسمح بعنوان العودة `https://your.domain/` بالشرطة الأخيرة. ثم:
 
 ```sh
 docker compose restart api worker
 docker compose run --rm operator add-account --network instagram
 ```
 
-افتح العنوان المطبوع وسجّل الدخول. يصل متصفحك إلى صفحة غير موجودة: انسخ العنوان كاملا من
-شريط العنوان والصقه عند الطلب. ثم يطبع الأمر عنوان استدعاء مرة واحدة. سجّله في تطبيق ميتا مع
-رمز التحقق واشترك في الرسائل.
+افتح العنوان المطبوع وسجّل الدخول. يصل متصفحك إلى صفحة البدء في KazSocial: انسخ العنوان كاملا
+من شريط العنوان، قبل أن تضغط أي شيء، والصقه عند الطلب. ثم يطبع الأمر عنوان استدعاء مرة واحدة.
+سجّله في تطبيق ميتا مع رمز التحقق واشترك في الرسائل. وينشئ الأمر أيضا أول قاعدة للحساب: الرد
+على الرسالة الخاصة ينتظر شخصا.
 
 ماسنجر مثله مع `--network messenger`. وواتساب هو
 `add-account --network whatsapp --phone-id ID --messaging-id ID --handle NAME`، ويطلب رمز
@@ -120,4 +123,6 @@ docker compose run --rm operator add-account --network instagram
 
 يقبل `kazsocial-deployment` الأوامر نفسها مع `--config FILE`: `migrate` و`check`
 و`first-org` و`set-password` و`add-secret` و`add-model` و`add-bot` و`add-account` و`worker`
-و`api` و`all` (خدمة الويب والعامل معا). ولويندوز انظر `deploy/windows`.
+و`api` و`all` (خدمة الويب والعامل معا). و`purge-organisation --organisation ID` يزيل جهة حان
+موعد حذفها، و`restore-forgets` هو ما يشغّله سكربت الاستعادة. لويندوز انظر `deploy/windows`،
+ولـ systemd انظر `deploy/systemd`، ولـ Kubernetes انظر `deploy/helm`.

@@ -46,10 +46,10 @@ spec:
             - name: http
               containerPort: {{ $spec.port }}
           livenessProbe:
-            httpGet: {path: /livez, port: http}
+            httpGet: {path: /v1/health, port: http}
             periodSeconds: 20
           readinessProbe:
-            httpGet: {path: /readyz, port: http}
+            httpGet: {path: /v1/health, port: http}
             periodSeconds: 10
           {{- end }}
           volumeMounts:
@@ -57,6 +57,9 @@ spec:
               mountPath: /tmp
             - name: data
               mountPath: /var/lib/kazsocial
+            - name: config
+              mountPath: /etc/kazsocial
+              readOnly: true
             - name: secrets
               mountPath: /run/secrets/kazsocial
               readOnly: true
@@ -65,6 +68,10 @@ spec:
           emptyDir: {}
         - name: data
           emptyDir: {}
+        - name: config
+          configMap:
+            name: {{ include "kazsocial.fullname" $ }}
+            items: [{key: kazsocial.toml, path: kazsocial.toml}]
         - name: secrets
           projected:
             defaultMode: 0400
