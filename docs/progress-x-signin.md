@@ -207,3 +207,44 @@ Open:
 - A workspace's setting is held to the profile's floors, not to the organisation's stored value.
   Nothing reads workspace settings yet.
 - Nothing builds these services at start: composition and runtime are other parts.
+
+## Rules repair (25 December)
+
+Nothing was run: no test, no database. Read, compiled and collected only.
+
+- A queued send about a draft (`channel_outbox`) and a notice naming its request
+  lose their words with the draft (`channels/0019_queued_words`). A waiting send
+  ends; one being made is emptied when it settles; what reached the chat is
+  recorded as a card, so it is cleared and replaced like one. A hold on
+  `chat_messages` keeps the words, as for a card.
+- Rows of other modules are read through SQL functions (`storage/0010`,
+  `tenancy/0016`, `conversations/0058`). Privacy's trigger on `tenants` keeps a
+  held organisation from a purge.
+- `list_accounts` and `list_workspaces` show a member what they may see. The
+  install's own work sees all. A key or a service account is refused.
+- Connecting a Messenger or Instagram account again destroys the replaced token
+  once the new one is stored. A commit that fails or is unknown keeps both.
+- `JOB_TIME_LIMIT_S` names the job's default time limit. The request-window
+  rule, as `work/rules.py` calls it, read it as a request's time limit; the gate
+  in the tests does not read that file.
+
+## Still open
+
+- A send whose outcome stays unknown may have reached the chat. There is no
+  message id, so nothing can clear it there.
+- A send or notice that names no approval request cannot be traced to a person.
+  `send_card_to_member` and `send_card_to_chat` now require the request; nothing
+  in the code calls them yet. A digest line shows the event type, not the title,
+  for a notice that names a request.
+- An account change and its last audit line are two transactions: the adapter's
+  save cannot take the line. A cut between them leaves the change made with only
+  the "started" line, which names the member, the time and the workspace (and,
+  for renewal and disconnecting, the account).
+- These routes have no handler yet: `GET network-accounts`,
+  `POST networks/{network_id}/accounts/start|finish|keys`,
+  `POST network-accounts/{account_id}/renew|disconnect`,
+  `GET workspaces/{workspace_id}/contents`, `PATCH api-keys/{id}`,
+  `PATCH me/api-keys/{id}`. Suspending and resuming an organisation already have
+  the operator's routes.
+- `networks.x` still reads four tables of conversations (another task's).
+
