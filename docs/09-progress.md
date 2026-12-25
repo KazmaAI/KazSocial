@@ -11,8 +11,8 @@ order". This file says how far along that plan the code is.
 ## Where we are
 
 *Last updated 25 Dec 2026. `main` is the last version with a clean full run; the
-work since then is on `round9`, which has 5,293 tests that were not run and
-2,840 options. The full run of `main` is on GitHub Actions:
+work since then is on `round9`, which has 5,369 tests that were not run and
+2,851 options. The full run of `main` is on GitHub Actions:
 4,065 tests in 32 independent parts (4,069 on Windows, which has two event
 loops to try). The catalogue is 2,710 options. Finish line (the owner,
 24 Dec 2026): two proof rounds in a row with no serious problem, each an outside
@@ -1293,6 +1293,26 @@ is connected:
 - **Which of several Pages is meant** cannot be chosen when Instagram or
   Messenger is connected: exactly one Page must be granted.
 
+
+Found while the second half was built (25 Dec 2026), left for later work:
+
+- **Exporting a whole organisation** is not built: most modules have no export
+  of their own, and an answer cannot be streamed. The button is hidden.
+- **Escalation to the next person** is not built. The steps, in order, are in
+  `docs/progress-x-signin.md`.
+- **An opening line that says it is automated** is added after the model writes,
+  but a person's later edit can take it out: nothing asks again at the send.
+- **X says of few accounts that they are bots** (`org_only` alone). The rest is
+  told only by our own signs.
+- **The web service** has no limit for slow headers or for the number of
+  connections (the proxy must set one), counts its limits per process, and takes
+  no address ranges in `web.trusted_proxies`.
+- **Routes with no handler** are listed in `docs/13-routes-not-built.md`.
+- **A rejected or expired request to delete a post** tells nobody; approval
+  policies have no history; an agent run does not record its sources.
+- **Files in S3 or MinIO** are not built, so Kubernetes with two workers cannot
+  share uploaded files. There is a backup script for Docker Compose only.
+- **Ramadan quiet hours, campaigns and threads of posts** are not built.
 
 These are left for the steps named; none of them blocks step 5.
 

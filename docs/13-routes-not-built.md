@@ -2,7 +2,7 @@
 
 Written by `scripts/route_gaps.py --write`. Each answers 501 in English and Arabic with its option id, and no screen offers a button for one.
 
-640 of 929 routes.
+626 of 939 routes.
 
 ## a2a
 
@@ -28,13 +28,9 @@ Not built: nothing behind it does this yet.
 
 Not built: nothing behind it does this yet.
 
-- `GET /v1/agent/runs`
-- `GET /v1/agent/runs/{id}`
 - `POST /v1/agent/runs`
 - `POST /v1/agent/runs/{id}/cancel`
-- `GET /v1/agent/runs/{run_id}/steps`
 - `GET /v1/agent/runs/{run_id}/steps/{id}`
-- `GET /v1/agent/runs/{run_id}/tool-calls`
 - `GET /v1/agent/runs/{run_id}/tool-calls/{id}`
 - `GET /v1/agent/mcp-servers`
 - `GET /v1/agent/mcp-servers/{id}`
@@ -67,8 +63,6 @@ Only asking, deciding and editing the text are built.
 
 Not built: nothing behind it does this yet.
 
-- `GET /v1/audience`
-- `GET /v1/audience/{id}`
 - `PATCH /v1/audience/{id}`
 - `GET /v1/audience/{id}/export`
 - `POST /v1/audience/{id}/forget`
@@ -281,8 +275,6 @@ Not built: nothing behind it does this yet.
 DraftService schedules and unschedules, no handler; comments, redraft and publish from the web are not built.
 
 - `POST /v1/drafts/{id}/publish`
-- `POST /v1/drafts/{id}/schedule`
-- `POST /v1/drafts/{id}/unschedule`
 - `POST /v1/drafts/{id}/redraft`
 - `GET /v1/drafts/{id}/preview`
 - `POST /v1/drafts/{draft_id}/versions/{id}/restore`
@@ -299,9 +291,7 @@ DraftService schedules and unschedules, no handler; comments, redraft and publis
 
 Not built: nothing behind it does this yet.
 
-- `GET /v1/effects`
 - `GET /v1/effects/{id}`
-- `POST /v1/effects/{id}/resolve`
 
 ## elevations
 
@@ -785,9 +775,6 @@ PromptService can do part of it; no handler.
 
 Not built: nothing behind it does this yet.
 
-- `GET /v1/publications`
-- `GET /v1/publications/{id}`
-- `POST /v1/publications/{id}/delete-on-x`
 - `POST /v1/publications/{id}/edit-on-x`
 - `POST /v1/publications/{id}/check-outcome`
 
@@ -848,7 +835,6 @@ Not built: nothing behind it does this yet.
 - `DELETE /v1/schedules/{id}`
 - `POST /v1/schedules/{id}/pause`
 - `POST /v1/schedules/{id}/resume`
-- `GET /v1/schedules/calendar`
 - `GET /v1/schedules/{schedule_id}/slots`
 - `GET /v1/schedules/{schedule_id}/slots/{id}`
 - `POST /v1/schedules/{schedule_id}/slots`
