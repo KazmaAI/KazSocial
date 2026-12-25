@@ -624,6 +624,10 @@ class SettingsStore(Port):
         """Set one setting (validated by the configuration area before it gets here)."""
 
     @abstractmethod
+    async def set_settings(self, ctx: Context, values: Mapping[str, object]) -> None:
+        """Set several of the organisation's settings in one transaction: all or none."""
+
+    @abstractmethod
     async def reset_setting(
         self, ctx: Context, scope: SettingScope, key: str, scope_id: UUID | None = None
     ) -> None:

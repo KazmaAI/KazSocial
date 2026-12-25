@@ -181,6 +181,10 @@ class _Changer:
         self.changed.append(key)
         self.settings.kept[key] = value
 
+    async def change_many(self, ctx, changes):
+        for key, value in changes.items():
+            await self.change(ctx, key, value)
+
 
 def test_settings_leave_without_secrets_and_come_back_against_their_version() -> None:
     settings = _Settings()

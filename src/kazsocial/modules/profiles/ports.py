@@ -119,6 +119,10 @@ class SettingChanger(Port):
         change is audited with the old and the new value.
         """
 
+    @abstractmethod
+    async def change_many(self, ctx: Context, changes: Mapping[str, SettingValue]) -> None:
+        """:meth:`change` for several of the organisation's settings: one refusal writes none."""
+
 
 @dataclass(frozen=True, slots=True)
 class Resolved:
