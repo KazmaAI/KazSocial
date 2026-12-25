@@ -209,6 +209,8 @@ async def migrate_database(
 def operate(command: str, config: dict, args: dict, ask, show) -> None:
     """The deployment's operator commands. ``api`` and ``all`` serve until stopped."""
     import asyncio
+    import logging
+    import signal
     import sys
     import threading
 
@@ -223,6 +225,9 @@ def operate(command: str, config: dict, args: dict, ask, show) -> None:
     if command not in ("worker", "api", "all"):
         run(command)
         return
+    # A wrong or missing database is said before anything starts.
+    with asyncio.Runner(loop_factory=factory) as runner:
+        runner.run(commands.check_schema(config))
     logs = asyncio.run(commands.start_logging(config))
     if command == "worker":
         try:
@@ -240,7 +245,16 @@ def operate(command: str, config: dict, args: dict, ask, show) -> None:
     worker = None
     if command == "all":
         # The worker has its own loop and its own parts, beside the web service.
-        worker = threading.Thread(target=run, args=("worker", stop), daemon=True)
+        def work() -> None:
+            try:
+                run("worker", stop)
+            except Exception as exc:  # noqa: BLE001 - its own text may hold anything
+                logging.getLogger("kazsocial.deployment").error(
+                    "The worker stopped (%s): nothing is sent until a restart. "
+                    "توقف العامل (%s): لا يُرسل شيء حتى إعادة التشغيل.",
+                    type(exc).__name__, type(exc).__name__)
+
+        worker = threading.Thread(target=work, daemon=True)
         worker.start()
 
     def keep_watch() -> None:
@@ -249,6 +263,9 @@ def operate(command: str, config: dict, args: dict, ask, show) -> None:
 
     watcher = threading.Thread(target=keep_watch, daemon=True)
     watcher.start()
+    # The server hands a stop signal back when it has shut down. Without a handler of
+    # our own SIGTERM would end the process here, in the middle of the worker's send.
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
     try:
         serve(
             application, host=web.get("listen_host", "127.0.0.1"),
@@ -257,6 +274,6 @@ def operate(command: str, config: dict, args: dict, ask, show) -> None:
     finally:
         stop.set()
         if worker is not None:
-            worker.join(timeout=60)
+            worker.join(timeout=90)
         watcher.join(timeout=10)
         logs.close()

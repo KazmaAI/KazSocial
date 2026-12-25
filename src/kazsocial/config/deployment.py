@@ -137,6 +137,7 @@ _SECTIONS: dict[str, tuple[str, ...]] = {
     "instagram": ("app_id", "app_secret_ref", "verify_token_ref"),
     "messenger": ("app_id", "app_secret_ref", "verify_token_ref"),
 }
+_NUMBERS = ("port", "listen_port", "max_mb")
 _SECRET_WORDS = ("password", "token", "secret", "key")
 
 
@@ -163,6 +164,12 @@ def _read_config(path: Path) -> tuple[dict, list[str]]:
                     f"‏'{where}' يحمل سرا: أعط ملفا أو مرجع secret://.")
             elif key not in _SECTIONS[name]:
                 problems.append(f"Unknown entry '{where}'. مدخل غير معروف '{where}'.")
+            elif key in _NUMBERS and (not isinstance(item, int) or isinstance(item, bool)):
+                problems.append(f"'{where}' is a number, without quotes. ‏'{where}' رقم بلا تنصيص.")
+            elif key == "allow_private" and not isinstance(item, bool):
+                problems.append(f"'{where}' is true or false. ‏'{where}' إما true أو false.")
+            elif key == "trusted_proxies" and not isinstance(item, list):
+                problems.append(f"'{where}' is a list. ‏'{where}' قائمة.")
             elif key.endswith("_ref") and not str(item).startswith("secret://"):
                 problems.append(
                     f"'{where}' is a secret:// reference. ‏'{where}' مرجع secret://.")
