@@ -107,6 +107,19 @@ export function draft({ id }) {
         again();
       },
     });
+    const askable = ["drafting", "rejected"].includes(found.state) && last && !last.taken
+      && last.text.trim();
+    // Asking again for the same words gives the request that already waits.
+    const ask = async () => {
+      try {
+        await request("POST", `/v1/drafts/${id}/submit`);
+        notice(t("drafts.asked"), "good");
+      } catch (failure) {
+        notice(failure.unknown ? t("drafts.ask_unknown") : failure.words,
+          failure.unknown ? "warning" : "danger");
+      }
+      again();
+    };
     return [
       heading(t("page.draft")),
       card(h("div", { class: "row wrap" }, h("h2", null, action(found.action)),
@@ -119,6 +132,7 @@ export function draft({ id }) {
         t("approval.version", { number: last.number })) : null,
       h("div", { class: "row wrap" },
         sendable ? button(t("answer.send"), answer, { class: "primary" }) : null,
+        askable ? button(t("drafts.ask"), ask) : null,
         editable ? button(t("approval.edit"), edit) : null,
         found.state !== "published" ? button(t("drafts.remove"), remove, { class: "danger" })
           : null)),

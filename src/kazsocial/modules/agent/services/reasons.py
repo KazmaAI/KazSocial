@@ -38,6 +38,8 @@ REASONS: dict[str, B] = {
     "internal_quoted": B("The draft repeats internal words", "المسودة تكرر نصًا داخليًا"),
     "instructions_quoted": B("The draft repeats the instructions it was given",
                              "المسودة تكرر التعليمات المعطاة للوكيل"),
+    "attachment_unseen": B("The message has an attachment that cannot be seen",
+                           "في الرسالة مرفق لا يمكن الاطلاع عليه"),
     "review_missing": B("No reviewer looked at the draft", "لم يراجع المسودة أي مراجع"),
     "review": B("The reviewer is not content", "المراجع غير راضٍ عن المسودة"),
     "moderation_missing": B("The content checks did not run", "لم تُجرَ فحوص المحتوى"),

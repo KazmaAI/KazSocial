@@ -544,6 +544,11 @@ th {
   text-align: start;
 }
 
+.qr {
+  display: block;
+  inline-size: min(15rem, 100%);
+}
+
 .secret {
   background: var(--inset);
   border: 1px dashed var(--edge);

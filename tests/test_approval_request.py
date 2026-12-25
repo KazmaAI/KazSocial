@@ -116,3 +116,22 @@ def test_erased_words_are_not_asked_about() -> None:
     with pytest.raises(PolicyRefused):
         ask(database, Drafts(text=""))
     assert not database.said("insert into approval_requests")
+
+
+def test_why_a_person_is_asked_is_the_governors_own_reason_in_both_languages() -> None:
+    from kazsocial.modules.governor.services.service import _why
+
+    asked: list = []
+
+    class Session:
+        async def fetch_one(self, sql, params=()):
+            asked.append((sql, params))
+            return {"reason_en": "A made-up reason.", "reason_ar": "سبب مختلق."}
+
+    tenant, draft = uuid4(), uuid4()
+    context = Context(tenant, Actor(ActorKind.MEMBER, uuid4()), "test-trace")
+    found = run(_why(Session(), context, draft, 2))
+    assert (found.en, found.ar) == ("A made-up reason.", "سبب مختلق.")
+    sql, params = asked[0]
+    assert "outcome = 'ask'" in sql and "order by (step = 'approval')" in sql
+    assert params == (tenant, draft, 2)

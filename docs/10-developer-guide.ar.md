@@ -391,6 +391,7 @@ deletions(ctx, account_id, since)
 | `edited_at` | `datetime \| None` | `None` |
 | `edit_external_id` | `str \| None` | `None` |
 | `unreadable` | `bool` | `False` |
+| `has_attachment` | `bool` | `False` |
 | `withdrawals_only` | `bool` | `False` |
 | `automated` | `bool` | `False` |
 <!-- /contract:received -->
@@ -455,6 +456,12 @@ follow_checked_redirects و client_certificate و delivers_nothing. `headers` و
 حقول `NetworkCapabilities`: network و public_replies و private_messages و
 edits و deletes و polls و quotes و public_posts و reply_window و
 approved_templates و max_text_length و media_kinds و extras.
+
+`text_length(ctx, text)` هو طول النص بوحدات `max_text_length` نفسها. طريقة
+المنفذ نفسها تعد وحدات UTF-16، وهكذا يعد مكتب الاعتماد حين لا تضبط المنصة
+شيئا. لا تقارن مسودة بـ `max_text_length` إلا عبر `text_length`. منصة يختلف
+عدّها، كالطول المرجّح لدى X، تتجاوز الطريقة وتضبط `max_text_length` بتلك
+الوحدات.
 
 `reply_window` في `NetworkCapabilities` له ثلاث قيم. `True`: للمنصة نافذة
 رد. `False`: صفحة المنصة نفسها تذكر أنه لا نافذة. `None`، وهي الأصل: لم
@@ -1022,8 +1029,7 @@ async def answer_delivery(self, headers, body) -> DeliveryAnswer | None:
 ترجعه يطبَّق كحذف جاء بخطاف: `DeletionKind.CONTENT` يسمي رسالة، و `PERSON` يسمي
 معرّف الشخص في المنصة. ارفع خطأ عند أي فشل: فلا يُمحى شيء ولا تتحرك العلامة.
 و `CredentialsRefused` تطلب دخولا جديدا، ولقراءة الحساب الواحد 15 ثانية. والشبكة
-التي تبلّغ بالحذف عبر الخطاف تترك `deletions` غير موصلة. *`build_runtime` لا
-يعطي المهمة جزءها (`host`) بعد؛ وحتى يفعل لا يُسأل شيء.*
+التي تبلّغ بالحذف عبر الخطاف تترك `deletions` غير موصلة.
 
 **رد رُفض قبل أن يُسأل أحد.** قاعدة أو مهلة رد مغلقة أو قاعدة للضابط أو غياب مكتب
 اعتماد قد تنهي تدفقا مطابقا قبل أن يُسأل أحد. يبقى تشغيل مرفوض وحدث واحد
@@ -1452,8 +1458,6 @@ JOBS = (Job("place.tidy", 3600, _tidy, option_id="place.network"),)
 - **المهمة تسأل ولا ترسل أبدا.** الطلب الذي يمكن أن يكتب يُرفض؛ قل
   `delivers_nothing=True` في تجديد رمز أو استعلام يُرسل بـ POST. الإرسال للحاكم.
   وهذا في عميل النواة وحده (انظر ما لا تستطيع النواة إيقافه).
-- *`build_runtime` لا يعير `adapters` و `http` و `secrets` بعد؛ وحتى يفعل ليس
-  للمهمة إلا `database`.*
 
 ### دفتر الأثر والإذن والحاكم
 
@@ -2889,6 +2893,7 @@ set_direct_chat(ctx: Context, link_id: ChannelLinkId, direct_chat_id: str) -> No
 
 ```text
 capabilities(ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities
+text_length(ctx: Context, text: str) -> int
 floors(ctx: Context) -> tuple[NetworkFloor, ...]
 check(ctx: Context, proposed: ProposedAction) -> tuple[FloorVerdict, ...]
 start_connect(ctx: Context, workspace_id: WorkspaceId, redirect_uri: str) -> ConnectStart
@@ -3234,7 +3239,7 @@ Authorization. لا تخزّن الرمز ولا نسخة منه في صف.
 ### التركيبة المدعومة
 
 لا تجمع زمن التشغيل بيدك. `build_runtime` في
-[src/kazsocial/composition/__init__.py](../src/kazsocial/composition/__init__.py) يبني زمن التشغيل كله
+[src/kazsocial/composition](../src/kazsocial/composition/__init__.py) يبني زمن التشغيل كله
 من الوحدات المثبتة ومن مجموعة اعتماديات موثقة: المخازن، والحاكم، وخدمة الأثر،
 وخدمة الصياغة، وحلقة التدفق، و`Host`، والعامل الواحد، ومكتبا واحدا لكل اتصال
 دردشة.

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, fields, replace
 from datetime import datetime, timezone
 
 from kazsocial.kernel.context import Context
@@ -29,6 +29,33 @@ from kazsocial.modules.conversations.services.drafts import write_draft
 
 def _stored(row) -> Conversation:
     return replace(_conversation(row), read_at=row.get("read_at"))
+
+
+#: Who the other side is: the newest message's writer, unless deleted on the network.
+_WHO = (
+    "left join lateral (select coalesce(nullif(p.display_name, ''), p.handle) as person_name, "
+    "p.handle as person_handle from conv_interactions i "
+    "join conv_people p on p.tenant_id = i.tenant_id and p.id = i.person_id "
+    "where i.tenant_id = t.tenant_id and i.conversation_id = t.id "
+    "and p.deleted_on_network_at is null "
+    "order by i.occurred_at desc, i.id desc limit 1) who on true "
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ThreadRow(Conversation):
+    """A private conversation as it is chosen from the list: with who it is with."""
+
+    person_name: str = ""
+    person_handle: str = ""
+
+
+def _named(row) -> ThreadRow:
+    found = _stored(row)
+    return ThreadRow(
+        **{f.name: getattr(found, f.name) for f in fields(Conversation)},
+        person_name=row.get("person_name") or "", person_handle=row.get("person_handle") or "",
+    )
 
 
 class PeopleService:
@@ -80,7 +107,7 @@ class ThreadService:
 
     async def list(
         self, ctx: Context, account_id: ConnectedAccountId, page: PageRequest,
-    ) -> PageOf[Conversation]:
+    ) -> PageOf[ThreadRow]:
         """A page of one account's private conversations, newest activity first."""
         database = access.database_of(self._database, "conversations.thread.list")
         limit = min(max(page.limit, 1), exchange.MOST)
@@ -89,12 +116,12 @@ class ThreadService:
             await access.require(session, ctx, account_id, "account", ("dm.view",))
             cut, params = "", [ctx.tenant_id, account_id]
             if page.cursor:
-                cut = "and (last_activity_at, id) < (%s, %s) "
+                cut = "and (t.last_activity_at, t.id) < (%s, %s) "
                 params += list(exchange.position(page.cursor))
             return await session.fetch_all(
-                "select * from conv_threads where tenant_id = %s and account_id = %s "
-                "and visibility = 'private' " + cut
-                + "order by last_activity_at desc, id desc limit %s",
+                "select t.*, who.person_name, who.person_handle from conv_threads t " + _WHO
+                + "where t.tenant_id = %s and t.account_id = %s and t.visibility = 'private' "
+                + cut + "order by t.last_activity_at desc, t.id desc limit %s",
                 (*params, limit + 1),
             )
 
@@ -103,7 +130,7 @@ class ThreadService:
         after = None
         if len(rows) > limit:
             after = f"{kept[-1]['last_activity_at'].isoformat()}|{kept[-1]['id']}"
-        return PageOf(tuple(_stored(row) for row in kept), after)
+        return PageOf(tuple(_named(row) for row in kept), after)
 
     async def get(self, ctx: Context, conversation_id: ConversationId) -> Conversation:
         """One private conversation, without words."""

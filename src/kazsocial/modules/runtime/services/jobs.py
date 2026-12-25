@@ -19,7 +19,7 @@ from uuid import UUID
 
 from kazsocial.kernel import callguard
 from kazsocial.kernel.base import tenantless
-from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.context import Actor, ActorKind, Context, bind_log
 from kazsocial.kernel.errors import ConfigError, NotPermitted
 from kazsocial.kernel.ids import TenantId, new_id
 from kazsocial.kernel.jobs import Job, JobRun
@@ -222,6 +222,7 @@ class JobRunner:
                 logger.warning("A job was not run: %s (%s).", job.name, type(exc).__name__)
 
     async def _job(self, ctx: Context, job: Job) -> None:
+        bind_log(ctx)
         # Asked before each job: an organisation may be suspended in the middle of a turn.
         if not await self._active(ctx):
             return

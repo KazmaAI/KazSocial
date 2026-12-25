@@ -274,7 +274,7 @@ class ModelGateway(
 
     async def notify_fallback(self, ctx: Context, route: ModelRoute, used: ModelTarget, reason: str) -> None:
         """Write ``model.fallback_used`` and tell the people who watch the tenant's models."""
-        await self._store.write_event(  # type: ignore[attr-defined]
+        await self._store.write_event(
             ctx, "model.fallback_used", "model_route", str(route.id),
             {"role": route.role.value, "provider_id": str(used.provider_id), "model": used.model,
              "reason": reason},

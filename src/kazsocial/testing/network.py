@@ -163,6 +163,7 @@ def problems(module: ModuleInfo, installed: Sequence[ModuleInfo] | None = None) 
             f"{module.id}: private kind {kind} is not an interaction kind"))
     out.extend(_intake_problems(module))
     out.extend(_limit_problems(module))
+    out.extend(_text_length_problems(module))
     out.extend(_uuid_problems(module, installed))
     from kazsocial.testing.binding import network_runtime_problems
 
@@ -270,6 +271,28 @@ def _interval_problems(module: ModuleInfo) -> list[str]:
         except PollIntervalError:
             return [note("poll_interval",
                      f"{module.id}: POLL_INTERVAL_S is not a number of seconds from 0 to 86400")]
+    return []
+
+
+def _text_length_problems(module: ModuleInfo) -> list[str]:
+    """``text_length`` counts in the units of ``max_text_length``.
+
+    The port's own method is the default: UTF-16 code units, as the desk
+    counts. A platform that sets nothing keeps that count.
+    """
+    import inspect
+
+    from kazsocial.modules.conversations.ports import NetworkPort
+
+    method = getattr(NetworkPort, "text_length", None)
+    if not inspect.iscoroutinefunction(method):
+        return [note("text_length", f"{module.id}: NetworkPort.text_length is missing")]
+    source = inspect.getsource(method)
+    if "utf16_units" not in source:
+        return [note(
+            "text_length",
+            f"{module.id}: text_length does not count UTF-16 units by default",
+        )]
     return []
 
 

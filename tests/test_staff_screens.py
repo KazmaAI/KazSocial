@@ -314,3 +314,28 @@ def test_a_cost_that_is_not_known_is_said_so() -> None:
 
 def test_home_draws_no_card_with_nothing_in_it() -> None:
     assert "(lines.length\n  ? card(" in text(WEB / "pages" / "home.js")
+
+
+def test_the_authenticator_picture_is_drawn_in_the_page_and_sends_nothing() -> None:
+    code = (WEB / "qr.js").read_text(encoding="utf-8")
+    for forbidden in ("import ", "fetch(", "XMLHttpRequest", "Image(", "src=", "href",
+                      "localStorage", "sessionStorage", "console."):
+        assert forbidden not in code, forbidden
+    account = (WEB / "pages" / "account.js").read_text(encoding="utf-8")
+    assert 'qr(uri, t("account.qr_label"))' in account
+
+
+def test_a_firing_alert_carries_its_own_title_in_both_languages() -> None:
+    from kazsocial.modules.observability.adapters.alerts import _titled
+    from kazsocial.modules.observability.ports import ALERT_CATALOGUE
+
+    row = {"alert_id": "database.unreachable", "fingerprint": "", "fired_at": None,
+           "resolved_at": None, "acknowledged_by": None, "details": {}}
+    assert _titled(row).title == ALERT_CATALOGUE["database.unreachable"].title
+    assert _titled({**row, "alert_id": "made.up"}).title is None
+    screen = (WEB / "pages" / "operations.js").read_text(encoding="utf-8")
+    assert "one.title[language()]" in screen
+
+
+def test_drawing_again_does_not_lose_the_keyboard_s_place() -> None:
+    assert "box.focus()" in (WEB / "parts.js").read_text(encoding="utf-8")

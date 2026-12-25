@@ -38,6 +38,7 @@ export function failed(failure, retry) {
 // Reads something, and shows the loading, error and ready states in one place.
 export function loaded(read, draw) {
   const box = h("div", { class: "stack" });
+  let drawn = false;
   const run = async () => {
     box.replaceChildren(loading());
     try {
@@ -46,6 +47,15 @@ export function loaded(read, draw) {
     } catch (failure) {
       box.replaceChildren(failed(failure, run));
     }
+    // What was pressed is gone after drawing again: the keyboard stays with what was drawn.
+    // A closed dialog can still hold it for a moment before it is taken away.
+    const at = document.activeElement;
+    const nowhere = !at || at === document.body || Boolean(at.closest("dialog:not([open])"));
+    if (drawn && nowhere) {
+      box.tabIndex = -1;
+      box.focus();
+    }
+    drawn = true;
   };
   run();
   return box;

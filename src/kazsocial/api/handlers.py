@@ -64,6 +64,7 @@ class Deps:
     ingest: object = None
     search: object = None
     answers: object = None
+    tool_policies: object = None
     objects: object = None
     memory_store: object = None
     writer: object = None
@@ -656,7 +657,7 @@ async def approval_request(deps, r):
     return reply({
         "request": _request(view.request), "asked_version": view.asked_version,
         "current_version": view.current_version, "versions": view.versions,
-        "can_decide": view.can_decide, "can_edit": view.can_edit,
+        "can_decide": view.can_decide, "can_edit": view.can_edit, "why": view.why,
     }, headers=[("etag", f'"{view.current_version}"')])
 
 
@@ -764,8 +765,8 @@ async def release(deps, r):
 # --- webhooks: the raw bytes and headers, as they came ----------------------
 
 
-@route("GET", "hooks/x/{subscription_key}")
-@route("POST", "hooks/x/{subscription_key}")
+@route("GET", "hooks/networks/{subscription_key}")
+@route("POST", "hooks/networks/{subscription_key}")
 async def network_hook(deps, r):
     found = None
     if deps.app_events is not None:

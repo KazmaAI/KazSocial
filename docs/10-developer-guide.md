@@ -425,6 +425,7 @@ what intake returns, `OutgoingContent` is what a send is given, and
 | `edited_at` | `datetime \| None` | `None` |
 | `edit_external_id` | `str \| None` | `None` |
 | `unreadable` | `bool` | `False` |
+| `has_attachment` | `bool` | `False` |
 | `withdrawals_only` | `bool` | `False` |
 | `automated` | `bool` | `False` |
 <!-- /contract:received -->
@@ -493,6 +494,13 @@ refused. After a release, the next expiry run updates
 `NetworkCapabilities` fields: network, public_replies, private_messages,
 edits, deletes, polls, quotes, public_posts, reply_window,
 approved_templates, max_text_length, media_kinds, extras.
+
+`text_length(ctx, text)` is how long a text is, in the same units as
+`max_text_length`. The port's own method counts UTF-16 code units, which is
+how the approval desk counts when a platform sets nothing. Compare a draft
+with `max_text_length` only through `text_length`. A platform whose count is
+different, such as X's weighted length, overrides the method and sets
+`max_text_length` in those units.
 
 `reply_window` on `NetworkCapabilities` has three values. `True`: the
 platform has a reply window. `False`: the platform's own page states there is
@@ -1146,8 +1154,7 @@ What you return is applied as a deletion by webhook: `DeletionKind.CONTENT`
 names a message, `PERSON` the person's platform id. Raise on any failure: it
 deletes nothing and moves no mark. `CredentialsRefused` asks for a new sign-in,
 and one account's read has 15 seconds. A network that reports deletions by
-webhook leaves `deletions` unwired. *`build_runtime` does not yet give the job
-its part (`host`); until it does, nothing is asked.*
+webhook leaves `deletions` unwired.
 
 **A reply refused before anybody was asked.** A floor, a closed reply window, a
 governor rule or a missing approval desk can end a matched flow before anyone is
@@ -1659,8 +1666,6 @@ JOBS = (Job("place.tidy", 3600, _tidy, option_id="place.network"),)
   `delivers_nothing=True` on a token renewal or a query sent by POST. Sending is
   the governor's. This holds for the core's client only (see "What the core
   cannot stop").
-- *`build_runtime` does not yet lend `adapters`, `http` and `secrets`; until it
-  does, a job has `database`.*
 
 ### The effect journal, the permit, and the governor
 
@@ -3196,6 +3201,7 @@ set_direct_chat(ctx: Context, link_id: ChannelLinkId, direct_chat_id: str) -> No
 
 ```text
 capabilities(ctx: Context, account_id: ConnectedAccountId) -> NetworkCapabilities
+text_length(ctx: Context, text: str) -> int
 floors(ctx: Context) -> tuple[NetworkFloor, ...]
 check(ctx: Context, proposed: ProposedAction) -> tuple[FloorVerdict, ...]
 start_connect(ctx: Context, workspace_id: WorkspaceId, redirect_uri: str) -> ConnectStart
@@ -3571,7 +3577,7 @@ own; the module records the platform's terms and its data duties in
 ### The supported composition
 
 Do not assemble the runtime by hand. `build_runtime` in
-[src/kazsocial/composition/__init__.py](../src/kazsocial/composition/__init__.py) builds the whole
+[src/kazsocial/composition](../src/kazsocial/composition/__init__.py) builds the whole
 runtime from the installed modules and a documented set of dependencies:
 the stores, the governor, the effect service, the drafting service, the flow
 loop, the `Host`, the one worker, and one desk per chat connection.

@@ -20,7 +20,7 @@ import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
-from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.context import Actor, ActorKind, Context, bind_log
 from kazsocial.kernel.errors import ConfigError, PolicyRefused, RefusedBeforeEffect
 from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.webhooks import BodyChallenge, DeliveryAnswer, address_of, challenged_with
@@ -168,6 +168,7 @@ async def _open(host, key) -> _Way | None:
     ctx = Context(
         tenant_id=tenant_id, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="network-webhook",
     )
+    bind_log(ctx)
     accounts = await host._conversations.accounts_at_webhook(ctx, digest)
     if not accounts:
         return None

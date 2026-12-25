@@ -666,6 +666,12 @@ class ModelStorePort(Port):
     """
 
     @abstractmethod
+    async def write_event(
+        self, ctx: Context, event_type: str, aggregate_type: str, aggregate_id: str, payload: dict,
+    ) -> None:
+        """One event of the organisation, in the outbox."""
+
+    @abstractmethod
     async def providers(self, ctx: Context) -> tuple[ModelProviderConfig, ...]:
         """Every provider connection of the tenant."""
 

@@ -115,7 +115,8 @@ async def add_route(deps, r):
 
 @route("PATCH", "models/routes/{id}", seen=True, asks=_MODELS)
 async def change_route(deps, r):
-    routes = await _ask(deps, r, "model.view", "model_store", "routes")
+    routes = await _ask(deps, r, "model.view", "model_store", "routes",
+                        common.given(r, "workspace_id", required=False))
     current = common.one(routes, r.id())
     await _set_route(
         deps, r, current.role, current, route_id=current.id, version=_seen(r),

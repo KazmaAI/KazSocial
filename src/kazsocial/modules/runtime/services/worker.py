@@ -59,7 +59,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from kazsocial.kernel.base import tenantless
-from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.context import Actor, ActorKind, Context, bind_log
 from kazsocial.kernel.errors import KillSwitchEngaged
 from kazsocial.kernel.ids import TenantId
 from kazsocial.modules.runtime.services.host import ITEM_DEADLINE_S
@@ -408,6 +408,7 @@ class RuntimeWorker:
     async def _guarded(self, key: str, organisation: _Organisation, now: datetime,
                        bound: asyncio.Semaphore) -> int:
         """One organisation's unit, under the pass bound."""
+        bind_log(organisation.ctx)
         async with bound:
             # It may have waited long for its place: look again.
             retry_at = organisation.retry_at

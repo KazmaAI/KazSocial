@@ -18,12 +18,14 @@ from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.effects import Outcome
 from kazsocial.kernel.errors import ConfigError, RefusedBeforeEffect
 from kazsocial.kernel.jobs import JobRun
-from kazsocial.kernel.webhooks import challenge_headers, challenged_with
+from kazsocial.kernel.registry import registries_at_start
+from kazsocial.kernel.webhooks import address_of, challenge_headers, challenged_with
 from kazsocial.modules.audit import jobs as audit_jobs
 from kazsocial.modules.channels.notifications import NotificationPreferences
 from kazsocial.modules.channels.services.notifications import NotificationService
 from kazsocial.modules.conversations.ports import Visibility
 from kazsocial.modules.events import jobs
+from kazsocial.modules.runtime.ports import NetworkWebhookReply
 from kazsocial.modules.storage.adapters.objects.local import LocalObjectStore
 
 run = asyncio.run
@@ -426,3 +428,79 @@ def test_a_start_on_the_wrong_schema_says_so(monkeypatch, applied, said) -> None
         return
     with pytest.raises(ConfigError, match=said):
         run(commands.check_schema({}))
+
+
+def test_the_webhook_address_names_no_platform_and_its_route_answers() -> None:
+    from test_web_api import _app, _call
+
+    seen = []
+
+    class _Host:
+        async def receive_webhook(self, key, method, query, headers, body):
+            seen.append((key, method, headers.get("webhook-request-origin")))
+            return NetworkWebhookReply(body=b"{}", headers={"content-type": "application/json"})
+
+    address = address_of(commands.network_hook("https://a.example/"), "made-up")
+    assert address == "https://a.example/v1/hooks/networks/made-up"
+
+    async def scenario():
+        app = _app(host=_Host())
+        return await _call(
+            app, "GET", "/v1/hooks/networks/made-up", cookie=False, origin=None,
+            headers=(("webhook-request-origin", "platform.example"),))
+
+    status, _, _ = run(scenario())
+    assert status == 200 and seen == [("made-up", "GET", "platform.example")]
+
+
+def _composed(monkeypatch):
+    """The whole runtime over real modules and a database that holds nothing."""
+    from test_runtime_composition import _EmptyDatabase
+
+    lent = []
+    build_lender = composition.job_lender
+
+    def lender(*given):
+        lent.append(given)
+        return build_lender(*given)
+
+    monkeypatch.setattr(composition, "job_lender", lender)
+    modules = tuple(loader.find_modules())
+    runtime = composition.build_runtime(composition.RuntimeNeeds(
+        database=_EmptyDatabase(), registries=registries_at_start(modules), modules=modules,
+        secrets=object(), models=object(), policies=object(), moderation=object()))
+    return runtime, lent
+
+
+def test_each_composed_part_reaches_the_object_that_uses_it(monkeypatch) -> None:
+    runtime, lent = _composed(monkeypatch)
+    # A submitted reply is sent by the flow.
+    assert runtime.inbox["drafts"]._flows is runtime.flow
+    # Outside modules' jobs get the host and are lent their own adapters.
+    assert runtime.jobs.parts["host"] is runtime.host
+    assert len(lent) == 1 and lent[0][0] is runtime.registry
+    assert all(len(words) == 2 for words in runtime.off.values())
+    parts = commands._screen_parts(
+        runtime, runtime.database, object(), None, None, None, None,
+        commands.network_hook("https://a.example"))
+    assert parts["flows"] is runtime.flow
+    assert parts["draft_moderation"] is runtime.moderation["outgoing"]
+    assert parts["x_records"] is runtime.x.get("records")
+    assert parts["alerts"] is not None and parts["subject_policies"] is not None
+
+
+def test_work_binds_the_logs_organisation_and_trace_where_it_starts() -> None:
+    from kazsocial.kernel.context import log_fields
+    from kazsocial.modules.runtime.services.jobs import JobRunner
+
+    ctx = _ctx()
+
+    async def closed(_):
+        return False
+
+    async def scenario():
+        await JobRunner._job(SimpleNamespace(_active=closed), ctx, None)
+        return log_fields()
+
+    found = run(scenario())
+    assert found["tenant_id"] == str(ctx.tenant_id) and found["trace_id"] == ctx.trace_id

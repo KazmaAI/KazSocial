@@ -4,10 +4,15 @@ import { request } from "../api.js";
 import { h } from "../dom.js";
 import { has, t } from "../i18n.js";
 import {
-  badge, button, card, date, empty, heading, loaded, notice,
+  badge, button, card, date, empty, heading, loaded, name, notice,
 } from "../parts.js";
 import { page } from "./approvals.js";
 import { age, answerForm, message, platform } from "./desk.js";
+
+const who = (thread) => name(thread.person_name || thread.person_handle || t("inbox.someone"));
+
+const unread = (thread) => !thread.read_at
+  || new Date(thread.read_at) < new Date(thread.last_activity_at);
 
 const threadState = (value) => {
   const key = `thread.${value}`;
@@ -15,6 +20,7 @@ const threadState = (value) => {
 };
 
 function open(box, thread, back) {
+  thread.read_at = thread.last_activity_at;
   const path = `/v1/dm-conversations/${thread.id}`;
   box.replaceChildren(loaded(async () => (await request("GET", `${path}/events?limit=50`)).data,
     (found, again) => {
@@ -23,7 +29,7 @@ function open(box, thread, back) {
       const newest = found.items.find((one) => one.inbound && !one.taken);
       return [
         h("p", null, button(t("thread.back"), back)),
-        card(h("h2", { tabindex: "-1" }, t("thread.title")),
+        card(h("h2", { tabindex: "-1" }, who(thread)),
           h("p", { class: "muted" }, platform(thread.network), " · ",
             t("thread.started"), " ", date(thread.started_at)),
           found.next_cursor ? h("p", { class: "muted" }, t("thread.older")) : null,
@@ -69,10 +75,11 @@ export function privateList(accounts) {
         found.items.length ? h("ul", { class: "rows" }, found.items.map((thread) => h("li", null,
           h("button", { type: "button", class: "row-card",
             onclick: () => open(box, thread, show) },
-          h("span", { class: "row" }, h("strong", null, t("inbox.private_message")),
+          h("span", { class: "row" }, h("strong", null, who(thread)),
             h("span", { class: "muted" }, platform(thread.network), " · ",
               age(thread.last_activity_at))),
-          h("span", { class: "row" }, threadState(thread.status))))))
+          h("span", { class: "row" }, threadState(thread.status),
+            unread(thread) ? badge(t("thread.unread"), "warning") : null)))))
           : empty(t("thread.none")),
         h("div", { class: "row" },
           cursors.length > 1 && button(t("action.previous"), () => {

@@ -17,7 +17,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.context import Actor, ActorKind, Context, bind_log
 from kazsocial.kernel.effects import EffectResult, Outcome
 from kazsocial.kernel.errors import (
     ConfigError,
@@ -353,6 +353,7 @@ class ChannelService:
             tenant_id=tenant_id, actor=Actor(ActorKind.SYSTEM, new_id()),
             trace_id="channel-webhook",
         )
+        bind_log(ctx)
         desk = await self.desks.for_connection(ctx, connection)
         with addressed_as(address_of(self.webhook_url, webhook_key)):
             if body and not await desk.verified(ctx, headers, body):
