@@ -270,7 +270,8 @@ def _operate(command: str, path: str, options: dict[str, str]) -> int:
 
 def _show(text: str) -> None:
     """For the terminal only: a one-time link is never logged."""
-    print(text, flush=True)
+    sys.stdout.write(text + "\n")
+    sys.stdout.flush()
 
 
 def _migrate_from(path: str) -> int:
