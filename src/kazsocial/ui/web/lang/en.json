@@ -1,4 +1,13 @@
 {
+  "refused.stop_all": "Stop all was on",
+  "refused.network_floor": "The platform's own rules",
+  "refused.circuit": "This use is switched off for the account",
+  "refused.feature": "The feature is off",
+  "refused.quota": "A limit or quiet hours",
+  "refused.subject": "A subject that is not answered",
+  "refused.moderation": "The content checks",
+  "refused.approval": "Approval",
+  "refused.other": "Another rule",
   "page.drafts": "Drafts",
   "page.draft": "Draft",
   "page.numbers": "Numbers and costs",

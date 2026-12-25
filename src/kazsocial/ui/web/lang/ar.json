@@ -1,4 +1,13 @@
 {
+  "refused.stop_all": "كان الإيقاف الشامل مفعّلاً",
+  "refused.network_floor": "قواعد المنصة نفسها",
+  "refused.circuit": "هذا الاستخدام متوقف للحساب",
+  "refused.feature": "الميزة متوقفة",
+  "refused.quota": "حدّ أو ساعات هدوء",
+  "refused.subject": "موضوع لا يُرد عليه",
+  "refused.moderation": "فحوص المحتوى",
+  "refused.approval": "الموافقة",
+  "refused.other": "قاعدة أخرى",
   "page.drafts": "المسودات",
   "page.draft": "المسودة",
   "page.numbers": "الأرقام والتكاليف",

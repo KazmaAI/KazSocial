@@ -603,3 +603,4 @@ th {
 .bars th, .bars td { padding-block: 0.25rem; padding-inline-end: 0.75rem; }
 .bar { inline-size: 40%; }
 .bar progress { inline-size: 100%; block-size: 0.7rem; accent-color: var(--accent); }
+ul.stack { list-style: none; margin: 0; padding: 0; }
