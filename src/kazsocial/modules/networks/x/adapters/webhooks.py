@@ -9,8 +9,9 @@ Activity API. Read on docs.x.com on 25 Dec 2026:
 * https://docs.x.com/x-api/webhooks/introduction
 * https://docs.x.com/x-api/account-activity/migrate/aaa-to-xaa-migration
 
-Every call goes through X's SDK: ``client.webhooks`` and ``client.activity``,
-with the app's bearer token. A write whose outcome is unknown is not retried:
+A call that asks X goes through the SDK, ``client.webhooks`` and
+``client.activity``, with the app's bearer token. The challenge and the
+signature are checked here. A write whose outcome is unknown is not retried:
 registering and subscribing first ask X what is already there.
 """
 

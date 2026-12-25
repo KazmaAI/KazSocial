@@ -1,8 +1,9 @@
-"""X as a network. The class implements conversations' NetworkPort.
+"""X as a network. The class implements conversations' NetworkPort and,
+for a reply or a quote, ``AnsweredWordsPort``.
 
-Reads and sends go through ``XApiPort``. The class option was already wired;
-a method that is not built still raises ``NotWired``. ``fetch_new`` has its
-own option, and that option is wired because the method works.
+Reads and sends go through ``XApiPort``. The class option is wired.
+``fetch_new`` has its own option, and that option is wired because the
+method works.
 
 ``ports.py`` of this module holds only what X alone has. The floors are
 ``kinds.FLOORS``. ``floors`` returns them.
@@ -232,7 +233,7 @@ def _names(includes: object) -> dict[str, Mapping[str, object]]:
 
 
 class XNetwork(Adapter, NetworkPort, AnsweredWordsPort):
-    """X, behind NetworkPort. The Personal path's methods run; the rest raise NotWired."""
+    """X, behind NetworkPort. The methods here run; a port method with no body is not on this class."""
 
     #: A deletion in a delivery is not a message.
     EVENT_EFFECTS = EVENT_EFFECTS
@@ -1069,7 +1070,7 @@ _FLOORS = (
 _ENGAGED = frozenset({
     "conversations.mention", "conversations.summon", "conversations.public_reply",
 })
-_AT = __import__("re").compile(r"@([^\s@]+)")
+_AT = re.compile(r"@([^\s@]+)")
 
 
 def _db(adapter):

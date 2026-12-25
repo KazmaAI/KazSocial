@@ -165,6 +165,15 @@ With no quota port, the old `x_quota_ledger` row is still the number.
   until a wired method reads them.
 - `PostgresXContentRecords` is not built. The network reads `x_posts` itself.
 
+## A reading of the three adapters
+
+`network.py`, `client_xdk.py` and `webhooks.py` were read through. Every
+helper is still called. Removed: a second `re` import, the class line that
+said only the personal path runs and that an unbuilt method raises
+`NotWired` (this class no longer does), and the webhook line that said
+every call goes through the SDK. The challenge and the signature are
+checked in the adapter. Account Activity payloads stay until 31 March 2027.
+
 ## Still open
 
 - Every `XApiPort` method outside `_XDK_RUNNING` is still `NotWired`, so
