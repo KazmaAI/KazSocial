@@ -5,7 +5,7 @@ import { h } from "../dom.js";
 import { language, t } from "../i18n.js";
 import { card, date, form, heading, name, notice, said } from "../parts.js";
 import {
-  act, both, choice, choices, edit, facts, records, row, section, words,
+  act, both, choice, choices, edit, facts, records, removeRead, row, section, words,
 } from "./more.js";
 
 const LANGUAGES = [["ar", "العربية"], ["en", "English"]];
@@ -20,7 +20,8 @@ export function voice() {
     group("voice.personas", "/v1/personas", persona, personaForm),
     group("voice.stances", "/v1/stances", stance, stanceForm),
     group("voice.words", "/v1/brand-voices", brandVoice, brandForm),
-    group("voice.days", "/v1/blackout-periods", day, dayForm)];
+    group("voice.days", "/v1/blackout-periods", day, dayForm),
+    group("days.title", "/v1/occasions", occasion, occasionForm)];
 }
 
 function group(title, path, draw, add) {
@@ -169,3 +170,38 @@ const dayForm = (done) => adding("voice.add_day", [
   start: new Date(values.start).toISOString(),
   end: new Date(values.end).toISOString(),
 }), done);
+
+const KINDS = ["national_day", "public_holiday", "custom", "mourning", "election", "ramadan",
+  "eid_al_fitr", "eid_al_adha", "day_of_arafah", "hijri_new_year"];
+
+function occasionFields(o = {}) {
+  return [
+    { name: "kind", label: t("days.kind"), type: "select",
+      options: ordered(choices("days.kind_of", KINDS), o.kind) },
+    { name: "name_en", label: t("days.name_en"), dir: "ltr", value: o.name?.en, maxlength: 200 },
+    { name: "name_ar", label: t("days.name_ar"), dir: "rtl", value: o.name?.ar, maxlength: 200 },
+    { name: "start", label: t("voice.from"), type: "date", value: o.start },
+    { name: "end", label: t("voice.until"), type: "date", value: o.end },
+    { name: "country", label: t("days.country"), dir: "ltr", value: o.country || "",
+      required: false, maxlength: 2 },
+  ];
+}
+
+const occasionBody = ({ name_en: en, name_ar: ar, country, ...rest }) =>
+  ({ ...rest, name: { en, ar }, country: country.trim().toUpperCase() || null });
+
+function occasion(o, reload) {
+  return [h("h3", null, name(o.name[language()] || o.name.en || o.name.ar)),
+    facts([[t("days.kind"), choice("days.kind_of", o.kind)],
+      [t("voice.from"), date(o.start)], [t("voice.until"), date(o.end)],
+      [t("days.country"), o.country]]),
+    row(edit(t("voice.change"), `/v1/occasions/${o.id}`,
+      { fields: occasionFields, body: occasionBody, done: reload }),
+    act(t("voice.remove"), {
+      body: t("voice.remove_body"), danger: true,
+      run: () => removeRead(`/v1/occasions/${o.id}`), done: reload,
+    }))];
+}
+
+const occasionForm = (done) =>
+  adding("days.add", occasionFields(), "/v1/occasions", occasionBody, done);
