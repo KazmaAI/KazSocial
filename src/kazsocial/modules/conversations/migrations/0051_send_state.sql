@@ -1,4 +1,4 @@
--- 0060_send_state: what of the account, the draft and the thread ends a send,
+-- 0051_send_state: what of the account, the draft and the thread ends a send,
 -- as functions the last question before a send reads them through.
 
 -- Whether a private send may still go, by the database's clock. A template must

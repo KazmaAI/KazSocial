@@ -172,7 +172,7 @@ design.
   the six separate reads `still_allowed` made.
 - One rule each, in SQL: the stop switches (`kazsocial_stop_covering`,
   governor 0032, also the governor's own check), a private send's window or
-  template (`kazsocial_private_open`, conversations 0060, also the check before
+  template (`kazsocial_private_open`, conversations 0051, also the check before
   the permit), the flow's status and approval setting (no longer compared in
   Python).
 - Crisis mode, the circuit and the module and option switches are in the same

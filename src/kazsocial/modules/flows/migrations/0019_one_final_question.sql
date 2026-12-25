@@ -5,9 +5,7 @@
 -- two that are no end, where the send waits: 'settings_changed' (p_settings,
 -- what the governor was asked under, stands no more) and 'stop_pending'.
 --
--- plpgsql, so that kazsocial_platform_noted (conversations) is looked up when
--- the question is asked. Until that function exists the question fails, and
--- nothing is sent. STABLE, and one statement: one snapshot.
+-- STABLE, and one statement: one snapshot.
 create function kazsocial_send_stopped(
     p_tenant uuid, p_interaction uuid, p_draft uuid, p_version integer, p_people uuid[],
     p_account uuid, p_action text, p_decision uuid,
