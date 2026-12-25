@@ -934,6 +934,8 @@ RESOURCES: tuple[Resource, ...] = (
             _a(POST, "schedule", "post.schedule", "Schedule", "جدولة"),
             _a(POST, "unschedule", "post.schedule", "Take off the schedule", "إلغاء الجدولة"),
             _a(POST, "redraft", "draft.create", "Redraft with the agent", "إعادة الصياغة بالوكيل"),
+            _a(POST, "from-brief", "draft.create", "Ask the agent to write a post",
+               "طلب منشور من الوكيل", item=False),
             _a(
                 POST,
                 "check",

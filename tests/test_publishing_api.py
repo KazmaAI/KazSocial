@@ -15,7 +15,7 @@ from kazsocial.api.handlers import HANDLERS
 from kazsocial.api.http import ApiError
 from kazsocial.api.routes import ROUTES
 from kazsocial.modules.conversations.ports import DraftState
-from kazsocial.modules.flows.ports import ApprovalPending
+from kazsocial.modules.flows.ports import DeletionPending
 from test_start import run
 
 MINE = (
@@ -45,7 +45,7 @@ def test_a_delete_that_waits_says_so() -> None:
 
     class Flows:
         async def delete_post(self, ctx, publication_id):
-            return ApprovalPending(request)
+            return DeletionPending(request)
 
     r = SimpleNamespace(ctx=None, id=lambda name="id": uuid4(), route=None)
     found = run(HANDLERS[MINE[3]].run(SimpleNamespace(flows=Flows()), r))

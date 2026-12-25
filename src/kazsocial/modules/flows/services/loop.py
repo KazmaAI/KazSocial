@@ -50,8 +50,8 @@ from kazsocial.modules.flows.adapters import flow_sql
 from kazsocial.modules.flows.kinds import require_flow_action
 from kazsocial.modules.flows.services.dispatch import network_target, perform_network
 from kazsocial.modules.flows.ports import (
-    ApprovalPending, AskKind, Flow, FlowAnswer, FlowApproval, FlowId, FlowRun, FlowRunId, FlowRunStatus,
-    FlowStatus, FlowStorePort, LimitScope,
+    ApprovalPending, AskKind, DeletionPending, Flow, FlowAnswer, FlowApproval, FlowId, FlowRun,
+    FlowRunId, FlowRunStatus, FlowStatus, FlowStorePort, LimitScope,
 )
 from kazsocial.modules.governor.ports import Outcome as GovernorOutcome
 from kazsocial.modules.governor.ports import CheckStep, UseKind
@@ -1077,6 +1077,25 @@ class FlowService:
         state = await self._waiting(ctx, await self._store.get_run(ctx, run_id))
         return state.request_id or run_id
 
+    async def send_times(self, ctx: Context, draft_ids: tuple[DraftId, ...]) -> dict:
+        """The time chosen for each of these drafts that still waits for one.
+
+        The caller passes only drafts this member may see.
+        """
+        if not draft_ids:
+            return {}
+
+        async def work(session):
+            return await session.fetch_all(
+                "select draft_id, send_at from flow_runs where tenant_id = %s "
+                "and draft_id = any(%s::uuid[]) and status = 'waiting_for_approval' "
+                "and send_at is not null",
+                (ctx.tenant_id, list(draft_ids)),
+            )
+
+        rows = await flow_sql._db(self._store).transaction(ctx, work)
+        return {row["draft_id"]: row["send_at"] for row in rows}
+
     async def set_send_time(self, ctx: Context, draft_id: DraftId, send_at: datetime) -> None:
         """Change a submitted reply's time, until it begins."""
         if send_at.tzinfo is None or send_at <= _now():
@@ -1189,7 +1208,7 @@ class FlowService:
 
     async def delete_post(
         self, ctx: Context, publication_id: PublicationId,
-    ) -> EffectResult | ApprovalPending:
+    ) -> EffectResult | DeletionPending:
         """Delete one of our own published posts on its network. It cannot be undone.
 
         The governor decides. Where a person must approve it, a request of its
@@ -1205,7 +1224,7 @@ class FlowService:
 
     async def _delete(
         self, ctx: Context, publication_id, member: UUID,
-    ) -> EffectResult | ApprovalPending:
+    ) -> EffectResult | DeletionPending:
         publication = await self._conversations.get_publication(ctx, publication_id)
         account = await self._conversations.get_account(ctx, publication.account_id)
         await self._require_right(ctx, "post.delete", account, member)
@@ -1313,7 +1332,7 @@ class FlowService:
             return None, None
         return draft, latest
 
-    async def _ask_to_delete(self, ctx, publication, proposed, draft, version) -> ApprovalPending:
+    async def _ask_to_delete(self, ctx, publication, proposed, draft, version) -> DeletionPending:
         """One request about this publication, and its cards. Asking again reuses both."""
         hung = NewPost(publication.id, proposed.account_id, new_post=False, deleting=True)
         request_id = await self._approvals.open_request(ctx, hung, draft, version, proposed)
@@ -1321,7 +1340,7 @@ class FlowService:
             await self._approvals.send_card(ctx, hung, request_id, draft, version)
         except PolicyRefused as exc:
             logger.warning("A deletion's card was not sent: %s", exc.policy_id)
-        return ApprovalPending(request_id)
+        return DeletionPending(request_id)
 
     async def _delete_approved(self, ctx: Context, publication_id, member) -> bool:
         """Carry out an approved deletion. False keeps the completion for another try."""

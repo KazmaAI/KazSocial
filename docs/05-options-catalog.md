@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 7 | 28 |
 | plugins | 11 | 4 | 7 |
-| conversations | 79 | 39 | 40 |
+| conversations | 79 | 41 | 38 |
 | evals | 41 | 0 | 41 |
 | flows | 26 | 16 | 10 |
 | governor | 175 | 55 | 120 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 23 | 582 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2841** | **684** | **2157** |
+| **all** | **2841** | **686** | **2155** |
 
 ## core
 
@@ -2070,8 +2070,8 @@ calling it raises `NotWired`.
 | `conversations.private.opt_out` | Honour a request to stop private messages | احترام طلب إيقاف الرسائل الخاصة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.opt_out` |
 | `conversations.private.opt_out_words` | Words an organisation adds to the opt-out words | كلمات تضيفها الجهة إلى كلمات الإيقاف | wired | `py:kazsocial.modules.conversations.ports:ConversationStorePort.add_opt_out_words` |
 | `conversations.private.release_text` | Release one interaction's private text | تحرير نص تفاعل واحد | wired | `py:kazsocial.modules.conversations.ports:ConversationStorePort.release_interaction_text` |
-| `conversations.publication.get` | Show a publication | عرض سجل نشر | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.publication` |
-| `conversations.publication.list` | List publications | عرض سجلات النشر | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.publications` |
+| `conversations.publication.get` | Show a publication | عرض سجل نشر | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.publication` |
+| `conversations.publication.list` | List publications | عرض سجلات النشر | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.publications` |
 | `conversations.store.in_memory` | Conversations in the process | المحادثات داخل العملية | stub | `py:kazsocial.modules.conversations.adapters.in_memory:InMemoryConversationStore` |
 | `conversations.store.postgres` | Conversations in Postgres | المحادثات في Postgres | wired | `py:kazsocial.modules.conversations.adapters.postgres:PostgresConversationStore` |
 | `conversations.store_contract` | The shared store of every network's conversations | المخزن المشترك لمحادثات كل المنصات | wired | `py:kazsocial.modules.conversations.ports:ConversationStorePort` |
