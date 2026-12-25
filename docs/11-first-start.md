@@ -129,3 +129,15 @@ If no card arrives, `docker compose logs api worker` says why. No secret is writ
 removes an organisation whose deletion is due, and `restore-forgets` is what the restore script
 runs. For Windows see `deploy/windows`, for systemd `deploy/systemd`, for Kubernetes
 `deploy/helm`.
+
+## Backups and uploaded files
+
+`deploy/backup/backup.sh` (Docker Compose) saves the database and the uploaded files in
+`/var/lib/kazsocial/objects`, encrypted, and `restore.sh` erases again what was erased after the
+backup before the files and the database are used. Not covered, so do it yourself:
+
+- **MinIO and S3** cannot be chosen yet: KazSocial stores files only in the local folder. The
+  MinIO service in the Compose file and `objects.s3` in the Helm values store nothing today.
+- **systemd, Windows and Kubernetes** have no backup script. Back up the database and the
+  `objects` folder of your configuration at the same time, and keep the backup encrypted. After
+  any restore, erase again what was erased since, before people use it.
