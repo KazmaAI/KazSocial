@@ -269,3 +269,36 @@ Open:
   `inbox_upkeep` part (also listed in progress-knowledge-core.md).
 - A job gets no adapter, secrets or HTTP client, so a stranger cannot poll for
   deletions from one without a change to the core.
+
+## Strangers 5 (25 Dec)
+
+No test was run; nothing but imports, `rules.py` and `--collect-only`. Built:
+job `runtime.deletions`, confined jobs for modules that are not built in, RSA,
+ECDSA P-256 and signed-token proofs (`tests/test_strangers.py`). Not done: the
+rest of points 5 and 6 of the brief.
+
+Composition (`composition.py`) must:
+
+1. After `host` is built: `if jobs is not None: jobs.parts["host"] = host`.
+2. In `_jobs`: `discover(needs.modules, job_lender(registry, needs.registries,
+   http, secrets))`, from `runtime.services.jobs`.
+3. Build `AccountConnectService(runtime.registry, runtime.store, address)`, where
+   `address(ctx, account_id)` is `address_of(needs.network_webhook_url,
+   await host.open_webhook(ctx, account_id))` (`kernel.webhooks.address_of`):
+   `open_webhook` returns the key only.
+4. Then delete the two "`build_runtime` does not yet" sentences in both guides.
+
+Routes (`api/`) pass to that service:
+
+| Route | Call | Answer |
+|---|---|---|
+| `GET network-accounts` | `list_accounts(ctx, workspace_id or None)` | accounts |
+| `POST networks/{network_id}/accounts/start` | `start(ctx, network_id, workspace_id, redirect_uri)` | `authorization_url`, `state`, `expires_at` |
+| `POST networks/{network_id}/accounts/finish` | `finish(ctx, network_id, workspace_id, state, code)` | `account`, `webhook_address` |
+| `POST networks/{network_id}/accounts/keys` | `connect_with_keys(ctx, network_id, workspace_id, keys)` | the same, and `verify_word` |
+| `POST network-accounts/{account_id}/renew` | `renew(ctx, account_id, token=..., redirect_uri=...)` | a start answer, or nothing |
+| `POST network-accounts/{account_id}/disconnect` | `disconnect(ctx, account_id)` | nothing |
+
+`keys` is a mapping of text. It holds `external_id` and what the network asks;
+the service adds `verify_token`. `webhook_address` and `verify_word` are shown
+once: keep them out of logs.
