@@ -11,6 +11,7 @@ import { conversation, inbox } from "./pages/inbox.js";
 import { stopPage } from "./pages/stop.js";
 import { accounts } from "./pages/accounts.js";
 import { chat } from "./pages/chat.js";
+import { models } from "./pages/models.js";
 
 export const ROUTES = [
   { path: "/", page: "dashboard", title: "page.home", access: "member", menu: true, render: home },
@@ -40,6 +41,8 @@ export const ROUTES = [
     probe: "/v1/x-accounts", render: accounts },
   { path: "/channels", page: "channels", title: "page.chat_apps", access: "member", menu: true,
     probe: "/v1/channels", render: chat },
+  { path: "/models", page: "models", title: "page.models", access: "member", menu: true,
+    probe: "/v1/models/providers", render: models },
   { path: "/sign-in", page: "sign_in", title: "page.sign_in", access: "public", render: signIn },
   { path: "/sign-in/two-step", page: "two_step", title: "page.two_step", access: "public",
     render: twoStep },
