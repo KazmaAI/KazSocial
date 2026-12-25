@@ -266,9 +266,9 @@ class PrivacyStorePort(Port):
     @abstractmethod
     async def create_dsr(
         self, ctx: Context, kind: DsrKind, subject: DataSubject, *, due_at: datetime,
-        channel: str = "web",
+        channel: str = "web", source_ref: UUID | None = None,
     ) -> DsrId:
-        """Record a data subject request."""
+        """Record a data subject request. One ``source_ref`` (a message) makes one request."""
 
     @abstractmethod
     async def update_dsr(self, ctx: Context, dsr_id: DsrId, status: DsrStatus, *, outcome: str = "") -> None:
