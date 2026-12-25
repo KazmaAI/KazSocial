@@ -258,9 +258,7 @@ TABLES: dict[str, TableInfo] = {
 }
 
 #: Tables added beyond the data model in docs/06-architecture.md, and why.
-ADDED_TABLES: dict[str, str] = {
-    "kb_file_deletions": "Files of deleted documents, until the object store has removed them.",
-}
+ADDED_TABLES: dict[str, str] = {}
 
 #: Append-heavy tables to partition by month in a later migration; retention then detaches whole
 #: partitions instead of deleting rows.

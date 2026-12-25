@@ -179,6 +179,23 @@ async def _resolve(host: str) -> tuple[str, ...] | None:
     return tuple(found) if found else None
 
 
+async def open_local_stream(
+    host: str, port: int, *, timeout_s: float = 10.0
+) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    """A TCP connection to a local service, such as a malware scanner; public addresses are refused.
+
+    The connection goes to the address that was checked. A module outside this
+    one is handed it, and never opens its own.
+    """
+    hosts = await _resolve(host)
+    if not hosts or not all(
+        _permitted(_kind(address), allow_private=True, local_only=True) for address in hosts
+    ):
+        raise DeliveryNotStarted("The address was refused. رُفض العنوان.")
+    async with asyncio.timeout(timeout_s):
+        return await asyncio.open_connection(hosts[0], port)
+
+
 def _split(url: str) -> SplitResult | None:
     """The parts of *url*, or None when it is malformed, its port included."""
     try:
