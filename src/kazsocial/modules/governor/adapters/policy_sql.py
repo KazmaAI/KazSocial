@@ -19,7 +19,7 @@ from kazsocial.modules.governor.ports import (
 _SELECT = (
     "select p.id, p.workspace_id, p.account_id, p.action, p.name, p.required_approvals, "
     "p.second_approver, p.expires_after_s, p.active, p.priority, "
-    "array(select r.key from roles r where r.id = any(p.required_role_ids) order by r.key) as roles "
+    "kazsocial_role_keys(p.required_role_ids) as roles "
     "from approval_policies p "
 )
 _CLOSE_WAITING = (
@@ -107,7 +107,7 @@ async def save_policy(adapter, ctx, policy: ApprovalPolicy) -> ApprovalPolicy:
     async def work(session):
         roles = []
         for key in keys:
-            role = await session.fetch_value("select id from roles where key = %s", (key,))
+            role = await session.fetch_value("select kazsocial_role_id(%s)", (key,))
             if role is None:
                 raise _said("That role is not stored.", "هذا الدور غير مسجّل.")
             roles.append(role)

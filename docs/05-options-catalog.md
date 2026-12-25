@@ -20,7 +20,7 @@ calling it raises `NotWired`.
 | knowledge | 98 | 41 | 57 |
 | models | 98 | 17 | 81 |
 | tools | 43 | 4 | 39 |
-| moderation | 86 | 16 | 70 |
+| moderation | 87 | 19 | 68 |
 | channels | 104 | 23 | 81 |
 | notifications | 31 | 10 | 21 |
 | scheduling | 20 | 0 | 20 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 22 | 583 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2801** | **616** | **2185** |
+| **all** | **2802** | **619** | **2183** |
 
 ## core
 
@@ -890,7 +890,7 @@ calling it raises `NotWired`.
 | `moderation.blocklists.edit` | Blocklist editing | تعديل قوائم الحظر | wired | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.add` |
 | `moderation.blocklists.import` | Blocklist import | استيراد قوائم الحظر | stub | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.import_file` |
 | `moderation.blocklists.match` | Blocklist matching | مطابقة قوائم الحظر | wired | `py:kazsocial.modules.moderation.services.blocklists:BlocklistService.match` |
-| `moderation.bots.heuristic` | Bot signals | مؤشرات الحسابات الآلية | stub | `py:kazsocial.modules.moderation.adapters.bots:HeuristicBotDetector` |
+| `moderation.bots.heuristic` | Bot signals | مؤشرات الحسابات الآلية | wired | `py:kazsocial.modules.moderation.adapters.bots:HeuristicBotDetector` |
 | `moderation.bots.model` | Bot check by a model | كشف الحسابات الآلية بنموذج | stub | `py:kazsocial.modules.moderation.adapters.bots:ModelBotDetector` |
 | `moderation.check.abuse` | Moderation check: Abuse | فحص الإشراف: إساءة | stub | `py:kazsocial.modules.moderation.ports:Check.ABUSE` |
 | `moderation.check.automation_undisclosed` | Moderation check: Does not say it is automated | فحص الإشراف: لا يذكر أنه آلي | stub | `py:kazsocial.modules.moderation.ports:Check.AUTOMATION_UNDISCLOSED` |
@@ -942,7 +942,8 @@ calling it raises `NotWired`.
 | `moderation.injection.lakera` | Lakera Guard | خدمة Lakera Guard | stub | `py:kazsocial.modules.moderation.adapters.injection:LakeraGuard` |
 | `moderation.injection.model` | Injection check by a model | كشف حقن التعليمات بنموذج | stub | `py:kazsocial.modules.moderation.adapters.injection:ModelInjectionDetector` |
 | `moderation.injection.prompt_guard` | Prompt Guard (local) | نموذج Prompt Guard (محلي) | stub | `py:kazsocial.modules.moderation.adapters.injection:PromptGuardDetector` |
-| `moderation.links.google_web_risk` | Google Web Risk | خدمة Google Web Risk | stub | `py:kazsocial.modules.moderation.adapters.links:GoogleWebRiskLinks` |
+| `moderation.links.builtin` | The organisation's sites and the address itself | مواقع الجهة وشكل العنوان نفسه | wired | `py:kazsocial.modules.moderation.adapters.links:BuiltInLinks` |
+| `moderation.links.google_web_risk` | Google Web Risk | خدمة Google Web Risk | wired | `py:kazsocial.modules.moderation.adapters.links:GoogleWebRiskLinks` |
 | `moderation.links.urlhaus` | URLhaus | قائمة URLhaus | stub | `py:kazsocial.modules.moderation.adapters.links:UrlhausLinks` |
 | `moderation.links.virustotal` | VirusTotal | خدمة VirusTotal | stub | `py:kazsocial.modules.moderation.adapters.links:VirusTotalLinks` |
 | `moderation.outgoing` | Outgoing draft checks | فحص المسودات الصادرة | wired | `py:kazsocial.modules.moderation.services.outgoing:DraftModeration.check_draft` |

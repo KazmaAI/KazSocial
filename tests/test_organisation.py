@@ -8,8 +8,11 @@ from uuid import uuid4
 
 import pytest
 
+from kazsocial.api.routes import ROUTES
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import ConfigError, NotPermitted, PolicyRefused
+from kazsocial.kernel.paging import PageRequest
+from kazsocial.modules.conversations.services.accounts import AccountConnectService
 from kazsocial.modules.identity.services.access import AuthzService
 from kazsocial.modules.identity.services.machine import MachineAccessService
 from kazsocial.modules.tenancy.ports import (
@@ -162,3 +165,28 @@ def test_a_key_has_an_end_date_and_an_owner() -> None:
     with pytest.raises(ConfigError):
         asyncio.run(service.create_api_key(ctx(), "k", frozenset({"tenant.view"}), expires_at=later))
     assert store.calls == []
+
+
+def test_a_member_lists_only_what_they_may_see() -> None:
+    orgs, store, me = Recorder(), Recorder(), uuid4()
+    workspaces = OrgService(orgs, Recorder())
+    accounts = AccountConnectService(Recorder(), store, Recorder())
+    asyncio.run(workspaces.list_workspaces(ctx(who=me), PageRequest()))
+    asyncio.run(accounts.list_accounts(ctx(who=me)))
+    assert orgs.calls[0][2]["viewer"] == me and store.calls[0][1] == (None, None, me)
+    asyncio.run(workspaces.list_workspaces(ctx(ActorKind.SYSTEM), PageRequest()))
+    assert orgs.calls[1][2]["viewer"] is None
+    for call in (
+        workspaces.list_workspaces(ctx(ActorKind.API_KEY), PageRequest()),
+        accounts.list_accounts(ctx(ActorKind.API_KEY)),
+    ):
+        with pytest.raises(NotPermitted):
+            asyncio.run(call)
+
+
+def test_the_screens_have_their_routes() -> None:
+    found = {(r.method.value, r.path): r.permission for r in ROUTES}
+    assert found["GET", "/v1/network-accounts"] == "network_account.view"
+    assert found["POST", "/v1/networks/{network_id}/accounts/keys"] == "network_account.connect"
+    assert found["GET", "/v1/workspaces/{workspace_id}/contents"] == "workspace.delete"
+    assert found["PATCH", "/v1/api-keys/{id}"] == "api_key.manage"

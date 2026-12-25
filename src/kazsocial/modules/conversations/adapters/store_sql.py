@@ -227,6 +227,23 @@ def _account(row: dict) -> ConnectedAccount:
     )
 
 
+async def accounts(adapter, ctx, workspace_id, network, viewer) -> tuple[ConnectedAccount, ...]:
+    async def work(session):
+        return await session.fetch_all(
+            "select * from conv_accounts where tenant_id = %s "
+            "and (cast(%s as uuid) is null or workspace_id = cast(%s as uuid)) "
+            "and (cast(%s as text) is null or network = %s) "
+            "and (cast(%s as uuid) is null or kazsocial_member_may("
+            "tenant_id, cast(%s as uuid), 'network_account.view', workspace_id)) "
+            "order by connected_at, id",
+            (ctx.tenant_id, workspace_id, workspace_id,
+             None if network is None else str(network), None if network is None else str(network),
+             viewer, viewer),
+        )
+
+    return tuple(_account(row) for row in await adapter._database().transaction(ctx, work))
+
+
 def _person(row: dict) -> NetworkPerson:
     tags = row["tags"] or ()
     return NetworkPerson(

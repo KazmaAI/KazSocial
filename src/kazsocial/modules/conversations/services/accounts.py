@@ -15,9 +15,9 @@ import secrets
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 
-from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import ConfigError, PolicyRefused
-from kazsocial.kernel.ids import WorkspaceId
+from kazsocial.kernel.context import ActorKind, Context
+from kazsocial.kernel.errors import ConfigError, NotPermitted, PolicyRefused
+from kazsocial.kernel.ids import MemberId, WorkspaceId
 from kazsocial.modules.conversations.ports import (
     AccountStatus,
     ConnectedAccount,
@@ -125,8 +125,13 @@ class AccountConnectService:
     async def list_accounts(
         self, ctx: Context, workspace_id: WorkspaceId | None = None
     ) -> tuple[ConnectedAccount, ...]:
-        """The connected accounts; they hold no token."""
-        return await self.store.accounts(ctx, workspace_id, None)
+        """The connected accounts the actor may see; they hold no token. The install's
+        own work sees all of them; a key or a program is refused here."""
+        if ctx.actor.kind is ActorKind.SYSTEM:
+            return await self.store.accounts(ctx, workspace_id, None)
+        if ctx.actor.kind is not ActorKind.MEMBER:
+            raise NotPermitted("network_account.view")
+        return await self.store.accounts(ctx, workspace_id, None, MemberId(ctx.actor.id))
 
     async def disconnect(self, ctx: Context, account_id: ConnectedAccountId) -> None:
         """Stop the account and destroy its token."""

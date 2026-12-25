@@ -107,8 +107,9 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
 
     async def accounts(
         self, ctx: Context, workspace_id: WorkspaceId | None, network: NetworkId | None,
+        viewer: MemberId | None = None,
     ) -> tuple[ConnectedAccount, ...]:
-        self._not_wired()
+        return await store_sql.accounts(self, ctx, workspace_id, network, viewer)
 
     async def set_account_status(
         self, ctx: Context, account_id: ConnectedAccountId, status: AccountStatus,

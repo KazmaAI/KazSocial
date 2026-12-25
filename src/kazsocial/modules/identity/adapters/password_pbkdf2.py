@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import hashlib
 import hmac
 import secrets
 from datetime import datetime
@@ -20,6 +19,7 @@ from kazsocial.kernel.ids import UserId, new_id
 from kazsocial.kernel.base import Adapter, tenantless
 from kazsocial.modules.identity.adapters.calls import run
 from kazsocial.modules.identity.ports import PasswordPolicy, PasswordPort
+from kazsocial.modules.security.ports import pbkdf2_sha256
 
 ITERATIONS = 600_000
 #: A longer password is refused unread, so hashing one cannot be made costly.
@@ -28,7 +28,7 @@ _KEPT = 10
 
 
 def _hash(password: str, salt: bytes, iterations: int) -> bytes:
-    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8", "surrogatepass"), salt, iterations)
+    return pbkdf2_sha256(password.encode("utf-8", "surrogatepass"), salt, iterations)
 
 
 def _encode(password: str) -> str:

@@ -1163,3 +1163,10 @@ class UrlReaderPort(Port):
     @abstractmethod
     async def read_url(self, ctx: Context, url: str, max_chars: int) -> FetchedPage:
         """The page's main text."""
+
+
+def pbkdf2_sha256(secret: bytes, salt: bytes, iterations: int) -> bytes:
+    """A slow, salted hash of a short secret: a password or a one-time code."""
+    from kazsocial.modules.security.adapters.signing import pbkdf2_sha256 as derive
+
+    return derive(secret, salt, iterations)

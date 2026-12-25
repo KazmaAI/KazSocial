@@ -406,6 +406,8 @@ class OutboxItem:
     external_id: str | None = None
     effect_id: UUID | None = None
     detail: str = ""
+    #: The approval request whose draft the words come from: they go when it goes.
+    approval_request_id: UUID | None = None
 
 
 #: What each chat app's official API supports, for the services to plan around
