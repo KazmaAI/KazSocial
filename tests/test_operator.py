@@ -619,3 +619,40 @@ def test_each_webhook_delivery_has_its_own_trace() -> None:
 
     first, second = run(twice())
     assert first != second
+
+
+def test_a_signed_in_x_account_gets_rules_that_wait_for_a_person() -> None:
+    from kazsocial.modules.conversations.ports import AccountStatus
+
+    account = SimpleNamespace(
+        id=uuid4(), handle="made_up_desk", network="x.network", status=AccountStatus.CONNECTED)
+    made, policies = [], []
+
+    class _Store:
+        async def accounts(self, ctx, workspace_id, network_id):
+            return (account,)
+
+    class _Policies:
+        async def save_policy(self, ctx, policy):
+            policies.append(policy)
+
+    class _Flows:
+        async def create(self, ctx, flow):
+            made.append(flow)
+
+    runtime = SimpleNamespace(store=_Store(), flow=_Flows(), rules={"approvals": _Policies()})
+
+    async def turned_on(*given):
+        return None
+
+    async def scenario(patch):
+        patch.setattr(commands, "_turn_on", turned_on)
+        await commands._add_account(
+            {}, {"network": "x", "handle": "@Made_Up_Desk"}, None, None, lambda text: None,
+            None, runtime, _ctx())
+
+    with pytest.MonkeyPatch.context() as patch:
+        run(scenario(patch))
+    assert [flow.action_id for flow in made] == ["flows.answer", "flows.send_private"]
+    assert [sorted(p.actions) for p in policies] == [
+        ["conversations.reply"], ["conversations.send_private"]]
