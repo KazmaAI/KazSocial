@@ -474,15 +474,17 @@ async def _later(world) -> None:
 def test_a_crash_before_the_clearing_does_not_lose_it(ready) -> None:  # noqa: F811
     async def scenario() -> None:
         world = await _gone_world(ready, "r8-crash")
+        store = world.flows._conversations
 
         async def dies(*args):
             raise RuntimeError("the worker stopped")
 
-        real, world.flows._forget_gone = world.flows._forget_gone, dies
+        real, store.apply_platform_notes = store.apply_platform_notes, dies
         with pytest.raises(RuntimeError):
             await repair._route_automatic(world)
-        world.flows._forget_gone = real
-        assert (await inlet._interaction(world))== "|true"
+        store.apply_platform_notes = real
+        # The note is stored: the scheduled work applies it.
+        await world.flows._lease_reconciliations(world.ctx)
         await _later(world)
 
     run(scenario())
@@ -503,24 +505,19 @@ def test_a_crash_before_the_journal_is_written_does_not_lose_it(ready) -> None: 
     run(scenario())
 
 
-def test_a_clearing_that_failed_is_tried_again(ready) -> None:  # noqa: F811
+def test_a_clearing_that_failed_is_tried_again(ready, monkeypatch) -> None:  # noqa: F811
     async def scenario() -> None:
+        from kazsocial.modules.conversations.adapters import store_sql
+
         world = await _gone_world(ready, "r8-failed-clearing")
-        store = world.flows._conversations
-        real = store.set_publication_state
-        said = []
 
-        async def fails_once(*args, **kwargs):
-            if kwargs.get("gone_id") is not None:
-                said.append(kwargs["gone_id"])
-                if len(said) == 1:
-                    raise RuntimeError("the database is away")
-            await real(*args, **kwargs)
+        async def fails(*args, **kwargs):
+            raise ConnectionError("no answer")
 
-        store.set_publication_state = fails_once
-        await repair._route_automatic(world)
-        # The note that failed is written again, and closes the message.
-        assert len(said) == 2
+        with monkeypatch.context() as broken:
+            broken.setattr(store_sql, "_tombstone", fails)
+            await repair._route_automatic(world)
+        await world.flows._lease_reconciliations(world.ctx)
         assert await inlet._interaction(world) == "|true"
 
     run(scenario())

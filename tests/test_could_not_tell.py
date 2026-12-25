@@ -633,12 +633,12 @@ rule_sql.quiet_hours<decide.check_quota|quiet_hours
 rule_sql.subject_policies<decide.check_subject|subject_policies
 store.match_blocklists<decide._blocked|blocklists
 store.policies<decide.check_moderation|moderation_policies
-store_sql._hold_ids<store_sql.advance_intake|?
+store_sql._hold_ids<store_sql.advance_intake|kazsocial_hold_ids
 store_sql._meet_edit_ids<store_sql.advance_intake|conv_edit_ids
 store_sql._observe_person<store_sql.advance_intake|conv_people
 store_sql._opt_out_words<store_sql._record_opt_outs|conv_opt_out_words
 store_sql._retained_private<store_sql.advance_intake|kazsocial_private_text_max_age
-store_sql.advance_intake<host._keep|conv_accounts
+store_sql.advance_intake<host._keep|kazsocial_platform_noted
 store_sql.advance_intake<host._keep|conv_interactions
 store_sql.advance_intake<host._keep|kazsocial_option_enabled
 store_sql.advance_intake<host._keep|kazsocial_profile_read_lock
@@ -695,7 +695,7 @@ flow_sql.restore_slot<loop._deliver|flow_answers
 store_sql._unsettled<store_sql.settle_publications|conv_publications
 loop._record_due_executions<loop.look|kazsocial_record_due_executions
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
-flow_sql.platform_said<loop._apply_platform_said|kazsocial_effects_said
+store_sql.apply_platform_notes<loop._lease_reconciliations|conv_platform_notes
 """.split())
 _ASK_GATE = frozenset("""
 loop._send_key<loop._record|kazsocial_effect_never_left
@@ -729,7 +729,7 @@ flow_sql.get_flow<loop.run|flows
 flow_sql.held_since<loop._execute_route|flow_holds
 flow_sql.get_run<loop._wait|flow_runs
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
-flow_sql.platform_said<loop._apply_platform_said|kazsocial_effects_said
+store_sql.apply_platform_notes<loop._lease_reconciliations|conv_platform_notes
 flow_sql.list_flows<loop.match|flows
 flow_sql.next_card_attempt_at<loop._next_resume_at|flow_runs
 flow_sql.next_reconciliation_at<loop._next_resume_at|kazsocial_unresolved_effects
@@ -767,11 +767,11 @@ rule_sql.subject_policies<decide.check_subject|subject_policies
 store.match_blocklists<decide._blocked|blocklists
 store.policies<decide.check_moderation|moderation_policies
 store_postgres.card_recipients<desk._links|channel_links
-store_sql._hold_ids<store_sql.advance_intake|?
+store_sql._hold_ids<store_sql.advance_intake|kazsocial_hold_ids
 store_sql._meet_edit_ids<store_sql.advance_intake|conv_edit_ids
 store_sql._observe_person<store_sql.advance_intake|conv_people
 store_sql._opt_out_words<store_sql._record_opt_outs|conv_opt_out_words
-store_sql.advance_intake<host._keep|conv_accounts
+store_sql.advance_intake<host._keep|kazsocial_platform_noted
 store_sql.advance_intake<host._keep|conv_interactions
 store_sql.advance_intake<host._keep|conv_private_kinds
 store_sql.advance_intake<host._keep|kazsocial_option_enabled
@@ -932,14 +932,14 @@ host._operational<host.poll|kazsocial_option_enabled
 host._operational<host.poll|kazsocial_profile_read_lock
 host._operational<host.poll|profile_modules
 loop._record_due_executions<loop.look|kazsocial_record_due_executions
-store_sql.advance_intake<host._keep|conv_accounts
+store_sql.advance_intake<host._keep|kazsocial_platform_noted
 store_sql.advance_intake<host._keep|kazsocial_option_enabled
 store_sql.advance_intake<host._keep|kazsocial_profile_read_lock
 store_sql.advance_intake<host._keep|profile_modules
 store_sql.get_account<host.poll|conv_accounts
 store_sql.intake_cursor<host.poll|conv_intake_cursors
 flow_sql.lease_reconciliations<loop._lease_reconciliations|flow_reconciliations
-flow_sql.platform_said<loop._apply_platform_said|kazsocial_effects_said
+store_sql.apply_platform_notes<loop._lease_reconciliations|conv_platform_notes
 """.split())
 
 _TABLES = {

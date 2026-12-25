@@ -21,7 +21,7 @@ import test_round7_inlet as inlet
 import test_round8_consent as consent
 import test_round8_send as send
 import test_runtime_repair as repair
-from kazsocial.kernel.errors import ConfigError, PolicyRefused
+from kazsocial.kernel.errors import ConfigError, NotRecorded, PolicyRefused
 from kazsocial.kernel.ids import new_id
 from kazsocial.modules.conversations.ports import (
     AccountStatus,
@@ -32,6 +32,7 @@ from kazsocial.modules.conversations.ports import (
     Publication,
     PublicationState,
     ReceivedInteraction,
+    ReplyWindow,
     require_open,
 )
 from kazsocial.modules.flows.services.loop import _delivery_key
@@ -144,68 +145,136 @@ def test_a_withdrawal_at_a_send_survives_a_stop_at_the_journal(ready) -> None:  
     run(body())
 
 
-def test_a_send_is_not_settled_as_refused_before_the_withdrawal_is_stored(
-    ready,  # noqa: F811
+async def _note(ready, account) -> str:  # noqa: F811
+    """What is noted of *account*: what was said, and whether it is applied."""
+    return await _one(ready, (
+        "select coalesce(string_agg(said || ':' || (applied_at is not null)::text, ','), '') "
+        f"from conv_platform_notes where account_id = '{account}'"))
+
+
+async def _revoked(ready, world, interaction_id) -> str:  # noqa: F811
+    return await _one(ready, (
+        f"select kazsocial_dispatch_revoked('{world.ctx.tenant_id}', '{interaction_id}', "
+        "null, '{}')"))
+
+
+async def _cannot_close(session, ctx, account_id):
+    del session, ctx, account_id
+    raise ConnectionError("no answer")
+
+
+def test_a_withdrawal_is_noted_first_and_stops_before_it_is_applied(
+    ready, monkeypatch,  # noqa: F811
 ) -> None:
+    """The closing fails. The note stands, stops, and the scheduled work applies it."""
     async def body() -> None:
-        world = await _withdrawing(ready, "r9-unstored")
-        store = world.flows._conversations
-        real = store.set_publication_state
+        from kazsocial.modules.conversations.adapters import store_sql
 
-        async def fails(*args, **kwargs):
-            if kwargs:  # the write that carries the platform's answer
-                raise ConnectionError("no answer")
-            await real(*args)
-
-        store.set_publication_state = fails
-        try:
-            await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
-        except Exception:
-            pass
-        finally:
-            store.set_publication_state = real
-        states = await _one(ready, (
-            "select coalesce(string_agg(status, ','), '') from effect_journal where id in "
-            f"(select effect_id from conv_publications where account_id = '{world.account_id}')"))
-        assert states == "unknown", states
-        # What the platform said was kept with that outcome, and applied.
+        world = await _withdrawing(ready, "r9-noted")
+        with monkeypatch.context() as broken:
+            broken.setattr(store_sql, "_close", _cannot_close)
+            try:
+                await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+            except Exception:
+                pass
+            assert await _note(ready, world.account_id) == "withdrawn:false"
+            assert await _status(ready, world.account_id) == "connected:false"
+            assert await _revoked(ready, world, world.interaction.id) == "closed"
+        await world.flows._lease_reconciliations(world.ctx)
+        assert await _note(ready, world.account_id) == "withdrawn:true"
         assert await _status(ready, world.account_id) == "disconnected:true"
-        assert await consent._left(ready, world, world.account_id) == ("0", "0", "0")
 
     run(body())
 
 
-def test_what_could_not_be_applied_at_once_is_applied_by_the_scheduled_work(
-    ready,  # noqa: F811
-) -> None:
+def test_a_send_whose_note_cannot_be_written_is_left_started(ready) -> None:  # noqa: F811
     async def body() -> None:
-        world = await _withdrawing(ready, "r9-later")
-        store = world.flows._conversations
-        real, close = store.set_publication_state, store.require_sign_in
-
-        async def fails(*args, **kwargs):
-            if kwargs.keys() & {"withdrawn", "gone_id"}:
-                raise ConnectionError("no answer")
-            await real(*args)
+        world = await _withdrawing(ready, "r9-no-note")
 
         async def down(*args, **kwargs):
             raise ConnectionError("no answer")
 
-        store.set_publication_state, store.require_sign_in = fails, down
-        try:
+        world.flows._conversations.note_platform_said = down
+        with pytest.raises(NotRecorded):
             await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
-        except Exception:
-            pass
+        assert await _one(ready, (
+            "select string_agg(status, ',') from effect_journal "
+            f"where tenant_id = '{world.ctx.tenant_id}' and target = '{world.account_id}'"
+        )) == "running"
+
+    run(body())
+
+
+def test_a_noted_account_takes_no_new_message(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await consent._filled(ready)
+        copy = await _copy(world)
+        await world.store.note_platform_said(world.ctx, copy.id)
+        await world.store.note_platform_said(world.ctx, copy.id)
+        assert await _note(ready, copy.id) == "withdrawn:false"
+        with pytest.raises(PolicyRefused):
+            await inbound._deliver(world, gaps._said("late", "words", private=False))
+
+    run(body())
+
+
+def test_connecting_again_applies_a_withdrawal_still_noted(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await consent._filled(ready)
+        copy = await _copy(world)
+        await world.store.note_platform_said(world.ctx, copy.id)
+        fresh = await _again(world, copy)
+        assert fresh.id != copy.id
+        assert await _status(ready, copy.id) == "disconnected:true"
+        assert await _note(ready, copy.id) == "withdrawn:true"
+
+    run(body())
+
+
+def test_a_gone_note_stops_the_copy_of_every_connection(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await consent._filled(ready)
+        first = await _copy(world)
+        old = await _interaction_id(ready, first.id, "m1")
+        await _reconnected(world)
+        await inbound._deliver(world, gaps._said("m1", private=False))
+        new = await _interaction_id(ready, world.account.id, "m1")
+        await world.store.note_platform_said(world.ctx, first.id, old)
+        assert await _revoked(ready, world, new) == "deleted"
+        await world.store.apply_platform_notes(world.ctx)
+        assert await _one(ready, (
+            "select count(*)::text from conv_platform_notes "
+            f"where interaction_id = '{old}' and applied_at is not null")) == "1"
+        assert await _one(ready, (
+            "select (deleted_on_network_at is not null and text = '')::text "
+            f"from conv_interactions where id = '{new}'")) == "true"
+
+    run(body())
+
+
+def test_a_note_that_waits_for_a_lock_does_not_starve_the_others(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        import psycopg
+
+        world = await consent._filled(ready)
+        first = await _copy(world)
+        second = await world.store.save_account(
+            world.ctx, replace(_anew(first), external_id="another"))
+        await world.store.note_platform_said(world.ctx, first.id)
+        await world.store.note_platform_said(world.ctx, second)
+        holder = await psycopg.AsyncConnection.connect(ready.vault._values[repair._REF])
+        try:
+            await holder.execute(
+                "select set_config('kazsocial.tenant_id', %s, true)",
+                (str(world.ctx.tenant_id),))
+            await holder.execute(
+                "select 1 from conv_accounts where id = %s for update", (first.id,))
+            await asyncio.wait_for(world.store.apply_platform_notes(world.ctx), 60)
+            assert await _status(ready, second) == "disconnected:true"
         finally:
-            store.set_publication_state, store.require_sign_in = real, close
-        said = (
-            "select coalesce(string_agg(status || ':' || platform_said, ','), '') "
-            f"from effect_journal where tenant_id = '{world.ctx.tenant_id}' "
-            f"and target = '{world.account_id}'")
-        assert await _one(ready, said) == "unknown:withdrawn"
-        await world.flows._lease_reconciliations(world.ctx)
-        assert await _status(ready, world.account_id) == "disconnected:true"
-        assert await _one(ready, said) == "unknown:"
+            await holder.close()
+        await world.store.apply_platform_notes(world.ctx)
+        assert await _status(ready, first.id) == "disconnected:true"
 
     run(body())
 
@@ -1376,5 +1445,153 @@ def test_writing_again_keeps_no_earlier_handle(ready) -> None:  # noqa: F811
         assert await _one(ready, (
             "select count(*)::text from conv_handles "
             f"where tenant_id = '{world.ctx.tenant_id}' and handle = 'earlier-name'")) == "0"
+
+    run(body())
+
+
+# -- one lock per platform account ---------------------------------------------
+
+
+def test_one_lock_serves_every_connection(ready) -> None:  # noqa: F811
+    """A writer on the new connection waits for one that holds the id on the old."""
+    async def body() -> None:
+        import psycopg
+
+        world = await consent._filled(ready)
+        first = await _copy(world)
+        await _reconnected(world)
+        holder = await psycopg.AsyncConnection.connect(ready.vault._values[repair._REF])
+        arriving = None
+        try:
+            await holder.execute(
+                "select set_config('kazsocial.tenant_id', %s, true)",
+                (str(world.ctx.tenant_id),))
+            await holder.execute(
+                "select kazsocial_hold_external(%s, %s, 'm1')",
+                (world.ctx.tenant_id, first.id))
+            arriving = asyncio.create_task(
+                inbound._deliver(world, gaps._said("m1", private=False)))
+            await _waits(ready, arriving, "select kazsocial_hold_ids")
+            await holder.commit()
+            await asyncio.wait_for(arriving, 60)
+        finally:
+            await holder.close()
+            if arriving is not None:
+                arriving.cancel()
+
+    run(body())
+
+
+def test_an_edit_that_reaches_the_old_connection_clears_the_new_copy(
+    ready,  # noqa: F811
+) -> None:
+    async def body() -> None:
+        world = await consent._filled(ready)
+        first = await _copy(world)
+        await _reconnected(world)
+        await inbound._deliver(world, gaps._said("m1", "first words", private=False))
+        await world.store.honour_reports(world.ctx, first.id, (replace(
+            _edited("m1", "other words", "p1", datetime.now(timezone.utc), private=False),
+            external_account_id=first.external_id),))
+        assert await _one(ready, (
+            "select (text = '' and edited_at is not null)::text from conv_interactions "
+            f"where account_id = '{world.account.id}' and external_id = 'm1'")) == "true"
+        assert await _one(ready, _work(world.account.id)) == "cancelled"
+
+    run(body())
+
+
+def test_an_authorless_message_keeps_its_withdrawal_on_a_new_connection(
+    ready,  # noqa: F811
+) -> None:
+    async def body() -> None:
+        world = await consent._filled(ready)
+        at = datetime.now(timezone.utc)
+        await inbound._deliver(world, gaps._said("n1", "words", person="", private=False))
+        await inbound._deliver(world, _edited("n1", "other", "", at, private=False))
+        await _reconnected(world)
+        await inbound._deliver(world, gaps._said("n1", "words", person="", private=False))
+        assert await _one(ready, (
+            "select (text = '')::text from conv_interactions "
+            f"where account_id = '{world.account.id}' and external_id = 'n1'")) == "true"
+
+    run(body())
+
+
+def test_a_release_takes_the_reservations_lock_before_it_decides(
+    ready,  # noqa: F811
+) -> None:
+    """One release that lets go of nothing still makes the other wait for it."""
+    async def body() -> None:
+        import psycopg
+
+        world = await consent._filled(ready)
+        effect = await _reserved(ready, world, "running")
+        await _close(world, await _copy(world))
+        answer = await _one(ready, (
+            f"select id::text from flow_answers where effect_id = '{effect}'"))
+        holder = await psycopg.AsyncConnection.connect(ready.vault._values[repair._REF])
+        settling = None
+        try:
+            await holder.execute(
+                "select set_config('kazsocial.tenant_id', %s, true)",
+                (str(world.ctx.tenant_id),))
+            await holder.execute(
+                "select kazsocial_flows_release_if_unsent(%s, %s)",
+                (world.ctx.tenant_id, answer))
+            settling = asyncio.create_task(ready.migrator.execute(
+                f"update effect_journal set status = 'refused' where id = '{effect}'"))
+            await _waits(ready, settling, "update effect_journal")
+            await holder.commit()
+            await asyncio.wait_for(settling, 60)
+        finally:
+            await holder.close()
+            if settling is not None:
+                settling.cancel()
+        assert await _one(ready, (
+            f"select count(*)::text from flow_answers where id = '{answer}'")) == "0"
+
+    run(body())
+
+
+def test_a_locked_account_does_not_keep_the_scheduled_erasing_from_the_next(
+    ready,  # noqa: F811
+) -> None:
+    async def body() -> None:
+        import psycopg
+
+        world = await consent._filled(ready)
+        first = await _copy(world)
+        second = await world.store.save_account(
+            world.ctx, replace(_anew(first), external_id="another"))
+        for account in (first.id, second):
+            await ready.migrator.execute(
+                f"update conv_accounts set erase_due_at = now() where id = '{account}'")
+        holder = await psycopg.AsyncConnection.connect(ready.vault._values[repair._REF])
+        try:
+            await holder.execute(
+                "select set_config('kazsocial.tenant_id', %s, true)",
+                (str(world.ctx.tenant_id),))
+            await holder.execute(
+                "select 1 from conv_accounts where id = %s for update", (first.id,))
+            await asyncio.wait_for(world.store.erase_due(world.ctx), 10)
+            assert await _one(ready, (
+                f"select (erase_due_at is null)::text from conv_accounts where id = '{second}'"
+            )) == "true"
+        finally:
+            await holder.close()
+
+    run(body())
+
+
+def test_an_equal_sign_in_time_does_not_loosen_an_unknown_window(ready) -> None:  # noqa: F811
+    async def body() -> None:
+        world = await consent._filled(ready)
+        copy = await _copy(world)
+        await ready.migrator.execute(
+            f"update conv_accounts set reply_window = 'unknown' where id = '{copy.id}'")
+        await world.store.save_account(world.ctx, replace(copy, reply_window=ReplyWindow.NONE))
+        assert await _one(ready, (
+            f"select reply_window from conv_accounts where id = '{copy.id}'")) == "unknown"
 
     run(body())
