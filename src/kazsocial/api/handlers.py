@@ -1,0 +1,518 @@
+"""One handler for each route that is built. Each asks an existing service or store;
+no rule is decided here."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, replace
+
+from kazsocial.api.http import (
+    CLEAR_COOKIE, ApiError, Request, Response, reply, session_cookie,
+)
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import NotPermitted, NotWired
+from kazsocial.kernel.i18n import Locale
+from kazsocial.kernel.ids import new_id
+from kazsocial.modules.channels.ports import ChannelConnection
+from kazsocial.modules.governor.ports import KillScope
+from kazsocial.modules.identity.ports import DeviceInfo, SecondFactor, SignInOutcome
+from kazsocial.modules.security.ports import SecretValue
+
+
+@dataclass(frozen=True)
+class Deps:
+    """What the application is given. A part left None makes its routes answer 501."""
+
+    #: ``https://host`` as browsers send it in ``Origin``.
+    public_origin: str
+    limiter: object
+    sessions: object
+    members: object
+    #: ``(ctx, member_id, permission, workspace_id) -> bool``, the governor's answer.
+    may: Callable[..., Awaitable[bool]]
+    idempotency: object
+    sign_in: object = None
+    accounts: object = None
+    member_service: object = None
+    machine: object = None
+    channel_service: object = None
+    channel_store: object = None
+    channel_links: object = None
+    secrets: object = None
+    notifications: object = None
+    conversations: object = None
+    x_records: object = None
+    x_auth: object = None
+    kill_switch: object = None
+    host: object = None
+    #: Addresses of the proxies whose ``X-Forwarded-For`` is believed.
+    trusted_proxies: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class Handler:
+    run: Callable[[Deps, Request], Awaitable[Response]]
+    #: The resource's ETag, when changing it needs ``If-Match``.
+    version: Callable[[Deps, Request], Awaitable[str]] | None = None
+    secret_body: bool = False
+
+
+HANDLERS: dict[tuple[str, str], Handler] = {}
+
+
+def route(method: str, path: str, *, secret_body: bool = False):
+    def register(run):
+        HANDLERS[(method, f"/v1/{path}")] = Handler(run, secret_body=secret_body)
+        return run
+
+    return register
+
+
+def _need(deps: Deps, r: Request, *names: str):
+    found = [getattr(deps, name) for name in names]
+    if any(item is None for item in found):
+        raise NotWired(r.route.option_id)
+    return found[0] if len(found) == 1 else found
+
+
+def _device(r: Request) -> DeviceInfo:
+    return DeviceInfo(ip=r.ip, user_agent=r.headers.get("user-agent", "")[:512])
+
+
+def _system(tenant_id, r: Request) -> Context:
+    return Context(tenant_id=tenant_id, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id=r.request_id)
+
+
+@route("GET", "health")
+async def health(deps, r):
+    return reply({"status": "ok"})
+
+
+# --- signing in -------------------------------------------------------------
+
+
+def _step(step) -> Response:
+    body = {"outcome": step.outcome.value}
+    if step.outcome is SignInOutcome.NEEDS_SECOND_FACTOR:
+        body |= {"challenge_id": step.challenge_id, "factors": list(step.factors)}
+        return reply(body)
+    if step.outcome is not SignInOutcome.SUCCEEDED or step.session is None:
+        raise ApiError(429 if step.outcome is SignInOutcome.LOCKED else 401,
+                       f"sign_in.{step.outcome.value}")
+    body["organisations"] = list(step.tenants)
+    return reply(body, headers=[session_cookie(step.session.token, step.session.expires_at)])
+
+
+@route("POST", "auth/password")
+async def sign_in(deps, r):
+    service = _need(deps, r, "sign_in")
+    return _step(await service.sign_in_password(
+        r.text("email", 320), r.text("password", 1024), _device(r)))
+
+
+@route("POST", "auth/second-factor")
+async def second_factor(deps, r):
+    service = _need(deps, r, "sign_in")
+    try:
+        factor = SecondFactor(r.text("factor", 40))
+    except ValueError:
+        raise ApiError(400, "field.factor") from None
+    return _step(await service.second_factor(
+        r.text("challenge_id", 200), factor, r.text("response", 100), _device(r)))
+
+
+@route("POST", "auth/password/forgot")
+async def forgot(deps, r):
+    service = _need(deps, r, "sign_in")
+    if service.mail is None:
+        raise NotWired("identity.mail.smtp")
+    email = r.text("email", 320)
+
+    async def later() -> None:
+        await service.forgot_password(email)
+
+    return Response(202, b"{}", after=later)
+
+
+@route("POST", "auth/password/reset")
+async def reset(deps, r):
+    service = _need(deps, r, "sign_in")
+    if not await service.reset_password(r.text("token", 200), r.text("password", 1024)):
+        raise ApiError(409, "link_not_usable")
+    return reply()
+
+
+@route("POST", "auth/sign-out")
+async def sign_out(deps, r):
+    service = _need(deps, r, "sign_in")
+    await service.sign_out(r.token)
+    return reply(headers=[CLEAR_COOKIE])
+
+
+@route("POST", "auth/switch-organisation")
+async def switch(deps, r):
+    service = _need(deps, r, "sign_in")
+    grant = await service.switch_organisation(r.token, r.uuid_field("organisation_id"))
+    return reply({"expires_at": grant.expires_at},
+                 headers=[session_cookie(grant.token, grant.expires_at)])
+
+
+@route("POST", "invitations/accept")
+async def accept(deps, r):
+    service = _need(deps, r, "member_service")
+    member = await service.accept_invitation(r.text("token", 200), r.session.user_id)
+    return reply({"member_id": member.id})
+
+
+# --- my account -------------------------------------------------------------
+
+
+@route("GET", "me")
+async def me(deps, r):
+    member = await deps.members.get_member(r.ctx, r.ctx.actor.id)
+    return reply(member)
+
+
+def _own_session(r: Request):
+    if r.session is None:
+        raise NotPermitted("identity.session")
+    return r.session
+
+
+@route("POST", "me/password", secret_body=True)
+async def password(deps, r):
+    service = _need(deps, r, "accounts")
+    await service.change_password(r.ctx, r.text("current", 1024), r.text("new", 1024))
+    return reply(headers=[CLEAR_COOKIE])
+
+
+@route("POST", "me/totp", secret_body=True)
+async def enrol(deps, r):
+    service = _need(deps, r, "accounts")
+    found = await service.enrol_totp(r.ctx)
+    return reply(found, secret=True)
+
+
+@route("POST", "me/totp/confirm", secret_body=True)
+async def confirm(deps, r):
+    service = _need(deps, r, "accounts")
+    if not await service.confirm_totp(r.ctx, r.text("code", 10)):
+        raise ApiError(409, "wrong_code")
+    return reply()
+
+
+@route("POST", "me/recovery-codes")
+async def recovery(deps, r):
+    service = _need(deps, r, "accounts")
+    return reply({"codes": await service.new_recovery_codes(r.ctx)}, secret=True)
+
+
+async def _sessions(deps, r):
+    return await deps.sessions.list_sessions(r.ctx, _own_session(r).user_id)
+
+
+@route("GET", "me/sessions")
+async def sessions(deps, r):
+    current = _own_session(r).id
+    return reply({"items": [
+        {"id": s.id, "created_at": s.created_at, "last_seen_at": s.last_seen_at,
+         "expires_at": s.expires_at, "ip": s.ip, "user_agent": s.user_agent,
+         "current": s.id == current}
+        for s in await _sessions(deps, r)
+    ], "next_cursor": None})
+
+
+@route("DELETE", "me/sessions/{id}")
+async def end_session(deps, r):
+    wanted = r.id()
+    # Only one's own: the store would also let a manager end another's.
+    if not any(s.id == wanted for s in await _sessions(deps, r)):
+        raise ApiError(404, "not_found")
+    await deps.sessions.revoke(r.ctx, wanted)
+    return reply()
+
+
+@route("POST", "me/sessions/revoke-all")
+async def end_others(deps, r):
+    session = _own_session(r)
+    count = await deps.sessions.revoke_all(r.ctx, session.user_id, session.id)
+    return reply({"ended": count})
+
+
+@route("GET", "me/notifications")
+async def inbox(deps, r):
+    service = _need(deps, r, "notifications")
+    return reply(await service.inbox(r.ctx, r.ctx.actor.id, r.page()))
+
+
+@route("POST", "me/notifications/{id}/read")
+async def read_one(deps, r):
+    service = _need(deps, r, "notifications")
+    return reply({"read": await service.mark_read(r.ctx, r.ctx.actor.id, (r.id(),))})
+
+
+@route("POST", "me/notifications/read-all")
+async def read_all(deps, r):
+    service = _need(deps, r, "notifications")
+    return reply({"read": await service.mark_read(r.ctx, r.ctx.actor.id, ())})
+
+
+@route("GET", "me/channel-links")
+async def links(deps, r):
+    store = _need(deps, r, "channel_links")
+    return reply({"items": await store.links_of(r.ctx, r.ctx.actor.id), "next_cursor": None})
+
+
+@route("POST", "me/channel-links/code")
+async def link_code(deps, r):
+    service = _need(deps, r, "channel_service")
+    code = await service.issue_link_code(r.ctx, r.ctx.actor.id, r.text("kind", 40))
+    return reply(code, secret=True)
+
+
+@route("DELETE", "me/channel-links/{id}")
+async def unlink(deps, r):
+    service, store = _need(deps, r, "channel_service", "channel_links")
+    wanted = r.id()
+    if not any(item.id == wanted for item in await store.links_of(r.ctx, r.ctx.actor.id)):
+        raise ApiError(404, "not_found")
+    await service.unlink(r.ctx, wanted)
+    return reply()
+
+
+# --- members and invitations ------------------------------------------------
+
+
+@route("GET", "members")
+async def members(deps, r):
+    return reply(await deps.members.list_members(r.ctx, r.page()))
+
+
+@route("GET", "members/{id}")
+async def member(deps, r):
+    return reply(await deps.members.get_member(r.ctx, r.id()))
+
+
+@route("POST", "members/{id}/suspend")
+async def suspend(deps, r):
+    service = _need(deps, r, "member_service")
+    return reply(await service.suspend(r.ctx, r.id(), r.text("reason", 500)))
+
+
+@route("POST", "members/{id}/reactivate")
+async def reactivate(deps, r):
+    service = _need(deps, r, "member_service")
+    return reply(await service.reactivate(r.ctx, r.id()))
+
+
+@route("POST", "members/{id}/offboard")
+@route("DELETE", "members/{id}")
+async def offboard(deps, r):
+    service = _need(deps, r, "member_service")
+    await service.offboard(r.ctx, r.id(), r.uuid_field("hand_over_to", required=False))
+    return reply()
+
+
+@route("GET", "invitations")
+async def invitations(deps, r):
+    return reply(await deps.members.list_invitations(r.ctx, r.page()))
+
+
+@route("POST", "invitations")
+async def invite(deps, r):
+    service = _need(deps, r, "member_service")
+    try:
+        locale = Locale(r.text("locale", 5, required=False) or r.locale.value)
+    except ValueError:
+        raise ApiError(400, "field.locale") from None
+    found = await service.invite_by_email(
+        r.ctx, r.text("email", 320), r.texts("role_keys"),
+        r.uuid_field("workspace_id", required=False), r.text("message", 1000, required=False),
+        locale=locale,
+    )
+    return reply(found, 201)
+
+
+@route("DELETE", "invitations/{id}")
+async def revoke(deps, r):
+    service = _need(deps, r, "member_service")
+    await service.revoke_invitation(r.ctx, r.id())
+    return reply()
+
+
+# --- chat apps --------------------------------------------------------------
+
+
+def _connection(c) -> dict:
+    """Without its settings and secret references."""
+    return {
+        "id": c.id, "kind": c.kind, "name": c.name, "adapter": c.adapter,
+        "workspace_id": c.workspace_id, "bot_identity": c.bot_identity, "enabled": c.enabled,
+        "default_locale": c.default_locale,
+    }
+
+
+@route("GET", "channels")
+async def channels(deps, r):
+    store = _need(deps, r, "channel_store")
+    found = await store.list_connections(r.ctx)
+    return reply({"items": [_connection(c) for c in found], "next_cursor": None})
+
+
+@route("GET", "channels/{id}")
+async def channel(deps, r):
+    store = _need(deps, r, "channel_store")
+    return reply(_connection(await store.get_connection(r.ctx, r.id())))
+
+
+@route("POST", "channels", secret_body=True)
+async def connect(deps, r):
+    service, vault = _need(deps, r, "channel_service", "secrets")
+    given = r.json().get("secrets", {})
+    if not isinstance(given, dict) or len(given) > 8 or not all(
+        isinstance(k, str) and k.isidentifier() and isinstance(v, str) and 0 < len(v) <= 4096
+        for k, v in given.items()
+    ):
+        raise ApiError(400, "field.secrets")
+    draft = ChannelConnection(
+        id=new_id(), kind=r.text("kind", 40), name=r.text("name", 100),
+        adapter=r.text("adapter", 100), workspace_id=r.uuid_field("workspace_id", required=False),
+    )
+    refs = {}
+    for name, value in given.items():
+        ref = await vault.put(
+            r.ctx, f"channel/{draft.id}/{name}/{new_id()}", SecretValue(value),
+            purpose=f"channel.{name}")
+        refs[name] = ref.uri()
+    check = await service.connect(r.ctx, replace(draft, secret_refs=refs))
+    return reply({"id": draft.id, "ok": check.ok, "bot_identity": check.bot_identity,
+                  "problems": check.problems}, 201 if check.ok else 409)
+
+
+@route("POST", "channels/{id}/test")
+async def test_channel(deps, r):
+    service = _need(deps, r, "channel_service")
+    return reply(await service.check_health(r.ctx, r.id()))
+
+
+@route("DELETE", "channels/{id}")
+async def disconnect(deps, r):
+    service = _need(deps, r, "channel_service")
+    await service.disconnect(r.ctx, r.id())
+    return reply()
+
+
+# --- X accounts -------------------------------------------------------------
+
+
+async def _account(deps, r, record) -> dict:
+    status = None
+    if deps.conversations is not None:
+        status = (await deps.conversations.get_account(r.ctx, record.id)).status
+    return {"id": record.id, "status": status, "restriction": record.x_status,
+            "scopes": record.scopes, "disconnected_at": record.disconnected_at}
+
+
+@route("GET", "x-accounts")
+async def x_accounts(deps, r):
+    records = _need(deps, r, "x_records")
+    found = await records.list_accounts(r.ctx)
+    return reply({"items": [await _account(deps, r, a) for a in found], "next_cursor": None})
+
+
+@route("GET", "x-accounts/{id}")
+async def x_account(deps, r):
+    records = _need(deps, r, "x_records")
+    found = await records.get_account(r.ctx, r.id())
+    if found is None:
+        raise ApiError(404, "not_found")
+    return reply(await _account(deps, r, found))
+
+
+@route("POST", "x-accounts/connect")
+async def x_connect(deps, r):
+    auth = _need(deps, r, "x_auth")
+    ctx = r.ctx.in_workspace(r.uuid_field("workspace_id"))
+    scopes = frozenset(r.texts("scopes")) if "scopes" in r.json() else frozenset()
+    start = await auth.oauth2_authorize(
+        ctx, r.uuid_field("app_id"), r.text("redirect_uri", 500), scopes)
+    return reply({"url": start.url, "expires_at": start.expires_at}, secret=True)
+
+
+@route("GET", "x-accounts/callback")
+async def x_callback(deps, r):
+    """The member's own session, the attempt's organisation, their right to connect."""
+    auth = _need(deps, r, "x_auth")
+    callback = await auth.parse_callback(r.query)
+    if callback.error or not callback.state or not callback.code:
+        raise ApiError(400, "x.refused")
+    tenant = await auth.attempt_tenant(callback.state)
+    session = r.session
+    if tenant is None or tenant != session.tenant_id:
+        raise ApiError(403, "x.other_organisation")
+    member = await deps.members.member_for_user(_system(tenant, r), session.user_id)
+    if member is None:
+        raise ApiError(403, "not_a_member")
+    ctx = Context(tenant_id=tenant, actor=Actor(ActorKind.MEMBER, member.id),
+                  trace_id=r.request_id, locale=r.locale)
+    if not await deps.may(ctx, member.id, "network_account.connect", None):
+        raise NotPermitted("network_account.connect")
+    await auth.oauth2_exchange(ctx, callback)
+    return reply({"status": "connected"})
+
+
+# --- drafts and the stop-all switch -----------------------------------------
+
+
+@route("GET", "drafts/{id}")
+async def draft(deps, r):
+    store = _need(deps, r, "conversations")
+    found = await store.get_draft(r.ctx, r.id())
+    versions = await store.versions(r.ctx, found.id)
+    return reply({"draft": found, "versions": versions},
+                 headers=[("etag", f'"{found.current_version}-{found.state.value}"')])
+
+
+@route("POST", "kill-switches/engage")
+async def engage(deps, r):
+    switches = _need(deps, r, "kill_switch")
+    try:
+        scope = KillScope(r.text("scope", 20, required=False) or KillScope.TENANT.value)
+    except ValueError:
+        raise ApiError(400, "field.scope") from None
+    return reply(await switches.engage(
+        r.ctx, scope, r.text("reason", 500), scope_id=r.uuid_field("scope_id", required=False),
+        action=r.text("action", 100, required=False) or None,
+    ), 201)
+
+
+@route("POST", "kill-switches/{id}/release")
+async def release(deps, r):
+    switches = _need(deps, r, "kill_switch")
+    return reply(await switches.release(r.ctx, r.id(), r.text("reason", 500)))
+
+
+# --- webhooks: the raw bytes and headers, as they came ----------------------
+
+
+@route("GET", "hooks/x/{subscription_key}")
+@route("POST", "hooks/x/{subscription_key}")
+async def network_hook(deps, r):
+    host = _need(deps, r, "host")
+    found = await host.receive_webhook(
+        r.params["subscription_key"], r.method, r.query, r.headers, r.body)
+    return _hook(found)
+
+
+@route("GET", "hooks/channels/{webhook_key}")
+@route("POST", "hooks/channels/{webhook_key}")
+async def channel_hook(deps, r):
+    service = _need(deps, r, "channel_service")
+    return _hook(await service.receive_webhook(
+        r.params["webhook_key"], r.headers, r.query, r.body))
+
+
+def _hook(found) -> Response:
+    headers = {str(k).lower(): str(v) for k, v in found.headers.items()}
+    kind = headers.pop("content-type", "text/plain; charset=utf-8")
+    return Response(found.status, found.body, kind, list(headers.items()))

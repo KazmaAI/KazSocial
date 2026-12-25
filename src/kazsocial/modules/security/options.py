@@ -218,7 +218,7 @@ OPTIONS: tuple[Option, ...] = (
     ),
     Option(
         "security.rate_limit.memory", _M, B("In-process rate limiter", "محدِّد معدل داخل العملية"),
-        "py:kazsocial.modules.security.adapters.rate_limit:InProcessRateLimiter",
+        "py:kazsocial.modules.security.adapters.rate_limit:InProcessRateLimiter", status=Status.WIRED,
     ),
     Option(
         "security.rate_limit.redis", _M,
@@ -300,6 +300,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B("Read a web page through the pinned fetch", "قراءة صفحة ويب عبر الجلب المثبّت"),
         "py:kazsocial.modules.security.adapters.http:PinnedPageReader",
+        status=Status.WIRED,
         notes="Knowledge ingestion reads pages with it; no address is fetched before it is checked.",
     ),
 )

@@ -10,7 +10,9 @@ order". This file says how far along that plan the code is.
 
 ## Where we are
 
-*Last updated 25 Dec 2026, on `main`. The full run is on GitHub Actions:
+*Last updated 25 Dec 2026. `main` is the last version with a clean full run; the
+work since then is on `round9`, which has about 4,620 tests that were not run and
+2,754 options. The full run of `main` is on GitHub Actions:
 4,065 tests in 32 independent parts (4,069 on Windows, which has two event
 loops to try). The catalogue is 2,710 options. Finish line (the owner,
 24 Dec 2026): two proof rounds in a row with no serious problem, each an outside
@@ -115,8 +117,37 @@ of a module while it runs (decision 15). The repairs are in the
 `progress-round9` records and joined on the branch `round9`. **None of it has
 been tested yet**: no local runs until the owner says so, and the monthly
 GitHub minutes return on 1 January 2027. `main` stays as it was until a full run
-is clean. Next after that: the tenth proof round, with a platform not used
-before and a new outside review.
+is clean.
+
+**The first usable version (since 25 Dec 2026).** The owner asked for the parts to
+be built side by side and for one audit at the end instead of an audit of each
+step. The first version is X, WhatsApp, Instagram, Messenger, approvals in
+Telegram, three kinds of model provider, memory, knowledge, content checks and
+staff accounts. Every other alternative (about 2,700 declared stubs) waits until
+it is needed. Joined on `round9`, each with its record, none of it tested:
+
+| Record | What |
+|---|---|
+| `docs/progress-meta-whatsapp.md` | WhatsApp on the official Cloud API |
+| `docs/progress-meta-social.md` | Messenger and Instagram on the official Graph API |
+| `docs/progress-telegram-desk.md` | Approvals, stops and edited drafts in Telegram |
+| `docs/progress-channel-service.md` | Chat connections, the outbox, commands and notifications |
+| `docs/progress-models-core.md` | Three kinds of model provider and the gateway |
+| `docs/progress-staff-accounts.md` | Organisations, members, invitations, passwords, sessions, second step and keys |
+| `docs/progress-x-signin.md` | Sign-in with X through the official SDK, and the account records |
+| `docs/progress-x-client.md` | Posting, replying, messages and reads through the official SDK |
+| `docs/progress-moderation-core.md` | Checks of what comes in and goes out; a floor about words can ask moderation |
+| `docs/progress-knowledge-core.md` | The organisation's documents, approved answers and search |
+
+Being built, each on its own branch: the agent that drafts (`agent-core`), memory
+(`memory-core`), X's post ledger and rate limits (`x-ledger`), reading and posting
+on X (`x-client`), X Activity (`x-signin`), moderation in the send path
+(`moderation-core`), PDF and Word (`knowledge-core`), periodic jobs and the
+composition (`telegram-desk`), the web API and mail (`staff-accounts`).
+
+Next, in order: join these; the web pages, once the owner has chosen how they are
+built; the full test run (GitHub's minutes return on 1 January 2027); one audit of
+everything, with its fixes; then the two proof rounds.
 
 One exception to "the stop-all switch is checked first": replacing a staff card
 whose words are gone (`REMOVAL_ONLY_ACTIONS`). A switch stops sending, and this
@@ -1220,6 +1251,25 @@ nothing is built. Leave them so until the owner asks.
 
 ## Known debts
 
+Found while the networks were built (25 Dec 2026), to do before a real account
+is connected:
+
+- **A sign-in at a platform must be finished by the member who began it.** The
+  state that Instagram's and Messenger's `start_connect` keeps names the
+  organisation and workspace, not the member. The web route has to tie it to the
+  browser session too.
+- **X ends Account Activity on 31 March 2027** (docs.x.com, read 25 Dec 2026). X
+  Activity subscriptions have to be built instead.
+- **Staff sign-in counts tries in one process**, checks a new password against the
+  default policy and not the organisation's, and cannot yet require a second step.
+- **WhatsApp: a person's new number does not carry an earlier stop or block.**
+- **A platform's rules about the words of a reply** (disclosure, health,
+  impersonation and others) ask for a person each time until moderation can
+  answer for them.
+- **Which of several Pages is meant** cannot be chosen when Instagram or
+  Messenger is connected: exactly one Page must be granted.
+
+
 These are left for the steps named; none of them blocks step 5.
 
 Found by the ninth outside review (25 Dec 2026), rated medium, and left for
@@ -1581,6 +1631,8 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **25 Dec 2026**, first usable version. Ten parts joined on `round9` (the table in
+  "Where we are"). Nothing was run as a test. Next: join the nine still being built.
 - **25 Dec 2026**, the eighth proof round's repairs: 8 serious findings of an
   outside review, 3 of an outside YouTube builder, and one found at the merge.
 - **24 Dec 2026**, the seventh proof round's repairs: 14 serious findings of an

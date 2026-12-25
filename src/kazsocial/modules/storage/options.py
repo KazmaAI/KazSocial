@@ -266,6 +266,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "objects.scan.clamav", _M, B("ClamAV malware scanning", "فحص البرمجيات الخبيثة عبر ClamAV"),
         "py:kazsocial.modules.storage.adapters.objects.scanners:ClamAvScanner",
+        status=Status.WIRED,
     ),
     Option(
         "objects.scan.icap", _M, B("ICAP antivirus gateway", "بوابة مكافحة الفيروسات عبر ICAP"),

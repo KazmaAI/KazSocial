@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import not_wired
+from kazsocial.kernel.text import fold
 from kazsocial.modules.models.ports import MediaRef
 from kazsocial.modules.moderation.ports import (
     Blocklist,
@@ -16,6 +17,7 @@ from kazsocial.modules.moderation.ports import (
     BlocklistId,
     ModerationStorePort,
 )
+from kazsocial.modules.moderation.services._judge import domains_of, links_of
 
 
 class BlocklistService:
@@ -26,15 +28,18 @@ class BlocklistService:
 
     async def save_list(self, ctx: Context, blocklist: Blocklist) -> BlocklistId:
         """Add or change a blocklist."""
-        not_wired("moderation.blocklists")
+        ctx.require("moderation.manage")
+        return await self._store.save_blocklist(ctx, blocklist)
 
     async def add(self, ctx: Context, entries: tuple[BlocklistEntry, ...]) -> int:
         """Add entries, folded; the count added."""
-        not_wired("moderation.blocklists.edit")
+        ctx.require("moderation.manage")
+        return await self._store.add_entries(ctx, entries)
 
     async def remove(self, ctx: Context, list_id: BlocklistId, values: tuple[str, ...]) -> int:
         """Remove entries; the count removed."""
-        not_wired("moderation.blocklists.edit")
+        ctx.require("moderation.manage")
+        return await self._store.remove_entries(ctx, list_id, values)
 
     async def import_file(self, ctx: Context, list_id: BlocklistId, file: MediaRef) -> int:
         """Import entries from a CSV or text file; the count added."""
@@ -44,4 +49,5 @@ class BlocklistService:
         self, ctx: Context, text: str, external_user_id: str | None, links: tuple[str, ...]
     ) -> tuple[BlocklistHit, ...]:
         """Every entry *text*, the sender or the links match."""
-        not_wired("moderation.blocklists.match")
+        return await self._store.match_blocklists(
+            ctx, fold(text), external_user_id, domains_of(links_of(links, text)))

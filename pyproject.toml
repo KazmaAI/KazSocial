@@ -16,10 +16,15 @@ dependencies = [
     "psycopg-binary==3.3.10",  # LGPL-3.0-only; bundled libpq for the same driver
     "httpx==0.29.0",  # BSD-3-Clause
     "cryptography==51.0.1",  # Apache-2.0 OR BSD-3-Clause; Ed25519 and ciphers, never hand-written
+    "tzdata==2025.2; sys_platform == 'win32'",  # Apache-2.0; time zones, which Windows lacks
 ]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+x = ["xdk==0.19.0"]
+serve = ["uvicorn==0.58.0"]  # BSD-3-Clause
+# PDF and Word parsers: pypdf BSD-3-Clause, python-docx MIT (lxml BSD-3-Clause).
+documents = ["pypdf==7.4.2", "python-docx==1.2.0"]
 
 # The image's migrate role (kazsocial.config.deployment) finds the step here.
 [project.entry-points."kazsocial.deployment"]

@@ -26,6 +26,8 @@ _REFUSALS = {
         "لشخص آخر عنوان يقرأ كهذا ويُكتب بشكل مختلف. "
         "استعمل عنوان ذلك الشخص كما يكتبه تماما، أو عنوانا آخر.",
     ),
+    "KZ005": ("tenancy.builtin_role", "A built-in role is fixed. الدور المدمج ثابت."),
+    "KZ006": ("tenancy.role_in_use", "That role is in use. هذا الدور مستخدم."),
 }
 
 

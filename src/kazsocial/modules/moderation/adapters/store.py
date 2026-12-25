@@ -1,18 +1,21 @@
 """Moderation policies, verdicts and blocklists in Postgres.
 
-The reads the governor needs are wired (the policies of a stage, and blocklist
-matching); the other methods still raise ``NotWired`` with the class's option
-id. A read that fails raises, and the governor denies.
+A read that fails raises, and the governor denies. A stored verdict names each
+finding's check and place, never the text.
 """
 
 from __future__ import annotations
 
+import json
 import re
+from uuid import UUID
 
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import ConfigError
 from kazsocial.kernel.ids import MemberId
 from kazsocial.kernel.base import Adapter
+from kazsocial.kernel.i18n import Bilingual
+from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.text import fold
 from kazsocial.modules.moderation.ports import (
     Blocklist,
@@ -21,6 +24,7 @@ from kazsocial.modules.moderation.ports import (
     BlocklistId,
     BlocklistKind,
     Check,
+    CheckResult,
     CheckRule,
     ModerationAction,
     ModerationPolicy,
@@ -29,6 +33,8 @@ from kazsocial.modules.moderation.ports import (
     ModerationResultId,
     ModerationStage,
     ModerationStorePort,
+    ModerationVerdict,
+    Severity,
 )
 
 
@@ -55,6 +61,60 @@ def _policy(row: dict) -> ModerationPolicy:
         rules=tuple(_rule(item) for item in row["rules"] or ()),
         workspace_id=row["workspace_id"], account_id=row["account_id"],
         languages=tuple(row["languages"] or ()),
+    )
+
+
+#: The subject types the table allows (``moderation_results.subject_type``).
+_SUBJECTS = ("draft_version", "network_post", "private_message", "chat_message", "kb_chunk", "note")
+#: The table's one word for each action. The action itself is kept beside it.
+_VERDICTS = {
+    ModerationAction.ALLOW: "allow", ModerationAction.BLOCK: "block",
+    ModerationAction.IGNORE: "block",
+}
+#: The kinds and actions ``blocklists`` can hold.
+_LIST_KINDS = {
+    BlocklistKind.WORDS: "words", BlocklistKind.USERS: "users", BlocklistKind.DOMAINS: "domains",
+}
+_LIST_ACTIONS = {
+    ModerationAction.BLOCK: "block", ModerationAction.REQUIRE_APPROVAL: "review",
+    ModerationAction.IGNORE: "ignore",
+}
+
+
+def _refused(en: str, ar: str) -> ConfigError:
+    return ConfigError(f"{en} {ar}")
+
+
+def _subject(subject_ref: str) -> tuple[str, UUID]:
+    kind, _, value = subject_ref.partition(":")
+    try:
+        if kind in _SUBJECTS:
+            return kind, UUID(value)
+    except ValueError:
+        pass
+    raise _refused(
+        "A verdict's subject is <subject type>:<id>.", "موضوع الحكم هو <نوع الموضوع>:<المعرّف>.")
+
+
+def _record(row: dict) -> ModerationRecord:
+    kept = row["categories"]
+    verdict = ModerationVerdict(
+        action=ModerationAction(kept["action"]),
+        results=tuple(
+            CheckResult(
+                Check(item["check"]), float(item["score"]), Severity(item["severity"]),
+                item["provider"], tuple((int(a), int(b)) for a, b in item["spans"]),
+                item["explanation"],
+            )
+            for item in kept["results"]
+        ),
+        policy_id=row["policy_id"],
+        reasons=tuple(Bilingual(en, ar) for en, ar in kept["reasons"]),
+    )
+    return ModerationRecord(
+        id=row["id"], stage=ModerationStage(str(row["stage"])), verdict=verdict,
+        at=row["created_at"], subject_ref=f"{row['subject_type']}:{row['subject_id']}",
+        overridden_by=row["reviewed_by"], override_note=str(row["override_note"] or ""),
     )
 
 
@@ -127,30 +187,175 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
         return await _db(self).transaction(ctx, work)
 
     async def save_policy(self, ctx: Context, policy: ModerationPolicy) -> ModerationPolicyId:
-        self._not_wired()
+        if any(not 0 <= rule.threshold <= 1 for rule in policy.rules):
+            raise _refused("A threshold is between 0 and 1.", "العتبة بين 0 و1.")
+        rules = json.dumps([
+            {"check": rule.check.value, "threshold": rule.threshold, "action": rule.action.value,
+             "provider_option": rule.provider_option}
+            for rule in policy.rules
+        ])
+
+        async def work(session):
+            return await session.fetch_one(
+                "insert into moderation_policies (id, tenant_id, workspace_id, name, stage, rules, "
+                "account_id, languages) values (%s, %s, %s, %s, %s, %s::jsonb, %s, %s) "
+                "on conflict (id) do update set workspace_id = excluded.workspace_id, "
+                "stage = excluded.stage, rules = excluded.rules, account_id = excluded.account_id, "
+                "languages = excluded.languages "
+                "where moderation_policies.tenant_id = excluded.tenant_id returning id",
+                (policy.id, ctx.tenant_id, policy.workspace_id, policy.stage.value,
+                 policy.stage.value, rules, policy.account_id, list(policy.languages)),
+            )
+
+        if await _db(self).transaction(ctx, work) is None:
+            raise _refused("The policy was not saved.", "لم تُحفظ السياسة.")
+        return policy.id
 
     async def record_result(self, ctx: Context, record: ModerationRecord) -> ModerationResultId:
-        self._not_wired()
+        kind, subject = _subject(record.subject_ref)
+        verdict = record.verdict
+        kept = json.dumps({
+            "action": verdict.action.value,
+            "results": [
+                {"check": item.check.value, "score": item.score, "severity": item.severity.value,
+                 "provider": item.provider, "spans": item.spans, "explanation": item.explanation}
+                for item in verdict.results
+            ],
+            "reasons": [[reason.en, reason.ar] for reason in verdict.reasons],
+        }, ensure_ascii=False)
+        scores = json.dumps({item.check.value: item.score for item in verdict.results})
+
+        async def work(session):
+            await session.execute(
+                "insert into moderation_results (id, tenant_id, policy_id, subject_type, "
+                "subject_id, stage, verdict, categories, scores, created_at) "
+                "values (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s)",
+                (record.id, ctx.tenant_id, verdict.policy_id, kind, subject, record.stage.value,
+                 _VERDICTS.get(verdict.action, "flag"), kept, scores, record.at),
+            )
+            if verdict.action is ModerationAction.ALLOW:
+                return
+            # What needs attention, in the same transaction. Never the text.
+            await session.execute(
+                "select kazsocial_append_event(%s, %s, %s, %s, %s, %s::jsonb)",
+                (ctx.tenant_id, new_id(), "moderation.flagged", "moderation_result",
+                 str(record.id), json.dumps({
+                     "result_id": str(record.id), "stage": record.stage.value,
+                     "action": verdict.action.value,
+                     "checks": [item.check.value for item in verdict.results
+                                if item.severity is not Severity.NONE],
+                     "subject_type": kind, "subject_id": str(subject),
+                 })),
+            )
+
+        await _db(self).transaction(ctx, work)
+        return record.id
 
     async def results(self, ctx: Context, subject_ref: str) -> tuple[ModerationRecord, ...]:
-        self._not_wired()
+        kind, subject = _subject(subject_ref)
+
+        async def work(session):
+            return await session.fetch_all(
+                "select id, policy_id, subject_type, subject_id, stage, categories, reviewed_by, "
+                "override_note, created_at from moderation_results "
+                "where subject_type = %s and subject_id = %s order by created_at, id",
+                (kind, subject),
+            )
+
+        return tuple(_record(row) for row in await _db(self).transaction(ctx, work))
 
     async def override_result(
         self, ctx: Context, result_id: ModerationResultId, by: MemberId, note: str
     ) -> None:
-        self._not_wired()
+        async def work(session):
+            return await session.execute(
+                "update moderation_results set reviewed_by = %s, reviewed_at = now(), "
+                "override = case when verdict = 'allow' then 'block' else 'allow' end, "
+                "override_note = %s where id = %s",
+                (by, note, result_id),
+            )
+
+        if await _db(self).transaction(ctx, work) != 1:
+            raise _refused("There is no such verdict.", "لا يوجد حكم كهذا.")
 
     async def blocklists(self, ctx: Context) -> tuple[Blocklist, ...]:
-        self._not_wired()
+        async def work(session):
+            return await session.fetch_all(
+                "select id, name, kind, action, workspace_id from blocklists where active "
+                "order by created_at, id",
+            )
+
+        actions = {value: key for key, value in _LIST_ACTIONS.items()}
+        kinds = {"words": BlocklistKind.WORDS, "users": BlocklistKind.USERS,
+                 "handles": BlocklistKind.USERS, "domains": BlocklistKind.DOMAINS}
+        return tuple(
+            Blocklist(
+                id=row["id"], name=str(row["name"]), kind=kinds[str(row["kind"])],
+                workspace_id=row["workspace_id"], action=actions[str(row["action"])],
+            )
+            for row in await _db(self).transaction(ctx, work)
+        )
 
     async def save_blocklist(self, ctx: Context, blocklist: Blocklist) -> BlocklistId:
-        self._not_wired()
+        kind = _LIST_KINDS.get(blocklist.kind)
+        action = _LIST_ACTIONS.get(blocklist.action)
+        if kind is None:
+            raise _refused(
+                "Put phrases and hashtags in a words list.", "ضع العبارات والوسوم في قائمة كلمات.")
+        if action is None:
+            raise _refused(
+                "A blocklist blocks, asks for review or ignores.",
+                "قائمة الحظر تحظر أو تطلب المراجعة أو تتجاهل.")
+
+        async def work(session):
+            return await session.fetch_one(
+                "insert into blocklists (id, tenant_id, workspace_id, name, kind, action) "
+                "values (%s, %s, %s, %s, %s, %s) "
+                "on conflict (id) do update set workspace_id = excluded.workspace_id, "
+                "name = excluded.name, action = excluded.action "
+                "where blocklists.tenant_id = excluded.tenant_id and blocklists.kind = excluded.kind "
+                "returning id",
+                (blocklist.id, ctx.tenant_id, blocklist.workspace_id, blocklist.name, kind, action),
+            )
+
+        if await _db(self).transaction(ctx, work) is None:
+            raise _refused(
+                "The list was not saved. Its kind cannot change.",
+                "لم تُحفظ القائمة. لا يتغير نوعها.")
+        return blocklist.id
 
     async def add_entries(self, ctx: Context, entries: tuple[BlocklistEntry, ...]) -> int:
-        self._not_wired()
+        if any(entry.expires_at is not None for entry in entries):
+            raise _refused(
+                "An entry cannot expire yet: remove it when it should end.",
+                "لا تنتهي العناصر تلقائيًا بعد: احذف العنصر عند انتهائه.")
+        if any(not fold(entry.value) for entry in entries):
+            raise _refused("An entry is empty.", "عنصر فارغ.")
+
+        async def work(session):
+            added = 0
+            for entry in entries:
+                added += await session.execute(
+                    "insert into blocklist_entries (id, tenant_id, blocklist_id, value, "
+                    "value_folded, note, added_by) values (%s, %s, %s, %s, %s, %s, %s) "
+                    "on conflict (tenant_id, blocklist_id, value_folded) do nothing",
+                    (new_id(), ctx.tenant_id, entry.list_id, entry.value, fold(entry.value),
+                     entry.note or None, entry.added_by),
+                )
+            return added
+
+        return await _db(self).transaction(ctx, work)
 
     async def remove_entries(self, ctx: Context, list_id: BlocklistId, values: tuple[str, ...]) -> int:
-        self._not_wired()
+        folded = [fold(value) for value in values]
+
+        async def work(session):
+            return await session.execute(
+                "delete from blocklist_entries where blocklist_id = %s and value_folded = any(%s)",
+                (list_id, folded),
+            )
+
+        return await _db(self).transaction(ctx, work)
 
     async def match_blocklists(
         self, ctx: Context, folded_text: str, external_user_id: str | None, domains: tuple[str, ...]

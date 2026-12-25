@@ -54,6 +54,7 @@ from kazsocial.modules.flows.ports import (
 )
 from kazsocial.modules.governor.ports import Outcome as GovernorOutcome
 from kazsocial.modules.governor.ports import CheckStep, UseKind
+from kazsocial.modules.moderation.ports import IncomingTriage, ModerationInput, ModerationStage
 from kazsocial.modules.storage.ports import (
     CouldNotTell, NotYet, could_not_tell, is_answer, tenant_active,
 )
@@ -537,8 +538,10 @@ class FlowService:
         registries: object | None = None, governor: object | None = None,
         effects: object | None = None, network: object | None = None, drafting: object | None = None,
         approvals: object | None = None, adapters: object | None = None,
-        modules: object | None = None,
+        modules: object | None = None, triage: IncomingTriage | None = None,
     ) -> None:
+        #: Sorts a new message before the agent answers it. None: nothing does.
+        self._triage = triage
         self._store = store
         self._conversations = conversations
         self._registries = registries
@@ -676,6 +679,8 @@ class FlowService:
             if answered is not None:
                 await self._release_inbound(ctx, interaction_id)
                 return answered.id
+        if self._triage is not None:
+            await self._screen(ctx, interaction)
         matched = await self.match(ctx, interaction_id)
         if not matched:
             raise PolicyRefused(
@@ -1530,7 +1535,8 @@ class FlowService:
         marked unsent first, so a stop on the way still ends with cards going out.
         """
         if self._governor is None or decision.step not in (
-            CheckStep.NETWORK_FLOOR, CheckStep.QUOTA, CheckStep.SUBJECT, CheckStep.APPROVAL,
+            CheckStep.NETWORK_FLOOR, CheckStep.QUOTA, CheckStep.SUBJECT, CheckStep.MODERATION,
+            CheckStep.APPROVAL,
         ):
             return False
         state = await self._waiting(ctx, waiting)
@@ -3210,15 +3216,24 @@ class FlowService:
             declared = network_floors(self._registries, str(record.account.network))
             if declared is None or floor_gap(declared, verdicts, self._registries) is not None:
                 return True
+            asks = []
             for verdict in verdicts:
                 if floor_verdict_problem(verdict) is not None:
                     return True
                 if verdict.allowed is True:
                     continue
-                if not (
-                    verdict.needs_person and approval_request_id is not None
-                    and await self._governor._a_person_approved(ctx, approval_request_id)
-                ):
+                if not verdict.needs_person:
+                    return True
+                asks.append(verdict)
+            if asks and not (
+                approval_request_id is not None
+                and await self._governor._a_person_approved(ctx, approval_request_id)
+            ):
+                # Without a person's yes, only floors whose checks the decision
+                # found clear of these words stay open. No model is asked here.
+                if not all(item.check for item in asks):
+                    return True
+                if await self._governor._still_asking(ctx, proposed, asks, models=False):
                     return True
         except Exception as exc:
             if not is_answer(exc):
@@ -3269,6 +3284,31 @@ class FlowService:
         that row.
         """
         await self._conversations.release_interaction_text(ctx, interaction_id)
+
+    async def _screen(self, ctx, interaction) -> None:
+        """Triage a message before anything answers it.
+
+        The verdict is kept with the message, and the governor reads it: a
+        crisis, a threat or a legal threat waits for a person. A triage that
+        could not run keeps the work for later: the agent does not answer what
+        nobody has looked at.
+        """
+        kind = (
+            "private_message" if interaction.visibility is Visibility.PRIVATE
+            else "network_post"
+        )
+        try:
+            sender = None
+            if interaction.person_id is not None:
+                person = await self._conversations.get_person(ctx, interaction.person_id)
+                sender = person.external_user_id
+            await self._triage.triage(ctx, ModerationInput(
+                ModerationStage.INCOMING, interaction.text, interaction.language,
+                external_user_id=sender, account_id=interaction.account_id,
+                subject_ref=f"{kind}:{interaction.id}",
+            ))
+        except Exception as exc:
+            raise CouldNotTell("the triage") from exc
 
     async def _keep_draft(self, ctx, interaction, flow):
         """Store a draft and do not send it. ``flows.draft`` is not a public reply."""

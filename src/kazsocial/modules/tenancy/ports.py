@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import ClassVar, NewType
+from typing import ClassVar, NewType, Protocol
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
@@ -246,6 +246,8 @@ class InvitationRequest:
     max_uses: int = 1
     member_kind: MemberKind = MemberKind.STAFF
     message: str = ""
+    #: The language of an account made for an invited address.
+    locale: Locale = Locale.EN
 
 
 @dataclass(frozen=True, slots=True)
@@ -562,6 +564,13 @@ class MemberStore(Port):
         self, ctx: Context, request_id: JoinRequestId, accept: bool, decided_by: MemberId
     ) -> JoinRequest:
         """Accept or decline a join request."""
+
+
+class InvitationMail(Protocol):
+    """Sends an invitation's token to its address. The installation supplies it:
+    no mail sender is built yet."""
+
+    async def invitation(self, email: str, token: str, locale: Locale, message: str) -> None: ...
 
 
 class SettingsStore(Port):

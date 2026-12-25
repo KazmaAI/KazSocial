@@ -1,0 +1,178 @@
+# x-signin: signing in with X
+
+Nothing here has been run: no tests, no database, no call to X. The tests in
+`tests/test_x_signin.py` collect (28) and `tests/test_x_activity.py` (22); their
+databases are stand-ins, so the SQL
+was checked by reading it against the migrations. `round9` is merged in.
+
+## Built
+
+- `x.auth.oauth2_pkce` (wired): authorize, callback, exchange, refresh, revoke,
+  the request header and the identity check. The OAuth 1.0a and app-only methods
+  of that class raise `NotWired`.
+- `x.auth.app_bearer` (wired): fetch, keep, invalidate and the request header.
+- `x.account.records.postgres` (wired): every method of `XAccountRecordsPort`.
+  The sign-in adapters write the `x_*` tables only through it.
+- `x.api.webhooks.account_activity` (wired): the CRC answer, the signature
+  check, parsing, `receive_delivery`, registering, listing, checking and
+  deleting a webhook, and listing, creating and deleting X Activity
+  subscriptions. Account Activity subscriptions, replay and changing a
+  subscription are stubs, one option each.
+- Capability options now wired: `x.auth.callback`, `x.auth.revoke`,
+  `x.api.webhooks.crc`, `x.api.webhooks.signature`.
+- `tests/test_platform_catalogues.py`: the four adapters are added to the list
+  of wired ones.
+
+## Receiving (X Activity)
+
+- `receive_delivery(app_id, headers, body)` refuses what X did not sign, closes
+  revoked accounts, and returns intake items: `conversations.mention`,
+  `conversations.public_reply`, `conversations.private_message` (answered to the
+  sender) and `x.post_deleted` (`EVENT_EFFECTS` in the adapter: deletes).
+- Counted once: items carry the post's or message's own id, which intake stores
+  once, and repeats in one delivery are dropped. `save_activity_event` keeps one
+  row per account, kind and thing.
+- Revoked access (decision 14): tokens revoked, subscription rows removed,
+  `require_sign_in(..., withdrawn=True)`, then disconnected. Only an account of
+  the app that signed; a revocation older than the sign-in is ignored.
+- Subscriptions: only `post.mention.create`, `post.reply.create`, `post.delete`
+  and `dm.received`, only for the account's own user id, to a registered
+  webhook. Quotes, likes, follows and sent messages are not subscribed.
+- `x.api.records.postgres` (wired): webhook subscriptions and activity events.
+  Stream rules, usage and compliance jobs are stubs. A stored event holds ids
+  only, never words, so what was said cannot be rebuilt from it: the delivery
+  is handed to intake in the request that brought it.
+- Migrations: `networks/x/0005_x_activity` (mode, subscription id, one row per
+  subscription) and `conversations/0053_user_route` (a disconnected account
+  loses its `<network>:<external_id>` route).
+
+## Why these options are wired
+
+The task wires three of its methods. `tests/test_x_adapters.py` refuses any body
+but `self._not_wired()` in an adapter whose class option is a stub, so the class
+option had to be wired, as `x.network` is, with a stub option for each method
+that is not.
+
+## X's SDK
+
+- The sign-in address: `OAuth2PKCEAuth.set_pkce_parameters` and
+  `get_authorization_url`.
+- The code exchange and the refresh: the SDK's `exchange_code` and
+  `refresh_token`, unchanged, run through `types.FunctionType` with only the name
+  `requests` in their globals replaced for that call. The replacement posts over
+  an `xdk.Client`'s own session, with a timeout and no redirects. No global is
+  patched and nothing is kept between calls. The SDK's error text holds X's
+  answer, so only the status is kept. A test pins 0.19.0 and fails when either
+  function stops calling `requests.post` exactly once.
+- `GET /2/users/me`: `xdk.Client(...).users.get_me`.
+- **The SDK has none** for two calls, each one POST over the same client's
+  session: revoke (`/2/oauth2/revoke`) and the app-only bearer token
+  (`/oauth2/token`, `/oauth2/invalidate_token`).
+
+## The transport seam, for composition and `client_xdk`
+
+`config["xdk_client"](ctx, *, access_token="", delivers_nothing=False)` returns a
+new `xdk.Client` with `max_retries=0`, a timeout and KazSocial's pinned
+transport mounted on its session. It is called on the event loop; the client is
+used for one call in a worker thread (`asyncio.to_thread`, so the call guard's
+context goes with it) and its session is then closed. The transport raises
+`DeliveryNotStarted`, `DeliveryUnknown` or `RefusedBeforeEffect` as the pinned
+client does. `delivers_nothing` is true for token and revoke requests. No
+factory with this shape is written yet: `x-client` owns it.
+
+## What holds
+
+- State: 256 random bits, stored as a SHA-256 digest, ten minutes, claimed once
+  under the row's lock. A tenant route (`network_auth_state`) names its
+  organisation while it is pending.
+- Only the member who began can finish; another member's try does not spend the
+  state. A system actor can neither begin nor finish.
+- Verifier and tokens are only in the secret store. A closed or expired attempt
+  loses its verifier and its route.
+- Refresh: an in-process lock; across processes the refresh token's row is taken
+  out of `x_tokens`, under an advisory lock, before it is sent. It goes back only
+  when nothing was spent. Lost, unreadable, the same token returned, or out for
+  more than five minutes: sign in again. It is not sent twice.
+- A refusal of the app (401, 403) keeps the token. A 400 `invalid_client` is now
+  read as a refused token, because only the status is kept.
+- The CRC is answered only when the question's own signature, over
+  `crc_token=<token>&nonce=<nonce>`, is good.
+- One X user routes to one organisation (`network_user_id`, `x.network:<id>`).
+  A second one's sign-in is refused.
+- Tokens are given out only for addresses under `https://api.x.com/`.
+
+## The web routes must
+
+- Callback: require the member's own signed-in session; name the organisation
+  with `attempt_tenant(state)`; check the session belongs to it and may connect
+  accounts; build `ctx` with that session's member, never from the address or
+  the stored attempt; send no `code` or `state` to logs or referrers.
+- CRC: pass the GET's headers and `nonce` to
+  `answer_crc(app_id, crc_token, headers=..., nonce=...)`; answer 400 when
+  refused. These two keywords are the adapter's: the port does not name them, so
+  a caller through `XWebhookPort` alone is refused.
+
+## Choices in the records
+
+- `get_app` answers only an active app. `list_apps` answers all of the
+  organisation's own; no shared app is stored here.
+- `save_app` refuses what `x_apps` has no column for: a shared app, an unknown
+  plan, `x_app_ref`, a webhook.
+- `save_token` makes the account's tokens of that kind exactly the record.
+- Workspace and shared status are read from the conversation store, one read per
+  account. `set_account_status` writes `conv_accounts.status`, as the port says;
+  its `detail` has no column.
+
+## Open
+
+- Composition must give these adapters `database`, `secrets`, `records`,
+  `store`, `routes` and `xdk_client`; the webhooks adapter also `integration`
+  and `auth` (`x.auth.app_bearer`).
+- The runtime has no route for X's webhook. It must answer the CRC GET with
+  `answer_crc`, hand the POST to `receive_delivery`, and take each item into
+  the account whose `external_id` it names, answering non-2xx when that fails.
+  The host's own `receive_webhook` path needs `x.network`'s `verify_webhook`,
+  `accept_challenge`, `receive`, `EVENT_EFFECTS` and a `webhook` intake mode.
+- `pyproject.toml` is not changed here: `x-client` adds the `x` group
+  (`xdk==0.19.0`). Without xdk the tests that need it skip.
+- Nothing schedules `expire_auth_attempts`.
+- Disconnecting does not unsubscribe at X: the caller of disconnect must call
+  `delete_activity_subscriptions` before the account or app is removed.
+- `post.delete` reports the account's own posts only. Others' deletions need
+  X's batch compliance.
+- A process that dies with a refresh out leaves the spent token's secret in the
+  vault with no row naming it.
+- Not verified: that the app's bearer token may create and list subscriptions of
+  private events; how `oauth.revoke` is delivered (it is not a type one can
+  subscribe); whether deleting a webhook drops its subscriptions; how often X
+  sends a delivery again.
+- The X Activity event types are those on the page as read; an unlisted
+  one becomes `other`.
+
+## X's pages, read on 25 December 2026
+
+- https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code :
+  authorize at `x.com/i/oauth2/authorize`, token at `api.x.com/2/oauth2/token`,
+  S256, state up to 500 characters, code valid 30 seconds, access token two
+  hours, refresh token only with `offline.access`, confidential clients use
+  Basic, public ones send `client_id`.
+- https://docs.x.com/fundamentals/authentication/oauth-2-0/user-access-token :
+  revoke at `api.x.com/2/oauth2/revoke` with `token`. It does not describe
+  refresh token rotation; the task's rule (replaced at each use) is applied.
+- https://docs.x.com/fundamentals/authentication/oauth-2-0/application-only :
+  `api.x.com/oauth2/token` with `client_credentials` and Basic keys;
+  `oauth2/invalidate_token` with `access_token`.
+- https://docs.x.com/x-api/webhooks/quickstart and
+  https://docs.x.com/x-api/webhooks/introduction : `crc_token` is 48 URL-safe
+  characters; answer `{"response_token": "sha256=..."}`; OAuth 2.0 client
+  secret recommended, consumer secret for legacy; headers
+  `X-Twitter-Webhooks-Signature-OAuth2` and `X-Twitter-Webhooks-Signature` over
+  the raw body. The two pages differ on how often the CRC repeats.
+- https://docs.x.com/x-api/account-activity/introduction : the delivery keys and
+  `for_user_id`; revoke under `user_event`.
+- https://docs.x.com/x-api/activity/introduction and
+  https://docs.x.com/x-api/activity/create-x-activity-subscription : the event
+  types, who must have authorized, and the subscription calls.
+- https://docs.x.com/x-api/account-activity/migrate/aaa-to-xaa-migration and
+  https://docs.x.com/x-api/activity/event-payloads : the X Activity envelope
+  (`data.event_type`, `data.filter.user_id`) and the event types.

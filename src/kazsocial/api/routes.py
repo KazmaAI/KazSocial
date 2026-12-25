@@ -305,6 +305,16 @@ EXTRA_ROUTES: tuple[Route, ...] = (
     ),
     _x(POST, "auth/sign-out", None, "auth", "Sign out", "تسجيل الخروج", auth=USER),
     _x(
+        GET,
+        "x-accounts/callback",
+        None,
+        "x",
+        "Finish signing in with X",
+        "إتمام تسجيل الدخول عبر إكس",
+        auth=USER,
+        rate=AUTH,
+    ),
+    _x(
         POST,
         "auth/emergency-access",
         None,

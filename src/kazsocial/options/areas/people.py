@@ -371,46 +371,47 @@ _LITERAL: tuple[Option, ...] = (
         "notify.rules",
         N,
         B("Notification rules per event type", "قواعد الإشعارات حسب نوع الحدث"),
-        _CHS + "notifications:NotificationService.on_event",
+        _CHS + "notifications:NotificationService.on_event", status=W,
     ),
     _o(
-        "notify.send", N, B("Notify a member", "إشعار عضو"), _CHS + "notifications:NotificationService.notify"
+        "notify.send", N, B("Notify a member", "إشعار عضو"),
+        _CHS + "notifications:NotificationService.notify", status=W,
     ),
     _o(
         "notify.digest",
         N,
         B("Digests", "الملخّصات الدورية"),
-        _CHS + "notifications:NotificationService.send_digests",
+        _CHS + "notifications:NotificationService.send_digests", status=W,
     ),
     _o(
         "notify.escalation",
         N,
         B("Escalate unread notifications", "تصعيد الإشعارات غير المقروءة"),
-        _CHS + "notifications:NotificationService.escalate_unread",
+        _CHS + "notifications:NotificationService.escalate_unread", status=W,
     ),
     _o(
         "notify.quiet_hours",
         N,
         B("Quiet hours per member", "فترات الهدوء لكل عضو"),
-        _CHS + "notifications:NotificationService.in_quiet_hours",
+        _CHS + "notifications:NotificationService.in_quiet_hours", status=W,
     ),
     _o(
         "notify.preferences",
         N,
         B("Notification preferences", "تفضيلات الإشعارات"),
-        _CHS + "notifications:NotificationService.set_preferences",
+        _CHS + "notifications:NotificationService.set_preferences", status=W,
     ),
     _o(
         "notify.push_subscriptions",
         N,
         B("Push subscriptions", "اشتراكات الإشعارات الفورية"),
-        _CHS + "notifications:NotificationService.subscribe_push",
+        _CHS + "notifications:NotificationService.subscribe_push", status=W,
     ),
     _o(
         "notify.inbox",
         N,
         B("Notification inbox", "صندوق الإشعارات"),
-        _CHS + "notifications:NotificationService.inbox",
+        _CHS + "notifications:NotificationService.inbox", status=W,
     ),
     # ============================== REST API ====================================================
     _o(
@@ -793,7 +794,7 @@ _ADAPTERS: tuple[Option, ...] = (
         "notify.store.postgres",
         Area.NOTIFICATIONS,
         B("Notification rules and inbox in Postgres", "قواعد الإشعارات وصندوقها في Postgres"),
-        "py:kazsocial.modules.channels.notifiers.store_postgres:PostgresNotificationStore",
+        "py:kazsocial.modules.channels.notifiers.store_postgres:PostgresNotificationStore", status=W,
     ),
 )
 

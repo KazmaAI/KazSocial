@@ -158,7 +158,13 @@ def test_service_and_eval_stubs_raise_declared_ids(service_modules) -> None:
     assert len(classes) >= 40
     problems, raised = service_problems(classes, BY_ID)
     assert problems == []
-    assert len(raised) >= 250
+    # Built or not, every service method is looked at: a built one leaves *raised*, not the count.
+    methods = [
+        name for cls in classes for name, func in vars(cls).items()
+        if not name.startswith("_") and callable(func)
+    ]
+    assert len(methods) >= 300
+    assert raised
 
 
 def test_options_anchored_to_methods_raise_their_own_id(service_modules) -> None:

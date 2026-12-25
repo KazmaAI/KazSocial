@@ -139,11 +139,26 @@ def test_every_adapter_option_is_anchored_to_its_class() -> None:
         assert anchors.get(cls.option_id) == f"py:{cls.__module__}:{cls.__qualname__}", cls.__name__
 
 
+#: Methods that run while ``x.api.client.xdk`` stays a stub. Every other method
+#: of that class is still exactly ``self._not_wired()``.
+_XDK_RUNNING = frozenset({
+    "call", "create_post", "reply_to_post", "delete_post", "get_post", "get_posts",
+    "mentions", "dm_events", "send_dm", "get_user", "get_user_by_username", "me", "usage",
+})
+
+
+def _stub_body(node: ast.AST) -> bool:
+    body = getattr(node, "body", [])
+    return (len(body) == 1 and isinstance(body[0], ast.Expr)
+            and ast.unparse(body[0]) == "self._not_wired()")
+
+
 def _impure_stubs(source: str, wired: set[str] | None = None) -> list[str]:
     """Methods of a module-level class whose body is anything but ``self._not_wired()``.
 
     A class nested in a method, such as the check's recording client, is not an
-    adapter stub.
+    adapter stub. ``XdkApiClient`` may run the methods named in ``_XDK_RUNNING``
+    while its class option stays a stub.
     """
     out = []
     wired = wired or set()
@@ -159,14 +174,31 @@ def _impure_stubs(source: str, wired: set[str] | None = None) -> list[str]:
                         option_id = str(item.value.value)
         if option_id in wired:
             continue
+        allowed = _XDK_RUNNING if node.name == "XdkApiClient" else frozenset()
         for item in node.body:
             if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                body = item.body
-                ok = (len(body) == 1 and isinstance(body[0], ast.Expr)
-                      and ast.unparse(body[0]) == "self._not_wired()")
-                if not ok:
+                if item.name.startswith("_") and node.name == "XdkApiClient":
+                    continue
+                if item.name in allowed:
+                    continue
+                if not _stub_body(item):
                     out.append(f"{node.name}.{item.name}")
     return out
+
+
+def test_the_xdk_client_runs_only_the_named_methods() -> None:
+    """The class option stays a stub. These methods run; the rest do not."""
+    import kazsocial.modules.networks.x.adapters.client_xdk as client_xdk
+
+    running: set[str] = set()
+    for node in ast.parse(inspect.getsource(client_xdk)).body:
+        if not isinstance(node, ast.ClassDef) or node.name != "XdkApiClient":
+            continue
+        for item in node.body:
+            if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and not _stub_body(item):
+                if not item.name.startswith("_"):
+                    running.add(item.name)
+    assert running == _XDK_RUNNING
 
 
 def test_adapter_stub_bodies_only_raise_not_wired() -> None:

@@ -925,6 +925,16 @@ class ChannelStore(Port):
     ) -> PageOf[IncomingMessage]:
         """A chat's recent messages."""
 
+    async def record_health(
+        self, ctx: Context, connection_id: ChannelConnectionId, error_code: str | None
+    ) -> None:
+        """Keep the last health check's error code; None when it passed."""
+        self._not_wired()
+
+    async def card_messages(self, ctx: Context, request_id: UUID) -> tuple:
+        """Where a request's cards are: (row id, connection id, chat id, message id)."""
+        self._not_wired()
+
 
 class ChannelLinkStore(Port):
     """Members' chat identities and link codes (``channel_links``)."""
@@ -1028,3 +1038,11 @@ class ChannelOutbox(Port):
         self, ctx: Context, page: PageRequest, state: DeliveryState | None = None
     ) -> PageOf[OutboxItem]:
         """Sends, optionally in one state."""
+
+    async def claim(self, ctx: Context, item_id: OutboxId) -> OutboxItem | None:
+        """Lease one queued send; None when it is not due or another holds it."""
+        self._not_wired()
+
+    async def note_effect(self, ctx: Context, item_id: OutboxId, effect_id: UUID) -> None:
+        """The journal row this send runs under, stored before it leaves."""
+        self._not_wired()

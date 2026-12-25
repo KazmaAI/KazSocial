@@ -7,3 +7,4 @@ kernel = ">=0.1,<1"
 requires = ["storage", "security", "tenancy", "privacy", "models"]
 prefixes = ["knowledge."]
 table_prefixes = ["kb_", "approved_"]
+sdk_homes = ["pypdf", "docx"]

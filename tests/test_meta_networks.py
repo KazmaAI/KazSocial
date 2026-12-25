@@ -52,47 +52,24 @@ def test_a_missing_feed_is_a_capability() -> None:
     assert "whatsapp.floor.government_use" in floors
 
 
-def test_instagram_publish_and_comment_stubs_are_not_wired() -> None:
+def test_instagram_actions_stubs_are_not_wired() -> None:
     import asyncio
     import inspect
 
-    from kazsocial.modules.networks.instagram.adapters.network import InstagramActions, InstagramNetwork
-    from kazsocial.modules.networks.instagram.ports import (
-        CarouselChild,
-        InstagramPublish,
-        InstagramReply,
-        MediaKind,
-        PublishKind,
-    )
+    from kazsocial.modules.networks.instagram.adapters.network import InstagramActions
 
-    network = InstagramNetwork()
     actions = InstagramActions()
-    image = InstagramPublish(PublishKind.IMAGE, media_url="https://example.test/a.jpg")
-    child = CarouselChild("https://example.test/a.jpg", MediaKind.IMAGE)
-    carousel = InstagramPublish(PublishKind.CAROUSEL, children=(child,))
-    reel = InstagramPublish(PublishKind.REEL, media_url="https://example.test/a.mp4")
-    story = InstagramPublish(
-        PublishKind.STORY, media_url="https://example.test/a.jpg", media_kind=MediaKind.IMAGE,
-    )
-    mention = InstagramReply("media")  # type: ignore[arg-type]
     cases = (
-        (network.publish, "instagram.network", (None, None, image)),
-        (network.publish, "instagram.network", (None, None, carousel)),
-        (network.publish, "instagram.network", (None, None, reel)),
-        (network.publish, "instagram.network", (None, None, story)),
-        (network.reply, "instagram.network", (None, None, "comment", None)),
-        (network.reply, "instagram.network", (None, None, "media", mention)),
-        (network.delete, "instagram.network", (None, None, "comment")),
-        (actions.hide_comment, "instagram.actions", (None, None, "comment", True)),
-        (actions.publishing_limit, "instagram.actions", (None,)),
-        (actions.read_media_insights, "instagram.actions", (None, "media")),
-        (actions.read_account_insights, "instagram.actions", (None,)),
+        (actions.hide_comment, (None, None, "comment", True)),
+        (actions.publishing_limit, (None,)),
+        (actions.read_media_insights, (None, "media")),
+        (actions.read_account_insights, (None,)),
     )
-    for fn, option_id, args in cases:
+    for fn, args in cases:
         assert inspect.iscoroutinefunction(fn)
         with pytest.raises(NotWired) as caught:
             asyncio.run(fn(_ctx(), *args))
-        assert caught.value.option_id == option_id
+        assert caught.value.option_id == "instagram.actions"
 
 
 def test_each_network_is_registered_with_its_private_kinds_and_its_floors() -> None:

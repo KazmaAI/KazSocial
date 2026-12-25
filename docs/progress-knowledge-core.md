@@ -1,0 +1,90 @@
+# Knowledge core (branch `knowledge-core`)
+
+Nothing here has been run: no test, no database. `tests/test_knowledge_core.py`
+(22 tests) and `tests/test_knowledge_documents.py` (21) are written and collect.
+The migrations were not applied. No parser was given a file.
+
+## Built
+
+- `knowledge.store.postgres`: every method of the store, the index and the
+  erasure port. Migration `0002_answer_drafts.sql` lets a draft answer have no
+  approver, and requires one for an approved answer.
+- Parsers: plain text, Markdown, HTML, CSV and JSON on the standard library;
+  PDF (pypdf) and Word (python-docx) in the optional group `documents`.
+- Services: collections, approved answers, ingestion, expiry, version compare
+  and restore, search, rerank, citations, fenced context, and removal of the
+  files of deleted documents.
+- `knowledge/0003` and `models/0002`: a deleted workspace takes its collections,
+  approved answers, model routes and model budgets with it.
+- `security.read_url.pinned`: one page's visible text through the pinned client,
+  public https addresses only, each redirect checked and followed by the reader.
+- `objects.scan.clamav`: clamd's INSTREAM. The connection is handed in; security's
+  `open_local_stream` dials loopback and private addresses only, so that storage
+  opens no socket.
+- Search passes no language filter, so a question finds knowledge in either
+  language. An internal hit has no quote, and its fence origin ends
+  `:internal:do-not-quote`. The agent's `search(...)` is `KnowledgeSearch.search`.
+
+## Packages (checked on PyPI, 2026-12-25)
+
+| Package | Version | Licence | Upkeep |
+| --- | --- | --- | --- |
+| pypdf | 7.4.2 (2026-12-19) | BSD-3-Clause | stable, four releases in December 2026 |
+| python-docx | 1.2.0 (2025-06-16) | MIT | stable, slower: 1.1.x in 2023 and 2024 |
+| lxml (needed by python-docx) | 6.2.1 (2026-11-29) | BSD-3-Clause | active |
+
+## What holds
+
+- A context bound to a workspace reads its workspace and what is tenant-wide,
+  and writes its own workspace only. With no workspace it manages everything,
+  and its search reads what is tenant-wide only.
+- Search reads only the current version of an indexed document in a collection
+  that is not archived. Old versions keep their chunks and vectors, for restore.
+- Restricted collections, and collections naming their own embedding model, are
+  indexed by words only. Meaning search compares the vectors of the model written
+  last with the question's size.
+- Words search handles the Arabic article and its common prefixes, and an
+  English final "s". There is no other stemming.
+- A file not scanned clean is never opened. Only clamd's exact `OK` is clean; a
+  file over 100 MB, or a clamd that does not answer, is an error.
+- PDF and Word: 20 MB, 60 seconds, 3,000,000 characters; PDF 1,000 pages and
+  20 MB for one unpacked stream; Word 2,000 parts, 100 MB unpacked (20 MB of
+  XML), counted while unpacking. A Word part with a document type or a zero byte,
+  a part packed any other way than deflate, and a locked file are refused. Links,
+  field codes, macros and embedded files are not followed or read.
+- A PDF with no text comes back with `needs_ocr`, and ingestion says `no_text`.
+- Pages: 5 MB, 20 seconds a request, five redirects.
+
+## Still open
+
+- Stubs: PPTX, XLSX and the other parsers; OCR; connectors; sitemap; sync; owner
+  reminders; retention with legal holds; answers from approved replies.
+- Nothing builds these services yet. For the runtime builder:
+  `database` for the store; `objects` for the parsers; a
+  `PdfParser` and `DocxParser` in `IngestService`'s parsers, and
+  `PinnedPageReader` as its reader; `ClamAvScanner({"connect": ...})` with
+  `open_local_stream` bound to clamd's host and port;
+  `KnowledgeLifecycle(store, index, objects)`, and a repeating job for each
+  organisation that calls `remove_deleted_files`; the group `documents` in
+  whatever installs a release.
+- No parsing sandbox: the parsers run in a thread of the process. The time limit
+  is checked between pages, operators and paragraphs, not inside one call of a
+  library. A parser reads the file again after the scan, so the object key must
+  not be rewritten in between.
+- PDF Arabic order is pypdf's: right for text drawn left to right in visual
+  order, which is tested on a made-up file only. Mixed lines with numbers, and
+  text stored in reading order, may come out wrong. Real files must be tried.
+- Word: headers, footers, footnotes, comments and text boxes' fallbacks are not
+  read; text hidden by a style, not on the run itself, is kept.
+- A file put in the store by an ingestion that then failed, with no version, is
+  not queued for removal.
+- ClamAV over a Unix socket is not built.
+- `ErasurePort`: no knowledge row is keyed to a person. `expire` deletes
+  documents not changed since the date, and sees no legal hold: the caller must.
+- A model route's `fallback_route_ids` may name a route that went with a
+  workspace.
+- Two uploads of one file at the same moment: one fails on the version number,
+  or an older one is published last.
+- `secret_refs` provider and version are not kept with a source.
+- Long lines that the line gate would refuse are in other modules (X client,
+  conversations store, effects, several tests); not changed here.

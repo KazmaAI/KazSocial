@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import ClassVar, NewType
+from typing import ClassVar, NewType, Protocol
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
@@ -560,6 +560,13 @@ class PasswordPort(Port):
     @abstractmethod
     async def remove_password(self, user_id: UserId) -> None:
         """Remove the local password (a user who signs in only through SSO)."""
+
+
+class AccountMail(Protocol):
+    """Sends a reset token to its address. The installation supplies it: no mail
+    sender is built yet."""
+
+    async def password_reset(self, email: str, token: str, locale: Locale) -> None: ...
 
 
 class BreachedPasswordPort(Port):

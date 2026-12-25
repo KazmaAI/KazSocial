@@ -42,7 +42,8 @@ returns::
 Each entry becomes ``config[name]``, an object with only the named methods.
 ``store`` lends ``save_account``, ``get_account``, ``get_person``,
 ``get_interaction`` and ``template_name``; ``journal`` lends ``get``; ``flows`` lends
-``runs_for_interaction``. Any other name stops the build. A value the caller
+``runs_for_interaction``; ``objects`` lends ``get`` from the ``objects`` store when one
+is given, to a channel that sends files. Any other name stops the build. A value the caller
 gave in ``module_config`` is kept. An adapter that declares nothing gets
 nothing new.
 * ``connections``: chat connections to seed before storage is read. The desks
@@ -66,11 +67,12 @@ import asyncio
 import logging
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 from kazsocial.kernel.webhooks import check_address_template
 from kazsocial.kernel.errors import ConfigError, KillSwitchEngaged, PolicyRefused
+from kazsocial.kernel.ids import new_id
 from kazsocial.kernel.registry import RegistryKind
 from kazsocial.modules.agent.services.drafting import DraftingService
 from kazsocial.modules.channels.adapters.store_postgres import (
@@ -79,9 +81,12 @@ from kazsocial.modules.channels.adapters.store_postgres import (
     PostgresChannelStore,
 )
 from kazsocial.modules.channels.ports import ChannelConnection
+from kazsocial.modules.channels.notifiers.store_postgres import PostgresNotificationStore
 from kazsocial.modules.channels.services.desk import ApprovalDesk
+from kazsocial.modules.channels.services.notifications import NotificationService
 from kazsocial.modules.channels.services.service import ChannelService
 from kazsocial.modules.conversations.adapters.postgres import PostgresConversationStore
+from kazsocial.modules.conversations.ports import DraftVersion
 from kazsocial.modules.conversations.services.private import PrivateTextService
 from kazsocial.modules.effects.adapters.effects import PostgresEffectJournal
 from kazsocial.modules.effects.services.service import EffectService
@@ -94,6 +99,7 @@ from kazsocial.modules.governor.adapters.postgres import (
     PostgresPolicyStore,
 )
 from kazsocial.modules.governor.services.decide import Governor
+from kazsocial.modules.moderation.adapters.classifiers import ModelClassifier
 from kazsocial.modules.moderation.adapters.store import PostgresModerationStore
 from kazsocial.modules.runtime.services import host as intake
 from kazsocial.modules.runtime.services.host import Host
@@ -102,11 +108,32 @@ from kazsocial.modules.runtime.services.worker import RuntimeWorker
 from kazsocial.modules.security.adapters.http import PinnedHttpClient
 from kazsocial.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
 from kazsocial.modules.storage.ports import tenant_active
+from kazsocial.modules.knowledge.adapters.postgres import PostgresKnowledgeStore
+from kazsocial.modules.knowledge.services.answers import ApprovedAnswerService
+from kazsocial.modules.knowledge.services.collections import CollectionService
+from kazsocial.modules.knowledge.services.lifecycle import KnowledgeLifecycle
+from kazsocial.modules.knowledge.services.search import KnowledgeSearch
+from kazsocial.modules.models.adapters.anthropic import AnthropicProvider
+from kazsocial.modules.models.adapters.google_gemini import GeminiProvider
+from kazsocial.modules.models.adapters.openai_compatible import OpenAICompatibleProvider
+from kazsocial.modules.models.adapters.store import PostgresModelStore
+from kazsocial.modules.models.ports import ProviderKind
+from kazsocial.modules.models.services.model_gateway import ModelGateway
+from kazsocial.modules.moderation.adapters.bots import HeuristicBotDetector
+from kazsocial.modules.moderation.adapters.injection import HeuristicInjectionDetector
+from kazsocial.modules.moderation.adapters.links import GoogleWebRiskLinks
+from kazsocial.modules.moderation.adapters.pii import PatternPiiDetector
+from kazsocial.modules.moderation.services.blocklists import BlocklistService
+from kazsocial.modules.moderation.services.incoming import TriageService
+from kazsocial.modules.moderation.services.outgoing import DraftModeration
+from kazsocial.modules.moderation.services.policies import ModerationPolicyService
+from kazsocial.modules.profiles.ports import module_of, operation_open
+from kazsocial.modules.runtime.services.jobs import JobRunner, JobSchedule, discover
 
 
 logger = logging.getLogger(__name__)
 
-#: What the runtime lends a network adapter that declares it, and no more.
+#: What the runtime lends a network or channel adapter that declares it, and no more.
 #: Sending stays with the runtime: nothing here writes the journal, a flow or
 #: a decision.
 _LENDABLE: dict[str, tuple[str, ...]] = {
@@ -115,6 +142,7 @@ _LENDABLE: dict[str, tuple[str, ...]] = {
     ),
     "journal": ("get",),
     "flows": ("runs_for_interaction",),
+    "objects": ("get",),
 }
 
 
@@ -133,6 +161,42 @@ def _forward(method):
     return call
 
 
+class _ChannelAdapters(Mapping):
+    """The registry's chat apps by option id, each asked when it is needed."""
+
+    def __init__(self, registry) -> None:
+        self._registry = registry
+
+    def __getitem__(self, key: str):
+        try:
+            return self._registry.channel(key)
+        except ConfigError:
+            raise KeyError(key) from None
+
+    def __iter__(self):
+        return iter(())
+
+    def __len__(self) -> int:
+        return 0
+
+
+def _member_may(database):
+    """Whether a member holds a permission, as the database answers it."""
+
+    async def may(ctx, member_id, permission: str, workspace_id) -> bool:
+        async def work(session):
+            return await session.fetch_value(
+                "select kazsocial_member_may(%s, %s, %s, %s, null, "
+                "kazsocial_workspace_org_unit(%s, %s))",
+                (ctx.tenant_id, member_id, permission, workspace_id,
+                 ctx.tenant_id, workspace_id),
+            )
+
+        return await database.transaction(ctx, work) is True
+
+    return may
+
+
 def _lend(registry, registries, services: Mapping[str, object]) -> None:
     """Give each network adapter what its class declares it needs.
 
@@ -140,10 +204,16 @@ def _lend(registry, registries, services: Mapping[str, object]) -> None:
     quiet gap that would show at the first call.
     """
     for entry in registries.entries:
-        if entry.kind is not RegistryKind.NETWORKS:
+        if entry.kind is RegistryKind.NETWORKS:
+            find = registry.network
+        elif entry.kind is RegistryKind.OPTIONS:
+            find = getattr(registry, "channel", None)
+        else:
+            continue
+        if find is None:
             continue
         try:
-            adapter = registry.network(entry.id)
+            adapter = find(entry.id)
         except ConfigError:
             continue
         needs = getattr(type(adapter), "runtime_needs", None)
@@ -158,6 +228,8 @@ def _lend(registry, registries, services: Mapping[str, object]) -> None:
                     f"'{entry.id}' declares a need the runtime does not lend: {name}. "
                     f"'{entry.id}' يعلن حاجة لا يعيرها وقت التشغيل: {name}."
                 )
+            if name not in services:  # nothing to lend: the adapter refuses at its call
+                continue
             current = adapter.config.get(name)
             if current is None or isinstance(current, _Lent):
                 adapter.config[name] = _Lent(services[name], tuple(calls))
@@ -363,7 +435,14 @@ class RuntimeNeeds:
     database: object
     registries: object
     modules: Sequence[object]
-    models: object
+    #: The models. None: the gateway over the organisation's own provider rows.
+    models: object | None = None
+    #: ``(ctx) -> ModelPolicy``: where an organisation lets its text go. Without
+    #: one the built gateway asks local models only.
+    model_policy: Callable | None = None
+    #: X's client factory (docs/progress-x-signin.md). Without one X sign-in,
+    #: app access and token refresh are off.
+    xdk_client: Callable | None = None
     #: The secret store. The built-in vault over ``database`` and
     #: ``master_key_path`` is built when it is omitted.
     secrets: object | None = None
@@ -376,6 +455,8 @@ class RuntimeNeeds:
     registry: object | None = None
     connections: tuple[ChannelConnection, ...] = ()
     clock: Callable[[], datetime] | None = None
+    #: The object store a channel sends files from. Without one it refuses files.
+    objects: object | None = None
     allow_private: bool = False
     lease_s: float = 60.0
     #: The worker's bounded idle check (``runtime.worker.idle_s``).
@@ -448,6 +529,32 @@ class DeskDirectory:
         for desk in self._desks.values():
             desk._cards_changed = callback
 
+    async def _limit(self, ctx, draft_id) -> int | None:
+        """The longest text the draft's network says it takes."""
+        draft = await self._conversations.get_draft(ctx, draft_id)
+        account = await self._conversations.get_account(ctx, draft.account_id)
+        network = self._adapters.network(str(account.network))
+        return (await network.capabilities(ctx, account.id)).max_text_length
+
+    async def _revise(self, ctx, draft_id, expected: int, text: str, member_id) -> int | None:
+        """A member's words as the draft's next version; None when it has moved on.
+
+        ``(draft_id, number)`` is unique, so of two edits of one version only one is stored.
+        """
+        draft = await self._conversations.get_draft(ctx, draft_id)
+        if draft.current_version != expected:
+            return None
+        old = next(
+            item for item in await self._conversations.versions(ctx, draft_id)
+            if item.number == expected
+        )
+        await self._conversations.add_version(ctx, DraftVersion(
+            id=new_id(), draft_id=draft_id, number=expected + 1, text=text,
+            language=old.language, written_at=datetime.now(timezone.utc),
+            written_by=member_id, by_agent=False, extras=old.extras,
+        ))
+        return expected + 1
+
     def _bind(self, connection: ChannelConnection, owner: str | None) -> ApprovalDesk:
         key = str(connection.id)
         desk = self._desks.get(key)
@@ -458,7 +565,8 @@ class DeskDirectory:
                 self._database, None,
                 self._opener, self._executed,
                 adapters=self._adapters, registries=self._registries,
-                effects=self._effects, wake=self._wake,
+                effects=self._effects, wake=self._wake, revise=self._revise,
+                limit=self._limit,
             )
             desk._cards_changed = self._cards_changed
             self._desks[key] = desk
@@ -635,6 +743,17 @@ class Runtime:
     channels: object
     #: Chat connections, read and written the one way.
     connections: object
+    #: Notices to members.
+    notifications: object = None
+    #: The periodic jobs, started and stopped with the worker.
+    jobs: object = None
+    models: object = None
+    moderation: object = None
+    knowledge: object = None
+    #: X's parts by name; empty when X is off.
+    x: Mapping[str, object] = field(default_factory=dict)
+    #: What is not configured, and why.
+    off: Mapping[str, str] = field(default_factory=dict)
     started: bool = False
 
     @property
@@ -660,6 +779,8 @@ class Runtime:
         if self.started:
             return
         self.worker.start()
+        if self.jobs is not None:
+            self.jobs.start()
         self.started = True
 
     async def stop(self) -> None:
@@ -671,6 +792,8 @@ class Runtime:
         if not self.started:
             return
         self.started = False
+        if self.jobs is not None:
+            await self.jobs.stop()
         await self.worker.stop()
 
 
@@ -719,12 +842,13 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         secrets = BuiltinVault({
             "database": needs.database, "master_key_path": needs.master_key_path,
         })
+    http = needs.http if needs.http is not None else PinnedHttpClient()
     registry = needs.registry
     if registry is None:
         own = {"module_config": needs.module_config} if needs.module_config else {}
         registry = build_registry(needs.modules, needs.registries, {
             "database": needs.database,
-            "http": needs.http if needs.http is not None else PinnedHttpClient(),
+            "http": http,
             "secrets": secrets,
             "allow_private": needs.allow_private,
         }, **own)
@@ -733,10 +857,21 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
             "Give module_config or a built registry, not both. "
             "أعط module_config أو سجلا مبنيا، لا الاثنين."
         )
+    off: dict[str, str] = {}
+    models = needs.models
+    if models is None:
+        models = _OrganisationModels(
+            PostgresModelStore(config), http, secrets, needs.allow_private, needs.model_policy,
+        )
+        if needs.model_policy is None:
+            off["outside models"] = "no model policy reader is given, so only local models are asked"
     store = PostgresConversationStore(config, registries=needs.registries)
     journal = PostgresEffectJournal(config)
     flow_store = PostgresFlowStore(config)
-    _lend(registry, needs.registries, {"store": store, "journal": journal, "flows": flow_store})
+    lent = {"store": store, "journal": journal, "flows": flow_store}
+    if needs.objects is not None:
+        lent["objects"] = needs.objects
+    _lend(registry, needs.registries, lent)
     switches = PostgresKillSwitch(config)
     policies = needs.policies if needs.policies is not None else PostgresPolicyStore(config)
     moderation = (
@@ -745,12 +880,12 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     governor = Governor(
         PostgresCircuitStore(config), PostgresDecisionLog(config), switches,
         policies, None, store, None, moderation, needs.registries,
-        needs.database, registry,
+        needs.database, registry, words=ModelClassifier({"models": models}),
     )
     effects = EffectService(  # type: ignore[arg-type]
         journal, _SwitchesWhileActive(switches, needs.database), None,
     )
-    drafting = _DraftsWhileActive(needs.database, needs.models)
+    drafting = _DraftsWhileActive(needs.database, models)
     holder: list = []
 
     def wake(ctx, account_id=None) -> None:
@@ -770,8 +905,36 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     })
     channel_service = ChannelService(
         channel_store, PostgresChannelLinks(config), PostgresChannelOutbox(config),
-        {}, desks=directory, webhook_url=needs.channel_webhook_url,
+        _ChannelAdapters(registry), desks=directory, webhook_url=needs.channel_webhook_url,
+        secrets=secrets, effects=effects, may=_member_may(needs.database),
+        registries=needs.registries,
     )
+    notifications = NotificationService(
+        PostgresNotificationStore(config), {}, channel_service, effects,
+    )
+    checks = _build_part(off, "moderation", lambda: _moderation(moderation, models))
+    knowledge = _build_part(off, "knowledge", lambda: _knowledge(needs, models))
+    if knowledge is not None:
+        off["knowledge uploads"] = "no malware scanner or page reader is wired"
+    x = {}
+    if needs.xdk_client is None:
+        off["X sign-in"] = "no X client factory is given"
+    else:
+        x = _build_part(
+            off, "X", lambda: _x_parts(needs, secrets, store, tenant_routes),
+        ) or {}
+    if needs.objects is None:
+        off["files"] = "no object store is configured, and no built-in one is wired yet"
+    off["staff services"] = "no staff service is built yet"
+    for part, why in off.items():
+        logger.warning("Off: %s. %s.", part, why)
+    jobs = _build_part(off, "periodic jobs", lambda: _jobs(needs, {
+        "database": needs.database, "channels": channel_service,
+        "notifications": notifications,
+        "knowledge_lifecycle": None if knowledge is None else knowledge["lifecycle"],
+        "x_records": x.get("records"), "x_sign_in": x.get("sign_in"),
+        "stopped": _stopped(_SwitchesWhileActive(switches, needs.database)),
+    }))
     flow = FlowService(
         flow_store, store, needs.registries, governor, effects, None, drafting,
         directory, registry, modules=needs.modules,
@@ -805,6 +968,133 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
         flows=flow_store, governor=governor, effects=effects, drafting=drafting,
         flow=flow, host=host, worker=worker, directory=directory,
         maintenance=maintenance, channels=channel_service, connections=channel_store,
+        notifications=notifications, jobs=jobs, models=models, moderation=checks,
+        knowledge=knowledge, x=x, off=off,
+    )
+
+
+def _build_part(off: dict, name: str, build):
+    """A part, or None with its line: one that cannot be built never stops the rest."""
+    try:
+        return build()
+    except Exception as exc:
+        off[name] = f"it could not be built ({type(exc).__name__})"
+        logger.warning("Off: %s. %s.", name, off[name])
+        return None
+
+
+class _OrganisationModels:
+    """The model gateway over one organisation's provider rows, read for each call."""
+
+    def __init__(self, store, http, secrets, allow_private: bool, policy) -> None:
+        self._store = store
+        self._http = http
+        self._secrets = secrets
+        self._allow_private = allow_private
+        self._policy = policy
+
+    async def _gateway(self, ctx) -> ModelGateway:
+        kinds = {
+            kind.option_id: kind
+            for kind in (OpenAICompatibleProvider, AnthropicProvider, GeminiProvider)
+        }
+        providers = {
+            row.id: kinds[row.option_id]({
+                "http": self._http, "secrets": self._secrets, "secret_ref": row.secret_ref,
+                "base_url": row.base_url, "allow_private": self._allow_private,
+                # One that is not hosted is held to private addresses.
+                "local_only": row.kind is not ProviderKind.HOSTED,
+            })
+            for row in await self._store.providers(ctx)
+            if row.enabled and row.option_id in kinds
+        }
+        return ModelGateway(self._store, providers, policy=self._policy)
+
+    async def complete(self, ctx, request):
+        return await (await self._gateway(ctx)).complete(ctx, request)
+
+    async def embed(self, ctx, request):
+        return await (await self._gateway(ctx)).embed(ctx, request)
+
+    async def rerank(self, ctx, *args, **kwargs):
+        return await (await self._gateway(ctx)).rerank(ctx, *args, **kwargs)
+
+
+def _moderation(store, models) -> dict[str, object]:
+    """The moderation services over one store. The link and bot checks are not wired yet."""
+    classifiers = (ModelClassifier({"models": models}),)
+    policies = ModerationPolicyService(store)
+    return {
+        "policies": policies,
+        "outgoing": DraftModeration(
+            classifiers, PatternPiiDetector({}), GoogleWebRiskLinks({}), store, policies,
+        ),
+        "incoming": TriageService(
+            classifiers, (HeuristicInjectionDetector({}),), HeuristicBotDetector({}), store,
+            policies,
+        ),
+        "blocklists": BlocklistService(store),
+    }
+
+
+def _knowledge(needs: RuntimeNeeds, models) -> dict[str, object]:
+    store = PostgresKnowledgeStore({"database": needs.database, "objects": needs.objects})
+    return {
+        "collections": CollectionService(store),
+        "answers": ApprovedAnswerService(store, store),
+        "search": KnowledgeSearch(store, models, models),
+        "lifecycle": KnowledgeLifecycle(store, store),
+    }
+
+
+def _x_parts(needs: RuntimeNeeds, secrets, store, routes) -> dict[str, object]:
+    """X's records, sign-in, app access and quota ledger, when X is installed."""
+    if not any(str(getattr(m, "package", "")).endswith(".networks.x") for m in needs.modules):
+        return {}
+    from kazsocial.modules.networks.x.adapters.app_bearer import AppBearerAuth
+    from kazsocial.modules.networks.x.adapters.oauth2_pkce import OAuth2PkceAuth
+    from kazsocial.modules.networks.x.adapters.quota_ledger import PostgresXQuotaLedger
+    from kazsocial.modules.networks.x.adapters.records import PostgresXAccountRecords
+
+    records = PostgresXAccountRecords({
+        "database": needs.database, "routes": routes, "secrets": secrets, "store": store,
+    })
+    shared = {
+        "database": needs.database, "secrets": secrets, "records": records, "routes": routes,
+        "store": store, "xdk_client": needs.xdk_client,
+    }
+    return {
+        "records": records, "sign_in": OAuth2PkceAuth(shared),
+        "app_bearer": AppBearerAuth(shared),
+        "ledger": PostgresXQuotaLedger({"database": needs.database}),
+    }
+
+
+def _stopped(switches):
+    """``(ctx, action) -> bool``: whether the organisation's stop switch holds *action*."""
+    async def stopped(ctx, action: str) -> bool:
+        return await switches.engaged_for(
+            ctx, workspace_id=None, account_id=None, action=action, autonomous=True,
+        ) is not None
+
+    return stopped
+
+
+def _jobs(needs: RuntimeNeeds, parts: Mapping[str, object]) -> JobRunner:
+    database = needs.database
+
+    async def active(ctx) -> bool:
+        return await tenant_active(database, ctx)
+
+    async def open_for(ctx, option_id: str) -> bool:
+        module_id = module_of(needs.registries, option_id)
+        return module_id is not None and await operation_open(database, ctx, module_id, option_id)
+
+    limit = getattr(database, "pool_limit", None)
+    return JobRunner(
+        discover(needs.modules), parts, tenants=getattr(database, "tenant_ids", None),
+        active=active, schedule=JobSchedule(database), open_for=open_for,
+        together=min(2, limit - 1) if isinstance(limit, int) and limit > 1 else 1,
     )
 
 

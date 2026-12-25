@@ -17,6 +17,7 @@ import functools
 
 from dataclasses import fields, replace
 from datetime import datetime, timedelta, timezone
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from kazsocial.kernel.context import ActorKind, Context
@@ -27,7 +28,8 @@ from kazsocial.kernel.permit import Permit
 from kazsocial.kernel.registry import RegistryKind
 from kazsocial.kernel.text import fold
 from kazsocial.modules.conversations.ports import (
-    ConversationStorePort, NetworkPort, ProposedAction, ReplyWindow, action_visibility,
+    ConversationStorePort, MessageTemplateId, NetworkPort, ProposedAction, ReplyWindow,
+    action_visibility,
     content_digest, floor_gap, floor_verdict_problem, network_floors,
 )
 from kazsocial.modules.governor.kinds import require_action
@@ -53,8 +55,16 @@ from kazsocial.modules.governor.ports import (
 from kazsocial.modules.governor.services.subjects import SubjectPolicyService
 from kazsocial.modules.profiles.ports import SettingRefused
 from kazsocial.modules.storage.ports import could_not_tell, is_answer
-from kazsocial.modules.moderation.ports import ModerationStage, ModerationStorePort
+from kazsocial.modules.moderation.ports import (
+    Check, ModerationAction, ModerationClassifierPort, ModerationInput, ModerationStage,
+    ModerationStorePort, PublishJudge, clear_checks,
+)
 
+#: How many texts' clear answers are remembered for the handoff.
+_REMEMBERED = 512
+#: What refuses, and what needs no person. Anything else asks one.
+_REFUSES = frozenset({ModerationAction.BLOCK, ModerationAction.IGNORE})
+_PASSES = frozenset({ModerationAction.ALLOW, ModerationAction.FLAG})
 _MODES = {CircuitMode.OPEN.value, CircuitMode.ALLOWLIST.value, CircuitMode.CLOSED.value}
 
 
@@ -132,7 +142,16 @@ class Governor:
         registries: object,
         database: object,
         adapters: object | None = None,
+        *,
+        words: ModerationClassifierPort | None = None,
+        publish: PublishJudge | None = None,
     ) -> None:
+        #: Judges a reply's words for a floor that names a check. None: a person does.
+        self._words = words
+        #: The outgoing checks on a draft's final text. None: a person judges.
+        self._publish = publish
+        #: What floors' checks were last found clear, by organisation and text.
+        self._cleared: dict[tuple, frozenset] = {}
         self._circuits = circuits
         self._decisions = decisions
         self._switches = switches
@@ -183,6 +202,8 @@ class Governor:
                 watch, found = watch or found, None
         if found is None:
             found = await self.check_moderation(ctx, proposed)
+            if found is not None and found.outcome is Outcome.ASK:
+                watch, found = watch or found, None
         if found is None:
             found = await self.check_approval(
                 ctx, proposed, requires_approval=requires_approval,
@@ -215,11 +236,13 @@ class Governor:
         authorised = await self._decisions.get(ctx, decision_id)
         request_id = authorised.approval_request_id
         steps = (
-            self.check_stop_all, self.check_network_floors,
+            self.check_stop_all,
+            functools.partial(self.check_network_floors, models=False),
             functools.partial(
                 self.check_circuit, use=use, sent_as=decision_id, asked_by=asked_by,
             ),
-            self.check_feature, self.check_quota, self.check_subject, self.check_moderation,
+            self.check_feature, self.check_quota, self.check_subject,
+            functools.partial(self.check_moderation, models=False),
         )
         watched = False
         for step in steps:
@@ -229,6 +252,7 @@ class Governor:
             if found.outcome is Outcome.ASK and request_id is not None and not found.unread:
                 watched = watched or found.step in (
                     CheckStep.NETWORK_FLOOR, CheckStep.QUOTA, CheckStep.SUBJECT,
+                    CheckStep.MODERATION,
                 )
                 continue
             return found
@@ -391,7 +415,9 @@ class Governor:
             "The stop-all switch is on.", "مفتاح الإيقاف الشامل يعمل.",
         )
 
-    async def check_network_floors(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
+    async def check_network_floors(
+        self, ctx: Context, proposed: ProposedAction, *, models: bool = True,
+    ) -> Decision | None:
         """Step 2: the network's own rules, which no organisation setting can loosen.
 
         The verdicts must cover the floors that account's network declares in
@@ -437,6 +463,8 @@ class Governor:
                     self._floor_title(verdict.floor_id), (verdict.floor_id,),
                 )
             if asks:
+                asks = await self._still_asking(ctx, proposed, asks, models=models)
+            if asks:
                 return self._decision(
                     ctx, proposed, None, Outcome.ASK, CheckStep.NETWORK_FLOOR,
                     self._floor_title(asks[0].floor_id),
@@ -450,6 +478,63 @@ class Governor:
                 "The network rules could not be read.", "تعذّر قراءة قواعد الشبكة.",
             )
         return None
+
+    async def _still_asking(
+        self, ctx: Context, proposed: ProposedAction, asks: list, *, models: bool = True,
+    ) -> list:
+        """The floors of *asks* that a person must still answer.
+
+        A floor that names a check is answered by moderation, on exactly the
+        words to be sent. Anything but a clear answer leaves every floor with
+        the person. With ``models`` False, at the handoff, no model is asked:
+        only what was found clear of these very words counts.
+        """
+        if self._words is None or not all(item.check for item in asks):
+            return asks
+        try:
+            checks = frozenset(Check(item.check) for item in asks)
+            if await self._words_of(ctx, proposed) is None:
+                return asks
+            key = (ctx.tenant_id, proposed.text, checks)
+            if models and self._no_transaction():
+                results = await self._words.classify(
+                    ctx, ModerationInput(ModerationStage.BEFORE_PUBLISH, proposed.text), checks,
+                )
+                if len(self._cleared) >= _REMEMBERED:
+                    self._cleared.pop(next(iter(self._cleared)))
+                self._cleared[key] = clear_checks(results, checks)
+            clear = self._cleared.get(key, frozenset())
+            return [item for item in asks if Check(item.check) not in clear]
+        except Exception:
+            return asks
+
+    def _no_transaction(self) -> bool:
+        """False while this task holds a database transaction: no model is asked then."""
+        held = getattr(self._database, "in_transaction", None)
+        return held is None or not held()
+
+    async def _words_of(self, ctx: Context, proposed: ProposedAction):
+        """The draft version whose words are all that would be sent, or None.
+
+        A version with extras sends something else or more. A template's words
+        are known when its recorded wording is the text; anything else is not.
+        """
+        if proposed.draft_id is None or proposed.draft_version is None:
+            return None
+        found = [
+            item for item in await self._people.versions(ctx, proposed.draft_id)
+            if item.number == proposed.draft_version
+        ]
+        if len(found) != 1 or found[0].text != proposed.text:
+            return None
+        extras = found[0].extras
+        if not extras:
+            return found[0]
+        if set(extras) != {"template_id"}:
+            return None
+        template = await self._people.get_template(
+            ctx, MessageTemplateId(UUID(str(extras["template_id"]))))
+        return found[0] if template.body == proposed.text else None
 
     def _floor_title(self, floor_id: str) -> Bilingual:
         """What is stored, told and logged of a floor, to refuse or to ask.
@@ -795,21 +880,79 @@ class Governor:
             "The subject could not be classified.", "تعذّر تصنيف الموضوع.",
         )
 
-    async def check_moderation(self, ctx: Context, proposed: ProposedAction) -> Decision | None:
-        """Step 7: outgoing moderation. No policy is an answer. A policy with no classification refuses."""
+    async def check_moderation(
+        self, ctx: Context, proposed: ProposedAction, *, models: bool = True,
+    ) -> Decision | None:
+        """Step 7: outgoing moderation of the draft's exact words.
+
+        With a before-publish policy or a blocklist the outgoing checks judge the
+        text, and their verdict allows, asks a person or refuses. What cannot be
+        told asks a person. What triage held of the message being answered asks
+        a person or refuses too. With ``models`` False, at the handoff, no
+        detector or model is asked. No policy and no list is an answer.
+        """
         try:
-            policies = await self._moderation.policies(ctx, ModerationStage.BEFORE_PUBLISH)
+            if self._publish is None:
+                if not await self._moderation.policies(ctx, ModerationStage.BEFORE_PUBLISH):
+                    return None
+                return self._moderation_asks(ctx, proposed)
+            verdicts = list(await self._triaged(ctx, proposed))
+            if (
+                await self._moderation.policies(ctx, ModerationStage.BEFORE_PUBLISH)
+                or await self._moderation.blocklists(ctx)
+            ):
+                verdicts.append(await self._judged(ctx, proposed, models))
         except Exception:
             return self._unread(
                 ctx, proposed, None, CheckStep.MODERATION,
                 "Moderation could not be read.", "تعذّر قراءة المراجعة.",
             )
-        if not policies:
-            return None
-        return self._deny(
-            ctx, proposed, None, CheckStep.MODERATION,
-            "Moderation could not classify the text.", "تعذّر على المراجعة تصنيف النص.",
+        if any(action in _REFUSES for action in verdicts):
+            return self._deny(
+                ctx, proposed, None, CheckStep.MODERATION,
+                "Moderation refuses this.", "المراجعة ترفض هذا.",
+            )
+        if any(action not in _PASSES for action in verdicts):
+            return self._moderation_asks(ctx, proposed)
+        return None
+
+    def _moderation_asks(self, ctx: Context, proposed: ProposedAction) -> Decision:
+        return self._decision(
+            ctx, proposed, None, Outcome.ASK, CheckStep.MODERATION,
+            Bilingual(
+                "Moderation could not classify the text.", "تعذّر على المراجعة تصنيف النص.",
+            ),
+            (),
         )
+
+    async def _triaged(self, ctx: Context, proposed: ProposedAction) -> tuple:
+        """What was kept of triaging the message being answered."""
+        if proposed.interaction_id is None:
+            return ()
+        found = []
+        for kind in ("network_post", "private_message"):
+            found.extend(
+                record.verdict.action for record in await self._moderation.results(
+                    ctx, f"{kind}:{proposed.interaction_id}")
+                if record.stage is ModerationStage.INCOMING
+            )
+        return tuple(found)
+
+    async def _judged(
+        self, ctx: Context, proposed: ProposedAction, models: bool,
+    ) -> ModerationAction:
+        """The outgoing verdict on the words. Words that are not known ask a person."""
+        version = await self._words_of(ctx, proposed)
+        if version is None:
+            return ModerationAction.REQUIRE_APPROVAL
+        models = models and self._no_transaction()
+        verdict = await self._publish.check_before_publish(ctx, ModerationInput(
+            ModerationStage.BEFORE_PUBLISH, proposed.text, version.language,
+            account_id=proposed.account_id,
+            # A verdict is kept once, when it is first given.
+            subject_ref=f"draft_version:{version.id}" if models else "",
+        ), models=models)
+        return verdict.action
 
     async def check_approval(
         self, ctx: Context, proposed: ProposedAction, *, requires_approval: bool = False,

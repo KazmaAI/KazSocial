@@ -1,0 +1,125 @@
+# Moderation core (branch moderation-core)
+
+Built 25 December 2026. No test was run (the owner forbids it on this PC):
+only compile, import, `--collect-only` (61 tests in
+`tests/test_moderation_core.py`) and the two generators.
+
+## What was built
+
+- `adapters/pii.py` `PatternPiiDetector`, `adapters/injection.py`
+  `HeuristicInjectionDetector`: standard library only, on folded text with each
+  place kept (`adapters/_shadow.py`), bounded patterns.
+- `adapters/classifiers.py` `ModelClassifier`: the tenant's model
+  (`ModelRole.MODERATION`), text inside the data fence, JSON answer "yes"/"no"
+  per check. Anything else gives no result: "cannot tell".
+- `adapters/store.py`: every method. A verdict keeps check, place and score,
+  never the text.
+- Services: `policies` (`policy_for`, `save_policy`, `decide`), `outgoing`
+  (all three), `incoming` (`triage`, `escalation_triggers`), `blocklists`
+  (`save_list`, `add`, `remove`, `match`).
+- A floor about words: `FloorVerdict.check`. `Governor(words=...)` judges the
+  draft version's text for floors that name a check; the composition passes
+  `ModelClassifier`. WhatsApp's five floors name one each.
+- Four new checks: `general_assistant`, `sensitive_id_request`,
+  `health_information`, `third_party_conversation`; `impersonation` is reused.
+
+## Contract changes
+
+No module's contract is frozen, so these were made, each with a default that
+changes nothing for present code: `FloorVerdict.check`,
+`ModerationInput.subject_ref` (the draft a verdict is kept with), the four
+`Check` values, `clear_checks`. `kernel.text.fold` now folds Arabic-Indic and
+extended Arabic-Indic digits to 0-9, as its docstring and `i18n/numerals.py`
+already said it did.
+
+## What holds
+
+- A check with no result holds for a person; it never passes.
+- A floor's words are judged again at every decision. The handoff (recheck and
+  the final gate) asks no model: it takes the answer the decision was given for
+  those very words, held in memory.
+- A floor clears only when the draft's words are known: no version extras, or a
+  template whose recorded wording is the text.
+- Incoming always checks crisis, self-harm, threat, legal threat, child safety
+  (escalate) and injection (approval). With no model every message escalates.
+
+## Choices
+
+- A model's "yes" leaves the floor with a person; it does not refuse the send.
+- The model is told to answer "yes" when unsure.
+- Phrases and hashtags lists are refused: the table holds words, users and
+  domains. A phrase works as a words entry.
+- An entry with `expires_at` is refused: the table has no column for it.
+- A policy's `languages` do not narrow it. No policy set: only blocklists (and
+  for incoming, the built-in checks) apply.
+- Personal data and links are answered by their own detector, not the model.
+
+## Step 7, events, rights and triage (second task)
+
+Only compile, import, `--collect-only` (26 tests in
+`tests/test_moderation_flow.py`) and the two generators. No test was run.
+
+- Governor step 7: with `publish=` and a before-publish policy or a blocklist,
+  `check_before_publish` judges the draft's words. ALLOW and FLAG pass, BLOCK
+  and IGNORE refuse, anything else asks a person. Words that are not known ask.
+  Without `publish=`, a policy now asks a person (it used to refuse for ever).
+  An ASK ends nothing: the later checks run and a person's vote satisfies it.
+- No model call in a transaction: the only caller of the governor's checks is
+  `flows/services/loop.py` (`decide` in `_execute_route`, `recheck` inside the
+  effect's action, `check_feature`, `_still_asking` from the final gate). The
+  last three ask no model. `EffectService.perform` refuses an open transaction,
+  and the governor asks no model while `database.in_transaction()`.
+- Fixed from the first task: the final gate refused a send whose floor the
+  model had cleared, because it asked the network again and wanted a person.
+- Floors of Messenger and Instagram: only `disclosure` is about words; it names
+  the new check `automation_undisclosed`. No existing check fitted. A person is
+  still asked today, since other floors there name none.
+- `moderation.flagged`: the store writes it with the verdict, in the same
+  transaction, for every kept verdict but ALLOW. No text in it.
+- Saving policies and lists requires `moderation.manage`.
+- Incoming: `FlowService(triage=)`, a new optional argument, triages in `run`
+  before any flow. The governor reads the kept verdict: ESCALATE and
+  REQUIRE_APPROVAL ask a person, BLOCK and IGNORE refuse. A triage that raises
+  keeps the work for later.
+- Outgoing, a BLOCK is no longer lost to an ESCALATE.
+
+## Needed from composition.py (not changed here)
+
+Imports: `PatternPiiDetector`, `UrlhausLinks`, `HeuristicInjectionDetector`,
+`HeuristicBotDetector` from `moderation.adapters`; `DraftModeration`,
+`TriageService`, `ModerationPolicyService` from `moderation.services`. Then:
+
+    model = ModelClassifier({"models": needs.models})
+    rules = ModerationPolicyService(moderation)
+    publish = DraftModeration((model,), PatternPiiDetector(config),
+                              UrlhausLinks(config), moderation, rules)
+    triage = TriageService((model,), (HeuristicInjectionDetector(config),),
+                           HeuristicBotDetector(config), moderation, rules)
+    Governor(..., words=model, publish=publish)
+    FlowService(..., modules=needs.modules, triage=triage)
+
+Give both or neither: triage without `publish=` flags and holds nothing.
+
+## Still open
+
+- Run the tests in January.
+- Until composition gives `publish=` and `triage=`, step 7 only asks a person
+  and nothing is triaged.
+- Once `triage=` is given, a moderation model that does not answer makes every
+  reply wait for a person. Tests with a fake model will need it to answer.
+- Once given, `tests/test_could_not_tell.py` meets new reads (`results`,
+  `blocklists`, the policy and blocklist reads of the outgoing checks); each
+  needs its line.
+- The circuit step still refuses any words or user blocklist hit, whatever
+  the list's action says.
+- A send recovered from an approval claimed by another process has no kept
+  answers: a model rule then asks, and only a person's vote lets it go.
+- `policies.override` (no audit port), `triage_account`,
+  `blocklists.import_file`, the link checkers, vendor classifiers and bot
+  scoring stay stubs. All three link checkers are outside vendors whose terms
+  are not read; a link rule therefore holds any draft with a link.
+- The pattern detector finds no names or postal addresses.
+- The floors judge the reply's words alone, without the conversation:
+  `no_forward_chat` and `no_general_assistant` are the weakest.
+- The composition's model is the drafting one; if it does not route by role,
+  the moderation call fails and a person decides.

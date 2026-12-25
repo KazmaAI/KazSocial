@@ -2256,7 +2256,8 @@ async def _meet_edit_ids(session, ctx, account_id, external: str, person_id) -> 
     )
     edits = sorted({
         str(row["edit_external_id"]) for row in rows
-        if row["edit_external_id"] and row["fresh"] and (author is None or str(row["external_user_id"]) == str(author))
+        if row["edit_external_id"] and row["fresh"]
+        and (author is None or str(row["external_user_id"]) == str(author))
     })
     for edit in edits:
         await _keep_edit_id(session, ctx, account_id, edit, external, "")

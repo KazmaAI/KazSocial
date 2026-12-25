@@ -35,6 +35,11 @@ from kazsocial.modules.channels.ports import (
     MessageKind,
     OutboxId,
     OutboxItem,
+    Button,
+    ButtonStyle,
+    OutgoingCard,
+    OutgoingMessage,
+    TextFormat,
 )
 
 
@@ -230,6 +235,36 @@ class PostgresChannelStore(Adapter, ChannelStore):
                 )
 
         await self._database().transaction(ctx, work)
+
+    async def record_health(
+        self, ctx: Context, connection_id: ChannelConnectionId, error_code: str | None,
+    ) -> None:
+        """The status is not moved: a failed read must not stop cards and webhooks."""
+        async def work(session):
+            await session.execute(
+                "update channel_connections set last_error_code = %s "
+                "where tenant_id = %s and id = %s",
+                (error_code, ctx.tenant_id, connection_id),
+            )
+
+        await self._database().transaction(ctx, work)
+
+    async def card_messages(self, ctx: Context, request_id) -> tuple:
+        """Where a request's cards are: (row id, connection id, chat id, message id)."""
+        async def work(session):
+            return await session.fetch_all(
+                "select id, connection_id, external_chat_id, external_message_id "
+                "from channel_messages where tenant_id = %s and approval_request_id = %s "
+                "and kind = 'card' and direction = 'outbound' "
+                "and external_message_id is not null",
+                (ctx.tenant_id, request_id),
+            )
+
+        rows = await self._database().transaction(ctx, work)
+        return tuple(
+            (row["id"], row["connection_id"], str(row["external_chat_id"]),
+             str(row["external_message_id"])) for row in rows
+        )
 
     async def get_connection(self, ctx: Context, connection_id: ChannelConnectionId) -> ChannelConnection:
         async def work(session):
@@ -594,6 +629,11 @@ class PostgresChannelLinks(Adapter, ChannelLinkStore):
             await session.execute(
                 "update channel_links set revoked_at = now() where id = %s", (link_id,),
             )
+            # Cards waiting for this identity are withdrawn.
+            await session.execute(
+                "update channel_approval_cards set status = 'void' "
+                "where link_id = %s and status = 'pending'", (link_id,),
+            )
 
         await self._db().transaction(ctx, work)
 
@@ -677,35 +717,202 @@ def _link(row, kind: str) -> ChannelLink:
 class PostgresChannelOutbox(Adapter, ChannelOutbox):
     """The outbox in channel_outbox, leased with SELECT ... FOR UPDATE SKIP LOCKED.
 
-    Stub: every method raises ``NotWired`` until it is wired.
+    A send's words are kept only until it ends.
     """
 
     option_id = "channel.outbox.postgres"
 
+    def _db(self):
+        database = self.config.get("database")
+        if database is None:
+            raise ConfigError("The outbox needs a database. صندوق الصادر يحتاج قاعدة بيانات.")
+        return database
+
+    async def _run(self, ctx: Context, sql: str, values: tuple) -> None:
+        async def work(session):
+            await session.execute(sql, values)
+
+        await self._db().transaction(ctx, work)
+
+    async def _rows(self, ctx: Context, sql: str, values: tuple):
+        async def work(session):
+            return await session.fetch_all(sql, values)
+
+        return await self._db().transaction(ctx, work)
+
     async def enqueue(self, ctx: Context, item: OutboxItem) -> OutboxId:
-        self._not_wired()
+        """Queue a send. The same id again queues nothing."""
+        if item.file is not None:
+            raise ConfigError("The outbox holds no files. صندوق الصادر لا يحمل ملفات.")
+        await self._run(
+            ctx,
+            "insert into channel_outbox (id, tenant_id, connection_id, external_chat_id, "
+            "payload, idempotency_key, member_id) values (%s, %s, %s, %s, %s, %s, %s) "
+            "on conflict do nothing",
+            (item.id, ctx.tenant_id, item.connection_id, item.chat_id, _payload(item),
+             f"outbox:{item.id}", item.member_id),
+        )
+        return item.id
+
+    async def _claim(self, ctx: Context, item_id: OutboxId | None, limit: int):
+        async def work(session):
+            # A worker that died while sending: the message may have arrived.
+            await session.execute(
+                "update channel_outbox set status = 'unknown', payload = '{}', "
+                "claimed_until = null where tenant_id = %s and status = 'sending' "
+                "and claimed_until < now()",
+                (ctx.tenant_id,),
+            )
+            one = "" if item_id is None else "and id = %s "
+            return await session.fetch_all(
+                "update channel_outbox set status = 'sending', attempts = attempts + 1, "
+                "claimed_until = now() + interval '5 minutes' where tenant_id = %s and id in ("
+                "select id from channel_outbox where tenant_id = %s and status = 'pending' "
+                f"and next_attempt_at <= now() {one}order by next_attempt_at, id limit %s "
+                "for update skip locked) returning *",
+                (ctx.tenant_id, ctx.tenant_id,
+                 *(() if item_id is None else (item_id,)), limit),
+            )
+
+        return tuple(_item(row) for row in await self._db().transaction(ctx, work))
 
     async def claim_due(self, ctx: Context, limit: int) -> tuple[OutboxItem, ...]:
-        self._not_wired()
+        return await self._claim(ctx, None, limit)
+
+    async def claim(self, ctx: Context, item_id: OutboxId) -> OutboxItem | None:
+        found = await self._claim(ctx, item_id, 1)
+        return found[0] if found else None
+
+    async def note_effect(self, ctx: Context, item_id: OutboxId, effect_id) -> None:
+        await self._run(
+            ctx, "update channel_outbox set effect_id = %s where tenant_id = %s and id = %s",
+            (effect_id, ctx.tenant_id, item_id),
+        )
 
     async def mark_sent(self, ctx: Context, item_id: OutboxId, external_id: str) -> None:
-        self._not_wired()
+        await self._run(
+            ctx,
+            "update channel_outbox set status = 'sent', external_id = %s, sent_at = now(), "
+            "payload = '{}', claimed_until = null where tenant_id = %s and id = %s "
+            "and status in ('sending', 'unknown')",
+            (external_id or None, ctx.tenant_id, item_id),
+        )
 
     async def mark_failed(
         self, ctx: Context, item_id: OutboxId, detail: str, retry_at: datetime | None
     ) -> None:
-        self._not_wired()
+        """With *retry_at* the send waits and keeps its words; without, it has ended."""
+        end = "status = 'failed', payload = '{}'" if retry_at is None else "status = 'pending'"
+        await self._run(
+            ctx,
+            f"update channel_outbox set {end}, detail = %s, claimed_until = null, "
+            "next_attempt_at = coalesce(%s, next_attempt_at) where tenant_id = %s and id = %s "
+            "and status in ('sending', 'unknown')",
+            (detail, retry_at, ctx.tenant_id, item_id),
+        )
 
     async def mark_unknown(self, ctx: Context, item_id: OutboxId, detail: str) -> None:
-        self._not_wired()
+        await self._run(
+            ctx,
+            "update channel_outbox set status = 'unknown', detail = %s, payload = '{}', "
+            "claimed_until = null where tenant_id = %s and id = %s and status = 'sending'",
+            (detail, ctx.tenant_id, item_id),
+        )
 
     async def record_receipt(self, ctx: Context, receipt: DeliveryReceipt) -> None:
-        self._not_wired()
+        """Only forwards (sent, delivered, read), and only when one send holds that id."""
+        state = str(receipt.state)
+        before = {
+            "delivered": ("sent",), "read": ("sent", "delivered"), "failed": ("sent",),
+        }.get(state)
+        if before is None or not receipt.external_id:
+            return
+        match = "%s = any (string_to_array(external_id, ','))"
+        await self._run(
+            ctx,
+            "update channel_outbox set status = %s, detail = %s where tenant_id = %s "
+            f"and status = any (%s) and {match} and (select count(*) from channel_outbox "
+            f"where tenant_id = %s and {match}) = 1",
+            (state, receipt.detail or None, ctx.tenant_id, list(before), receipt.external_id,
+             ctx.tenant_id, receipt.external_id),
+        )
 
     async def get_item(self, ctx: Context, item_id: OutboxId) -> OutboxItem:
-        self._not_wired()
+        rows = await self._rows(
+            ctx, "select * from channel_outbox where tenant_id = %s and id = %s",
+            (ctx.tenant_id, item_id),
+        )
+        if not rows:
+            raise ConfigError("That send is not stored. هذا الإرسال غير مسجّل.")
+        return _item(rows[0])
 
     async def list_items(
         self, ctx: Context, page: PageRequest, state: DeliveryState | None = None
     ) -> PageOf[OutboxItem]:
-        self._not_wired()
+        states = {None: (), DeliveryState.QUEUED: ("pending", "sending")}.get(state, (str(state),))
+        after = page.cursor or "00000000-0000-0000-0000-000000000000"
+        only = "and status = any (%s) " if states else ""
+        rows = await self._rows(
+            ctx,
+            f"select * from channel_outbox where tenant_id = %s and id > %s {only}"
+            "order by id limit %s",
+            (ctx.tenant_id, after, *((list(states),) if states else ()), page.limit),
+        )
+        items = tuple(_item(row) for row in rows)
+        more = len(items) == page.limit and items
+        return PageOf(items, str(items[-1].id) if more else None)
+
+
+def _payload(item: OutboxItem) -> str:
+    """The message or card as stored."""
+    if item.card is not None:
+        card = item.card
+        value = {
+            "type": "card", "title": card.title, "body": card.body, "locale": str(card.locale),
+            "facts": [list(fact) for fact in card.facts], "fallback": card.text_fallback,
+            "buttons": [_stored_button(b) for b in card.buttons],
+        }
+    else:
+        message = item.message
+        value = {
+            "type": "message", "text": message.text, "locale": str(message.locale),
+            "format": str(message.text_format), "silent": message.silent,
+            "thread": message.thread_ref, "reply_to": message.reply_to,
+            "buttons": [_stored_button(b) for b in message.buttons],
+        }
+    return json.dumps(value)
+
+
+def _stored_button(button: Button) -> list:
+    return [button.label, button.payload, str(button.style), button.url]
+
+
+def _item(row) -> OutboxItem:
+    value = row["payload"]
+    value = json.loads(value) if isinstance(value, str) else dict(value or {})
+    buttons = tuple(
+        Button(label, payload, ButtonStyle(style), url)
+        for label, payload, style, url in value.get("buttons", ())
+    )
+    message = card = None
+    if value.get("type") == "card":
+        card = OutgoingCard(
+            title=value["title"], body=value["body"], locale=Locale(value["locale"]),
+            facts=tuple(tuple(fact) for fact in value["facts"]), buttons=buttons,
+            text_fallback=value["fallback"],
+        )
+    elif value.get("type") == "message":
+        message = OutgoingMessage(
+            text=value["text"], locale=Locale(value["locale"]),
+            text_format=TextFormat(value["format"]), buttons=buttons, silent=value["silent"],
+            thread_ref=value["thread"], reply_to=value["reply_to"],
+        )
+    status = str(row["status"])
+    state = DeliveryState.QUEUED if status in ("pending", "sending") else DeliveryState(status)
+    return OutboxItem(
+        id=row["id"], connection_id=row["connection_id"],
+        chat_id=str(row["external_chat_id"]), state=state, created_at=row["created_at"],
+        message=message, card=card, member_id=row["member_id"], attempts=int(row["attempts"]),
+        next_attempt_at=row["next_attempt_at"], external_id=row["external_id"],
+        effect_id=row["effect_id"], detail=str(row["detail"] or ""),
+    )

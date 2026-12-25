@@ -23,3 +23,5 @@ class MessengerAccountRecord:
     network: str = "messenger.network"
     connected_by: MemberId | None = None
     disconnected_at: datetime | None = None
+    #: The vault reference of the Page access token.
+    token_ref: UUID | None = None

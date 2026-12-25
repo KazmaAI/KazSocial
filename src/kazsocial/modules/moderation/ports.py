@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, ClassVar, Final, NewType
+from typing import Any, ClassVar, Final, NewType, Protocol
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
@@ -60,6 +60,11 @@ class Check(StrEnum):
     PROFANITY_EN = "profanity_en"
     PROFANITY_AR = "profanity_ar"
     LINK_SAFETY = "link_safety"
+    GENERAL_ASSISTANT = "general_assistant"  # a task outside the organisation's business
+    SENSITIVE_ID_REQUEST = "sensitive_id_request"  # asks for a full card, account or identity number
+    HEALTH_INFORMATION = "health_information"
+    THIRD_PARTY_CONVERSATION = "third_party_conversation"  # another person's messages or details
+    AUTOMATION_UNDISCLOSED = "automation_undisclosed"  # does not say it is automated
     # incoming
     ABUSE = "abuse"
     HARASSMENT = "harassment"
@@ -145,6 +150,8 @@ class ModerationInput:
     media: tuple[MediaRef, ...] = ()
     #: The conversation the text answers, for context (outside text).
     context: str = ""
+    #: What is judged, as ``<subject type>:<uuid>``. Empty: the verdict is not kept.
+    subject_ref: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -275,6 +282,15 @@ class BotScore:
     reasons: tuple[str, ...] = ()
 
 
+def clear_checks(results: tuple[CheckResult, ...], asked: frozenset[Check]) -> frozenset[Check]:
+    """The asked checks that found nothing. A check with no result is not clear: it could not tell."""
+    found: dict[Check, bool] = {}
+    for result in results:
+        clear = result.severity is Severity.NONE and result.score == 0
+        found[result.check] = found.get(result.check, True) and clear
+    return frozenset(check for check in asked if found.get(check) is True)
+
+
 # -- ports ------------------------------------------------------------------
 
 class ModerationClassifierPort(Port):
@@ -401,6 +417,11 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         Check.PROFANITY_EN: B("English profanity", "ألفاظ نابية بالإنجليزية"),
         Check.PROFANITY_AR: B("Arabic profanity", "ألفاظ نابية بالعربية"),
         Check.LINK_SAFETY: B("Unsafe link", "رابط غير آمن"),
+        Check.GENERAL_ASSISTANT: B("General assistant task", "مهمة مساعد عام"),
+        Check.SENSITIVE_ID_REQUEST: B("Asking for a sensitive number", "طلب رقم حساس"),
+        Check.HEALTH_INFORMATION: B("Health information", "معلومات صحية"),
+        Check.THIRD_PARTY_CONVERSATION: B("Another person's conversation", "محادثة شخص آخر"),
+        Check.AUTOMATION_UNDISCLOSED: B("Does not say it is automated", "لا يذكر أنه آلي"),
         Check.ABUSE: B("Abuse", "إساءة"),
         Check.HARASSMENT: B("Harassment", "تحرش أو مضايقة"),
         Check.HATE: B("Hate speech", "خطاب كراهية"),
@@ -467,3 +488,23 @@ ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
         InjectionKind.FENCE_ESCAPE: B("Fence imitation", "محاكاة علامات الحاجز"),
     },
 }
+
+
+# -- what the modules above ask of moderation -------------------------------
+
+class PublishJudge(Protocol):
+    """The outgoing checks on a final text (``DraftModeration``)."""
+
+    async def check_before_publish(
+        self, ctx: Context, item: ModerationInput, *, models: bool = True,
+    ) -> ModerationVerdict:
+        """The verdict. With ``models`` False no detector or model is asked: the
+        answers kept for exactly this text are used, and without them nothing
+        can be told."""
+
+
+class IncomingTriage(Protocol):
+    """The incoming checks on what arrived (``TriageService``)."""
+
+    async def triage(self, ctx: Context, item: ModerationInput) -> ModerationVerdict:
+        """The verdict, kept when the input names its subject."""

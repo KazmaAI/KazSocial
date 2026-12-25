@@ -6,13 +6,15 @@ from collections.abc import Mapping
 from uuid import UUID
 
 from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import not_wired
+from kazsocial.kernel.errors import ConfigError, NotPermitted, PolicyRefused, not_wired
+from kazsocial.kernel.context import ActorKind
 from kazsocial.modules.identity.ports import (
     CredentialId,
     ExternalIdentity,
     OneTimeTokenPort,
     PasskeyCredential,
     PasskeyPort,
+    PasswordPolicy,
     PasswordPort,
     RecoveryCodePort,
     SessionStore,
@@ -21,6 +23,11 @@ from kazsocial.modules.identity.ports import (
     User,
     UserStore,
 )
+from kazsocial.modules.security.ports import RateLimiterPort, RateRule
+from kazsocial.modules.tenancy.ports import MemberStore
+
+#: Tries at one's own password or code.
+_OWN = RateRule("identity.account.check", 10, 900)
 
 
 class AccountService:
@@ -35,7 +42,11 @@ class AccountService:
         totp: TotpPort,
         passkeys: PasskeyPort,
         recovery: RecoveryCodePort,
+        members: MemberStore | None = None,
+        limiter: RateLimiterPort | None = None,
     ) -> None:
+        self.members = members
+        self.limiter = limiter
         self.users = users
         self.passwords = passwords
         self.tokens = tokens
@@ -53,8 +64,23 @@ class AccountService:
         not_wired("identity.account.profile")
 
     async def change_password(self, ctx: Context, current: str, new: str) -> None:
-        """Change one's password; other sessions end."""
-        not_wired("identity.account.password")
+        """Change one's password; every session ends, this one too."""
+        user = await self._me(ctx)
+        await self._counted(ctx, user)
+        if not await self.passwords.verify_password(user.id, current):
+            raise PolicyRefused(
+                "The current password is wrong. كلمة المرور الحالية خاطئة.",
+                policy_id="identity.password_wrong",
+            )
+        problems = await self.passwords.strength_problems(new, PasswordPolicy())
+        if problems:
+            raise PolicyRefused(" ".join(problems), policy_id="identity.password_strength")
+        if await self.passwords.used_before(user.id, new, PasswordPolicy().history):
+            raise PolicyRefused(
+                "That password was used before. استُخدمت كلمة المرور هذه من قبل.",
+                policy_id="identity.password_history",
+            )
+        await self.passwords.set_password(user.id, new)
 
     async def change_email(self, ctx: Context, new_email: str) -> None:
         """Start an address change; the new address must confirm it and the old one is told."""
@@ -65,12 +91,21 @@ class AccountService:
         not_wired("identity.account.email")
 
     async def enrol_totp(self, ctx: Context) -> TotpEnrolment:
-        """Start adding an authenticator app."""
-        not_wired("identity.account.totp")
+        """Start adding an authenticator app. Refused while one is in use, so a
+        taken session cannot swap it."""
+        user = await self._me(ctx)
+        if await self.totp.enrolled(user.id):
+            raise PolicyRefused(
+                "An authenticator app is already set up. تطبيق المصادقة مضبوط بالفعل.",
+                policy_id="identity.already_there",
+            )
+        return await self.totp.begin_enrolment(user.id, user.email)
 
     async def confirm_totp(self, ctx: Context, code: str) -> bool:
         """Finish adding an authenticator app."""
-        not_wired("identity.account.totp")
+        user = await self._me(ctx)
+        await self._counted(ctx, user)
+        return await self.totp.confirm_enrolment(user.id, code)
 
     async def remove_totp(self, ctx: Context) -> None:
         """Remove the authenticator app, unless policy requires a second factor and it is the last."""
@@ -91,8 +126,14 @@ class AccountService:
         not_wired("identity.account.passkeys")
 
     async def new_recovery_codes(self, ctx: Context) -> tuple[str, ...]:
-        """Replace one's recovery codes; shown once."""
-        not_wired("identity.account.recovery_codes")
+        """Replace one's recovery codes; shown once. Only with an authenticator app."""
+        user = await self._me(ctx)
+        if not await self.totp.enrolled(user.id):
+            raise PolicyRefused(
+                "Set up an authenticator app first. اضبط تطبيق المصادقة أولا.",
+                policy_id="identity.not_found",
+            )
+        return await self.recovery.generate(user.id)
 
     async def linked_identities(self, ctx: Context) -> tuple[ExternalIdentity, ...]:
         """The providers one can sign in with."""
@@ -112,3 +153,22 @@ class AccountService:
         Organisations keep their records as their own rules say.
         """
         not_wired("identity.account.delete")
+
+    async def _me(self, ctx: Context) -> User:
+        """The person behind the acting member."""
+        if ctx.actor.kind is not ActorKind.MEMBER or self.members is None:
+            raise NotPermitted("identity.account")
+        member = await self.members.get_member(ctx, ctx.actor.id)
+        user = await self.users.get_user(member.user_id)
+        if user is None or user.disabled:
+            raise NotPermitted("identity.account")
+        return user
+
+    async def _counted(self, ctx: Context, user: User) -> None:
+        if self.limiter is None:
+            raise ConfigError("This needs a rate limiter. هذا يحتاج محدد المعدل.")
+        if not (await self.limiter.hit(ctx, _OWN, str(user.id))).allowed:
+            raise PolicyRefused(
+                "Too many tries. Try again later. محاولات كثيرة. حاول لاحقا.",
+                policy_id="identity.rate_limited",
+            )

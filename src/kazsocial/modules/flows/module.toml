@@ -4,7 +4,7 @@ title_en = "Flows"
 title_ar = "التدفقات"
 layer = 5
 kernel = ">=0.1,<1"
-requires = ["storage", "audit", "tenancy", "privacy", "conversations", "effects", "governor", "memory", "behaviour", "knowledge", "scheduling", "agent"]
+requires = ["storage", "audit", "tenancy", "privacy", "conversations", "effects", "governor", "moderation", "memory", "behaviour", "knowledge", "scheduling", "agent"]
 prefixes = ["flows."]
 table_prefixes = ["flow_"]
 table_names = ["flows"]

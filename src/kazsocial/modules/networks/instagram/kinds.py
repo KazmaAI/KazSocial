@@ -6,12 +6,15 @@ networks lives in conversations. This module stores no copy of it.
 
 from __future__ import annotations
 
+from datetime import timedelta
+from types import MappingProxyType
 from typing import NoReturn
 
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import not_wired
 from kazsocial.kernel.i18n import Bilingual as B
 from kazsocial.kernel.registry import Declaration
+from kazsocial.modules.conversations.ports import EventEffect
 
 
 async def on_network_deletion(
@@ -157,9 +160,34 @@ FLOORS = (
         "Story Mention: do not store or cache the media. The CDN URL may be kept."),
 )
 
-INTAKE = "polling"
+INTAKE = "webhook"
 
+#: Policy overview, read 25 December 2026. A Click-to-Direct first message may
+#: get 7 days; the module keeps the shorter window.
+STANDARD_WINDOW = timedelta(hours=24)
+#: Private replies, read 25 December 2026.
+PRIVATE_REPLY_WINDOW = timedelta(days=7)
+
+#: ``message.is_deleted``: the person unsent a message.
+EVENT_EFFECTS = MappingProxyType({"instagram.message_deleted": EventEffect.DELETES})
+
+#: A private reply to a comment goes to one person.
+PRIVATE_ACTIONS = (
+    Declaration("instagram.private_reply",
+                B("One private reply to a comment", "رد خاص واحد على تعليق")),
+)
+
+PUBLISH_ACTIONS = (
+    "instagram.publish.image", "instagram.publish.carousel", "instagram.publish.story",
+    "instagram.publish.reel",
+)
+
+#: Publishing and a mention reply need an extra in the content that no flow
+#: writes, so no action is bound to them.
 ACTION_METHODS = (
+    ("conversations.send_private", "send_private", "conversation"),
+    ("instagram.private_reply", "send_private", "in_reply_to"),
     ("conversations.reply", "reply", "in_reply_to"),
-    ("conversations.send_private", "send_private", "person"),
+    ("instagram.comment.reply", "reply", "in_reply_to"),
+    ("instagram.comment.delete", "delete", "external"),
 )
