@@ -2455,7 +2455,10 @@ A simulator that answers only for ids it knows must know the ids the check
 sends: the account is `harbour-account` (handle `harbour`), a person
 `person-harbour`, a conversation `thread-harbour`, a post `post-0` or `post-1`,
 and any other text argument is its own name followed by `-harbour`, for
-example `in_reply_to_external_id-harbour`.
+example `in_reply_to_external_id-harbour`. A platform that accepts only an
+address of its own shape declares one made-up address as `fixtures.ADDRESS`:
+the check sends to it instead of `person-harbour` or `thread-harbour`, and
+sends from the account `SIGNED_WEBHOOK` names when that fixture names one.
 
 **When the requests need different answers,** such as a read before a send,
 give the check your own client: `for_check` returns it under `http`. The

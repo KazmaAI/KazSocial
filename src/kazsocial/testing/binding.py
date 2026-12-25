@@ -44,6 +44,10 @@ _ROLE_NAMES = {
     "new": ("ctx", "permit", "account_id", "content"),
     "external": ("ctx", "permit", "account_id", "external_id"),
 }
+#: What every module is sent when it declares no address of its own.
+_ACCOUNT = "harbour-account"
+_PERSON = "person-harbour"
+_THREAD = "thread-harbour"
 
 
 def _binds(fn: object, arguments: tuple[object, ...]) -> bool:
@@ -53,6 +57,67 @@ def _binds(fn: object, arguments: tuple[object, ...]) -> bool:
     except (TypeError, ValueError):
         return False
     return True
+
+
+def _plain(value: object) -> str:
+    """One declared address: a non-blank string with no surrounding space, or empty."""
+    if isinstance(value, str) and value.strip() and value == value.strip():
+        return value
+    return ""
+
+
+def _declared_address(package: str) -> str:
+    """``fixtures.ADDRESS``, the one made-up address a module may declare."""
+    return _plain(getattr(_fixtures_of(package), "ADDRESS", None))
+
+
+def _signed_account(package: str) -> str:
+    """The account ``fixtures.SIGNED_WEBHOOK`` already names, or empty."""
+    fixture = getattr(_fixtures_of(package), "SIGNED_WEBHOOK", None)
+    if not isinstance(fixture, dict):
+        return ""
+    return _plain(fixture.get("external_account_id"))
+
+
+def _sent_ids(package: str, roles: set[str]) -> tuple[str, str, str]:
+    """The account, person and conversation this module is sent.
+
+    A module that declares no address gets the same three every module is
+    checked with. One declared address fills the single role the module
+    addresses, and the account is the one its signed fixture names. One
+    address never fills two roles: they would no longer be distinct.
+    """
+    address = _declared_address(package)
+    account, person, thread = _ACCOUNT, _PERSON, _THREAD
+    if not address:
+        return account, person, thread
+    named = _signed_account(package)
+    if named:
+        account = named
+    if "person" in roles and "conversation" not in roles:
+        person = address
+    elif "conversation" in roles and "person" not in roles:
+        thread = address
+    return account, person, thread
+
+
+def _send_from(adapter: object, account: object) -> None:
+    """The lent store returns *account* when its platform id is not the default.
+
+    A module that declares none keeps the stand-in account, as it does today.
+    """
+    if getattr(account, "external_id", "") == _ACCOUNT:
+        return
+    config = getattr(adapter, "config", None)
+    store = config.get("store") if isinstance(config, dict) else None
+    if store is None or not hasattr(store, "get_account"):
+        return
+
+    async def get_account(ctx: object, account_id: object) -> object:
+        del ctx, account_id
+        return account
+
+    store.get_account = get_account  # type: ignore[attr-defined]
 
 
 def _role_fits(role: str, names: tuple[str, ...]) -> bool:
@@ -735,11 +800,14 @@ async def _drive(
         tenant_id=tenant, actor=Actor(ActorKind.SYSTEM, new_id()), trace_id="harbour-trace",
         workspace_id=WorkspaceId(new_id()),
     )
+    roles = {role for _action, _method, role in actions}
+    account_external, person, thread = _sent_ids(module.package, roles)
     account = ConnectedAccount(
         id=ConnectedAccountId(new_id()), workspace_id=ctx.workspace_id,  # type: ignore[arg-type]
-        network=NetworkId(network_id), external_id="harbour-account", handle="harbour",
+        network=NetworkId(network_id), external_id=account_external, handle="harbour",
         status=AccountStatus.CONNECTED, connected_at=now,
     )
+    _send_from(adapter, account)
     try:
         caps = await adapter.capabilities(ctx, account.id)  # type: ignore[attr-defined]
     except Exception:
@@ -750,7 +818,7 @@ async def _drive(
     names = {method for _action, method, _role in actions}
     guard = _Guard(adapter, module.id, out, names)
     guarded = _Registry(registry, {network_id: guard})
-    conversations = _Conversations(account, registries)
+    conversations = _Conversations(account, registries, person=person, thread=thread)
     host = Host(guarded, conversations, _Flows())
     mode = guarded.intake(network_id)
     fetch = getattr(adapter, "fetch_new", None)
@@ -801,8 +869,8 @@ async def _drive(
         fixtures = {
             "account": account.external_id,
             "post": interaction.external_id,
-            "person": "person-harbour",
-            "conversation": "thread-harbour",
+            "person": person,
+            "conversation": thread,
             "content": content.text,
         }
         if len(set(fixtures.values())) != len(fixtures):
@@ -993,10 +1061,15 @@ def _refused_intake(module: ModuleInfo, entry: str, raised: str) -> str:
 
 
 class _Conversations:
-    def __init__(self, account: object, registries: object) -> None:
+    def __init__(
+        self, account: object, registries: object, *,
+        person: str = _PERSON, thread: str = _THREAD,
+    ) -> None:
         from kazsocial.kernel.ids import new_id
 
         self._account = account
+        self._person = person
+        self._thread = thread
         self._cursor_id = new_id()
         self.variant = 0
         #: What a refused sign-in was, when the host reported one.
@@ -1061,7 +1134,10 @@ class _Conversations:
         return None
 
     async def get_person(self, ctx: object, person_id: object) -> object:
-        return await _stand_in_person(ctx, person_id, str(self._account.network))
+        found = await _stand_in_person(ctx, person_id, str(self._account.network))
+        if self._person == _PERSON:
+            return found
+        return replace(found, external_user_id=self._person)
 
     async def stop_pending(self, ctx: object, person_id: object) -> bool:
         del ctx, person_id
@@ -1074,7 +1150,7 @@ class _Conversations:
         now = datetime.now(timezone.utc)
         return Conversation(
             id=conversation_id, account_id=self._account.id,  # type: ignore[arg-type]
-            network=self._account.network, external_id="thread-harbour",  # type: ignore
+            network=self._account.network, external_id=self._thread,  # type: ignore
             visibility=Visibility.PRIVATE, started_at=now, last_activity_at=now,
         )
 

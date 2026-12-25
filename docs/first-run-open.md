@@ -142,3 +142,7 @@ Critical and high: none found open.
   clock was fixed when the file was imported, so a sign-in expired later in the day. Expiry is
   measured from the moment the test runs. A late finish is still refused, and only the person who
   began it in that session can finish it.
+
+## Settled by later-5
+
+- `test_every_network_module_matches_the_contract`: the check was wrong (medium). It called WhatsApp `send_private` with `person-harbour`. The adapter accepts only a user id or a phone number, and that refusal is right; the template is not looked at until the address matches. A module may declare one made-up address as `fixtures.ADDRESS`. A module that declares none is still sent `person-harbour` or `thread-harbour`. A send that sends nothing still fails. The account the check sends from, when an address is declared, is the one `SIGNED_WEBHOOK` already names.
