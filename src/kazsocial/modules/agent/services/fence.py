@@ -26,7 +26,8 @@ class DataFence:
     async def fence(self, ctx: Context, item: FencedText) -> str:
         """*item* inside the fence, labelled with its source, in a form every model reads as data."""
         body = await self.neutralise_markers(ctx, item.text)
-        origin = item.origin or ""
+        # The origin is in the header line: it may not end the line or the fence.
+        origin = " ".join((item.origin or "").replace("<<<", "").replace(">>>", "").split())[:200]
         return f"{_OPEN} source={item.source.value} origin={origin}>>>\n{body}\n{_END}"
 
     async def fence_all(self, ctx: Context, items: tuple[FencedText, ...]) -> str:
@@ -51,7 +52,8 @@ class DataFence:
                 break
             covered = covered[:start] + covered[end + len(_END):]
         for item in outside:
-            body = item.text.replace("<<<", "< < <")
-            if body and body in covered:
+            raw = item.text
+            neutral = raw.replace("<<<", "< < <")
+            if (raw and raw in covered) or (neutral and neutral in covered):
                 return True
         return False

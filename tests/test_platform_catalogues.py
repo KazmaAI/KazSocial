@@ -97,6 +97,10 @@ def test_wired_options_are_few_and_real() -> None:
         if opt.status is Status.WIRED and ".adapters." in opt.anchor
     )
     assert wired_adapters == [
+        "agent.dialect.model",
+        "agent.engine.own",
+        "agent.prompts.postgres",
+        "agent.records.postgres",
         "approvals.kill_switch.postgres",
         "audit.log.append",
         "audit.log.export",
@@ -174,6 +178,10 @@ def test_wired_options_are_few_and_real() -> None:
         "tenancy.store.members",
         "tenancy.store.org",
         "tenancy.store.settings",
+        "tool.escalate",
+        "tool.knowledge_search",
+        "tool.memory_recall",
+        "tool.read",
         "whatsapp.account.connect",
         "whatsapp.account.renew",
         "whatsapp.account.token",
