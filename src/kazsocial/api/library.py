@@ -220,7 +220,7 @@ async def _read_private(deps, r, person_id) -> bool:
     """Whether private words may be shown now. The reading is recorded, or they are not."""
     if deps.audit is None or not await _may_private(deps, r):
         return False
-    await deps.audit.append(r.ctx, AuditEntry(
+    await deps.audit.record(r.ctx, AuditEntry(
         "private.read", "person", str(person_id), r.ctx.actor, datetime.now(timezone.utc)))
     return True
 

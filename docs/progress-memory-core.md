@@ -220,17 +220,22 @@ Open: no route yet changes or removes a special day.
 ## People and memory, for staff
 
 Built: `AudienceService` (list, search by name or handle, one person), `api/audience.py`,
-`POST memory/facts/{id}/end`, and the screens audience, person and memory. Memory answers no
-longer carry the quote or source of a private message.
+`POST memory/facts/{id}/end`, and the screens audience, person and memory.
 
 Holds: each read asks its right on the person's account. A private message is not read on these
 screens. A restricted person's messages are not shown. Nobody is scored.
+A fact, its history, an episode and a data subject's export file give words from a private
+message only to who holds `dm.view`; a reading through memory is audited as `private.read`.
+The search reads `conv_people.search_folded` (migration 0068, `pg_trgm`), which the search
+fills with `kernel.text.fold`.
 
 Open:
-- A search reads the newest 5000 people of an account; older ones are not found.
-- The menu shows both screens to whoever may list accounts; a member without the right is refused
-  on opening.
+- The privacy officer role holds `dsr.manage` without `dm.view`, so it cannot fulfil an export
+  that holds private words until the right is given.
+- `dm.view` is asked across the organisation here, not per account.
+- The first search after the upgrade folds every name of the account.
+- A person summary is made from all facts, private ones too. No route shows it today.
+- An agent run page, when one is joined, must hide what `memory_recall` returns the same way.
 - Consent is shown only to who holds `privacy.view`.
-- A fact learned from a private message still shows its value to who holds `memory.view`.
-- The private conversations of a person link to the inbox, not to the one conversation.
-- Tests were written after the build, not before it. None has run.
+- A conversation opened from a person's screen shows the name only when reached by that link.
+- No test has run. The first build of these screens had its tests written after it.
