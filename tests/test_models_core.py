@@ -383,6 +383,12 @@ def test_a_lost_answer_counts_against_the_budget_each_time() -> None:
     assert store.records[0].usage == TokenUsage()
 
 
+def test_a_priced_answer_with_no_token_count_is_not_free() -> None:
+    store = Store((config(**{"price:m0": PRICE}),))
+    run(gateway(store, Model(replace(good(), usage=TokenUsage()))).complete(context(), asked()))
+    assert store.settled[0] > 0
+
+
 def test_a_refusal_is_not_sent_to_another_model() -> None:
     first, second = config(), config()
     store = Store((first, second), fallbacks=(second,))
@@ -482,7 +488,7 @@ def budget_row(action: str) -> dict:
     ("stop", "model_budget.stop"), ("fallback_cheaper", "model_budget.fallback_cheaper"),
 ])
 def test_a_reservation_over_the_limit_writes_nothing(action, quota) -> None:
-    database = Database([], [budget_row(action)], [{"spent": 90, "reserved": 5}])
+    database = Database([budget_row(action)], [{"spent": 90, "reserved": 5}])
     store = PostgresModelStore({"database": database})
     with pytest.raises(QuotaExceeded) as caught:
         run(store.reserve_spend(context(), ModelRole.REPLYING, 6))
@@ -491,7 +497,7 @@ def test_a_reservation_over_the_limit_writes_nothing(action, quota) -> None:
 
 
 def test_crossing_the_warn_line_writes_the_event_and_the_reservation() -> None:
-    database = Database([], [budget_row("stop")], [{"spent": 70, "reserved": 0}])
+    database = Database([budget_row("stop")], [{"spent": 70, "reserved": 0}])
     run(PostgresModelStore({"database": database}).reserve_spend(context(), None, 20))
     written = " ".join(sql for sql, _ in database.seen)
     assert "kazsocial_append_event" in written
