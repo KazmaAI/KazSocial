@@ -58,7 +58,7 @@ from kazsocial.modules.networks.x.ports import (
     XReadOptions, XUserRef,
 )
 from kazsocial.modules.effects.ports import EffectId
-from kazsocial.modules.networks.x.adapters.webhooks import EVENT_EFFECTS
+from kazsocial.modules.networks.x.adapters.webhooks import EVENT_EFFECTS, end_activity_subscriptions
 
 #: X's standard post, in weighted characters. Premium is longer; this module
 #: does not guess a plan. ``text_length`` counts in these units, so
@@ -402,20 +402,9 @@ class XNetwork(Adapter, NetworkPort, AnsweredWordsPort):
             await self.config["store"].save_account(
                 ctx, replace(account, status=AccountStatus.DISCONNECTED),
             )
-        unknown = False
-        activity = self.config.get("activity")
-        if activity is not None:
-            try:
-                held = await activity.activity_subscriptions(ctx, XAccountId(account_id))
-                refs = tuple(item.id for item in held if getattr(item, "id", None) is not None)
-                if refs:
-                    await activity.delete_activity_subscriptions(ctx, XAccountId(account_id), refs)
-            except DeliveryUnknown:
-                unknown = True
-            except (DeliveryNotStarted, RefusedBeforeEffect):
-                pass
-            except Exception:
-                unknown = True
+        _word, unknown = await end_activity_subscriptions(
+            self.config.get("activity"), ctx, account_id,
+        )
         auth = self.config.get("auth")
         if auth is not None:
             try:

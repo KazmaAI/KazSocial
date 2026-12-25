@@ -8,10 +8,11 @@ from datetime import timedelta
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import NotWired, PolicyRefused, RefusedBeforeEffect, not_wired
 from kazsocial.kernel.ids import WorkspaceId
-from kazsocial.modules.conversations.ports import ConnectedAccountId, ConversationStorePort
+from kazsocial.modules.conversations.ports import ConversationStorePort
 from kazsocial.modules.events.ports import OutboxPort
 from kazsocial.modules.observability.ports import AlertPort
 from kazsocial.modules.security.ports import SecretStorePort
+from kazsocial.modules.networks.x.adapters.webhooks import end_activity_subscriptions
 from kazsocial.modules.networks.x.ports import (
     XAccountHealth, XAccountId, XAccountRecord, XAccountRecordsPort, XAccountStatus, XApiPort, XAppId,
     XAppKind, XAppRecord, XAuthCallback, XAuthKind, XAuthorizationStart, XAuthPort, XBotInfo,
@@ -104,8 +105,8 @@ class XAccountService:
             raise NotWired("x.account.disconnect")
         if await self._records.get_account(ctx, account_id) is None:
             raise PolicyRefused(_NO_ACCOUNT, policy_id="x.account.not_found")
-        subscription = await self._unsubscribe(ctx, account_id)
         await self._records.set_account_status(ctx, account_id, XAccountStatus.DISCONNECTED)
+        subscription, _unknown = await end_activity_subscriptions(self._webhooks, ctx, account_id)
         revocation = "not_asked"
         if revoke and await self._records.current_token(ctx, account_id, XAuthKind.OAUTH2_USER) is None:
             revocation = "nothing_to_revoke"
@@ -123,18 +124,6 @@ class XAccountService:
                 await self._records.set_account_status(
                     ctx, account_id, XAccountStatus.DISCONNECTED)
         return {"revocation": revocation, "subscription": subscription}
-
-    async def _unsubscribe(self, ctx: Context, account_id: XAccountId) -> str:
-        if self._webhooks is None or self._conversations is None:
-            return "not_removed"
-        try:
-            shared = await self._conversations.get_account(ctx, ConnectedAccountId(account_id))
-            for hook in await self._webhooks.webhooks(ctx, account_id):
-                await self._webhooks.unsubscribe_account(ctx, account_id, hook.id, shared.external_id)
-        except Exception as exc:  # disconnecting goes on
-            logger.warning("A subscription was not removed: %s", type(exc).__name__)
-            return "not_removed"
-        return "removed"
 
     async def refresh_tokens(self, ctx: Context, account_id: XAccountId) -> XTokenRecord:
         """Refresh the account's OAuth 2.0 token now.

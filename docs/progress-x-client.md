@@ -165,6 +165,15 @@ With no quota port, the old `x_quota_ledger` row is still the number.
   until a wired method reads them.
 - `PostgresXContentRecords` is not built. The network reads `x_posts` itself.
 
+## Disconnect
+
+`end_activity_subscriptions` lists Activity subscriptions and deletes them
+once. The web path (`XAccountService.disconnect`) and the network's
+`disconnect` both call it, before the token is revoked. The word is
+`removed` or `not_removed`. An unknown answer is `not_removed`. The web
+path goes on and revokes. The network still says when X's answer was
+unknown, after the local close. `unsubscribe_account` is not called.
+
 ## A reading of the three adapters
 
 `network.py`, `client_xdk.py` and `webhooks.py` were read through. Every
