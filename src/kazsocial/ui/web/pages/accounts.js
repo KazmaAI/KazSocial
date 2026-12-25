@@ -43,7 +43,8 @@ function one(account, reload) {
 
 // The organisation's own developer app, registered before an account can sign in.
 function addApp(done) {
-  return h("div", { class: "stack" }, h("h3", null, t("acc.add_app")), h("p", null, t("acc.add_app_body"), " ",
+  return h("div", { class: "stack" }, h("h3", null, t("acc.add_app")),
+    h("p", null, t("acc.add_app_body"), " ",
     h("code", { dir: "ltr" }, `${location.origin}/v1/x-accounts/callback`)), form({
     label: t("acc.add_app"),
     fields: [
