@@ -3447,6 +3447,22 @@ once (its row leaves `pending`), and the effect journal claims one
 request-and-link key once. Store the effect under its platform id, and let
 that store refuse the second.
 
+**A fixture for a public key or a token.** `fixtures.py` may not import a
+signing library. Sign with a key you made up, with `fixture_signature` and
+`fixture_public_key` from `kazsocial.modules.security.ports`:
+
+```text
+SEED = "00" * 32   # Ed25519: 64 hex characters. RSA and ECDSA: a PEM private key.
+
+def sign(body):
+    signature = fixture_signature(SignatureAlgorithm.ED25519, SEED, TIMESTAMP + body)
+    return {"x-place-signature": signature.hex(), "x-place-timestamp": TIMESTAMP.decode()}
+
+SIGNED_WEBHOOK = {"secret": fixture_public_key(SignatureAlgorithm.ED25519, SEED),
+                  "wrong_secret": fixture_public_key(SignatureAlgorithm.ED25519, "11" * 32),
+                  ...}
+```
+
 One runnable example per algorithm, from the channel starter: HMAC-SHA256 with
 RFC 4231's vector, Ed25519 with RFC 8032's. The scheme is data: only these
 fields change between platforms.

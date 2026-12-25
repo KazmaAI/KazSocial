@@ -3115,6 +3115,22 @@ WEBHOOK_KEYS = TokenScheme(
 يحسم البطاقة مرة واحدة (صفها يغادر `pending`)، وسجل الآثار يحجز مفتاح طلب ورابط
 واحد مرة واحدة. خزّن الأثر تحت معرّف المنصة ودع ذلك المخزن يرفض الثاني.
 
+**مثال لمفتاح عام أو رمز موقع.** لا يستورد `fixtures.py` مكتبة توقيع. وقّع بمفتاح
+مختلق بـ`fixture_signature` و`fixture_public_key` من
+`kazsocial.modules.security.ports`:
+
+```text
+SEED = "00" * 32   # Ed25519: 64 محرفا ستعشريا. RSA و ECDSA: مفتاح خاص بصيغة PEM.
+
+def sign(body):
+    signature = fixture_signature(SignatureAlgorithm.ED25519, SEED, TIMESTAMP + body)
+    return {"x-place-signature": signature.hex(), "x-place-timestamp": TIMESTAMP.decode()}
+
+SIGNED_WEBHOOK = {"secret": fixture_public_key(SignatureAlgorithm.ED25519, SEED),
+                  "wrong_secret": fixture_public_key(SignatureAlgorithm.ED25519, "11" * 32),
+                  ...}
+```
+
 مثال قابل للتشغيل لكل خوارزمية، من قالب القناة: HMAC-SHA256 بمتجه RFC 4231،
 وEd25519 بمتجه RFC 8032. المخطط بيانات: تتغير بين المنصات هذه الحقول فقط.
 
