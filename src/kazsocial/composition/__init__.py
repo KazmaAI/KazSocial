@@ -1297,7 +1297,7 @@ def build_runtime(needs: RuntimeNeeds) -> Runtime:
     inbox = {
         "items": InboxService(store, needs.database, flow.reply_now, needs.registries),
         "threads": ThreadService(store, needs.database, needs.registries),
-        "drafts": DraftService(store, needs.registries, needs.database, approvals),
+        "drafts": DraftService(store, needs.registries, needs.database, approvals, flows=flow),
     }
     metrics = _build_part(off, "numbers", lambda: MetricsService(
         PostgresAnalyticsStore(config), ModelSentiment({"models": models}),
