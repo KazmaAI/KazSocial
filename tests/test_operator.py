@@ -10,13 +10,16 @@ from uuid import uuid4
 
 import pytest
 
+from kazsocial import composition
 from kazsocial.composition import policy_from
 from kazsocial.config import deployment
+from kazsocial.kernel import loader
 from kazsocial.kernel.context import Actor, ActorKind, Context
-from kazsocial.kernel.errors import RefusedBeforeEffect
+from kazsocial.kernel.errors import ConfigError, RefusedBeforeEffect
 from kazsocial.kernel.jobs import JobRun
 from kazsocial.kernel.webhooks import challenge_headers, challenged_with
 from kazsocial.modules.audit import jobs as audit_jobs
+from kazsocial.modules.conversations.ports import Visibility
 from kazsocial.modules.events import jobs
 from kazsocial.modules.storage.adapters.objects.local import LocalObjectStore
 
@@ -169,3 +172,34 @@ def test_a_broken_audit_chain_is_told_to_the_operator(caplog) -> None:
     assert "broken" not in caplog.text
     run(step(_ctx(), JobRun({"audit": _Audit(7)})))
     assert "broken at record 7" in caplog.text
+
+
+def test_a_wired_eraser_left_out_stops_the_start() -> None:
+    modules = [m for m in loader.find_modules() if m.id == "governor"]
+    with pytest.raises(ConfigError, match="governor.erasure.subjects"):
+        composition._check_erasers(modules, ())
+    composition._check_erasers(modules, (SimpleNamespace(option_id="governor.erasure.subjects"),))
+
+
+def test_a_persons_request_about_their_data_is_recorded_before_the_agent() -> None:
+    seen: list = []
+
+    class _Conversations:
+        async def get_person(self, ctx, person_id):
+            return SimpleNamespace(external_user_id="made-up")
+
+    class _Consent:
+        async def answer(self, ctx, subject, text, **given):
+            seen.append(("answer", subject.key, given["question_ref"]))
+
+    class _Requests:
+        async def receive(self, ctx, kind, subject, *, channel):
+            seen.append(("request", kind.value, channel))
+
+    reader = composition._Privacy(None, _Conversations(), None, None, _Consent(), _Requests())
+    item = SimpleNamespace(
+        visibility=Visibility.PRIVATE, person_id=uuid4(), network="instagram.network",
+        text="delete my data", id=uuid4())
+    run(reader.read(_ctx(), item))
+    assert seen == [
+        ("answer", "instagram.network:made-up", ""), ("request", "delete", "private_message")]
