@@ -380,3 +380,49 @@ def test_add_model_writes_through_the_one_model_service(monkeypatch) -> None:
         lambda prompt: "made-up-key", [].append, None, None, _ctx()))
     assert calls[0] == ("provider", "model.provider.openai_compatible", "main")
     assert {kind for kind, *_ in calls[1:]} == {"route"}
+
+
+def test_every_part_that_is_off_says_why_in_both_languages(caplog) -> None:
+    with caplog.at_level(logging.WARNING):
+        composition._say_off({"files": composition._NO_FILES})
+    assert "Off: files" in caplog.text and "متوقف" in caplog.text
+
+
+@pytest.mark.parametrize("line", [
+    '[web]\nlisten_port = "eighty"', '[database]\nport = "x"', '[objects]\nmax_mb = "big"',
+    '[models]\nallow_private = "false"', '[web]\ntrusted_proxies = "10.0.0.1"',
+])
+def test_a_setting_of_the_wrong_kind_is_named(tmp_path, line) -> None:
+    file = tmp_path / "kazsocial.toml"
+    file.write_text(line, encoding="utf-8")
+    _, problems = deployment._read_config(file)
+    name = line.split("\n")[1].split(" =")[0]
+    assert len(problems) == 1 and name in problems[0]
+
+
+@pytest.mark.parametrize(("applied", "said"), [
+    ([], "migrate"),
+    ([("core", "0001"), ("core", "9999")], "newer"),
+    ([("core", "0001")], None),
+])
+def test_a_start_on_the_wrong_schema_says_so(monkeypatch, applied, said) -> None:
+    class _Migrator:
+        def __init__(self, config) -> None:
+            pass
+
+        async def applied(self):
+            return [SimpleNamespace(source=source, version=version) for source, version in applied]
+
+        async def verify(self):
+            return []
+
+    monkeypatch.setattr(commands, "PostgresMigrator", _Migrator)
+    monkeypatch.setattr(commands, "_dsn_config", lambda config, owner=False: {})
+    monkeypatch.setattr(
+        commands, "discover_migrations",
+        lambda modules: [SimpleNamespace(source="core", version="0001")])
+    if said is None:
+        run(commands.check_schema({}))
+        return
+    with pytest.raises(ConfigError, match=said):
+        run(commands.check_schema({}))

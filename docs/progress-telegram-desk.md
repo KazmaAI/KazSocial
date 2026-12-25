@@ -142,3 +142,19 @@ Open:
 - `account_connect`, `inbox`, `metrics`, `model_admin` and `knowledge_admin` have no web routes.
 - `add-account` does not connect X; it is connected through the web API.
 - Submitting a draft in `DraftService` is a stub. Nothing binds a log's trace where work starts.
+
+## operator-7 (25 December 2026)
+
+Built: parts that are off say why in both languages; a setting of the wrong kind is named; a
+start on a missing, older or newer database is refused; SIGTERM waits for the send in hand;
+agent-core's tool policy store, memory consent and language detector are composed.
+
+The six cases of `tests/test_whole_path.py` were read through approval, sending, the stop switch,
+erasure and the unknown outcome; no fault was found there. Intake and the publication's own
+statements rest on the older tests. No test was run.
+
+Then composed: the draft service's flows, the web's remaining parts, the lent parts and host for
+outside modules' jobs, the full webhook address, and the link check's database. No test was added.
+
+Open: nothing binds a log's tenant and trace where work starts; the two guides' "`build_runtime`
+does not yet" sentences are not removed. Operator-7 point 5 (the file split) was dropped.
