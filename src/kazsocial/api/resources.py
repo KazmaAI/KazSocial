@@ -1040,6 +1040,8 @@ RESOURCES: tuple[Resource, ...] = (
         actions=(
             _a(POST, "assign", "mention.manage", "Assign to a member", "إسناد إلى عضو"),
             _a(POST, "close", "mention.manage", "Archive a conversation", "أرشفة محادثة"),
+            _a(POST, "go-on", "mention.manage", "Let a conversation go on",
+               "السماح للمحادثة بالاستمرار"),
         ),
     ),
     R(

@@ -438,6 +438,16 @@ def test_allowing_more_turns_is_a_members_wired_action() -> None:
     assert callable(ThreadService.allow_turns)
 
 
+def test_the_conversation_page_has_the_go_on_button() -> None:
+    root = SRC.parent
+    assert '"dm-conversations/{id}/go-on"' in (root / "api" / "desk.py").read_text(encoding="utf-8")
+    page = (root / "ui" / "web" / "pages" / "inbox.js").read_text(encoding="utf-8")
+    assert "/go-on`" in page and "entry.conversation_id" in page
+    for lang in ("en", "ar"):
+        words = json.loads((root / "ui" / "web" / "lang" / f"{lang}.json").read_text(encoding="utf-8"))
+        assert words["item.go_on"] and words["item.go_on_help"] and words["item.went_on"]
+
+
 # -- what a platform states itself ------------------------------------------------------
 
 def test_a_platforms_statement_fills_the_person_and_is_not_taken_back() -> None:
