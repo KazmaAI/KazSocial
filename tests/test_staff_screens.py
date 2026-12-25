@@ -316,3 +316,12 @@ def test_a_cost_that_is_not_known_is_said_so() -> None:
 
 def test_home_draws_no_card_with_nothing_in_it() -> None:
     assert "(lines.length\n  ? card(" in text(WEB / "pages" / "home.js")
+
+
+def test_the_authenticator_picture_is_drawn_in_the_page_and_sends_nothing() -> None:
+    code = (WEB / "qr.js").read_text(encoding="utf-8")
+    for forbidden in ("import ", "fetch(", "XMLHttpRequest", "Image(", "src=", "href",
+                      "localStorage", "sessionStorage", "console."):
+        assert forbidden not in code, forbidden
+    account = (WEB / "pages" / "account.js").read_text(encoding="utf-8")
+    assert 'qr(uri, t("account.qr_label"))' in account
