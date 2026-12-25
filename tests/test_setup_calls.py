@@ -6,6 +6,7 @@ import itertools
 import asyncio
 import importlib.util
 import logging
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -579,7 +580,8 @@ async def _world(ready, tmp_path, *, during_generation=None):
     await api.sim_seed_account(ctx, handle)
     begun = await network.start_connect(ctx, ctx.workspace_id, "http://127.0.0.1/back")
     account = await network.finish_connect(ctx, begun.state, "made-up-code")
-    await runtime.flow.create(ctx, Flow(
+    may = replace(ctx, permissions=frozenset({"behaviour.manage"}))
+    await runtime.flow.create(may, Flow(
         id=FlowId(new_id()), name="Answer people", status=FlowStatus.ACTIVE,
         trigger_id="flows.interaction", action_id="flows.answer",
         approval=FlowApproval.AUTOMATIC, network_id="x.network",

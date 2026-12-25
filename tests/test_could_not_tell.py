@@ -227,6 +227,7 @@ class _World:
         self.ctx = Context(
             tenant_id=TenantId(tenant), actor=Actor(ActorKind.SYSTEM, uuid4()),
             trace_id="tell", workspace_id=workspace,
+            permissions=frozenset({"behaviour.manage"}),
         )
         await ready.migrator.execute(
             "insert into tenants (id, slug, name_en, name_ar, kind) values "

@@ -150,6 +150,7 @@ async def _path(ready: SimpleNamespace) -> None:
     ctx = Context(
         tenant_id=TenantId(UUID(_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
         trace_id="company", workspace_id=UUID(_WORKSPACE),
+        permissions=frozenset({"behaviour.manage"}),
     )
     setting = await _value(
         ready, ctx, "select kazsocial_tenant_setting_text(%s, 'governor.public_approval')", (ctx.tenant_id,),

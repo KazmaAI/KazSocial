@@ -32,6 +32,7 @@ from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
 from kazsocial.modules.flows.services.loop import FlowService
 from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
 from kazsocial.modules.governor.adapters.postgres import PostgresCircuitStore, PostgresDecisionLog
+from kazsocial.modules.moderation.ports import BotSignals
 from kazsocial.modules.governor.ports import (
     CheckStep, Circuit, CircuitId, CircuitMode, CrisisLevel, CrisisMode, KillScope,
     Outcome as DecisionOutcome, UseKind,
@@ -145,6 +146,10 @@ class _Rules:
         del ctx
         return ()
 
+    async def bot_signals(self, ctx, account_id, external_user_id, interaction_id=None):
+        del ctx, account_id, external_user_id, interaction_id
+        return BotSignals()
+
     async def engagement_rules(self, ctx, account_id):
         del ctx, account_id
 
@@ -192,6 +197,7 @@ def _ctx() -> Context:
     return Context(
         tenant_id=TenantId(UUID(_TENANT)), actor=Actor(ActorKind.SYSTEM, uuid4()),
         trace_id="personal", workspace_id=UUID(_WORKSPACE),
+        permissions=frozenset({"behaviour.manage"}),
     )
 
 

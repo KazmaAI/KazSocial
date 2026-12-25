@@ -3729,7 +3729,8 @@ async def main(owner: str, key_file: Path) -> None:
     users, members = PostgresUserStore(stores), PostgresMemberStore(stores)
     org, roles = PostgresOrgStore(stores), PostgresRoleStore(stores)
     ctx = Context(
-        tenant_id=tenant.id, actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="first-reply")
+        tenant_id=tenant.id, actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="first-reply",
+        permissions=frozenset({"behaviour.manage"}))  # it creates the flow below
     person = await users.find_by_email("owner@example.test")
     first = await members.member_for_user(ctx, person.id)
     admin = Context(

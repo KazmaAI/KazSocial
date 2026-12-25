@@ -155,7 +155,10 @@ class World:
         stores = {"database": database}
         users, members = PostgresUserStore(stores), PostgresMemberStore(stores)
         org, roles = PostgresOrgStore(stores), PostgresRoleStore(stores)
-        ctx = Context(tenant_id=tenant.id, actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="line")
+        ctx = Context(
+            tenant_id=tenant.id, actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="line",
+            permissions=frozenset({"behaviour.manage"}),
+        )
         owner = await users.find_by_email("owner@example.test")
         first = await members.member_for_user(ctx, owner.id)
         admin = Context(

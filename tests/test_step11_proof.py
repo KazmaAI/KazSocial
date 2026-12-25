@@ -166,6 +166,7 @@ def _ctx(tenant: str, workspace: str, trace: str) -> Context:
     return Context(
         tenant_id=TenantId(UUID(tenant)), actor=Actor(ActorKind.SYSTEM, uuid4()),
         trace_id=trace, workspace_id=UUID(workspace),
+        permissions=frozenset({"behaviour.manage"}),
     )
 
 
