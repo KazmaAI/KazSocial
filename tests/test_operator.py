@@ -196,8 +196,8 @@ def test_a_persons_request_about_their_data_is_recorded_before_the_agent() -> No
             seen.append(("answer", subject.key, given["question_ref"]))
 
     class _Requests:
-        async def receive(self, ctx, kind, subject, *, channel):
-            seen.append(("request", kind.value, channel))
+        async def receive(self, ctx, kind, subject, *, channel, source_ref=None):
+            seen.append(("request", kind.value, channel, source_ref))
 
     reader = composition._Privacy(None, _Conversations(), None, None, _Consent(), _Requests())
     item = SimpleNamespace(
@@ -205,7 +205,41 @@ def test_a_persons_request_about_their_data_is_recorded_before_the_agent() -> No
         text="delete my data", id=uuid4())
     run(reader.read(_ctx(), item))
     assert seen == [
-        ("answer", "instagram.network:made-up", ""), ("request", "delete", "private_message")]
+        ("answer", "instagram.network:made-up", ""),
+        ("request", "delete", "private_message", item.id)]
+
+
+@pytest.mark.parametrize("kept", ["", "another reply entirely"], ids=["words-erased", "edited-out"])
+def test_the_question_a_person_was_sent_is_found_by_that_person(kept) -> None:
+    draft, person, refs = uuid4(), uuid4(), []
+
+    class _Conversations:
+        async def get_person(self, ctx, person_id):
+            return SimpleNamespace(external_user_id="made-up")
+
+        async def consent_question_sent(self, ctx, person_id):
+            return (draft, kept) if person_id == person else None
+
+    class _Consent:
+        async def answer(self, ctx, subject, text, **given):
+            refs.append(given["question_ref"])
+
+    reader = composition._Privacy(None, _Conversations(), None, None, _Consent(), None)
+    item = SimpleNamespace(
+        visibility=Visibility.PRIVATE, person_id=person, network="instagram.network",
+        text="yes", id=uuid4())
+    run(reader.read(_ctx(), item))
+    # Words that were erased are trusted to the note; words without the question are not it.
+    assert refs == ["" if kept else str(draft)]
+
+
+def test_one_message_makes_one_record_in_the_database() -> None:
+    root = Path(composition.__file__).parent / "modules"
+    once = (root / "privacy" / "migrations" / "0008_once_per_message.sql").read_text("utf-8")
+    assert "create unique index consent_records_answer_once" in once
+    assert "create unique index data_subject_requests_source_once" in once
+    marked = (root / "conversations" / "migrations" / "0056_consent_asked.sql")
+    assert "consent_asked_at" in marked.read_text("utf-8")
 
 
 class _Chat:
