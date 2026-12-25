@@ -3153,8 +3153,8 @@ them, and `tests/test_guide_contracts.py` fails when a guide is behind. Both
 guides print the same rows.
 
 **The methods.** Every method of `ChannelPort`, `ChannelLinkStore` and
-`NetworkPort`, with its parameters. Nothing in the product calls
-`ChannelPort.send_message` today: the desk sends cards.
+`NetworkPort`, with its parameters. The desk sends cards, and
+uses `send_message` to answer a typed command and for queued messages.
 
 <!-- contract:methods -->
 `ChannelPort`
@@ -3312,8 +3312,8 @@ stores them with the card (`channel_approval_cards.draft_id`,
 | `url` | `str \| None` | `None` |
 <!-- /contract:card -->
 
-A card lasts as long as its approval request. The core does not fill
-`expires_at`; a press after the card ran out is refused with a message
+A card lasts as long as its approval request, and the core fills
+`expires_at` from it; a press after the card ran out is refused with a message
 (`PolicyRefused`, policy `approval.member`).
 
 **The parsed message.** `parse_webhook` returns `IncomingMessage` items; it

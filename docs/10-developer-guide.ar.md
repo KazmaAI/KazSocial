@@ -2844,7 +2844,7 @@ if __name__ == "guide_example":
 و`tests/test_guide_contracts.py` يفشل عندما يتخلف دليل. الدليلان يطبعان الصفوف نفسها.
 
 **الطرق.** كل طرق `ChannelPort` و`ChannelLinkStore` و`NetworkPort` بمعاملاتها.
-لا شيء في المنتج ينادي `ChannelPort.send_message` اليوم: المكتب يرسل البطاقات.
+المكتب يرسل البطاقات، ويستعمل `send_message` لجواب أمر مكتوب وللرسائل المصفوفة.
 
 <!-- contract:methods -->
 `ChannelPort`
@@ -2999,7 +2999,7 @@ deletions(ctx: Context, account_id: ConnectedAccountId, since: datetime) -> tupl
 | `url` | `str \| None` | `None` |
 <!-- /contract:card -->
 
-تدوم البطاقة ما دام طلب اعتمادها. والنواة لا تملأ `expires_at`؛ والضغط بعد
+تدوم البطاقة ما دام طلب اعتمادها. والنواة تملأ `expires_at` منه؛ والضغط بعد
 انتهاء البطاقة يُرفض برسالة (`PolicyRefused`، السياسة `approval.member`).
 
 **الرسالة المحللة.** `parse_webhook` يرجع عناصر `IncomingMessage`، لا سجلا من عندك.
