@@ -162,7 +162,7 @@ def test_the_final_question_before_a_send_knows_the_mark():
 
 
 def test_the_mark_is_stored_on_the_version_and_never_taken_off():
-    text = (SOURCE / "modules/conversations/migrations/0058_needs_person.sql").read_text("utf-8")
+    text = (SOURCE / "modules/conversations/migrations/0060_needs_person.sql").read_text("utf-8")
     assert "add column needs_person boolean not null default false" in text
     assert "NEW.needs_person := NEW.needs_person or OLD.needs_person" in text
     assert "NEW.person_reason := ''" in text

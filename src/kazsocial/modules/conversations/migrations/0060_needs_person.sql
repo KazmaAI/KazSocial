@@ -1,4 +1,4 @@
--- 0058_needs_person: the agent's mark that a person must look at a version.
+-- 0060_needs_person: the agent's mark that a person must look at a version.
 --
 -- It is written with the version, in the same insert, and it is never taken
 -- off: a person's approval of that version, or a later version a person wrote,
