@@ -119,6 +119,10 @@ class Deps:
             for name, key in (("inbox", "items"), ("threads", "threads"), ("drafts", "drafts")):
                 object.__setattr__(self, name, desk.get(key))
     approvals: object = None
+    effects: object = None
+    effect_journal: object = None
+    flow_store: object = None
+    agent_records: object = None
     x_auth: object = None
     kill_switch: object = None
     host: object = None
@@ -817,5 +821,5 @@ def _hook(found) -> Response:
 
 # Each registers its handlers with ``route`` above.
 from kazsocial.api import (  # noqa: E402,F401
-    admin, connect, desk, governance, library, organisation, rules, setup, watch,
+    admin, connect, desk, governance, library, organisation, oversight, rules, setup, watch,
 )

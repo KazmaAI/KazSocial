@@ -35,6 +35,8 @@ PAGE_PATHS = frozenset({
     "/models",
     "/channels",
     "/network-accounts",
+    # Unknown outcomes, approval policies, agent runs.
+    "/operations/outcomes", "/governance/approval-policies", "/agent/runs",
     # Inbox, approvals, stop all, my account.
     "/inbox", "/approvals", "/stop-all", "/me", "/me/security", "/me/chat-apps",
     "/me/notifications",
@@ -45,7 +47,7 @@ PAGE_PATHS = frozenset({
     "/accept-invitation", "/organisations",
 })
 #: The screens of one item, named by its id.
-_ITEM = re.compile(r"/(?:inbox|approvals|drafts)/[0-9a-fA-F-]{36}\Z")
+_ITEM = re.compile(r"/(?:inbox|approvals|drafts|agent/runs)/[0-9a-fA-F-]{36}\Z")
 _HEADERS = (
     ("content-security-policy",
      "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
