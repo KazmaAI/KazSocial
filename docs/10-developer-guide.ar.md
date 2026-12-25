@@ -603,10 +603,10 @@ if __name__ == "guide_example":
 
 كل طريقة تنادي المنصة ترفع `NotWired` حتى تُوصَّل، بمعرّف `option_id` للمحوّل.
 
-الاستطلاع فقط: `fetch_new` هو الطريق. مقبس الويب تيار تفتحه الوحدة.
-المنصة لا تنادي الوحدة. سجّل الإدخال كـ `INTAKE` في `kinds.py`، أحد
-`polling` أو `stream` أو `webhook`. يقرأ الفحص هذا الاسم. `capabilities`
-يكرره في `extras` تحت `intake`. لا تخترع واجهة دردشة. الرسالة الخاصة، عندما تكون للمنصة واحدة،
+المنصة التي لا تنادي عنوانا لديك تُستطلع (`fetch_new`)، أو تسلّم على اتصال تمسكه
+مفتوحا (`stream`، أدناه). سجّل الإدخال كـ `INTAKE` في `kinds.py`، أحد `polling` أو
+`stream` أو `webhook`. يقرأ الفحص هذا الاسم. `capabilities` يكرره في `extras` تحت
+`intake`. لا تخترع واجهة دردشة. الرسالة الخاصة، عندما تكون للمنصة واحدة،
 نوع تفاعل خاص ومعرّف إجراء منفصل لإرسالها.
 
 ما يفعله وقت التشغيل بكل إدخال:
@@ -615,10 +615,7 @@ if __name__ == "guide_example":
 |---|---|
 | `polling` | `poll` ينادي `fetch_new` بالمؤشر المخزّن. |
 | `webhook` | `webhook` ينادي `verify_webhook` ثم `receive`. |
-| `stream` | معلن فقط. وقت التشغيل يرفع `NotWired` له ولا يفتح شيئا. |
-
-شبكة تيار فقط تعبر فحص الإعلان ولا تستلم شيئا من وقت التشغيل. استخدم
-الاستطلاع أو ويب هوك لطريق يعمل.
+| `stream` | يمسك العامل `open_stream` لكل حساب متصل. |
 
 **الاستطلاع يعمل وحده.** `runtime.start()` ينادي `poll` لكل حساب متصل في شبكة
 مستطلعة، في كل جهة يخدمها العامل. والفترة بين استطلاعين لحساب هي
@@ -633,6 +630,47 @@ if __name__ == "guide_example":
 والفشل يضاعف الانتظار، إلى ساعة على الأكثر. وارفع `RefusedBeforeEffect` مع
 `not_before` حين تقول المنصة متى تعود؛ ويُحترم إلى أربع وعشرين ساعة. والتيار لا
 يُستطلع.
+
+**اتصال يبقى مفتوحا** (بوابة أو وضع المقبس). اضبط `INTAKE = "stream"` للشبكة، أو
+`STREAMS = True` على صنف قناة الموظفين، واكتب `open_stream`؛ ويأخذ في القناة
+الاتصال مكان `account_id`، ويعيد عناصر `IncomingMessage`.
+
+```text
+async def open_stream(self, ctx, account_id, cursor):
+    token = ...                    # your reference, from the vault
+    socket = await self.config["http"].socket(ctx, OutboundRequest(method="GET", url=URL))
+    try:
+        await socket.send(hello(token, resume_from=cursor))
+        while True:
+            said = await socket.receive()      # None: the platform closed
+            if said is None:
+                return
+            event = json.loads(said)
+            yield StreamEvent(items=self.read(event), cursor=event["seq"])
+            await socket.send(acknowledge(event))    # runs after it is stored
+    finally:
+        await socket.close()
+```
+
+و `StreamEvent` في `kazsocial.modules.conversations.ports`. تخزن النواة العناصر،
+والمؤشر معها في الكتابة نفسها، قبل أن يمضي مولدك، فأقر الاستلام بعد `yield`. ورسالة
+المحادثة يُعمل بها أولا ثم يحفظ مؤشرها. والرسالة نفسها مرتين رسالة واحدة بمعرفها
+`external_id`. ويمسك عامل واحد الاتصال الواحد بمطالبة يجددها، ولا يمسكه اثنان. وحين
+ينتهي أو يرفع خطأ تعيد النواة الاتصال من آخر مؤشر، وتطيل الانتظار بعد كل فشل سريع
+حتى خمس دقائق. أعد `StreamEvent` فارغا لكل نبضة تجيبها المنصة: بعد `STREAM_IDLE_S`
+(120) ثانية من الصمت يترك الاتصال. وأرسل نبضاتك من مهمة تنهيها في `finally`. وارفع
+`CredentialsRefused` لطلب دخول جديد. ويغلقه خلال 15 ثانية حساب مغلق أو مسحوب
+الموافقة، ووحدة موقفة، ومؤسسة معلقة، وإيقاف التشغيل؛ ولا يغلقه مفتاح الإيقاف كما لا
+يوقف الاستطلاع: الاستقبال لا يرسل شيئا يراه أحد.
+
+و `socket` يأخذ `wss://` (و `ws://` يحتاج `allow_http`)، ويفحص العنوان ويثبته كأي
+طلب، ولا يتبع تحويلا، ويبقي أسرار العنوان خارج السجلات. و `timeout_s` يحد الفتح و
+`max_bytes` الرسالة الواحدة، و `socket.close_code` سبب المنصة. ولا وسيط خروج، كما
+في الطلبات. والمنصة التي اتصالها ليس WebSocket تبقي عميلها في محول الوحدة، مع سطرها
+في `SDK_HOMES`.
+
+وللفحص يعطي `fixtures.py` `STREAM = {"frames": [...], "external_ids": [...]}`:
+إطارات مختلقة لاتصال واحد. يشغلها ثم يقطع الاتصال ويعيده من آخر مؤشر لك.
 
 **ما يجوز للإدخال أن يكتبه.** لا يرسل `fetch_new` كتابة إلى المنصة إلا حين
 لا يستقبل الحساب شيئا من دونها ولا يراها أي شخص، مثل تسجيل اشتراك أو الإقرار

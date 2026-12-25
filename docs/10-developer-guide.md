@@ -654,11 +654,11 @@ value when the platform has nothing to say:
 Every method that would call the platform raises `NotWired` until it is
 wired, with the adapter's `option_id`.
 
-Polling only: `fetch_new` is the path. A websocket is a stream the module
-opens. The platform does not call the module. Record the intake as
-`INTAKE` in `kinds.py`, one of `polling`, `stream`, or `webhook`. The
-check reads that name. `capabilities` repeats it in `extras` under
-`intake`. Do not invent a chat API. A private message,
+A platform that calls no address of yours is polled (`fetch_new`), or delivers
+over a connection you hold open (`stream`, below). Record the intake as
+`INTAKE` in `kinds.py`, one of `polling`, `stream`, or `webhook`. The check
+reads that name. `capabilities` repeats it in `extras` under `intake`. Do not
+invent a chat API. A private message,
 when the platform has one, is a private interaction kind and a separate
 action id for sending it.
 
@@ -668,7 +668,7 @@ What the runtime does with each intake:
 |---|---|
 | `polling` | `poll` calls `fetch_new` with the stored cursor. |
 | `webhook` | `webhook` calls `verify_webhook`, then `receive`. |
-| `stream` | Declared only. The runtime raises `NotWired` for it and opens nothing. |
+| `stream` | The worker holds `open_stream` for each connected account. |
 
 **Polling runs by itself.** `runtime.start()` calls `poll` for every connected
 account of a polled network, in every organisation the worker serves. The wait
@@ -687,8 +687,52 @@ platform. Each poll has a deadline of
 an hour at most. Raise `RefusedBeforeEffect` with `not_before` when the platform
 says when to come back; it is honoured up to 24 hours. A stream is not polled.
 
-A stream-only network passes the declaration check and receives nothing
-from the runtime. Use polling or a webhook for a path that runs.
+**A connection held open** (a gateway, socket mode). Set `INTAKE = "stream"` on
+a network, or `STREAMS = True` on a staff channel's class, and write
+`open_stream`; a channel's takes the connection where this takes `account_id`,
+and yields `IncomingMessage` items.
+
+```text
+async def open_stream(self, ctx, account_id, cursor):
+    token = ...                    # your reference, from the vault
+    socket = await self.config["http"].socket(ctx, OutboundRequest(method="GET", url=URL))
+    try:
+        await socket.send(hello(token, resume_from=cursor))
+        while True:
+            said = await socket.receive()      # None: the platform closed
+            if said is None:
+                return
+            event = json.loads(said)
+            yield StreamEvent(items=self.read(event), cursor=event["seq"])
+            await socket.send(acknowledge(event))    # runs after it is stored
+    finally:
+        await socket.close()
+```
+
+`StreamEvent` is in `kazsocial.modules.conversations.ports`. The core stores the
+items, with the cursor in the same write, before your generator goes on, so
+acknowledge after the `yield`. A chat's message is acted on first and its cursor
+saved next. The same message twice is one message, by its `external_id`. One
+worker holds one connection under a claim it renews, never two. When it ends or
+raises, the core connects again from the last cursor, waiting longer after each
+quick failure, to five minutes at most. Yield an empty `StreamEvent` for each
+heartbeat the platform answers: after `STREAM_IDLE_S` (120) seconds of silence
+the connection is given up. Send your heartbeats from a task you end in the
+`finally`. Raise `CredentialsRefused` to ask for a new sign-in. A closed or
+withdrawn account, a module switched off, a suspended organisation and shutdown
+close it within 15 seconds; the stop switch does not, as it does not stop
+polling: receiving sends nothing anyone sees.
+
+`socket` takes `wss://` (`ws://` needs `allow_http`), checks and pins the address
+as a request does, follows no redirect and keeps the URL's secrets out of logs.
+`timeout_s` bounds the opening and `max_bytes` one message; `socket.close_code`
+is the platform's reason. There is no outbound proxy, as for requests. A
+platform whose connection is not a WebSocket keeps its client in the module's
+own adapter, with its `SDK_HOMES` line.
+
+For the check, `fixtures.py` gives `STREAM = {"frames": [...], "external_ids":
+[...]}`: made-up frames of one connection. It plays them, breaks the
+connection, and connects again from your last cursor.
 
 **What intake may write.** `fetch_new` sends a write to the platform only when
 the account can receive nothing without it and no person can see it, such as
@@ -2335,7 +2379,8 @@ be tested, such as `Any`, is not judged, and a pure method is checked only for
 what this guide says of it. A wired poll or webhook intake that raises
 `NotWired`, `CredentialsRefused` or `ConsentWithdrawn` against the check's
 stand-ins is a failure. The signed webhook has to be stored and then answered
-with a success status. A stream is not driven. A module that never answers,
+with a success status. A held connection is played from
+`fixtures.STREAM`. A module that never answers,
 such as a `message_arrives` that never returns, hangs the check: stop it
 yourself.
 
