@@ -305,24 +305,28 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('API keys with scopes', 'مفاتيح الواجهة البرمجية مع النطاقات'),
         'py:kazsocial.modules.identity.services.machine:MachineAccessService.create_api_key',
+        status=Status.WIRED,
     ),
     Option(
         'identity.api_keys.personal',
         _M,
         B('Personal API keys', 'مفاتيح واجهة برمجية شخصية'),
         'py:kazsocial.modules.identity.services.machine:MachineAccessService.create_personal_key',
+        status=Status.WIRED,
     ),
     Option(
         'identity.api_keys.rotate',
         _M,
         B('Rotate API keys', 'تدوير مفاتيح الواجهة البرمجية'),
         'py:kazsocial.modules.identity.services.machine:MachineAccessService.rotate_api_key',
+        status=Status.WIRED,
     ),
     Option(
         'identity.api_keys.revoke',
         _M,
         B('Revoke API keys', 'إلغاء مفاتيح الواجهة البرمجية'),
         'py:kazsocial.modules.identity.services.machine:MachineAccessService.revoke_api_key',
+        status=Status.WIRED,
     ),
     Option(
         'identity.api_keys.expiry',
