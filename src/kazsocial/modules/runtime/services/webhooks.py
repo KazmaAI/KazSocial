@@ -31,7 +31,7 @@ from kazsocial.modules.conversations.ports import (
 )
 from kazsocial.modules.runtime.ports import NetworkWebhookReply
 from kazsocial.modules.security.ports import addressed_as
-from kazsocial.modules.storage.ports import CouldNotTell, RouteKind, could_not_tell, tenant_active
+from kazsocial.modules.storage.ports import CouldNotTell, RouteKind, could_not_tell
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +134,8 @@ class _Tally:
     again: bool = False
     #: A message or event was taken for an active organisation.
     took: bool = False
+    #: Something was left out because the organisation is suspended.
+    left: bool = False
 
 
 async def receive(
@@ -402,19 +404,6 @@ def _decide(host, way, signed, unread, received):
     return given, withdrawn, dropped, again
 
 
-async def _changed(host, way, account) -> bool:
-    """The organisation or the account stopped taking in since this delivery was opened.
-
-    Then what was not stored was not dropped by anybody's choice: the platform
-    sends it again, and the next delivery is answered by the state it finds.
-    """
-    database = host._database()
-    if way.active and database is not None and not await tenant_active(database, way.ctx):
-        return True
-    return _live(account) and not _live(
-        await host._conversations.get_account(way.ctx, account.id))
-
-
 async def _take_in(host, way, account, given, withdrawn, tally: _Tally, dropped, kept) -> None:
     """One account's items: what takes away first, then what is stored, then what was refused."""
     ctx, adapter = way.ctx, way.adapter
@@ -442,7 +431,7 @@ async def _take_in(host, way, account, given, withdrawn, tally: _Tally, dropped,
         items.append(item)
     if items:
         try:
-            count = await host._take(ctx, account, adapter, tuple(items), way.active)
+            count, why = await host._take(ctx, account, adapter, tuple(items), way.active)
         except Exception as exc:  # what was refused still withdraws
             logger.warning("A webhook's items were not stored: %s", type(exc).__name__)
             tally.again = True
@@ -450,8 +439,13 @@ async def _take_in(host, way, account, given, withdrawn, tally: _Tally, dropped,
             tally.taken += count
             tally.short += max(len(items) - count, 0)
             tally.took = tally.took or bool(count and way.active)
-            if count < len(items) and await _changed(host, way, account):
-                tally.again = True
+            if count < len(items):
+                # Switched off since this delivery was opened: nobody chose to drop
+                # it, so the platform sends it again and the next delivery is
+                # answered by the state it finds.
+                if why == "organisation" or (why == "account" and _live(account)):
+                    tally.again = True
+                tally.left = tally.left or not way.active
     # After the storing: the other way round, the words just withdrawn would be stored again.
     if refused:
         await host._withdrawals(ctx, account, adapter, refused)
@@ -490,9 +484,9 @@ async def _deliver(host, way, headers, body, gate) -> NetworkWebhookReply:
     )
     if tally.again:
         return reply
-    # A suspended organisation and nothing of it withdrawn: refused, so that a
-    # message is not taken for delivered.
-    if not way.active and not tally.taken:
+    # A suspended organisation: refused unless all of it was a withdrawal, so that a
+    # message is not taken for delivered. Honouring a withdrawal twice does no harm.
+    if not way.active and (tally.left or not tally.taken):
         return _REFUSED
     try:
         make = getattr(way.adapter, "answer_delivery", None) if tally.took else None

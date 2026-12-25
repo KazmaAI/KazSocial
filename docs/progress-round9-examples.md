@@ -21,7 +21,11 @@ owner's PC runs no tests and the month's GitHub minutes are used up.
   alone; it used to be left out whole.
 - **A delivery during which the organisation was suspended, or the account
   disconnected or closed,** is asked for again when something of it was not
-  stored. It used to be answered 200 and lost (`webhooks.py`, `_changed`).
+  stored. It used to be answered 200 and lost. Intake itself says what kept an
+  item out, so a change undone a moment later counts too. A suspended
+  organisation's delivery with a withdrawal and a message in it honours the
+  withdrawal and is refused, so the message is not taken for delivered.
+- **The check's polling stand-in** takes a `withdrawals_only` report.
 - **Left, low:** an ordinary path name of 16 characters or more with a digit is
   masked in the metric too. A LINE block without an event id is dropped; LINE
   always sends one.

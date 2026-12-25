@@ -1022,6 +1022,11 @@ class _Conversations:
     async def apply_events(self, ctx: object, account_id: object, events: object) -> None:
         del ctx, account_id, events
 
+    async def honour_reports(self, ctx: object, account_id: object, reports: object) -> int:
+        """What a report withdraws. Nothing is stored here, so nothing is taken back."""
+        del ctx, account_id, reports
+        return 0
+
     async def require_sign_in(
         self, ctx: object, account_id: object, connected_at: object, *, withdrawn: bool = False,
     ) -> bool:
@@ -1212,9 +1217,6 @@ class _Hooked(_Conversations):
     async def apply_events(self, ctx: object, account_id: object, events: object) -> None:
         del ctx
         self.stored.update((account_id, item.external_id) for item in events)  # type: ignore
-
-    async def honour_reports(self, ctx: object, account_id: object, reports: object) -> None:
-        del ctx, account_id, reports
 
 
 class _Vault:

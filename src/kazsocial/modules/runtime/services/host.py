@@ -246,24 +246,31 @@ class Host:
 
     async def _take(
         self, ctx, account, adapter, received, operational: bool, *, polled=None,
-    ) -> int:
-        """Store one account's items, pushed or polled. How many were taken.
+    ) -> tuple[int, str]:
+        """Store one account's items, pushed or polled.
 
-        *polled* is a poll's ``(cursor, previous)``; a webhook has none.
+        How many were taken, and what kept the rest out when nothing was taken
+        in (:meth:`_operational`). *polled* is a poll's ``(cursor, previous)``; a
+        webhook has none.
         """
+        why: list[str] = []
         if operational and polled is None:
             # Read again: removed or disabled while the webhook was awaited.
             operational = await self._operational(
                 ctx, await self._conversations.get_account(ctx, account.id), delivery=True,
+                why=why,
             )
         if operational:
-            seen = tuple(item for item in received if item.withdrawals_only)
+            # No name is kept of somebody this account only saw.
+            seen = tuple(
+                replace(item, handle="", display_name="")
+                for item in received if item.withdrawals_only)
             if seen:
                 # Before the rest is stored, so that no cursor passes a request to stop.
                 await self._forget(ctx, account, adapter, seen)
                 received = tuple(item for item in received if not item.withdrawals_only)
                 if not received and polled is None:
-                    return len(seen)
+                    return len(seen), ""
             if polled is None:
                 via = IntakeReceive.WEBHOOK
                 previous = await self._conversations.intake_cursor(ctx, account.id, _STREAM)
@@ -275,7 +282,7 @@ class Host:
                 via, (last, previous) = IntakeReceive.POLLING, polled
             try:
                 refused = await self._keep(ctx, account, received, last, via, previous)
-                return len(seen) + len(received) - refused
+                return len(seen) + len(received) - refused, ""
             except PolicyRefused:
                 # The write rechecks under the account's lock: a disable that
                 # committed after the check above refuses it there. It still
@@ -292,8 +299,8 @@ class Host:
         # A webhook's answer counts what storage applied, requests to stop and
         # withdrawn words included. A poll counts its events, as before.
         if polled is None:
-            return applied
-        return sum(self._effect(adapter, item) in _HONOURED for item in received)
+            return applied, "".join(why)
+        return sum(self._effect(adapter, item) in _HONOURED for item in received), ""
 
     async def _verified(self, ctx, account, adapter, headers, body: bytes) -> bool:
         """The network's check, against this account's secret when it stores one.
@@ -476,9 +483,12 @@ class Host:
         ):
             logger.warning("Account %s needs signing in again.", account.id)
 
-    async def _operational(self, ctx, account, *, delivery: bool = False) -> bool:
+    async def _operational(
+        self, ctx, account, *, delivery: bool = False, why: list[str] | None = None,
+    ) -> bool:
         """The organisation is active, the account connected, its module and option on.
 
+        *why* gets ``account`` or ``organisation`` when that is what stops it.
         A missing row is off. ``kept_floors`` does not keep intake running.
         With *delivery*, an account that needs signing in counts as connected:
         what a platform delivers is stored, and waits.
@@ -490,6 +500,8 @@ class Host:
         if status is not AccountStatus.CONNECTED and not (
             delivery and status is AccountStatus.NEEDS_REAUTH
         ):
+            if why is not None:
+                why.append("account")
             return False
         conversations = self._conversations
         database = self._database()
@@ -498,6 +510,8 @@ class Host:
         if database is None or module_id is None:
             return False
         if not await tenant_active(database, ctx):
+            if why is not None:
+                why.append("organisation")
             return False
         return await operation_open(database, ctx, module_id, network_id)
 
