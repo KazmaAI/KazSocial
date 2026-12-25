@@ -9,7 +9,7 @@
   <name>KazSocial</name>
   <description>KazSocial: an AI agent on X with memory, controlled from chat apps.</description>
   <executable>%ProgramFiles%\KazSocial\.venv\Scripts\python.exe</executable>
-  <arguments>-m kazsocial.config.deployment all</arguments>
+  <arguments>-m kazsocial.config.deployment all --config "%ProgramData%\KazSocial\kazsocial.toml"</arguments>
   <workingdirectory>%ProgramData%\KazSocial</workingdirectory>
   <env name="KAZSOCIAL_DEPLOYMENT__MODE" value="windows_service"/>
   <env name="KAZSOCIAL_DEPLOYMENT__DATA_DIR" value="%ProgramData%\KazSocial\data"/>

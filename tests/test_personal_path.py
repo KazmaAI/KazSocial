@@ -7,6 +7,7 @@ KAZSOCIAL_TEST_DATABASE names one. The model is a fake Ollama on 127.0.0.1.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import subprocess
 from dataclasses import replace
@@ -37,6 +38,7 @@ from kazsocial.modules.governor.ports import (
 )
 from kazsocial.modules.governor.services.decide import Governor
 from kazsocial.modules.models.adapters.ollama import OllamaProvider
+from kazsocial.modules.moderation.adapters.classifiers import _QUESTIONS
 from kazsocial.modules.security.adapters.http import PinnedHttpClient
 from kazsocial.modules.networks.x.adapters.network import XNetwork
 from kazsocial.modules.networks.x.adapters.simulator import FakeX
@@ -115,6 +117,26 @@ def ready():
             subprocess.run(["docker", "stop", target.container], capture_output=True, check=False)
 
 
+async def answer_model(reader, writer) -> bytes | None:
+    """One Ollama request answered: the content checks all "no", anything else a fixed text.
+
+    Returns the request's body, or None for a content check.
+    """
+    head = await reader.readuntil(b"\r\n\r\n")
+    length = next(
+        int(line.split(b":", 1)[1]) for line in head.split(b"\r\n")
+        if line.lower().startswith(b"content-length:"))
+    asked = await reader.readexactly(length)
+    names = [check.value for check in _QUESTIONS if f"{check.value}: ".encode() in asked]
+    content = json.dumps(dict.fromkeys(names, "no")) if names else "A fixed local answer."
+    body = json.dumps({"message": {"role": "assistant", "content": content}, "done": True}).encode()
+    reply = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body)
+    writer.write(reply + body)
+    await writer.drain()
+    writer.close()
+    return None if names else asked
+
+
 class _Rules:
     """Empty subject, quota, moderation and blocklist answers. A gap is not an answer."""
 
@@ -152,6 +174,17 @@ class _Rules:
     async def match_blocklists(self, ctx, folded_text, external_user_id, domains):
         del ctx, folded_text, external_user_id, domains
         return ()
+
+    async def blocklists(self, ctx):
+        del ctx
+        return ()
+
+    async def results(self, ctx, subject_ref):
+        del ctx, subject_ref
+        return ()
+
+    async def record_result(self, ctx, record):
+        del ctx, record
 
 
 def _ctx() -> Context:

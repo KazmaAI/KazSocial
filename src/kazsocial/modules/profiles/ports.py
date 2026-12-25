@@ -338,6 +338,20 @@ async def operation_open_in(
     return True
 
 
+async def option_on(database: object, ctx: object, option_id: str) -> bool:
+    """True when the organisation has *option_id* on, a floor of its profile included.
+
+    For a rule that restricts: it reads the option alone, whatever its module.
+    A read error raises.
+    """
+    async def work(session):
+        return await session.fetch_value(  # type: ignore[attr-defined]
+            "select kazsocial_option_enabled(%s, %s)",
+            (ctx.tenant_id, option_id))  # type: ignore[attr-defined]
+
+    return await database.transaction(ctx, work) is True  # type: ignore[attr-defined]
+
+
 async def operation_open(database: object, ctx: object, module_id: str, *option_ids: str) -> bool:
     """True when *module_id* is enabled and each option is enabled.
 

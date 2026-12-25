@@ -13,13 +13,13 @@ calling it raises `NotWired`.
 |---|---:|---:|---:|
 | core | 19 | 17 | 2 |
 | tenancy | 139 | 45 | 94 |
-| identity | 149 | 23 | 126 |
-| agent | 74 | 4 | 70 |
+| identity | 152 | 29 | 123 |
+| agent | 75 | 53 | 22 |
 | behaviour | 54 | 25 | 29 |
 | memory | 102 | 50 | 52 |
 | knowledge | 98 | 41 | 57 |
 | models | 98 | 17 | 81 |
-| tools | 43 | 0 | 43 |
+| tools | 43 | 4 | 39 |
 | moderation | 86 | 16 | 70 |
 | channels | 104 | 23 | 81 |
 | notifications | 31 | 10 | 21 |
@@ -31,26 +31,26 @@ calling it raises `NotWired`.
 | audit | 22 | 10 | 12 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
-| ui | 191 | 0 | 191 |
+| ui | 191 | 14 | 177 |
 | i18n | 40 | 14 | 26 |
 | accessibility | 29 | 1 | 28 |
-| analytics | 85 | 0 | 85 |
-| storage | 59 | 12 | 47 |
-| observability | 19 | 1 | 18 |
+| analytics | 87 | 4 | 83 |
+| storage | 59 | 13 | 46 |
+| observability | 19 | 4 | 15 |
 | metering | 30 | 0 | 30 |
-| deployment | 35 | 5 | 30 |
+| deployment | 35 | 7 | 28 |
 | plugins | 11 | 4 | 7 |
-| conversations | 75 | 9 | 66 |
+| conversations | 77 | 36 | 41 |
 | evals | 41 | 0 | 41 |
 | flows | 25 | 14 | 11 |
 | governor | 174 | 50 | 124 |
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 26 | 22 | 4 |
-| networks.x | 605 | 21 | 584 |
+| networks.x | 605 | 22 | 583 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2793** | **505** | **2288** |
+| **all** | **2801** | **616** | **2185** |
 
 ## core
 
@@ -230,10 +230,12 @@ calling it raises `NotWired`.
 | `identity.account.linked_identities` | Linked sign-ins | حسابات الدخول المرتبطة | stub | `py:kazsocial.modules.identity.services.accounts:AccountService.linked_identities` |
 | `identity.account.passkeys` | Manage your passkeys | إدارة مفاتيح المرور | stub | `py:kazsocial.modules.identity.services.accounts:AccountService.add_passkey` |
 | `identity.account.password` | Change your password | تغيير كلمة المرور | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.change_password` |
-| `identity.account.profile` | Edit your own profile | تعديل ملفك الشخصي | stub | `py:kazsocial.modules.identity.services.accounts:AccountService.update_profile` |
+| `identity.account.profile` | Edit your own profile | تعديل ملفك الشخصي | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.update_profile` |
 | `identity.account.recovery_codes` | Make new recovery codes | إنشاء رموز استرداد جديدة | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.new_recovery_codes` |
 | `identity.account.totp` | Add an authenticator app | إضافة تطبيق مصادقة | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.enrol_totp` |
 | `identity.account.totp.confirm` | Confirm an authenticator app | تأكيد تطبيق المصادقة | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.confirm_totp` |
+| `identity.account.totp.remove` | Turn the second step off | إيقاف خطوة التحقق الثانية | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.remove_totp` |
+| `identity.account.view` | See your own profile | عرض ملفك الشخصي | wired | `py:kazsocial.modules.identity.services.accounts:AccountService.profile` |
 | `identity.api_keys` | API keys with scopes | مفاتيح الواجهة البرمجية مع النطاقات | wired | `py:kazsocial.modules.identity.services.machine:MachineAccessService.create_api_key` |
 | `identity.api_keys.expiry` | API key expiry | انتهاء صلاحية مفاتيح الواجهة البرمجية | stub | `py:kazsocial.modules.identity.services.machine:MachineAccessService.expire_due_keys` |
 | `identity.api_keys.personal` | Personal API keys | مفاتيح واجهة برمجية شخصية | wired | `py:kazsocial.modules.identity.services.machine:MachineAccessService.create_personal_key` |
@@ -325,11 +327,12 @@ calling it raises `NotWired`.
 | `identity.session.idle_timeout` | Idle session timeout | مهلة الجلسة عند الخمول | stub | `py:kazsocial.modules.identity.ports:SessionPolicy.idle_minutes` |
 | `identity.session.ip_binding` | Sessions bound to their network | ربط الجلسات بشبكتها | stub | `py:kazsocial.modules.identity.ports:SessionPolicy.bind_to_ip` |
 | `identity.session.limit` | Session limit per person | حد الجلسات لكل شخص | stub | `py:kazsocial.modules.identity.ports:SessionPolicy.max_sessions` |
-| `identity.sessions.list` | See your sessions | عرض جلساتك | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.my_sessions` |
+| `identity.sessions.list` | See your sessions | عرض جلساتك | wired | `py:kazsocial.modules.identity.services.sessions:SessionService.my_sessions` |
 | `identity.sessions.postgres` | Sessions in Postgres | الجلسات في Postgres | wired | `py:kazsocial.modules.identity.adapters.sessions_postgres:PostgresSessionStore` |
 | `identity.sessions.redis` | Sessions in Redis | الجلسات في Redis | stub | `py:kazsocial.modules.identity.adapters.sessions_redis:RedisSessionStore` |
-| `identity.sessions.revoke` | End a session | إنهاء جلسة | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.revoke_session` |
+| `identity.sessions.revoke` | End a session | إنهاء جلسة | wired | `py:kazsocial.modules.identity.services.sessions:SessionService.revoke_session` |
 | `identity.sessions.revoke_all` | Sign a member out everywhere | إخراج عضو من جميع الجلسات | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.revoke_member_sessions` |
+| `identity.sessions.revoke_others` | Sign out everywhere else | الخروج من كل مكان آخر | wired | `py:kazsocial.modules.identity.services.sessions:SessionService.revoke_other_sessions` |
 | `identity.sessions.timeout` | Idle and absolute session timeouts | مهلة الخمول والمهلة القصوى للجلسات | stub | `py:kazsocial.modules.identity.services.sessions:SessionService.enforce_policy` |
 | `identity.sign_in.code` | Sign in with a one-time code | الدخول برمز لمرة واحدة | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.send_sign_in_code` |
 | `identity.sign_in.directory` | Sign in with a directory account | الدخول بحساب الدليل | stub | `py:kazsocial.modules.identity.services.sign_in:SignInService.sign_in_directory` |
@@ -378,11 +381,11 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `agent.citations` | Internal citations | الاستشهادات الداخلية | stub | `py:kazsocial.modules.agent.services.grounding:GroundingChecker.cite` |
-| `agent.context.budget` | Context budget | ميزانية السياق | stub | `py:kazsocial.modules.agent.services.context_window:ContextWindow.budget` |
-| `agent.context.build` | Context building | بناء السياق | stub | `py:kazsocial.modules.agent.services.context_window:ContextWindow.build` |
-| `agent.context.summarise` | Summary of what no longer fits | تلخيص ما لم يعد يتسع | stub | `py:kazsocial.modules.agent.services.context_window:ContextWindow.summarise_overflow` |
-| `agent.context.trim` | Context trimming by priority | تقليص السياق حسب الأولوية | stub | `py:kazsocial.modules.agent.services.context_window:ContextWindow.trim` |
+| `agent.citations` | Internal citations | الاستشهادات الداخلية | wired | `py:kazsocial.modules.agent.services.grounding:GroundingChecker.cite` |
+| `agent.context.budget` | Context budget | ميزانية السياق | wired | `py:kazsocial.modules.agent.services.context_window:ContextWindow.budget` |
+| `agent.context.build` | Context building | بناء السياق | wired | `py:kazsocial.modules.agent.services.context_window:ContextWindow.build` |
+| `agent.context.summarise` | Summary of what no longer fits | تلخيص ما لم يعد يتسع | wired | `py:kazsocial.modules.agent.services.context_window:ContextWindow.summarise_overflow` |
+| `agent.context.trim` | Context trimming by priority | تقليص السياق حسب الأولوية | wired | `py:kazsocial.modules.agent.services.context_window:ContextWindow.trim` |
 | `agent.data.prompt_versions` | Prompt versions | إصدارات التعليمات | stub | `table:prompt_versions` |
 | `agent.data.prompts` | Prompt templates | قوالب التعليمات | stub | `table:prompts` |
 | `agent.data.runs` | Agent runs | سجل تشغيل الوكيل | stub | `table:agent_runs` |
@@ -390,68 +393,69 @@ calling it raises `NotWired`.
 | `agent.data.tool_calls` | Tool calls | استدعاءات الأدوات | stub | `table:tool_calls` |
 | `agent.dialect.camel_tools` | CAMeL Tools dialect identification | تحديد اللهجة بأدوات CAMeL | stub | `py:kazsocial.modules.agent.adapters.dialect:CamelToolsDialect` |
 | `agent.dialect.gulf_lexicon` | Gulf dialect lexicon | معجم اللهجات الخليجية | stub | `py:kazsocial.modules.agent.adapters.dialect:GulfLexiconDialect` |
-| `agent.dialect.model` | Dialect by a model | تحديد اللهجة بنموذج | stub | `py:kazsocial.modules.agent.adapters.dialect:ModelDialect` |
-| `agent.dialect.read` | Arabic dialect reading | قراءة اللهجات العربية | stub | `py:kazsocial.modules.agent.services.language:LanguageService.read_dialect` |
-| `agent.dialect.reply_register` | Arabic register of replies | مستوى العربية في الردود | stub | `py:kazsocial.modules.agent.services.language:LanguageService.reply_register` |
-| `agent.dialect.standardise` | Dialect to Modern Standard for checks | تحويل اللهجة إلى الفصحى للفحص | stub | `py:kazsocial.modules.agent.services.language:LanguageService.standardise` |
-| `agent.draft.alternatives` | Alternative wordings | صيغ بديلة | stub | `py:kazsocial.modules.agent.services.drafting:DraftingService.alternatives` |
-| `agent.draft.dm` | Direct message drafts | مسودات الرسائل الخاصة | stub | `py:kazsocial.modules.agent.services.drafting:DraftingService.draft_dm` |
-| `agent.draft.post` | Post drafts | مسودات المنشورات | stub | `py:kazsocial.modules.agent.services.drafting:DraftingService.draft_post` |
-| `agent.draft.quote` | Quote drafts | مسودات الاقتباسات | stub | `py:kazsocial.modules.agent.services.drafting:DraftingService.draft_quote` |
+| `agent.dialect.model` | Dialect by a model | تحديد اللهجة بنموذج | wired | `py:kazsocial.modules.agent.adapters.dialect:ModelDialect` |
+| `agent.dialect.read` | Arabic dialect reading | قراءة اللهجات العربية | wired | `py:kazsocial.modules.agent.services.language:LanguageService.read_dialect` |
+| `agent.dialect.reply_register` | Arabic register of replies | مستوى العربية في الردود | wired | `py:kazsocial.modules.agent.services.language:LanguageService.reply_register` |
+| `agent.dialect.standardise` | Dialect to Modern Standard for checks | تحويل اللهجة إلى الفصحى للفحص | wired | `py:kazsocial.modules.agent.services.language:LanguageService.standardise` |
+| `agent.draft.alternatives` | Alternative wordings | صيغ بديلة | wired | `py:kazsocial.modules.agent.services.drafting:DraftingService.alternatives` |
+| `agent.draft.dm` | Direct message drafts | مسودات الرسائل الخاصة | wired | `py:kazsocial.modules.agent.services.drafting:DraftingService.draft_dm` |
+| `agent.draft.post` | Post drafts | مسودات المنشورات | wired | `py:kazsocial.modules.agent.services.drafting:DraftingService.draft_post` |
+| `agent.draft.quote` | Quote drafts | مسودات الاقتباسات | wired | `py:kazsocial.modules.agent.services.drafting:DraftingService.draft_quote` |
 | `agent.draft.reply` | Reply drafts | مسودات الردود | wired | `py:kazsocial.modules.agent.services.drafting:DraftingService.draft_reply` |
-| `agent.draft.rewrite` | Rewrite after findings | إعادة الصياغة بعد الملاحظات | stub | `py:kazsocial.modules.agent.services.drafting:DraftingService.rewrite` |
-| `agent.draft.staff_answer` | Answers to members | إجابات الأعضاء | stub | `py:kazsocial.modules.agent.services.drafting:DraftingService.answer_member` |
-| `agent.draft.structured` | Structured draft output | مخرجات المسودة المنظَّمة | stub | `py:kazsocial.modules.agent.services.drafting:DraftingService.parse_structured` |
-| `agent.draft.thread` | Thread drafts | مسودات السلاسل | stub | `py:kazsocial.modules.agent.services.drafting:DraftingService.draft_thread` |
+| `agent.draft.rewrite` | Rewrite after findings | إعادة الصياغة بعد الملاحظات | wired | `py:kazsocial.modules.agent.services.drafting:DraftingService.rewrite` |
+| `agent.draft.staff_answer` | Answers to members | إجابات الأعضاء | wired | `py:kazsocial.modules.agent.services.drafting:DraftingService.answer_member` |
+| `agent.draft.structured` | Structured draft output | مخرجات المسودة المنظَّمة | wired | `py:kazsocial.modules.agent.services.drafting:DraftingService.parse_structured` |
+| `agent.draft.thread` | Thread drafts | مسودات السلاسل | wired | `py:kazsocial.modules.agent.services.drafting:DraftingService.draft_thread` |
 | `agent.engine.google_adk` | Google Agent Development Kit engine | محرك Google ADK | stub | `py:kazsocial.modules.agent.adapters.engines:GoogleAdkEngine` |
 | `agent.engine.langgraph` | LangGraph engine | محرك LangGraph | stub | `py:kazsocial.modules.agent.adapters.engines:LangGraphEngine` |
 | `agent.engine.openai_agents` | OpenAI Agents SDK engine | محرك OpenAI Agents SDK | stub | `py:kazsocial.modules.agent.adapters.engines:OpenAIAgentsEngine` |
+| `agent.engine.own` | KazSocial's own loop | حلقة كازسوشال | wired | `py:kazsocial.modules.agent.adapters.engines:OwnLoopEngine` |
 | `agent.engine.pydantic_ai` | Pydantic AI engine | محرك Pydantic AI | stub | `py:kazsocial.modules.agent.adapters.engines:PydanticAIEngine` |
 | `agent.engine.semantic_kernel` | Microsoft Semantic Kernel engine | محرك Semantic Kernel من مايكروسوفت | stub | `py:kazsocial.modules.agent.adapters.engines:SemanticKernelEngine` |
 | `agent.fence` | Data fence for outside text | حاجز البيانات للنصوص الخارجية | wired | `py:kazsocial.modules.agent.services.fence:DataFence.fence` |
 | `agent.fence.audit` | Unfenced text check before every call | فحص النص غير المحجوز قبل كل طلب | wired | `py:kazsocial.modules.agent.services.fence:DataFence.holds_unfenced_outside_text` |
 | `agent.fence.markers` | Fence marker neutralising | تحييد علامات الحاجز | wired | `py:kazsocial.modules.agent.services.fence:DataFence.neutralise_markers` |
 | `agent.fence.sources` | Outside text sources | مصادر النصوص الخارجية | stub | `py:kazsocial.modules.agent.ports:FenceSource` |
-| `agent.grounding` | Grounding check against knowledge | التحقق من الاستناد إلى المعرفة | stub | `py:kazsocial.modules.agent.services.grounding:GroundingChecker.check` |
-| `agent.grounding.claims` | Claim finding | استخراج الادعاءات | stub | `py:kazsocial.modules.agent.services.grounding:GroundingChecker.claims` |
-| `agent.injection_screen` | Prompt-injection screening | فحص حقن التعليمات | stub | `py:kazsocial.modules.agent.services.injection:InjectionScreen.screen` |
-| `agent.injection_screen.hidden_text` | Hidden character removal | إزالة الأحرف المخفية | stub | `py:kazsocial.modules.agent.services.injection:InjectionScreen.strip_hidden` |
-| `agent.language.detect` | Language detection | تحديد اللغة | stub | `py:kazsocial.modules.agent.services.language:LanguageService.detect` |
-| `agent.language.reply_in_asker_language` | Reply in the asker's language | الرد بلغة السائل | stub | `py:kazsocial.modules.agent.services.language:LanguageService.reply_language` |
-| `agent.language.translate` | Translation for reviewers | الترجمة للمراجعين | stub | `py:kazsocial.modules.agent.services.language:LanguageService.translate` |
-| `agent.limits` | Turn limits per kind of run | حدود التشغيل حسب نوعه | stub | `py:kazsocial.modules.agent.services.limits:TurnLimiter.limits_for` |
-| `agent.limits.check` | Stop at the first limit | التوقف عند أول حدّ | stub | `py:kazsocial.modules.agent.services.limits:TurnLimiter.reached` |
+| `agent.grounding` | Grounding check against knowledge | التحقق من الاستناد إلى المعرفة | wired | `py:kazsocial.modules.agent.services.grounding:GroundingChecker.check` |
+| `agent.grounding.claims` | Claim finding | استخراج الادعاءات | wired | `py:kazsocial.modules.agent.services.grounding:GroundingChecker.claims` |
+| `agent.injection_screen` | Prompt-injection screening | فحص حقن التعليمات | wired | `py:kazsocial.modules.agent.services.injection:InjectionScreen.screen` |
+| `agent.injection_screen.hidden_text` | Hidden character removal | إزالة الأحرف المخفية | wired | `py:kazsocial.modules.agent.services.injection:InjectionScreen.strip_hidden` |
+| `agent.language.detect` | Language detection | تحديد اللغة | wired | `py:kazsocial.modules.agent.services.language:LanguageService.detect` |
+| `agent.language.reply_in_asker_language` | Reply in the asker's language | الرد بلغة السائل | wired | `py:kazsocial.modules.agent.services.language:LanguageService.reply_language` |
+| `agent.language.translate` | Translation for reviewers | الترجمة للمراجعين | wired | `py:kazsocial.modules.agent.services.language:LanguageService.translate` |
+| `agent.limits` | Turn limits per kind of run | حدود التشغيل حسب نوعه | wired | `py:kazsocial.modules.agent.services.limits:TurnLimiter.limits_for` |
+| `agent.limits.check` | Stop at the first limit | التوقف عند أول حدّ | wired | `py:kazsocial.modules.agent.services.limits:TurnLimiter.reached` |
 | `agent.limits.cost` | Run limit: Cost | حدّ التشغيل: التكلفة | stub | `py:kazsocial.modules.agent.ports:LimitKind.COST` |
 | `agent.limits.input_tokens` | Run limit: Input tokens | حدّ التشغيل: رموز الإدخال | stub | `py:kazsocial.modules.agent.ports:LimitKind.INPUT_TOKENS` |
 | `agent.limits.output_tokens` | Run limit: Output tokens | حدّ التشغيل: رموز الإخراج | stub | `py:kazsocial.modules.agent.ports:LimitKind.OUTPUT_TOKENS` |
 | `agent.limits.steps` | Run limit: Steps | حدّ التشغيل: الخطوات | stub | `py:kazsocial.modules.agent.ports:LimitKind.STEPS` |
 | `agent.limits.time` | Run limit: Time | حدّ التشغيل: الوقت | stub | `py:kazsocial.modules.agent.ports:LimitKind.TIME` |
 | `agent.limits.tool_calls` | Run limit: Tool calls | حدّ التشغيل: استدعاءات الأدوات | stub | `py:kazsocial.modules.agent.ports:LimitKind.TOOL_CALLS` |
-| `agent.prompts.ab_test` | Prompt A/B tests | اختبارات المقارنة للتعليمات | stub | `py:kazsocial.modules.agent.services.prompts:PromptService.choose_version` |
-| `agent.prompts.experiments` | Prompt experiments | تجارب التعليمات | stub | `py:kazsocial.modules.agent.services.prompts:PromptService.start_experiment` |
+| `agent.prompts.ab_test` | Prompt A/B tests | اختبارات المقارنة للتعليمات | wired | `py:kazsocial.modules.agent.services.prompts:PromptService.choose_version` |
+| `agent.prompts.experiments` | Prompt experiments | تجارب التعليمات | wired | `py:kazsocial.modules.agent.services.prompts:PromptService.start_experiment` |
 | `agent.prompts.files` | Prompt files in a folder | ملفات التعليمات في مجلد | stub | `py:kazsocial.modules.agent.adapters.prompts:FilePromptRegistry` |
 | `agent.prompts.langfuse` | Langfuse prompt management | إدارة التعليمات في Langfuse | stub | `py:kazsocial.modules.agent.adapters.prompts:LangfusePromptRegistry` |
-| `agent.prompts.outcomes` | Prompt version outcomes | نتائج إصدارات التعليمات | stub | `py:kazsocial.modules.agent.services.prompts:PromptService.outcomes` |
-| `agent.prompts.postgres` | Prompt versions in Postgres | نسخ التعليمات في Postgres | stub | `py:kazsocial.modules.agent.adapters.prompts:PostgresPromptRegistry` |
-| `agent.prompts.render` | Prompt rendering | تجهيز التعليمات | stub | `py:kazsocial.modules.agent.services.prompts:PromptService.render` |
-| `agent.prompts.rollback` | Prompt rollback | الرجوع إلى إصدار سابق من التعليمات | stub | `py:kazsocial.modules.agent.services.prompts:PromptService.roll_back` |
-| `agent.prompts.versions` | Versioned prompt templates | قوالب تعليمات بإصدارات | stub | `py:kazsocial.modules.agent.services.prompts:PromptService.publish` |
+| `agent.prompts.outcomes` | Prompt version outcomes | نتائج إصدارات التعليمات | wired | `py:kazsocial.modules.agent.services.prompts:PromptService.outcomes` |
+| `agent.prompts.postgres` | Prompt versions in Postgres | نسخ التعليمات في Postgres | wired | `py:kazsocial.modules.agent.adapters.prompts:PostgresPromptRegistry` |
+| `agent.prompts.render` | Prompt rendering | تجهيز التعليمات | wired | `py:kazsocial.modules.agent.services.prompts:PromptService.render` |
+| `agent.prompts.rollback` | Prompt rollback | الرجوع إلى إصدار سابق من التعليمات | wired | `py:kazsocial.modules.agent.services.prompts:PromptService.roll_back` |
+| `agent.prompts.versions` | Versioned prompt templates | قوالب تعليمات بإصدارات | wired | `py:kazsocial.modules.agent.services.prompts:PromptService.publish` |
 | `agent.reasoning_level` | Reasoning level | مستوى الاستدلال | stub | `py:kazsocial.modules.models.ports:ReasoningLevel` |
-| `agent.records.postgres` | Agent runs in Postgres | سجل تشغيل الوكيل في Postgres | stub | `py:kazsocial.modules.agent.adapters.records:PostgresAgentRecords` |
-| `agent.reviewer` | Reviewer agent | وكيل المراجعة | stub | `py:kazsocial.modules.agent.services.review:ReviewerAgent.review` |
-| `agent.reviewer.revise` | Reviewer's revision | تعديل المراجع | stub | `py:kazsocial.modules.agent.services.review:ReviewerAgent.revise` |
-| `agent.runtime.cancel` | Cancel a run | إلغاء التشغيل | stub | `py:kazsocial.modules.agent.services.runtime:AgentRuntime.cancel` |
-| `agent.runtime.engines` | Hand a turn to another engine | إسناد الدور إلى محرك آخر | stub | `py:kazsocial.modules.agent.services.runtime:AgentRuntime.run_on_engine` |
-| `agent.runtime.events` | Live run events | أحداث التشغيل المباشرة | stub | `py:kazsocial.modules.agent.services.runtime:AgentRuntime.events` |
-| `agent.runtime.replay` | Replay a past run | إعادة تشغيل سابق | stub | `py:kazsocial.modules.agent.services.runtime:AgentRuntime.replay` |
-| `agent.runtime.resume` | Resume after a decision | الاستئناف بعد القرار | stub | `py:kazsocial.modules.agent.services.runtime:AgentRuntime.resume` |
-| `agent.runtime.run` | Agent loop | حلقة الوكيل | stub | `py:kazsocial.modules.agent.services.runtime:AgentRuntime.run` |
-| `agent.tools.approval` | Tool call approval | الموافقة على استدعاء الأدوات | stub | `py:kazsocial.modules.agent.services.tools:ToolRegistry.request_approval` |
-| `agent.tools.default_deny` | Default-deny tool decisions | رفض الأدوات افتراضيًا | stub | `py:kazsocial.modules.agent.services.tools:ToolRegistry.decide` |
-| `agent.tools.invoke` | Tool calls through the journal | استدعاء الأدوات عبر السجل | stub | `py:kazsocial.modules.agent.services.tools:ToolRegistry.invoke` |
-| `agent.tools.mcp` | MCP server tools | أدوات خوادم MCP | stub | `py:kazsocial.modules.agent.services.tools:ToolRegistry.register_mcp_server` |
-| `agent.tools.policies` | Tool policies | سياسات الأدوات | stub | `py:kazsocial.modules.agent.services.tools:ToolRegistry.set_policy` |
-| `agent.tools.registry` | Tool registry | سجل الأدوات | stub | `py:kazsocial.modules.agent.services.tools:ToolRegistry.available` |
+| `agent.records.postgres` | Agent runs in Postgres | سجل تشغيل الوكيل في Postgres | wired | `py:kazsocial.modules.agent.adapters.records:PostgresAgentRecords` |
+| `agent.reviewer` | Reviewer agent | وكيل المراجعة | wired | `py:kazsocial.modules.agent.services.review:ReviewerAgent.review` |
+| `agent.reviewer.revise` | Reviewer's revision | تعديل المراجع | wired | `py:kazsocial.modules.agent.services.review:ReviewerAgent.revise` |
+| `agent.runtime.cancel` | Cancel a run | إلغاء التشغيل | wired | `py:kazsocial.modules.agent.services.runtime:AgentRuntime.cancel` |
+| `agent.runtime.engines` | Hand a turn to another engine | إسناد الدور إلى محرك آخر | wired | `py:kazsocial.modules.agent.services.runtime:AgentRuntime.run_on_engine` |
+| `agent.runtime.events` | Live run events | أحداث التشغيل المباشرة | wired | `py:kazsocial.modules.agent.services.runtime:AgentRuntime.events` |
+| `agent.runtime.replay` | Replay a past run | إعادة تشغيل سابق | wired | `py:kazsocial.modules.agent.services.runtime:AgentRuntime.replay` |
+| `agent.runtime.resume` | Resume after a decision | الاستئناف بعد القرار | wired | `py:kazsocial.modules.agent.services.runtime:AgentRuntime.resume` |
+| `agent.runtime.run` | Agent loop | حلقة الوكيل | wired | `py:kazsocial.modules.agent.services.runtime:AgentRuntime.run` |
+| `agent.tools.approval` | Tool call approval | الموافقة على استدعاء الأدوات | wired | `py:kazsocial.modules.agent.services.tools:ToolRegistry.request_approval` |
+| `agent.tools.default_deny` | Default-deny tool decisions | رفض الأدوات افتراضيًا | wired | `py:kazsocial.modules.agent.services.tools:ToolRegistry.decide` |
+| `agent.tools.invoke` | Tool calls through the journal | استدعاء الأدوات عبر السجل | wired | `py:kazsocial.modules.agent.services.tools:ToolRegistry.invoke` |
+| `agent.tools.mcp` | MCP server tools | أدوات خوادم MCP | wired | `py:kazsocial.modules.agent.services.tools:ToolRegistry.register_mcp_server` |
+| `agent.tools.policies` | Tool policies | سياسات الأدوات | wired | `py:kazsocial.modules.agent.services.tools:ToolRegistry.set_policy` |
+| `agent.tools.registry` | Tool registry | سجل الأدوات | wired | `py:kazsocial.modules.agent.services.tools:ToolRegistry.available` |
 
 ## behaviour
 
@@ -837,21 +841,21 @@ calling it raises `NotWired`.
 | `tool.crm.zoho` | CRM: Zoho | إدارة العملاء: Zoho | stub | `py:kazsocial.modules.tools.adapters.crm:ZohoCrm` |
 | `tool.dates.hijri` | Hijri and Gregorian dates | التاريخ الهجري والميلادي | stub | `py:kazsocial.modules.tools.adapters.dates:HijriDateTool` |
 | `tool.draft_reply` | Draft a reply | صياغة رد | stub | `py:kazsocial.modules.tools.adapters.shared:DraftReplyTool` |
-| `tool.escalate` | Hand to a person | الإحالة إلى شخص | stub | `py:kazsocial.modules.tools.adapters.escalate:EscalateTool` |
+| `tool.escalate` | Hand to a person | الإحالة إلى شخص | wired | `py:kazsocial.modules.tools.adapters.escalate:EscalateTool` |
 | `tool.image_describe.aws` | Describe a picture: Amazon Rekognition | وصف صورة: Amazon Rekognition | stub | `py:kazsocial.modules.tools.adapters.image_describe:RekognitionDescriber` |
 | `tool.image_describe.azure` | Describe a picture: Azure AI Vision | وصف صورة: Azure AI Vision | stub | `py:kazsocial.modules.tools.adapters.image_describe:AzureVisionDescriber` |
 | `tool.image_describe.google` | Describe a picture: Google Cloud Vision | وصف صورة: Google Cloud Vision | stub | `py:kazsocial.modules.tools.adapters.image_describe:GoogleVisionDescriber` |
 | `tool.image_describe.model` | Describe a picture with a vision model | وصف صورة بنموذج رؤية | stub | `py:kazsocial.modules.tools.adapters.image_describe:ModelImageDescriber` |
 | `tool.image_generate` | Make a picture | إنشاء صورة | stub | `py:kazsocial.modules.tools.adapters.image_generate:ImageGenerateTool` |
 | `tool.image_text` | Read the text in a picture | قراءة النص في صورة | stub | `py:kazsocial.modules.tools.adapters.image_text:ImageTextTool` |
-| `tool.knowledge_search` | Knowledge search | البحث في المعرفة | stub | `py:kazsocial.modules.tools.adapters.knowledge_search:KnowledgeSearchTool` |
+| `tool.knowledge_search` | Knowledge search | البحث في المعرفة | wired | `py:kazsocial.modules.tools.adapters.knowledge_search:KnowledgeSearchTool` |
 | `tool.mcp.http` | MCP server over HTTP | خادم MCP عبر HTTP | stub | `py:kazsocial.modules.tools.adapters.mcp:McpHttpClient` |
 | `tool.mcp.sse` | MCP server over SSE (older) | خادم MCP عبر SSE (قديم) | stub | `py:kazsocial.modules.tools.adapters.mcp:McpSseClient` |
 | `tool.mcp.stdio` | Local MCP server | خادم MCP محلي | stub | `py:kazsocial.modules.tools.adapters.mcp:McpStdioClient` |
 | `tool.mcp_store.postgres` | MCP servers in Postgres | خوادم MCP في Postgres | stub | `py:kazsocial.modules.tools.adapters.mcp_store:PostgresMcpServerStore` |
-| `tool.memory_recall` | Audience memory recall | استرجاع ذاكرة الجمهور | stub | `py:kazsocial.modules.tools.adapters.memory_recall:MemoryRecallTool` |
+| `tool.memory_recall` | Audience memory recall | استرجاع ذاكرة الجمهور | wired | `py:kazsocial.modules.tools.adapters.memory_recall:MemoryRecallTool` |
 | `tool.person` | Look up a person | البحث عن شخص | stub | `py:kazsocial.modules.tools.adapters.shared:LookupPersonTool` |
-| `tool.read` | Read a conversation | قراءة محادثة | stub | `py:kazsocial.modules.tools.adapters.shared:ReadConversationTool` |
+| `tool.read` | Read a conversation | قراءة محادثة | wired | `py:kazsocial.modules.tools.adapters.shared:ReadConversationTool` |
 | `tool.read_url.browser` | Read a web page in a browser | قراءة صفحة ويب في متصفح | stub | `py:kazsocial.modules.tools.adapters.read_url:BrowserUrlReader` |
 | `tool.read_url.firecrawl` | Read a web page with Firecrawl | قراءة صفحة ويب عبر Firecrawl | stub | `py:kazsocial.modules.tools.adapters.read_url:FirecrawlUrlReader` |
 | `tool.read_url.pinned` | Read a web page | قراءة صفحة ويب | stub | `py:kazsocial.modules.tools.adapters.read_url:PinnedUrlReader` |
@@ -1484,7 +1488,7 @@ calling it raises `NotWired`.
 | `ui.component.wizard` | Step-by-step wizard | معالج خطوة بخطوة | stub | `py:kazsocial.ui.components:Components.wizard` |
 | `ui.content_security_policy` | Strict content security policy | سياسة أمان محتوى صارمة | stub | `py:kazsocial.ui.features:UiFeatures.content_security_policy` |
 | `ui.custom_domain` | The web app on the organisation's own domain | التطبيق على نطاق الجهة الخاص | stub | `py:kazsocial.ui.features:UiFeatures.custom_domain` |
-| `ui.dark_mode` | Dark mode | الوضع الداكن | stub | `py:kazsocial.ui.features:UiFeatures.dark_mode` |
+| `ui.dark_mode` | Dark mode | الوضع الداكن | wired | `py:kazsocial.ui.features:UiFeatures.dark_mode` |
 | `ui.density` | Compact and comfortable layouts | تخطيط مضغوط وتخطيط مريح | stub | `py:kazsocial.ui.features:UiFeatures.density` |
 | `ui.draft_diff` | See what changed between draft versions | عرض الفروق بين نسخ المسودة | stub | `py:kazsocial.ui.features:UiFeatures.draft_diff` |
 | `ui.embed_slack_home` | Approvals in the Slack app's home | الاعتمادات في الصفحة الرئيسية لتطبيق سلاك | stub | `py:kazsocial.ui.features:UiFeatures.embed_slack_home` |
@@ -1493,7 +1497,7 @@ calling it raises `NotWired`.
 | `ui.high_contrast` | High-contrast theme | سمة عالية التباين | stub | `py:kazsocial.ui.features:UiFeatures.high_contrast` |
 | `ui.hijri_dates` | Hijri dates, alone or beside Gregorian | التاريخ الهجري وحده أو بجانب الميلادي | stub | `py:kazsocial.ui.features:UiFeatures.hijri_dates` |
 | `ui.keyboard_shortcuts` | Keyboard shortcuts | اختصارات لوحة المفاتيح | stub | `py:kazsocial.ui.features:UiFeatures.keyboard_shortcuts` |
-| `ui.language_switch` | Switch language on any page | تبديل اللغة من أي صفحة | stub | `py:kazsocial.ui.features:UiFeatures.language_switch` |
+| `ui.language_switch` | Switch language on any page | تبديل اللغة من أي صفحة | wired | `py:kazsocial.ui.features:UiFeatures.language_switch` |
 | `ui.mobile_app` | Mobile app for iOS and Android | تطبيق الجوال لنظامي iOS وأندرويد | stub | `py:kazsocial.ui.features:UiFeatures.mobile_app` |
 | `ui.numerals` | Western or Arabic-Indic digits | الأرقام اللاتينية أو العربية المشرقية | stub | `py:kazsocial.ui.features:UiFeatures.numerals` |
 | `ui.page.access_reviews` | Access reviews | مراجعات الصلاحيات | stub | `py:kazsocial.ui.pages:Pages.access_reviews` |
@@ -1521,7 +1525,7 @@ calling it raises `NotWired`.
 | `ui.page.campaign` | Campaign | الحملة | stub | `py:kazsocial.ui.pages:Pages.campaign` |
 | `ui.page.campaigns` | Campaigns | الحملات | stub | `py:kazsocial.ui.pages:Pages.campaigns` |
 | `ui.page.channels` | Chat apps | تطبيقات المحادثة | stub | `py:kazsocial.ui.pages:Pages.channels` |
-| `ui.page.choose_organisation` | Choose an organisation | اختيار جهة | stub | `py:kazsocial.ui.pages:Pages.choose_organisation` |
+| `ui.page.choose_organisation` | Choose an organisation | اختيار جهة | wired | `py:kazsocial.ui.pages:Pages.choose_organisation` |
 | `ui.page.communities` | Communities and Spaces | المجتمعات والمساحات الصوتية | stub | `py:kazsocial.ui.pages:Pages.communities` |
 | `ui.page.compose` | Compose | كتابة منشور | stub | `py:kazsocial.ui.pages:Pages.compose` |
 | `ui.page.consents` | Consent records | سجلات الموافقة | stub | `py:kazsocial.ui.pages:Pages.consents` |
@@ -1541,10 +1545,10 @@ calling it raises `NotWired`.
 | `ui.page.events` | Events | الأحداث | stub | `py:kazsocial.ui.pages:Pages.events` |
 | `ui.page.feature_flags` | Features | الميزات | stub | `py:kazsocial.ui.pages:Pages.feature_flags` |
 | `ui.page.forbidden` | Not allowed | غير مسموح | stub | `py:kazsocial.ui.pages:Pages.forbidden` |
-| `ui.page.forgot_password` | Forgot password | نسيت كلمة المرور | stub | `py:kazsocial.ui.pages:Pages.forgot_password` |
+| `ui.page.forgot_password` | Forgot password | نسيت كلمة المرور | wired | `py:kazsocial.ui.pages:Pages.forgot_password` |
 | `ui.page.health` | Health | سلامة النظام | stub | `py:kazsocial.ui.pages:Pages.health` |
 | `ui.page.inbox` | Inbox | صندوق الوارد | stub | `py:kazsocial.ui.pages:Pages.inbox` |
-| `ui.page.invitation` | Invitation | الدعوة | stub | `py:kazsocial.ui.pages:Pages.invitation` |
+| `ui.page.invitation` | Invitation | الدعوة | wired | `py:kazsocial.ui.pages:Pages.invitation` |
 | `ui.page.invitations` | Invitations | الدعوات | stub | `py:kazsocial.ui.pages:Pages.invitations` |
 | `ui.page.jobs` | Background jobs | المهام الخلفية | stub | `py:kazsocial.ui.pages:Pages.jobs` |
 | `ui.page.knowledge` | Knowledge | المعرفة | stub | `py:kazsocial.ui.pages:Pages.knowledge` |
@@ -1562,12 +1566,12 @@ calling it raises `NotWired`.
 | `ui.page.monitors` | Monitors | قواعد الرصد | stub | `py:kazsocial.ui.pages:Pages.monitors` |
 | `ui.page.my_api_keys` | My API keys | مفاتيح الواجهة البرمجية الخاصة بي | stub | `py:kazsocial.ui.pages:Pages.my_api_keys` |
 | `ui.page.my_away` | Out of office | الغياب والتفويض | stub | `py:kazsocial.ui.pages:Pages.my_away` |
-| `ui.page.my_chat_apps` | My chat apps | تطبيقات المحادثة الخاصة بي | stub | `py:kazsocial.ui.pages:Pages.my_chat_apps` |
+| `ui.page.my_chat_apps` | My chat apps | تطبيقات المحادثة الخاصة بي | wired | `py:kazsocial.ui.pages:Pages.my_chat_apps` |
 | `ui.page.my_data` | My data | بياناتي | stub | `py:kazsocial.ui.pages:Pages.my_data` |
-| `ui.page.my_notifications` | Notifications | الإشعارات | stub | `py:kazsocial.ui.pages:Pages.my_notifications` |
+| `ui.page.my_notifications` | Notifications | الإشعارات | wired | `py:kazsocial.ui.pages:Pages.my_notifications` |
 | `ui.page.my_preferences` | Preferences | التفضيلات | stub | `py:kazsocial.ui.pages:Pages.my_preferences` |
-| `ui.page.my_profile` | My profile | ملفي | stub | `py:kazsocial.ui.pages:Pages.my_profile` |
-| `ui.page.my_security` | Sign-in and devices | الدخول والأجهزة | stub | `py:kazsocial.ui.pages:Pages.my_security` |
+| `ui.page.my_profile` | My profile | ملفي | wired | `py:kazsocial.ui.pages:Pages.my_profile` |
+| `ui.page.my_security` | Sign-in and devices | الدخول والأجهزة | wired | `py:kazsocial.ui.pages:Pages.my_security` |
 | `ui.page.network_account` | Connected account | حساب متصل | stub | `py:kazsocial.ui.pages:Pages.network_account` |
 | `ui.page.network_accounts` | Connected accounts | الحسابات المتصلة | stub | `py:kazsocial.ui.pages:Pages.network_accounts` |
 | `ui.page.network_apps` | Network developer apps | تطبيقات المطوّرين على المنصة | stub | `py:kazsocial.ui.pages:Pages.network_apps` |
@@ -1594,7 +1598,7 @@ calling it raises `NotWired`.
 | `ui.page.prompts` | Prompts | الموجّهات | stub | `py:kazsocial.ui.pages:Pages.prompts` |
 | `ui.page.published` | Published posts | المنشورات الصادرة | stub | `py:kazsocial.ui.pages:Pages.published` |
 | `ui.page.reports` | Reports | التقارير | stub | `py:kazsocial.ui.pages:Pages.reports` |
-| `ui.page.reset_password` | Set a new password | تعيين كلمة مرور جديدة | stub | `py:kazsocial.ui.pages:Pages.reset_password` |
+| `ui.page.reset_password` | Set a new password | تعيين كلمة مرور جديدة | wired | `py:kazsocial.ui.pages:Pages.reset_password` |
 | `ui.page.retention` | Retention | الاحتفاظ بالبيانات | stub | `py:kazsocial.ui.pages:Pages.retention` |
 | `ui.page.roles` | Roles | الأدوار | stub | `py:kazsocial.ui.pages:Pages.roles` |
 | `ui.page.search` | Search | البحث | stub | `py:kazsocial.ui.pages:Pages.search` |
@@ -1604,7 +1608,7 @@ calling it raises `NotWired`.
 | `ui.page.service_accounts` | Service accounts | حسابات الخدمة | stub | `py:kazsocial.ui.pages:Pages.service_accounts` |
 | `ui.page.settings` | Settings | الإعدادات | stub | `py:kazsocial.ui.pages:Pages.settings` |
 | `ui.page.siem` | Forwarding to the SIEM | إرسال الأحداث إلى نظام SIEM | stub | `py:kazsocial.ui.pages:Pages.siem` |
-| `ui.page.sign_in` | Sign in | تسجيل الدخول | stub | `py:kazsocial.ui.pages:Pages.sign_in` |
+| `ui.page.sign_in` | Sign in | تسجيل الدخول | wired | `py:kazsocial.ui.pages:Pages.sign_in` |
 | `ui.page.sign_in_security` | Sign-in and security | الدخول والأمان | stub | `py:kazsocial.ui.pages:Pages.sign_in_security` |
 | `ui.page.sign_up` | Sign up | إنشاء حساب | stub | `py:kazsocial.ui.pages:Pages.sign_up` |
 | `ui.page.sso` | Single sign-on and directories | الدخول الموحّد والأدلة | stub | `py:kazsocial.ui.pages:Pages.sso` |
@@ -1612,7 +1616,7 @@ calling it raises `NotWired`.
 | `ui.page.stop_all` | Stop-all panel | لوحة الإيقاف الشامل | stub | `py:kazsocial.ui.pages:Pages.stop_all` |
 | `ui.page.templates` | Response templates | قوالب الردود | stub | `py:kazsocial.ui.pages:Pages.templates` |
 | `ui.page.tool_policies` | Tool policies | سياسات الأدوات | stub | `py:kazsocial.ui.pages:Pages.tool_policies` |
-| `ui.page.two_step` | Two-step sign-in | التحقق بخطوتين | stub | `py:kazsocial.ui.pages:Pages.two_step` |
+| `ui.page.two_step` | Two-step sign-in | التحقق بخطوتين | wired | `py:kazsocial.ui.pages:Pages.two_step` |
 | `ui.page.verify_email` | Confirm your email | تأكيد بريدك الإلكتروني | stub | `py:kazsocial.ui.pages:Pages.verify_email` |
 | `ui.page.webhooks` | Webhooks | خطافات الويب | stub | `py:kazsocial.ui.pages:Pages.webhooks` |
 | `ui.page.workspace_settings` | Workspace settings | إعدادات مساحة العمل | stub | `py:kazsocial.ui.pages:Pages.workspace_settings` |
@@ -1621,8 +1625,8 @@ calling it raises `NotWired`.
 | `ui.print_views` | Print and PDF views of approvals and reports | عروض للطباعة وPDF للاعتمادات والتقارير | stub | `py:kazsocial.ui.features:UiFeatures.print_views` |
 | `ui.pwa` | Installable web app | تطبيق ويب قابل للتثبيت | stub | `py:kazsocial.ui.features:UiFeatures.pwa` |
 | `ui.realtime` | Live updates without reloading | تحديثات فورية دون إعادة التحميل | stub | `py:kazsocial.ui.features:UiFeatures.realtime` |
-| `ui.responsive` | Works on phones and tablets | يعمل على الهواتف والأجهزة اللوحية | stub | `py:kazsocial.ui.features:UiFeatures.responsive` |
-| `ui.rtl` | Right-to-left layout for Arabic | تخطيط من اليمين إلى اليسار للعربية | stub | `py:kazsocial.ui.features:UiFeatures.rtl` |
+| `ui.responsive` | Works on phones and tablets | يعمل على الهواتف والأجهزة اللوحية | wired | `py:kazsocial.ui.features:UiFeatures.responsive` |
+| `ui.rtl` | Right-to-left layout for Arabic | تخطيط من اليمين إلى اليسار للعربية | wired | `py:kazsocial.ui.features:UiFeatures.rtl` |
 | `ui.safe_rendering` | Outside text shown as text, never as markup | عرض النصوص الخارجية كنص لا كترميز | stub | `py:kazsocial.ui.features:UiFeatures.safe_rendering` |
 | `ui.saved_views` | Saved filters and views | المرشّحات والعروض المحفوظة | stub | `py:kazsocial.ui.features:UiFeatures.saved_views` |
 | `ui.session_banners` | Clear banners during emergency access or acting as a member | تنبيهات واضحة أثناء الوصول الطارئ أو التصرّف بصفة عضو | stub | `py:kazsocial.ui.features:UiFeatures.session_banners` |
@@ -1726,6 +1730,7 @@ calling it raises `NotWired`.
 | `analytics.bi.superset` | Apache Superset | منصة Apache Superset | stub | `py:kazsocial.modules.analytics.adapters.bi:SupersetConnector` |
 | `analytics.bi.tableau` | Tableau | منصة Tableau | stub | `py:kazsocial.modules.analytics.adapters.bi:TableauConnector` |
 | `analytics.campaigns` | Campaign results | نتائج الحملات | stub | `py:kazsocial.modules.analytics.services.metrics:MetricsService.campaign_results` |
+| `analytics.counts.postgres` | Counts from Postgres | أعداد من بوستغريس | wired | `py:kazsocial.modules.analytics.adapters.counts:PostgresCounts` |
 | `analytics.data.report_schedules` | Report schedules | جداول التقارير | stub | `table:report_schedules` |
 | `analytics.data.reports` | Reports | التقارير | stub | `table:reports` |
 | `analytics.data.rollups` | Analytics roll-ups | تجميعات التحليلات | stub | `table:analytics_rollups` |
@@ -1738,6 +1743,7 @@ calling it raises `NotWired`.
 | `analytics.export.pdf` | PDF export | تصدير PDF | stub | `py:kazsocial.modules.analytics.adapters.exports:PdfExport` |
 | `analytics.export.xlsx` | Excel export | تصدير Excel | stub | `py:kazsocial.modules.analytics.adapters.exports:XlsxExport` |
 | `analytics.follower_growth` | Follower growth | نمو المتابعين | stub | `py:kazsocial.modules.analytics.services.metrics:MetricsService.follower_growth` |
+| `analytics.home_numbers` | Home screen numbers | أرقام الشاشة الرئيسية | wired | `py:kazsocial.modules.analytics.services.metrics:MetricsService.home_numbers` |
 | `analytics.metric.approval_time` | Metric: Approval time | مقياس: زمن الاعتماد | stub | `py:kazsocial.modules.analytics.ports:Metric.APPROVAL_TIME` |
 | `analytics.metric.bookmarks` | Metric: Bookmarks | مقياس: الإشارات المرجعية | stub | `py:kazsocial.modules.analytics.ports:Metric.BOOKMARKS` |
 | `analytics.metric.drafts_approved` | Metric: Drafts approved | مقياس: المسودات المعتمدة | stub | `py:kazsocial.modules.analytics.ports:Metric.DRAFTS_APPROVED` |
@@ -1764,7 +1770,7 @@ calling it raises `NotWired`.
 | `analytics.metric.sentiment_score` | Metric: Sentiment | مقياس: المشاعر العامة | stub | `py:kazsocial.modules.analytics.ports:Metric.SENTIMENT_SCORE` |
 | `analytics.metric.share_of_voice` | Metric: Share of voice | مقياس: حصة الحضور | stub | `py:kazsocial.modules.analytics.ports:Metric.SHARE_OF_VOICE` |
 | `analytics.metric.video_views` | Metric: Video views | مقياس: مشاهدات الفيديو | stub | `py:kazsocial.modules.analytics.ports:Metric.VIDEO_VIEWS` |
-| `analytics.model_spend` | Model spending | الإنفاق على النماذج | stub | `py:kazsocial.modules.analytics.services.metrics:MetricsService.model_spend` |
+| `analytics.model_spend` | Model spending | الإنفاق على النماذج | wired | `py:kazsocial.modules.analytics.services.metrics:MetricsService.model_spend` |
 | `analytics.moderation` | Moderation statistics | إحصاءات الإشراف | stub | `py:kazsocial.modules.analytics.services.metrics:MetricsService.moderation_stats` |
 | `analytics.post_performance` | Post performance | أداء المنشورات | stub | `py:kazsocial.modules.analytics.services.metrics:MetricsService.post_performance` |
 | `analytics.report.approval_times` | Report: Approval times | تقرير: أزمنة الاعتماد | stub | `py:kazsocial.modules.analytics.ports:ReportKind.APPROVAL_TIMES` |
@@ -1784,7 +1790,7 @@ calling it raises `NotWired`.
 | `analytics.reports` | Reports | التقارير | stub | `py:kazsocial.modules.analytics.services.reports:ReportService.build` |
 | `analytics.reports.run_due` | Sending due reports | إرسال التقارير المستحقة | stub | `py:kazsocial.modules.analytics.services.reports:ReportService.run_due` |
 | `analytics.reports.schedule` | Scheduled reports | التقارير المجدولة | stub | `py:kazsocial.modules.analytics.services.reports:ReportService.schedule` |
-| `analytics.response_times` | Response times | أزمنة الاستجابة | stub | `py:kazsocial.modules.analytics.services.metrics:MetricsService.response_times` |
+| `analytics.response_times` | Response times | أزمنة الاستجابة | wired | `py:kazsocial.modules.analytics.services.metrics:MetricsService.response_times` |
 | `analytics.rollups` | Analytics roll-ups | تجميع التحليلات | stub | `py:kazsocial.modules.analytics.services.metrics:MetricsService.roll_up` |
 | `analytics.saved_views` | Saved views | العروض المحفوظة | stub | `py:kazsocial.modules.analytics.services.reports:ReportService.save_view` |
 | `analytics.sentiment.aws` | Amazon Comprehend sentiment | تحليل المشاعر عبر Amazon Comprehend | stub | `py:kazsocial.modules.analytics.adapters.sentiment:AwsComprehendSentiment` |
@@ -1812,7 +1818,7 @@ calling it raises `NotWired`.
 | `cache.valkey` | Valkey | خادم Valkey | stub | `py:kazsocial.modules.storage.adapters.cache.redis:ValkeyCache` |
 | `objects.azure_blob` | Azure Blob Storage | تخزين Azure Blob | stub | `py:kazsocial.modules.storage.adapters.objects.azure_blob:AzureBlobObjectStore` |
 | `objects.gcs` | Google Cloud Storage | التخزين السحابي من Google | stub | `py:kazsocial.modules.storage.adapters.objects.gcs:GcsObjectStore` |
-| `objects.local` | Local file system | نظام الملفات المحلي | stub | `py:kazsocial.modules.storage.adapters.objects.local:LocalObjectStore` |
+| `objects.local` | Local file system | نظام الملفات المحلي | wired | `py:kazsocial.modules.storage.adapters.objects.local:LocalObjectStore` |
 | `objects.media_records` | Media object records | سجلات ملفات الوسائط | stub | `table:media_objects` |
 | `objects.minio` | MinIO | خادم التخزين MinIO | stub | `py:kazsocial.modules.storage.adapters.objects.s3:MinioObjectStore` |
 | `objects.presigned_urls` | Short-lived download and upload addresses | عناوين تنزيل ورفع قصيرة الأجل | stub | `py:kazsocial.modules.storage.ports:ObjectStorePort.presign_get` |
@@ -1870,16 +1876,16 @@ calling it raises `NotWired`.
 |---|---|---|---|---|
 | `observability.alerts.catalogue` | Bilingual alert catalogue | فهرس التنبيهات باللغتين | wired | `py:kazsocial.modules.observability.ports:ALERT_CATALOGUE` |
 | `observability.alerts.firings` | Alert history | سجل التنبيهات | stub | `table:alert_firings` |
-| `observability.alerts.postgres` | Alert history in Postgres | سجل التنبيهات في بوستغريس | stub | `py:kazsocial.modules.observability.adapters.alerts:PostgresAlerts` |
+| `observability.alerts.postgres` | Alert history in Postgres | سجل التنبيهات في بوستغريس | wired | `py:kazsocial.modules.observability.adapters.alerts:PostgresAlerts` |
 | `observability.errors.log` | Errors to the log only | الأخطاء في السجل فقط | stub | `py:kazsocial.modules.observability.adapters.errors:LogOnlyErrorTracker` |
 | `observability.errors.sentry` | Sentry error tracking | تتبع الأخطاء عبر Sentry | stub | `py:kazsocial.modules.observability.adapters.errors:SentryErrorTracker` |
 | `observability.health.builtin` | Health, readiness and liveness probes | فحوص السلامة والجاهزية والحيوية | stub | `py:kazsocial.modules.observability.adapters.health:BuiltinHealthProbe` |
 | `observability.health.liveness` | Liveness probe | فحص الحيوية | stub | `py:kazsocial.modules.observability.ports:HealthProbePort.liveness` |
 | `observability.health.readiness` | Readiness probe | فحص الجاهزية | stub | `py:kazsocial.modules.observability.ports:HealthProbePort.readiness` |
 | `observability.health.records` | Health check records | سجلات فحوص السلامة | stub | `table:health_checks` |
-| `observability.logs.json` | JSON logs | سجلات بصيغة JSON | stub | `py:kazsocial.modules.observability.adapters.logs:JsonLogging` |
+| `observability.logs.json` | JSON logs | سجلات بصيغة JSON | wired | `py:kazsocial.modules.observability.adapters.logs:JsonLogging` |
 | `observability.logs.otlp` | OpenTelemetry logs (OTLP) | سجلات OpenTelemetry (OTLP) | stub | `py:kazsocial.modules.observability.adapters.logs:OtlpLogging` |
-| `observability.logs.text` | Plain-text logs (development) | سجلات نصية (للتطوير) | stub | `py:kazsocial.modules.observability.adapters.logs:TextLogging` |
+| `observability.logs.text` | Plain-text logs (development) | سجلات نصية (للتطوير) | wired | `py:kazsocial.modules.observability.adapters.logs:TextLogging` |
 | `observability.metrics.endpoint` | The /metrics endpoint | نقطة المقاييس /metrics | stub | `py:kazsocial.modules.observability.ports:MetricsPort.exposition` |
 | `observability.metrics.none` | No metrics | دون مقاييس | stub | `py:kazsocial.modules.observability.adapters.noop:NoMetrics` |
 | `observability.metrics.otel` | OpenTelemetry metrics | مقاييس OpenTelemetry | stub | `py:kazsocial.modules.observability.adapters.otel:OtelMetrics` |
@@ -1953,11 +1959,11 @@ calling it raises `NotWired`.
 | `deploy.offline` | Offline install bundle | حزمة تثبيت دون اتصال بالإنترنت | stub | `py:kazsocial.config.deployment:check_offline_bundle` |
 | `deploy.restore` | Restore | الاستعادة | stub | `py:kazsocial.modules.backups.services.backup:BackupRunner.restore` |
 | `deploy.restore_drill` | Restore drill | تمرين الاستعادة | stub | `py:kazsocial.modules.backups.services.backup:BackupRunner.restore_drill` |
-| `deploy.roles.api` | API process | عملية الواجهة البرمجية | stub | `py:kazsocial.config.deployment:ProcessRole.API` |
+| `deploy.roles.api` | API process | عملية الواجهة البرمجية | wired | `py:kazsocial.config.deployment:ProcessRole.API` |
 | `deploy.roles.dispatcher` | Event dispatcher process | عملية موزّع الأحداث | stub | `py:kazsocial.config.deployment:ProcessRole.DISPATCHER` |
 | `deploy.roles.migrate` | Migration step | خطوة الترحيل | wired | `py:kazsocial.config.deployment:ProcessRole.MIGRATE` |
 | `deploy.roles.scheduler` | Scheduler process | عملية المُجدوِل | stub | `py:kazsocial.config.deployment:ProcessRole.SCHEDULER` |
-| `deploy.roles.worker` | Worker process | عملية العامل | stub | `py:kazsocial.config.deployment:ProcessRole.WORKER` |
+| `deploy.roles.worker` | Worker process | عملية العامل | wired | `py:kazsocial.config.deployment:ProcessRole.WORKER` |
 | `deploy.systemd` | Linux systemd services | خدمات systemd على لينكس | stub | `py:kazsocial.config.deployment:DeploymentMode.SYSTEMD` |
 | `deploy.upgrade.apply` | Rolling upgrade | ترقية متدرجة | stub | `py:kazsocial.config.deployment:UpgradePlanner.apply` |
 | `deploy.upgrade.check` | Upgrade check | فحص الترقية | stub | `py:kazsocial.config.deployment:UpgradePlanner.check` |
@@ -1990,32 +1996,33 @@ calling it raises `NotWired`.
 | `conversations.approval.reply` | Approval of replies | اعتماد الردود | stub | `py:kazsocial.modules.conversations.kinds:ACTION_KINDS` |
 | `conversations.approval.repost` | Approval of reposts | اعتماد إعادة النشر | stub | `py:kazsocial.modules.conversations.kinds:ACTION_KINDS` |
 | `conversations.approval.send_private` | Approval of private messages | اعتماد الرسائل الخاصة | wired | `py:kazsocial.modules.conversations.kinds:ACTION_KINDS` |
-| `conversations.draft.create` | Write a draft | كتابة مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.create` |
-| `conversations.draft.delete` | Delete a draft | حذف مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.delete` |
-| `conversations.draft.edit` | Revise a draft (new version) | تنقيح مسودة (نسخة جديدة) | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.edit` |
-| `conversations.draft.get` | Show a draft | عرض مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.get` |
-| `conversations.draft.list` | List drafts | عرض المسودات | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.list` |
+| `conversations.draft.create` | Write a draft | كتابة مسودة | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.create` |
+| `conversations.draft.delete` | Delete a draft | حذف مسودة | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.delete` |
+| `conversations.draft.edit` | Revise a draft (new version) | تنقيح مسودة (نسخة جديدة) | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.edit` |
+| `conversations.draft.get` | Show a draft | عرض مسودة | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.get` |
+| `conversations.draft.list` | List drafts | عرض المسودات | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.list` |
 | `conversations.draft.publish` | Publish an approved draft | نشر مسودة معتمدة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.publish` |
 | `conversations.draft.restore` | Restore an earlier version | استعادة نسخة سابقة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.restore` |
 | `conversations.draft.schedule` | Schedule a draft | جدولة مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.schedule` |
-| `conversations.draft.state` | Move a draft's state | تغيير حالة مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.set_state` |
+| `conversations.draft.state` | Move a draft's state | تغيير حالة مسودة | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.set_state` |
 | `conversations.draft.submit` | Send a draft for approval | إرسال مسودة للموافقة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.submit` |
 | `conversations.draft.unschedule` | Cancel a draft's schedule | إلغاء جدولة مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.unschedule` |
-| `conversations.draft.versions` | Draft version history | سجل نسخ المسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.versions` |
-| `conversations.draft.withdraw` | Withdraw a draft | سحب مسودة | stub | `py:kazsocial.modules.conversations.services.drafts:DraftService.withdraw` |
+| `conversations.draft.versions` | Draft version history | سجل نسخ المسودة | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.versions` |
+| `conversations.draft.withdraw` | Withdraw a draft | سحب مسودة | wired | `py:kazsocial.modules.conversations.services.drafts:DraftService.withdraw` |
 | `conversations.erasure.subjects` | A person's messages and names, for their requests | رسائل الشخص وأسماؤه لطلباته | wired | `py:kazsocial.modules.conversations.adapters.subjects:ConversationSubjects` |
 | `conversations.identity_links.consent` | Identity links across networks, only with consent | ربط الهوية عبر المنصات بموافقة صاحبها فقط | stub | `py:kazsocial.modules.conversations.ports:ConversationStorePort.confirm_link` |
-| `conversations.inbox.add` | Add to the inbox | إضافة إلى صندوق الوارد | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.add` |
-| `conversations.inbox.assign` | Assign to a team member | إسناد إلى عضو في الفريق | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.assign` |
-| `conversations.inbox.counts` | Inbox counts | أعداد صندوق الوارد | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.counts` |
-| `conversations.inbox.dismiss` | Dismiss | تجاهل | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.dismiss` |
-| `conversations.inbox.escalate` | Escalate to a supervisor | تصعيد إلى مشرف | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.escalate` |
-| `conversations.inbox.get` | Open an inbox item | فتح عنصر في صندوق الوارد | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.item` |
-| `conversations.inbox.label` | Label inbox items | وسم عناصر صندوق الوارد | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.label` |
-| `conversations.inbox.list` | Unified inbox | صندوق الوارد الموحّد | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.items` |
-| `conversations.inbox.reply` | Draft a reply | صياغة رد | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.draft_reply` |
-| `conversations.inbox.snooze` | Snooze until later | تأجيل إلى وقت لاحق | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.snooze` |
-| `conversations.inbox.status` | Mark handled, ignored or open | تعليم كمعالَج أو متجاهَل أو مفتوح | stub | `py:kazsocial.modules.conversations.services.inbox:InboxService.set_status` |
+| `conversations.inbox.add` | Add to the inbox | إضافة إلى صندوق الوارد | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.add` |
+| `conversations.inbox.answer` | Answer by hand | الرد يدوياً | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.answer` |
+| `conversations.inbox.assign` | Assign to a team member | إسناد إلى عضو في الفريق | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.assign` |
+| `conversations.inbox.counts` | Inbox counts | أعداد صندوق الوارد | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.counts` |
+| `conversations.inbox.dismiss` | Dismiss | تجاهل | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.dismiss` |
+| `conversations.inbox.escalate` | Escalate to a supervisor | تصعيد إلى مشرف | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.escalate` |
+| `conversations.inbox.get` | Open an inbox item | فتح عنصر في صندوق الوارد | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.item` |
+| `conversations.inbox.label` | Label inbox items | وسم عناصر صندوق الوارد | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.label` |
+| `conversations.inbox.list` | Unified inbox | صندوق الوارد الموحّد | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.items` |
+| `conversations.inbox.reply` | Draft a reply | صياغة رد | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.draft_reply` |
+| `conversations.inbox.snooze` | Snooze until later | تأجيل إلى وقت لاحق | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.snooze` |
+| `conversations.inbox.status` | Mark handled, ignored or open | تعليم كمعالَج أو متجاهَل أو مفتوح | wired | `py:kazsocial.modules.conversations.services.inbox:InboxService.set_status` |
 | `conversations.intake.advance` | Advance an intake cursor with the interactions it covers | تقديم مؤشر الاستقبال مع التفاعلات التي يغطيها | stub | `py:kazsocial.modules.conversations.ports:ConversationStorePort.advance_intake` |
 | `conversations.job.clear_expired_private_text` | Clear expired private text | مسح النص الخاص المنتهي | wired | `py:kazsocial.modules.conversations.services.private:PrivateTextService.clear_expired_private_text` |
 | `conversations.job.deletion_deadline` | Check the 24-hour deletion limit | فحص مهلة الحذف البالغة 24 ساعة | stub | `py:kazsocial.modules.conversations.services.private:PrivateTextService.check_deletion_deadline` |
@@ -2052,12 +2059,13 @@ calling it raises `NotWired`.
 | `conversations.table.publications` | Table: publications | جدول: المنشورات | stub | `table:conv_publications` |
 | `conversations.table.reply_tokens` | Table: reply tokens | جدول: رموز الرد | stub | `table:conv_reply_tokens` |
 | `conversations.table.threads` | Table: conversations | جدول: المحادثات | stub | `table:conv_threads` |
-| `conversations.thread.archive` | Archive a conversation | أرشفة محادثة | stub | `py:kazsocial.modules.conversations.services.private:ThreadService.archive` |
-| `conversations.thread.block` | Block a conversation | حظر محادثة | stub | `py:kazsocial.modules.conversations.services.private:ThreadService.block` |
-| `conversations.thread.draft_reply` | Draft a private reply | صياغة رد خاص | stub | `py:kazsocial.modules.conversations.services.private:ThreadService.draft_reply` |
-| `conversations.thread.get` | Show a conversation | عرض محادثة | stub | `py:kazsocial.modules.conversations.services.private:ThreadService.get` |
-| `conversations.thread.list` | List conversations | عرض المحادثات | stub | `py:kazsocial.modules.conversations.services.private:ThreadService.list` |
-| `conversations.thread.read` | Read a conversation | قراءة محادثة | stub | `py:kazsocial.modules.conversations.services.private:ThreadService.read` |
+| `conversations.thread.archive` | Archive a conversation | أرشفة محادثة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.archive` |
+| `conversations.thread.block` | Block a conversation | حظر محادثة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.block` |
+| `conversations.thread.draft_reply` | Draft a private reply | صياغة رد خاص | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.draft_reply` |
+| `conversations.thread.get` | Show a conversation | عرض محادثة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.get` |
+| `conversations.thread.list` | List conversations | عرض المحادثات | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.list` |
+| `conversations.thread.mark_read` | Mark a conversation as read | تعليم المحادثة كمقروءة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.mark_read` |
+| `conversations.thread.read` | Read a conversation | قراءة محادثة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.read` |
 
 ## evals
 
@@ -2774,7 +2782,7 @@ calling it raises `NotWired`.
 | `x.auth.request_signing` | Sign every request in one place | توقيع كل طلب في موضع واحد | stub | `py:kazsocial.modules.networks.x.ports:XAuthPort.authorization_header` |
 | `x.auth.revoke` | Revoke access at X | إبطال الوصول لدى X | wired | `py:kazsocial.modules.networks.x.ports:XAuthPort.oauth2_revoke` |
 | `x.network` | X | إكس | wired | `py:kazsocial.modules.networks.x.adapters.network:XNetwork` |
-| `x.network.fetch_new` | Poll for mentions through the network port | استطلاع الإشارات عبر منفذ الشبكة | stub | `py:kazsocial.modules.networks.x.adapters.network:XNetwork.fetch_new` |
+| `x.network.fetch_new` | Poll for mentions through the network port | استطلاع الإشارات عبر منفذ الشبكة | wired | `py:kazsocial.modules.networks.x.adapters.network:XNetwork.fetch_new` |
 | `x.quota_used` | X quota used | المستهلك من حصة إكس | stub | `py:kazsocial.modules.networks.x.kinds:QUOTA_USED` |
 | `x.sim.account_status` | Simulated suspension and lock | تعليق وإقفال محاكيان | stub | `py:kazsocial.modules.networks.x.ports:XSimulatorPort.sim_set_account_status` |
 | `x.sim.cassettes` | Save and load recorded cassettes | حفظ التسجيلات وتحميلها | stub | `py:kazsocial.modules.networks.x.ports:XSimulatorPort.sim_save_cassette` |

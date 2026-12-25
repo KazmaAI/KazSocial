@@ -140,7 +140,7 @@ OPTIONS: tuple[Option, ...] = (
     ),
     Option(
         "deploy.roles.api", Area.DEPLOYMENT, B("API process", "عملية الواجهة البرمجية"),
-        "py:kazsocial.config.deployment:ProcessRole.API",
+        "py:kazsocial.config.deployment:ProcessRole.API", status=Status.WIRED,
     ),
     Option(
         "deploy.roles.dispatcher", Area.DEPLOYMENT, B("Event dispatcher process", "عملية موزّع الأحداث"),
@@ -158,7 +158,7 @@ OPTIONS: tuple[Option, ...] = (
     ),
     Option(
         "deploy.roles.worker", Area.DEPLOYMENT, B("Worker process", "عملية العامل"),
-        "py:kazsocial.config.deployment:ProcessRole.WORKER",
+        "py:kazsocial.config.deployment:ProcessRole.WORKER", status=Status.WIRED,
     ),
     Option(
         "deploy.systemd", Area.DEPLOYMENT, B("Linux systemd services", "خدمات systemd على لينكس"),

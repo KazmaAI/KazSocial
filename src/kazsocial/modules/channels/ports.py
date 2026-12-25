@@ -33,6 +33,8 @@ from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.kernel.webhooks import DeliveryAnswer
 from kazsocial.kernel.base import Port, pure, tenantless
 from kazsocial.modules.channels.notifications import NotificationStore as NotificationStore
+from kazsocial.modules.channels.notifications import NotificationMessage as NotificationMessage
+from kazsocial.modules.channels.notifications import Urgency as Urgency
 
 NotificationStore.__module__ = __name__
 

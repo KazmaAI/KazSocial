@@ -97,6 +97,11 @@ def test_wired_options_are_few_and_real() -> None:
         if opt.status is Status.WIRED and ".adapters." in opt.anchor
     )
     assert wired_adapters == [
+        "agent.dialect.model",
+        "agent.engine.own",
+        "agent.prompts.postgres",
+        "agent.records.postgres",
+        "analytics.counts.postgres",
         "approvals.kill_switch.postgres",
         "audit.log.append",
         "audit.log.export",
@@ -154,7 +159,11 @@ def test_wired_options_are_few_and_real() -> None:
         "moderation.pii.patterns",
         "moderation.provider.model",
         "moderation.store.postgres",
+        "objects.local",
         "objects.scan.clamav",
+        "observability.alerts.postgres",
+        "observability.logs.json",
+        "observability.logs.text",
         "privacy.store.postgres",
         "profiles.settings.change",
         "profiles.settings.read",
@@ -173,6 +182,10 @@ def test_wired_options_are_few_and_real() -> None:
         "tenancy.store.members",
         "tenancy.store.org",
         "tenancy.store.settings",
+        "tool.escalate",
+        "tool.knowledge_search",
+        "tool.memory_recall",
+        "tool.read",
         "whatsapp.account.connect",
         "whatsapp.account.renew",
         "whatsapp.account.token",
@@ -190,6 +203,7 @@ def test_wired_options_are_few_and_real() -> None:
         "x.auth.app_bearer",
         "x.auth.oauth2_pkce",
         "x.network",
+        "x.network.fetch_new",
         "x.sim.fake_x",
     ]
 

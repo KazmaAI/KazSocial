@@ -3,13 +3,14 @@
 # KazSocial: one image for every process role (api, worker, scheduler, dispatcher, migrate, backup,
 # restore, restore-drill, all). Python 3.12 slim, a non-root user, no compiler in the final image.
 #
-# Of the process roles only migrate is wired (option deploy.container_image and deploy.roles.*); every
-# other role says so and stops.
+# The migrate, api, worker and all roles are wired (options deploy.roles.*); every other role says so
+# and stops. api, worker and all read the configuration file KAZSOCIAL_CONFIG names.
 #
 # Runtime dependencies are pinned with hashes in requirements.lock (pip --require-hashes). Change
 # them in pyproject.toml, then:
-#   uv pip compile pyproject.toml --generate-hashes --python-version 3.12 \
-#       --python-platform x86_64-unknown-linux-gnu --output-file requirements.lock
+#   uv pip compile pyproject.toml --extra x --extra serve --extra documents --generate-hashes \
+#       --python-version 3.12 --python-platform x86_64-unknown-linux-gnu \
+#       --output-file requirements.lock
 # Pin the base image by digest for production builds, and sign the image (cosign) in the release
 # workflow.
 
