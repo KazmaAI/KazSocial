@@ -195,7 +195,7 @@ _DECLARED: tuple[Option, ...] = (
        "py:kazsocial.modules.networks.x.adapters.chat_crypto:XChatEndToEnd"),
     _o("x.account.records.postgres", "Store of X apps, accounts and tokens",
        "مخزن تطبيقات X وحساباتها ورموز وصولها",
-       "py:kazsocial.modules.networks.x.adapters.records:PostgresXAccountRecords"),
+       "py:kazsocial.modules.networks.x.adapters.records:PostgresXAccountRecords", status=Status.WIRED),
     _o("x.workflow.records.postgres", "Store of X content and observations", "مخزن محتوى X وما رُصد منه",
        "py:kazsocial.modules.networks.x.adapters.records:PostgresXContentRecords"),
     _o("x.api.records.postgres", "Store of X integration state", "مخزن حالة التكامل مع X",

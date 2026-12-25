@@ -132,6 +132,7 @@ def test_wired_options_are_few_and_real() -> None:
         "tenancy.store.members",
         "tenancy.store.org",
         "tenancy.store.settings",
+        "x.account.records.postgres",
         "x.api.webhooks.account_activity",
         "x.auth.app_bearer",
         "x.auth.oauth2_pkce",
