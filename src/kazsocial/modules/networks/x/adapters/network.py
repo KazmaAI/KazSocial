@@ -856,6 +856,8 @@ async def _check(adapter, ctx, proposed: ProposedAction) -> tuple[FloorVerdict, 
             await _label(adapter, ctx, proposed.account_id),
             await _quota(adapter, ctx, proposed.account_id),
         ))
+    if proposed.action == "conversations.delete":
+        return _cover(())  # nothing is said to anyone, and no post is counted
     interaction = None
     if proposed.interaction_id is not None:
         interaction = await store.get_interaction(ctx, proposed.interaction_id)

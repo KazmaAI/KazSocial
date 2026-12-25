@@ -39,7 +39,7 @@ from kazsocial.modules.conversations.ports import (
     DraftId, DraftState, DraftVersion, Interaction, InteractionId, MessageTemplateId,
     take_reply_token,
     NetworkPerson, NetworkPersonId, OutgoingContent, ProposedAction, Publication,
-    PublicationState, ReplyTokenState, TemplateStatus,
+    PublicationId, PublicationState, ReplyTokenState, TemplateStatus,
     ThreadStatus, Visibility, action_visibility,
     content_digest, floor_gap, floor_verdict_problem, network_floors,
 )
@@ -1142,18 +1142,7 @@ class FlowService:
         await self._require_active(ctx)
         account = await self._conversations.get_account(ctx, account_id)
         workspace = account.workspace_id
-
-        async def may(session):
-            return await session.fetch_value(
-                "select kazsocial_member_may(%s, %s, 'draft.create', %s, %s, "
-                "kazsocial_workspace_org_unit(%s, %s))",
-                (ctx.tenant_id, member, workspace, account_id, ctx.tenant_id, workspace),
-            )
-
-        if await flow_sql._db(self._store).transaction(ctx, may) is not True or (
-            ctx.workspace_id is not None and ctx.workspace_id != workspace
-        ):
-            raise NotPermitted("draft.create")
+        await self._require_right(ctx, "draft.create", account)
         if self._drafting is None:
             raise NotWired("flows.draft_from_brief")
         asked = "\n".join((brief.topic, *brief.points, *brief.links))
@@ -1175,6 +1164,108 @@ class FlowService:
             language=output.language, written_at=now, by_agent=True,
             needs_person=bool(output.needs_human),
         ))
+
+    async def _require_right(self, ctx: Context, permission: str, account) -> None:
+        """``NotPermitted`` unless this member holds *permission* over the account."""
+        workspace = account.workspace_id
+
+        async def may(session):
+            return await session.fetch_value(
+                "select kazsocial_member_may(%s, %s, %s, %s, %s, "
+                "kazsocial_workspace_org_unit(%s, %s))",
+                (ctx.tenant_id, ctx.actor.id, permission, workspace, account.id,
+                 ctx.tenant_id, workspace),
+            )
+
+        if await flow_sql._db(self._store).transaction(ctx, may) is not True or (
+            ctx.workspace_id is not None and ctx.workspace_id != workspace
+        ):
+            raise NotPermitted(permission)
+
+    async def delete_post(self, ctx: Context, publication_id: PublicationId) -> EffectResult:
+        """Delete one of our own published posts on its network. It cannot be undone.
+
+        The governor decides, the journal holds one attempt per publication,
+        and an unknown outcome is never tried again. Where the governor wants
+        a person's approval this refuses: a deletion has no draft to approve.
+        """
+        member = _member(ctx)
+        if member is None:
+            raise NotPermitted("post.delete")
+        await self._require_active(ctx)
+        publication = await self._conversations.get_publication(ctx, publication_id)
+        account = await self._conversations.get_account(ctx, publication.account_id)
+        await self._require_right(ctx, "post.delete", account)
+        if publication.state is PublicationState.DELETED:
+            raise PolicyRefused("It is already deleted. حُذف من قبل.", policy_id="flows.deleted")
+        if publication.state is not PublicationState.PUBLISHED or not publication.external_id:
+            raise PolicyRefused(
+                "Only a published post is deleted. لا يُحذف إلا منشور نُشر.", policy_id="flows.post",
+            )
+        await self._require_signed_in(ctx, account.id)
+        network = str(account.network)
+        method, role = self._binding(network, "conversations.delete")
+        # The post's id is what is asked about, so the permit names this post.
+        proposed = ProposedAction(
+            action="conversations.delete", account_id=account.id, interaction_id=None,
+            text=publication.external_id,
+        )
+        decision = await self._governor.decide(ctx, proposed, UseKind.MENTION, asked_by=member)
+        if decision.unread:
+            raise CouldNotTell("what the governor needs")
+        if decision.outcome is not GovernorOutcome.ALLOW:
+            said = decision.reason
+            raise PolicyRefused(
+                "The governor refused this. رفض الضابط هذا." if said is None
+                else f"{said.en} {said.ar}",
+                policy_id=decision.step.value if decision.step else "governor.decide",
+            )
+        permit = await self._governor.permit(ctx, decision.id)
+        intent = EffectIntent(
+            kind="conversations.delete", target=str(account.id),
+            idempotency_key=f"conversations.delete:{publication.id}",
+            request_digest=decision.content_digest, summary="A post is deleted.",
+            workspace_id=account.workspace_id, network=network,
+        )
+        adapter = self._adapter_for(network)
+        hung = NewPost(publication.id, account.id)
+
+        async def still_allowed() -> bool:
+            return await self._governor.recheck(
+                ctx, proposed, UseKind.MENTION, decision.id, asked_by=member,
+            ) is None
+
+        async def act(journal) -> EffectResult:
+            if not await still_allowed():
+                return EffectResult(Outcome.REFUSED, journal.id, detail=_STOPPED)
+            try:
+                return await perform_network(
+                    adapter, method, role, ctx, permit, hung, None, None, self._conversations,
+                    target=(publication.external_id,), still_allowed=still_allowed,
+                )
+            except (RefusedBeforeEffect, DeliveryNotStarted) as exc:
+                return EffectResult(Outcome.REFUSED, journal.id, detail=exc.safe_message)
+            except CredentialsRefused as exc:
+                await self._conversations.require_sign_in(
+                    ctx, account.id, account.connected_at,
+                    withdrawn=isinstance(exc, ConsentWithdrawn),
+                )
+                return EffectResult(Outcome.REFUSED, journal.id, detail=_SIGNED_OUT)
+            except Exception as exc:
+                return EffectResult(
+                    Outcome.UNKNOWN, journal.id,
+                    detail=getattr(exc, "safe_message", None)
+                    or "The outcome is unknown. النتيجة غير معروفة.",
+                )
+
+        result = await self._effects.perform(
+            ctx, intent, act, autonomous=False, permit=permit, retry_refused=True,
+        )
+        if result.outcome is Outcome.DONE:
+            await self._conversations.set_publication_state(
+                ctx, publication.id, PublicationState.DELETED, None, "",
+            )
+        return result
 
     async def draft_thread(
         self, ctx: Context, account_id: ConnectedAccountId, brief: DraftBrief,
