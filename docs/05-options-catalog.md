@@ -43,14 +43,14 @@ calling it raises `NotWired`.
 | conversations | 82 | 42 | 40 |
 | evals | 41 | 0 | 41 |
 | flows | 26 | 16 | 10 |
-| governor | 175 | 55 | 120 |
+| governor | 178 | 58 | 120 |
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 26 | 22 | 4 |
 | networks.x | 605 | 24 | 581 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2848** | **706** | **2142** |
+| **all** | **2851** | **709** | **2142** |
 
 ## core
 
@@ -2361,7 +2361,10 @@ calling it raises `NotWired`.
 | `governor.subjects.versions` | Subject policy versions | إصدارات سياسات الموضوعات | wired | `py:kazsocial.modules.governor.services.subjects:SubjectPolicyService.policy_versions` |
 | `governor.timing` | Posting time decision | قرار وقت النشر | wired | `py:kazsocial.modules.governor.services.timing:TimingService.may_post` |
 | `governor.timing.next_allowed` | Next allowed posting time | أقرب وقت مسموح للنشر | wired | `py:kazsocial.modules.governor.services.timing:TimingService.next_allowed` |
+| `governor.tool_policies.list` | The tool policies | سياسات الأدوات المحفوظة | wired | `py:kazsocial.modules.governor.services.policies:ToolPolicyService.policies` |
 | `governor.tool_policies.postgres` | Tool policies in Postgres | سياسات الأدوات في Postgres | wired | `py:kazsocial.modules.governor.adapters.tool_policies:PostgresToolPolicyStore` |
+| `governor.tool_policies.remove` | Remove a tool policy | إزالة سياسة أداة | wired | `py:kazsocial.modules.governor.services.policies:ToolPolicyService.remove` |
+| `governor.tool_policies.save` | Save a tool policy | حفظ سياسة أداة | wired | `py:kazsocial.modules.governor.services.policies:ToolPolicyService.save` |
 | `governor.tools.tier.danger` | Tool tier: Dangerous: approval every time | فئة الأداة: خطرة: موافقة في كل مرة | stub | `py:kazsocial.modules.governor.ports:ToolTier.DANGER` |
 | `governor.tools.tier.gated` | Tool tier: Needs approval | فئة الأداة: تحتاج إلى موافقة | stub | `py:kazsocial.modules.governor.ports:ToolTier.GATED` |
 | `governor.tools.tier.safe` | Tool tier: Safe | فئة الأداة: آمنة | stub | `py:kazsocial.modules.governor.ports:ToolTier.SAFE` |

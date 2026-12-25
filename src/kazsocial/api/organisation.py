@@ -120,13 +120,21 @@ def _policies(deps, r):
     return _need(deps, r, "sign_in").policies
 
 
-@route("GET", "organisation/second-step")
-async def second_step(deps, r):
+async def _mfa(deps, r) -> dict:
     found = await _policies(deps, r).get_policies(r.ctx)
-    return reply({"required": found.mfa.required})
+    return {"required": found.mfa.required}
 
 
-@route("POST", "organisation/second-step")
+@route("GET", "security/mfa-policy")
+async def second_step(deps, r):
+    return common.shown(await _mfa(deps, r))
+
+
+async def _mfa_version(deps, r) -> str:
+    return common.tag(await _mfa(deps, r))
+
+
+@route("PATCH", "security/mfa-policy", version=_mfa_version)
 async def require_second_step(deps, r):
     """For sessions already open too: from the next request."""
     required = r.json().get("required")

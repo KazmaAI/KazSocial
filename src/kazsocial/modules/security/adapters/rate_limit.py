@@ -2,11 +2,25 @@
 
 from __future__ import annotations
 
+import ipaddress
 import time
 
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.base import Adapter, tenantless
 from kazsocial.modules.security.ports import RateDecision, RateLimiterPort, RateRule
+
+
+def _caller(key: str) -> str:
+    """An IPv6 address counts as its /64: one caller holds every address in it."""
+    if ":" not in key:
+        return key
+    try:
+        address = ipaddress.ip_address(key)
+    except ValueError:
+        return key
+    if address.version != 6 or address.ipv4_mapped is not None:
+        return key
+    return str(ipaddress.ip_network((int(address) >> 64 << 64, 64)))
 
 
 class InProcessRateLimiter(Adapter, RateLimiterPort):
@@ -23,6 +37,7 @@ class InProcessRateLimiter(Adapter, RateLimiterPort):
 
     def _decide(self, rule: RateRule, key: tuple, take: bool) -> RateDecision:
         now = time.monotonic()
+        key = (*key[:2], _caller(key[2]))
         held = self.__dict__.setdefault("_hits", {})
         if len(held) >= self._PRUNE_AT and key not in held:
             for old, (window, times) in list(held.items()):
@@ -47,7 +62,7 @@ class InProcessRateLimiter(Adapter, RateLimiterPort):
         return self._decide(rule, (ctx.tenant_id, rule.name, key), False)
 
     async def reset(self, ctx: Context, rule: RateRule, key: str) -> None:
-        self.__dict__.get("_hits", {}).pop((ctx.tenant_id, rule.name, key), None)
+        self.__dict__.get("_hits", {}).pop((ctx.tenant_id, rule.name, _caller(key)), None)
 
     @tenantless
     async def hit_anonymous(self, rule: RateRule, key: str) -> RateDecision:
@@ -55,7 +70,7 @@ class InProcessRateLimiter(Adapter, RateLimiterPort):
 
     @tenantless
     async def reset_anonymous(self, rule: RateRule, key: str) -> None:
-        self.__dict__.get("_hits", {}).pop((None, rule.name, key), None)
+        self.__dict__.get("_hits", {}).pop((None, rule.name, _caller(key)), None)
 
 
 class RedisRateLimiter(Adapter, RateLimiterPort):

@@ -9,6 +9,8 @@ Nothing in it has been run yet: no test or installation was made while it was wr
 ## What you need
 
 - A machine with Docker Compose, and a domain name with a TLS proxy that forwards to port 8080.
+  Put the proxy's address, as KazSocial sees it, in `web.trusted_proxies`. Without it every caller
+  shares one address, so one person's wrong passwords can stop everyone from signing in.
   Telegram and Meta deliver to your server, so it must be reachable over https.
 - A Telegram bot token from BotFather.
 - For Instagram, Messenger or WhatsApp: a Meta app and the account it serves. For X: an X
@@ -233,7 +235,7 @@ secret is written to either.
 
 `kazsocial-deployment` takes the same commands with `--config FILE`: `migrate`, `check`,
 `first-org`, `set-password`, `add-secret`, `add-model`, `add-bot`, `add-x-app`, `add-account`,
-`worker`,
+`set-web-risk-key`, `web-risk-off`, `worker`,
 `api`, and `all` (web service and worker together). `purge-organisation --organisation ID`
 removes an organisation whose deletion is due, and `restore-forgets` is what the restore script
 runs. For Windows see `deploy/windows`, for systemd `deploy/systemd`, for Kubernetes

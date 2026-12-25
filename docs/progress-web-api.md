@@ -206,3 +206,23 @@ does not exist, so nothing enforces it). No reading gives the field names a corr
   are not held. `scripts/first_reply.py` and the tests that send now start theirs first.
 - A word list and a check policy can be removed.
 - Not run on this PC: any test, and migration 0039 on a database.
+
+## Sixth round
+
+- Web Risk key: GET, POST and DELETE `moderation/web-risk`, and the commands `set-web-risk-key`
+  and `web-risk-off`. The screen is web-pages' work.
+- The second step is read and changed at `security/mfa-policy`.
+- The first hold of a new organisation leaves the staff's own chat open, so setup can connect it.
+- Routes with no handler: `docs/13-routes-not-built.md`, kept by `scripts/route_gaps.py`.
+- Server: an IPv6 /64 counts as one caller; a proxy not in `web.trusted_proxies` is said in the log.
+
+Still open on the server:
+- uvicorn has no time limit for slow request headers and no connection cap here: the TLS proxy
+  must have both.
+- Rate limits are counted per process, so two API replicas (the Helm chart's default) allow twice
+  as many. The account lock is in the database and is not affected.
+- A limiter full of live addresses (50,000 keys) refuses new ones.
+- Each API process runs its own alert watch; their repeats rely on the alert's dedupe key.
+- `trusted_proxies` takes single addresses, not ranges, which is hard behind a proxy whose address
+  changes (Kubernetes).
+- Not run on this PC: any test, any database, the server itself.

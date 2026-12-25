@@ -53,11 +53,11 @@ def _changed() -> RefusedBeforeEffect:
         reason="changed")
 
 
-async def _audit(session, ctx: Context, action: str, row_id) -> None:
+async def _audit(session, ctx: Context, action: str, row_id, kind: str = "link_key") -> None:
     """One audit line in the caller's transaction. No words and no key."""
     await session.execute(
         "select kazsocial_audit_append(%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s)",
-        (ctx.tenant_id, ctx.actor.kind.value, ctx.actor.id, None, action, "link_key",
+        (ctx.tenant_id, ctx.actor.kind.value, ctx.actor.id, None, action, kind,
          str(row_id), "{}", ctx.trace_id))
 
 
@@ -230,7 +230,7 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
         ])
 
         async def work(session):
-            return await session.fetch_one(
+            row = await session.fetch_one(
                 "insert into moderation_policies (id, tenant_id, workspace_id, name, stage, rules, "
                 "account_id, languages) values (%s, %s, %s, %s, %s, %s::jsonb, %s, %s) "
                 "on conflict (id) do update set workspace_id = excluded.workspace_id, "
@@ -240,6 +240,9 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
                 (policy.id, ctx.tenant_id, policy.workspace_id, policy.stage.value,
                  policy.stage.value, rules, policy.account_id, list(policy.languages)),
             )
+            if row is not None:
+                await _audit(session, ctx, "moderation_policy.saved", policy.id, "moderation_policy")
+            return row
 
         if await _db(self).transaction(ctx, work) is None:
             raise _refused("The policy was not saved.", "لم تُحفظ السياسة.")
@@ -346,19 +349,23 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
 
         async def work(session):
             if not blocklist.version:
-                return await session.fetch_one(
+                row = await session.fetch_one(
                     "insert into blocklists (id, tenant_id, workspace_id, name, kind, action) "
                     "values (%s, %s, %s, %s, %s, %s) on conflict (id) do nothing returning id",
                     (blocklist.id, ctx.tenant_id, blocklist.workspace_id, blocklist.name, kind,
                      action),
                 )
-            return await session.fetch_one(
-                "update blocklists set workspace_id = %s, name = %s, action = %s "
-                "where tenant_id = %s and id = %s and kind = %s and updated_at = %s::timestamptz "
-                "returning id",
-                (blocklist.workspace_id, blocklist.name, action, ctx.tenant_id, blocklist.id, kind,
-                 blocklist.version),
-            )
+            else:
+                row = await session.fetch_one(
+                    "update blocklists set workspace_id = %s, name = %s, action = %s "
+                    "where tenant_id = %s and id = %s and kind = %s "
+                    "and updated_at = %s::timestamptz returning id",
+                    (blocklist.workspace_id, blocklist.name, action, ctx.tenant_id, blocklist.id,
+                     kind, blocklist.version),
+                )
+            if row is not None:
+                await _audit(session, ctx, "blocklist.saved", blocklist.id, "blocklist")
+            return row
 
         if await _db(self).transaction(ctx, work) is None:
             raise _refused(
@@ -384,6 +391,8 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
                     (new_id(), ctx.tenant_id, entry.list_id, entry.value, fold(entry.value),
                      entry.note or None, entry.added_by),
                 )
+            if added:
+                await _audit(session, ctx, "blocklist.words_added", entries[0].list_id, "blocklist")
             return added
 
         return await _db(self).transaction(ctx, work)
@@ -401,10 +410,13 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
         folded = [fold(value) for value in values]
 
         async def work(session):
-            return await session.execute(
+            removed = await session.execute(
                 "delete from blocklist_entries where blocklist_id = %s and value_folded = any(%s)",
                 (list_id, folded),
             )
+            if removed:
+                await _audit(session, ctx, "blocklist.words_removed", list_id, "blocklist")
+            return removed
 
         return await _db(self).transaction(ctx, work)
 
@@ -421,10 +433,7 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
         async def work(session):
             if not await session.execute(statement, (ctx.tenant_id, row_id)):
                 raise _refused("It is not stored.", "غير مسجّل.")
-            await session.fetch_value(
-                "select kazsocial_audit_append(%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s)",
-                (ctx.tenant_id, ctx.actor.kind.value, ctx.actor.id, None, f"{kind}.removed",
-                 kind, str(row_id), "{}", ctx.trace_id))
+            await _audit(session, ctx, f"{kind}.removed", row_id, kind)
 
         await _db(self).transaction(ctx, work)
 

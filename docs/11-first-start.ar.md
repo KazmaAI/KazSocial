@@ -8,6 +8,8 @@
 ## ما تحتاجه
 
 - جهاز عليه Docker Compose، ونطاق مع وكيل TLS يحوّل إلى المنفذ 8080.
+  ضع عنوان الوكيل، كما يراه KazSocial، في `web.trusted_proxies`. من دونه يتشارك كل المتصلين
+  عنوانا واحدا، فقد توقف كلمات مرور خاطئة من شخص واحد دخول الجميع.
   تيليجرام وميتا يرسلان إلى خادمك، فيجب أن يكون متاحا عبر https.
 - رمز بوت تيليجرام من BotFather.
 - لإنستغرام وماسنجر وواتساب: تطبيق ميتا والحساب الذي يخدمه. ولـ X: تطبيق مطورين في X
@@ -223,7 +225,8 @@ sh deploy/upgrade/upgrade.sh kazsocial:NEW
 ## من دون Docker
 
 يقبل `kazsocial-deployment` الأوامر نفسها مع `--config FILE`: `migrate` و`check`
-و`first-org` و`set-password` و`add-secret` و`add-model` و`add-bot` و`add-x-app` و`add-account` و`worker`
+و`first-org` و`set-password` و`add-secret` و`add-model` و`add-bot` و`add-x-app` و`add-account` و`set-web-risk-key`
+و`web-risk-off` و`worker`
 و`api` و`all` (خدمة الويب والعامل معا). و`purge-organisation --organisation ID` يزيل جهة حان
 موعد حذفها، و`restore-forgets` هو ما يشغّله سكربت الاستعادة. لويندوز انظر `deploy/windows`،
 ولـ systemd انظر `deploy/systemd`، ولـ Kubernetes انظر `deploy/helm`.
