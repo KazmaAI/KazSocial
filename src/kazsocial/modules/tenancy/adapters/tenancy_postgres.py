@@ -9,6 +9,7 @@ import json
 import re
 import secrets
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -52,6 +53,7 @@ from kazsocial.modules.tenancy.ports import (
     TenantStatus,
     TenantStore,
     Workspace,
+    WorkspaceContent,
     WorkspaceStatus,
 )
 
@@ -246,7 +248,19 @@ class PostgresTenantStore(Adapter, TenantStore):
         )
 
     async def update_tenant(self, ctx: Context, changes: Mapping[str, object]) -> Tenant:
-        self._not_wired()
+        """Names, default language and time zone. The region is not changed here."""
+        actor = acting_member(ctx, "tenant.manage")
+        values = tuple(
+            changes.get(key) for key in ("name", "name_ar", "default_locale", "time_zone"))
+
+        async def work(session):
+            await session.execute(
+                "select kazsocial_update_tenant(%s, %s, %s, %s, %s, %s, %s)",
+                (ctx.tenant_id, actor, *values, ctx.trace_id),
+            )
+
+        await change(self, ctx, "tenant.manage", work)
+        return await self.get_tenant(ctx)
 
     async def set_status(self, ctx: Context, status: TenantStatus, reason: str) -> Tenant:
         """Suspend or resume. The database owner only, audited. A suspended
@@ -267,13 +281,60 @@ class PostgresTenantStore(Adapter, TenantStore):
         return await self.get_tenant(ctx)
 
     async def schedule_deletion(self, ctx: Context, due_at: datetime) -> Tenant:
-        self._not_wired()
+        actor = acting_member(ctx, "tenant.delete")
+
+        async def work(session):
+            await session.execute(
+                "select kazsocial_schedule_deletion(%s, %s, %s, %s)",
+                (ctx.tenant_id, actor, due_at, ctx.trace_id),
+            )
+
+        await change(self, ctx, "tenant.delete", work)
+        tenant = await self.get_tenant(ctx)
+        return replace(tenant, status=TenantStatus.DELETION_SCHEDULED)
 
     async def cancel_deletion(self, ctx: Context) -> Tenant:
-        self._not_wired()
+        actor = acting_member(ctx, "tenant.delete")
+
+        async def work(session):
+            await session.execute(
+                "select kazsocial_cancel_deletion(%s, %s, %s)",
+                (ctx.tenant_id, actor, ctx.trace_id),
+            )
+
+        await change(self, ctx, "tenant.delete", work)
+        return await self.get_tenant(ctx)
+
+    async def transfer_ownership(self, ctx: Context, to_member: MemberId) -> None:
+        actor = acting_member(ctx, "tenant.transfer")
+
+        async def work(session):
+            await session.execute(
+                "select kazsocial_transfer_ownership(%s, %s, %s, %s)",
+                (ctx.tenant_id, actor, to_member, ctx.trace_id),
+            )
+
+        await change(self, ctx, "tenant.transfer", work)
+
+    async def begin_purge(self, ctx: Context, *, has_object_store: bool) -> None:
+        """The database owner only. Refused while not due or under a legal hold."""
+
+        async def work(session):
+            await session.execute(
+                "select kazsocial_begin_purge(%s, %s, %s)",
+                (ctx.tenant_id, has_object_store, ctx.trace_id),
+            )
+
+        await change(self, ctx, "operator.tenants.manage", work)
 
     async def purge(self, ctx: Context) -> None:
-        self._not_wired()
+        """Every row, in one transaction, after :meth:`begin_purge`."""
+
+        async def work(session):
+            await session.execute(
+                "select kazsocial_purge_tenant(%s, %s)", (ctx.tenant_id, ctx.trace_id))
+
+        await change(self, ctx, "operator.tenants.manage", work)
 
     async def add_domain(self, ctx: Context, domain: str, check: DomainCheck) -> TenantDomain:
         self._not_wired()
@@ -384,10 +445,44 @@ class PostgresOrgStore(Adapter, OrgStore):
         self._not_wired()
 
     async def set_archived(self, ctx: Context, workspace_id: WorkspaceId, archived: bool) -> Workspace:
-        self._not_wired()
+        actor = acting_member(ctx, "workspace.manage")
 
-    async def delete_workspace(self, ctx: Context, workspace_id: WorkspaceId) -> None:
-        self._not_wired()
+        async def work(session):
+            await session.execute(
+                "select kazsocial_set_workspace_archived(%s, %s, %s, %s, %s)",
+                (ctx.tenant_id, actor, workspace_id, archived, ctx.trace_id),
+            )
+
+        await change(self, ctx, "workspace.manage", work)
+        return await self.get_workspace(ctx, workspace_id)
+
+    async def workspace_contents(
+        self, ctx: Context, workspace_id: WorkspaceId
+    ) -> tuple[WorkspaceContent, ...]:
+        actor = acting_member(ctx, "workspace.delete")
+
+        async def work(session):
+            return await session.fetch_all(
+                "select part, amount, blocks from kazsocial_workspace_contents(%s, %s, %s)",
+                (ctx.tenant_id, actor, workspace_id),
+            )
+
+        rows = await change(self, ctx, "workspace.delete", work)
+        return tuple(
+            WorkspaceContent(str(row["part"]), int(row["amount"]), bool(row["blocks"]))
+            for row in rows
+        )
+
+    async def delete_workspace(self, ctx: Context, workspace_id: WorkspaceId, name: str) -> None:
+        actor = acting_member(ctx, "workspace.delete")
+
+        async def work(session):
+            await session.execute(
+                "select kazsocial_delete_workspace(%s, %s, %s, %s, %s)",
+                (ctx.tenant_id, actor, workspace_id, name, ctx.trace_id),
+            )
+
+        await change(self, ctx, "workspace.delete", work)
 
 
 class PostgresMemberStore(Adapter, MemberStore):
@@ -680,7 +775,8 @@ class PostgresMemberStore(Adapter, MemberStore):
 class PostgresSettingsStore(Adapter, SettingsStore):
     """Settings and preferences, in tenant_settings, workspace_settings and member_preferences.
 
-    Stub: every method raises ``NotWired`` until it is wired.
+    Resetting one setting is not wired. A preference stored here is the
+    language and the time zone; the rest stay at their defaults.
     """
 
     option_id = "tenancy.store.settings"
@@ -688,18 +784,37 @@ class PostgresSettingsStore(Adapter, SettingsStore):
     async def get_settings(
         self, ctx: Context, scope: SettingScope, scope_id: UUID | None = None
     ) -> Mapping[str, object]:
-        self._not_wired()
+        """For a member who holds ``settings.view``."""
+        if scope not in (SettingScope.TENANT, SettingScope.WORKSPACE) or (
+            (scope is SettingScope.WORKSPACE) != (scope_id is not None)
+        ):
+            self._not_wired()
+        actor = acting_member(ctx, "settings.view")
+
+        async def work(session):
+            return await session.fetch_all(
+                "select key, value from kazsocial_read_settings(%s, %s, %s)",
+                (ctx.tenant_id, actor, scope_id),
+            )
+
+        rows = await change(self, ctx, "settings.view", work)
+        return {str(row["key"]): json.loads(row["value"]) for row in rows}
 
     async def set_setting(
         self, ctx: Context, scope: SettingScope, key: str, value: object, scope_id: UUID | None = None
     ) -> None:
-        """One organisation setting, by a member who holds ``settings.manage``. Audited.
+        """One setting of the organisation or a workspace, by a ``settings.manage`` holder. Audited.
 
         The caller has checked that the id is declared and the value fits it:
-        ``profiles.settings.change`` is that caller. A workspace's settings are
-        not wired.
+        ``profiles.settings.change`` is that caller.
         """
-        if scope is not SettingScope.TENANT or scope_id is not None:
+        if scope is SettingScope.WORKSPACE and scope_id is not None:
+            sql = "select kazsocial_change_workspace_setting(%s, %s, %s, %s, %s::jsonb, %s)"
+            target = (scope_id,)
+        elif scope is SettingScope.TENANT and scope_id is None:
+            sql = "select kazsocial_change_tenant_setting(%s, %s, %s, %s::jsonb, %s)"
+            target = ()
+        else:
             self._not_wired()
         if ctx.actor.kind is not ActorKind.MEMBER:
             raise NotPermitted("settings.manage")
@@ -710,9 +825,7 @@ class PostgresSettingsStore(Adapter, SettingsStore):
 
         async def work(session):
             await session.execute(
-                "select kazsocial_change_tenant_setting(%s, %s, %s, %s::jsonb, %s)",
-                (ctx.tenant_id, ctx.actor.id, key, encoded, ctx.trace_id),
-            )
+                sql, (ctx.tenant_id, ctx.actor.id, *target, key, encoded, ctx.trace_id))
 
         try:
             await database.transaction(ctx, work)
@@ -727,9 +840,29 @@ class PostgresSettingsStore(Adapter, SettingsStore):
         self._not_wired()
 
     async def get_preferences(self, ctx: Context, member_id: MemberId) -> MemberPreferences:
-        self._not_wired()
+        rows = await read(
+            self, ctx,
+            "select locale, timezone from member_preferences "
+            "where tenant_id = %s and member_id = %s",
+            (ctx.tenant_id, member_id),
+        )
+        if not rows:
+            return MemberPreferences()
+        return MemberPreferences(
+            locale=Locale(rows[0]["locale"]), time_zone=str(rows[0]["timezone"]))
 
     async def set_preferences(
         self, ctx: Context, member_id: MemberId, preferences: MemberPreferences
     ) -> None:
-        self._not_wired()
+        """A member's own language and time zone."""
+        if acting_member(ctx, "member.active") != member_id:
+            raise NotPermitted("member.active")
+
+        async def work(session):
+            await session.execute(
+                "select kazsocial_save_preferences(%s, %s, %s, %s, %s)",
+                (ctx.tenant_id, member_id, preferences.locale.value, preferences.time_zone,
+                 ctx.trace_id),
+            )
+
+        await change(self, ctx, "member.active", work)

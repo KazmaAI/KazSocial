@@ -60,7 +60,9 @@ class OrganisationSettingsChange(Adapter, SettingChanger):
 
     option_id = "profiles.settings.change"
 
-    async def change(self, ctx: Context, setting_id: str, value: SettingValue) -> None:
+    async def change(
+        self, ctx: Context, setting_id: str, value: SettingValue, *, workspace_id=None
+    ) -> None:
         """See :class:`SettingChanger`."""
         if ctx.actor.kind is not ActorKind.MEMBER:
             raise NotPermitted("settings.manage")
@@ -86,8 +88,10 @@ class OrganisationSettingsChange(Adapter, SettingChanger):
         )
         if refusal is not None:
             raise ProfileRefused(refusal)
+        scope = SettingScope.TENANT if workspace_id is None else SettingScope.WORKSPACE
+        where = () if workspace_id is None else (workspace_id,)
         await store.set_setting(  # type: ignore[attr-defined]
-            ctx, SettingScope.TENANT, setting_id, value,
+            ctx, scope, setting_id, value, *where,
         )
 
 

@@ -7,7 +7,15 @@ from collections.abc import Mapping
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import not_wired
 from kazsocial.kernel.ids import OrgUnitId, WorkspaceId
-from kazsocial.modules.tenancy.ports import OrgStore, OrgUnit, OrgUnitKind, SettingsStore, Workspace
+from kazsocial.kernel.paging import PageOf, PageRequest
+from kazsocial.modules.tenancy.ports import (
+    OrgStore,
+    OrgUnit,
+    OrgUnitKind,
+    SettingsStore,
+    Workspace,
+    WorkspaceContent,
+)
 
 
 class OrgService:
@@ -52,20 +60,33 @@ class OrgService:
         self, ctx: Context, name: str, org_unit_id: OrgUnitId | None = None, name_ar: str = ""
     ) -> Workspace:
         """Create a workspace."""
-        not_wired("tenancy.workspaces.create")
+        return await self.orgs.create_workspace(
+            ctx, name, org_unit_id=org_unit_id, name_ar=name_ar)
 
     async def clone_workspace(self, ctx: Context, source_id: WorkspaceId, name: str) -> Workspace:
         """Create a workspace from another one's settings, policies and templates (no data, no accounts)."""
         not_wired("tenancy.workspaces.clone")
 
     async def archive_workspace(self, ctx: Context, workspace_id: WorkspaceId) -> Workspace:
-        """Archive a workspace: it stays readable and nothing in it posts."""
-        not_wired("tenancy.workspaces.archive")
+        """Make a workspace read-only and hide it from the list."""
+        return await self.orgs.set_archived(ctx, workspace_id, True)
 
     async def restore_workspace(self, ctx: Context, workspace_id: WorkspaceId) -> Workspace:
         """Bring an archived workspace back."""
-        not_wired("tenancy.workspaces.restore")
+        return await self.orgs.set_archived(ctx, workspace_id, False)
 
-    async def delete_workspace(self, ctx: Context, workspace_id: WorkspaceId) -> None:
-        """Delete an archived workspace under the retention rules."""
-        not_wired("tenancy.workspaces.delete")
+    async def delete_workspace(self, ctx: Context, workspace_id: WorkspaceId, name: str) -> None:
+        """Delete an archived workspace. *name* is its own name, typed again."""
+        await self.orgs.delete_workspace(ctx, workspace_id, name)
+
+    async def workspace_contents(
+        self, ctx: Context, workspace_id: WorkspaceId
+    ) -> tuple[WorkspaceContent, ...]:
+        """What to show before deleting: what goes with it, and what stops it."""
+        return await self.orgs.workspace_contents(ctx, workspace_id)
+
+    async def list_workspaces(
+        self, ctx: Context, page: PageRequest, archived: bool = False
+    ) -> PageOf[Workspace]:
+        """The workspaces; *archived* includes the archived ones."""
+        return await self.orgs.list_workspaces(ctx, page, archived=archived)

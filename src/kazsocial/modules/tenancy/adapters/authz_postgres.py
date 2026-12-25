@@ -216,6 +216,28 @@ class PostgresRoleStore(Adapter, RoleStore):
 
         await change(self, ctx, "role.assign", work)
 
+    async def may(
+        self, ctx: Context, principal: Principal, permission: str, scope: Scope
+    ) -> bool:
+        return permission in await self.permissions_of(ctx, principal, (permission,), scope)
+
+    async def permissions_of(
+        self, ctx: Context, principal: Principal, permissions: tuple[str, ...], scope: Scope
+    ) -> frozenset[str]:
+        """Judged by the database, so a right taken back counts at once. Members only."""
+        if principal.kind is not PrincipalKind.MEMBER:
+            self._not_wired()
+        if scope.kind not in (ScopeKind.TENANT, ScopeKind.WORKSPACE):
+            self._not_wired()
+        workspace = scope.id if scope.kind is ScopeKind.WORKSPACE else None
+        rows = await read(
+            self, ctx,
+            "select p from unnest(cast(%s as text[])) as p "
+            "where kazsocial_member_may(%s, %s, p, cast(%s as uuid))",
+            (list(permissions), ctx.tenant_id, principal.id, workspace),
+        )
+        return frozenset(str(row["p"]) for row in rows)
+
     async def grants_of(self, ctx: Context, principal: Principal) -> tuple[RoleGrant, ...]:
         if principal.kind is not PrincipalKind.MEMBER:
             self._not_wired()
