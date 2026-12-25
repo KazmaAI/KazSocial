@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 7 | 28 |
 | plugins | 11 | 4 | 7 |
-| conversations | 79 | 39 | 40 |
+| conversations | 81 | 41 | 40 |
 | evals | 41 | 0 | 41 |
 | flows | 26 | 16 | 10 |
 | governor | 175 | 55 | 120 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 23 | 582 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2841** | **684** | **2157** |
+| **all** | **2843** | **686** | **2157** |
 
 ## core
 
@@ -2065,6 +2065,8 @@ calling it raises `NotWired`.
 | `conversations.job.deletion_deadline` | Check the 24-hour deletion limit | فحص مهلة الحذف البالغة 24 ساعة | stub | `py:kazsocial.modules.conversations.services.private:PrivateTextService.check_deletion_deadline` |
 | `conversations.network.simulated` | A made-up network for tests and demos | منصة وهمية للاختبار والعرض | stub | `py:kazsocial.modules.conversations.adapters.simulated:SimulatedNetwork` |
 | `conversations.network_contract` | The contract every network module implements | العقد الذي تنفذه كل وحدة منصة | wired | `py:kazsocial.modules.conversations.ports:NetworkPort` |
+| `conversations.people.get` | Show a person | عرض شخص | wired | `py:kazsocial.modules.conversations.services.audience:AudienceService.person` |
+| `conversations.people.list` | Find people | البحث عن الأشخاص | wired | `py:kazsocial.modules.conversations.services.audience:AudienceService.list` |
 | `conversations.people.subject_digest` | Digest of a person for consent | بصمة الشخص للموافقة | stub | `py:kazsocial.modules.conversations.services.private:PeopleService.subject_digest` |
 | `conversations.person_counts` | How often a person interacted, by kind | عدد تفاعلات الشخص حسب النوع | stub | `py:kazsocial.modules.conversations.ports:ConversationStorePort.person_interactions` |
 | `conversations.private.opt_out` | Honour a request to stop private messages | احترام طلب إيقاف الرسائل الخاصة | wired | `py:kazsocial.modules.conversations.services.private:ThreadService.opt_out` |
