@@ -47,9 +47,9 @@ calling it raises `NotWired`.
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 24 | 20 | 4 |
-| networks.x | 602 | 13 | 589 |
+| networks.x | 602 | 14 | 588 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2752** | **291** | **2461** |
+| **all** | **2752** | **292** | **2460** |
 
 ## core
 
@@ -2733,7 +2733,7 @@ calling it raises `NotWired`.
 | `x.auth.request_signing` | Sign every request in one place | توقيع كل طلب في موضع واحد | stub | `py:kazsocial.modules.networks.x.ports:XAuthPort.authorization_header` |
 | `x.auth.revoke` | Revoke access at X | إبطال الوصول لدى X | wired | `py:kazsocial.modules.networks.x.ports:XAuthPort.oauth2_revoke` |
 | `x.network` | X | إكس | wired | `py:kazsocial.modules.networks.x.adapters.network:XNetwork` |
-| `x.network.fetch_new` | Poll for mentions through the network port | استطلاع الإشارات عبر منفذ الشبكة | stub | `py:kazsocial.modules.networks.x.adapters.network:XNetwork.fetch_new` |
+| `x.network.fetch_new` | Poll for mentions through the network port | استطلاع الإشارات عبر منفذ الشبكة | wired | `py:kazsocial.modules.networks.x.adapters.network:XNetwork.fetch_new` |
 | `x.quota_used` | X quota used | المستهلك من حصة إكس | stub | `py:kazsocial.modules.networks.x.kinds:QUOTA_USED` |
 | `x.sim.account_status` | Simulated suspension and lock | تعليق وإقفال محاكيان | stub | `py:kazsocial.modules.networks.x.ports:XSimulatorPort.sim_set_account_status` |
 | `x.sim.cassettes` | Save and load recorded cassettes | حفظ التسجيلات وتحميلها | stub | `py:kazsocial.modules.networks.x.ports:XSimulatorPort.sim_save_cassette` |

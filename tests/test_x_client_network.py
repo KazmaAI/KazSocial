@@ -142,29 +142,33 @@ def test_the_factory_is_the_only_place_a_client_is_made() -> None:
         http = _Http(_json(200, {"data": {"id": "42", "username": "made_up", "name": "Made Up"}}))
         client = _client(http)
         ctx = _ctx()
-        made.clear()
-        sdk = client.xdk_client(ctx, access_token="made-up-factory", delivers_nothing=True)
-        try:
+
+        async def scene() -> None:
+            made.clear()
+            sdk = client.xdk_client(ctx, access_token="made-up-factory", delivers_nothing=True)
+            try:
+                assert len(made) == 1
+                assert made[0].get("max_retries") == 0
+                assert made[0].get("timeout")
+                assert sdk.session is not None
+            finally:
+                sdk.session.close()
+            made.clear()
+            await client.get_user(ctx, _account(), XUserRef("42"))
             assert len(made) == 1
             assert made[0].get("max_retries") == 0
-            assert made[0].get("timeout")
-            assert sdk.session is not None
-        finally:
-            sdk.session.close()
-        made.clear()
-        asyncio.run(client.get_user(ctx, _account(), XUserRef("42")))
-        assert len(made) == 1
-        assert made[0].get("max_retries") == 0
-        assert http.sent[-1].delivers_nothing is False  # type: ignore[attr-defined]
-        direct = _Http(_json(200, {"data": {}}))
-        fresh = _client(direct)
-        opened = fresh.xdk_client(ctx, delivers_nothing=True)
-        try:
-            opened.session.get("https://api.x.com/2/users/me", timeout=1)
-        finally:
-            opened.session.close()
-        assert direct.sent[-1].delivers_nothing is True  # type: ignore[attr-defined]
-        assert urlsplit(direct.sent[-1].url).netloc == "api.x.com"  # type: ignore[attr-defined]
+            assert http.sent[-1].delivers_nothing is False  # type: ignore[attr-defined]
+            direct = _Http(_json(200, {"data": {}}))
+            fresh = _client(direct)
+            opened = fresh.xdk_client(ctx, delivers_nothing=True)
+            try:
+                await asyncio.to_thread(opened.session.get, "https://api.x.com/2/users/me", timeout=1)
+            finally:
+                opened.session.close()
+            assert direct.sent[-1].delivers_nothing is True  # type: ignore[attr-defined]
+            assert urlsplit(direct.sent[-1].url).netloc == "api.x.com"  # type: ignore[attr-defined]
+
+        asyncio.run(scene())
     finally:
         xdk.Client = real
 
@@ -211,7 +215,10 @@ def test_a_read_sends_the_fields_that_fill_the_record() -> None:
         "conversation_id": "8000", "created_at": "2026-01-02T03:04:05Z",
         "lang": "en", "in_reply_to_user_id": "43",
         "referenced_posts": [{"type": "replied_to", "id": "7000"}],
-        "public_metrics": {"like_count": 1},
+        "public_metrics": {
+            "bookmark_count": 0, "impression_count": 1, "like_count": 1,
+            "quote_count": 0, "reply_count": 0, "repost_count": 0,
+        },
     }}
     http = _Http(_json(200, body))
     post = asyncio.run(_client(http).get_post(_ctx(), _account(), XPostRef("9001")))
@@ -252,7 +259,9 @@ def test_a_user_read_sends_the_fields_that_fill_the_user() -> None:
         "protected": False, "verified_type": "none", "parody": False,
         "location": "Harbour", "url": "https://example.invalid/made",
         "profile_image_url": "https://example.invalid/made.png",
-        "public_metrics": {"followers_count": 1},
+        "public_metrics": {
+            "followers_count": 1, "following_count": 2, "listed_count": 0, "post_count": 3,
+        },
     }}
     http = _Http(_json(200, body))
     user = asyncio.run(_client(http).get_user(_ctx(), _account(), XUserRef("42")))
