@@ -49,7 +49,7 @@ outlived the erasure of their words (conversations 0072). All 23 new text column
 ## Parts 1 and 6 of the first run: rank not decided yet
 
 Nobody has looked at these closely. Treat each as high until somebody has. The poll queue
-(tests/test_round6_poller.py) and the web approval (tests/test_web_api_2.py) are being looked at now.
+(tests/test_round6_poller.py) is being looked at now.
 
 - `test_the_guide_names_every_networkport_parameter_and_outbound_field` (test_doc_paths.py:91): AssertionError: ('ProposedAction', 'subject_id')
 - `test_the_five_guide_sentences_agree` (test_doc_paths.py:200): AssertionError: assert 'For a channel, declare no network id.' in '# B
@@ -78,7 +78,6 @@ Nobody has looked at these closely. Treat each as high until somebody has. The p
 - `test_the_runtime_binds_one_desk_per_connection` (__init__.py:435): AttributeError: '_Registry' object has no attribute 'streaming_channel
 - `test_the_runtime_reads_a_stored_connection_through_the_store_reader` (__init__.py:435): AttributeError: '_Registry' object has no attribute 'streaming_channel
 - `test_the_worker_runs_the_private_text_cleanup` (test_runtime_composition.py:194): assert (<bound metho...17A471C0F20>>) == (<bound metho...17A471C0F20>>
-- `test_a_web_approval_needs_the_drafts_version_in_if_match` (test_web_api_2.py:159): assert 500 == 200
 - `test_arabic_text_is_folded_before_a_name_is_read` (test_x_query.py:39): AssertionError: assert ('123',) == ('١٢٣',)
 
 ## fix-rest3 (rest3 and rest5, and the poll tests of rest1)
@@ -139,3 +138,38 @@ Medium and low:
   them the two claim tests pass. The three others need the same.
 - (no test) low: on a compose installation made before this fix and not yet at conversations/0069,
   the migrate step names the missing privilege, not `upgrade-roles.sql`.
+
+## fix-rest4 (rest4, repair1, and the web approval of rest6)
+
+Repaired: the first-reply script could not create its flow, and both guides printed an older script; the
+guide now says a database made by hand needs `pg_trgm`. Critical and high: none found open in these.
+No send outside the governed path: every place test_send_path names is a store's or vault's `delete`, an
+X SDK call inside its adapter, or the governed deletion.
+
+- low: test_round6b_desk::test_a_sent_card_whose_record_failed... Cause: clear_cards edits the same
+  card twice (draft edited, then message gone). One card is sent and recorded once; no new message.
+  Repair: close a card once per clean-up.
+- low: test_line_example::test_the_whole_path (examples/line test_the_guides_webhook_example_runs_as_printed).
+  Cause: the two guides' `python webhook-example` blocks differ in one comment, translated in the Arabic
+  one. Repair: print the same comment in both.
+- test out of date (web approval works): test_web_api_2 ...needs_the_drafts_version_in_if_match (500).
+  Stand-in Approvals.decide lacks `own_words`. Repair: add it; the test then passes.
+- test out of date: test_send_path, the two gates of send calls and action ids. New stores' `delete` calls
+  and literals. Repair: exempt a `delete` by the NetworkPort signature (a network's needs four arguments;
+  an SDK's one only under SDK_HOMES); name shared actions by constants in conversations/kinds.py.
+- test out of date: test_send_path perform_network count. Deleting our own post is a second governed
+  caller (FlowService._delete.act: governor, permit, effect journal). Repair: allow it by function name.
+- test out of date: test_send_path subject_scoped_flow. `create` now asks behaviour.manage; pass a Context.
+- test out of date: test_round4_approval switched_off_platform. With every chat app off the request waits
+  in the web queue, on purpose (commit 1a3cbdf8); no card is sent. Repair: expect the same request from
+  open_request, and the refusal from send_card only.
+- test out of date: test_runtime_repair approval_card_not_sent_twice and desk_does_not_disclose. The
+  stand-in version lacks `needs_person`. Repair: add it; both then pass.
+- test out of date: test_runtime_repair stale_delivery. It sends version 2 without storing it, and the
+  governor now reads the agent's mark from the stored version. Repair: store the version first.
+- test out of date: test_runtime_repair composition_example_in_both_guides. Its _GuideRegistry lacks
+  `streaming_channels`. Repair: add it.
+- test out of date: test_agent_core secret_is_masked. The stored parameters now hold a UUID. Repair:
+  json.dumps(..., default=str); the secret is masked and the test then passes.
+- test out of date: test_audience_screens summary_without_private_messages. The stand-in model reads
+  `ChatMessage.content`; the port's field is `parts`. Repair: read parts.
