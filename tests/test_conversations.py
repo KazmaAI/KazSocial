@@ -101,6 +101,8 @@ def test_every_draft_and_flow_method_raises_not_wired() -> None:
         "run": "flows.run",
         "reply_now": "flows.reply_now",
         "submit_reply": "flows.reply_now",
+        "set_send_time": "flows.reply_now",
+        "take_back": "flows.reply_now",
         "draft_from_brief": "flows.draft_from_brief",
         "draft_thread": "flows.draft_thread",
         "draft_variants": "flows.draft_variants",
