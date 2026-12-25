@@ -44,12 +44,12 @@ calling it raises `NotWired`.
 | evals | 41 | 0 | 41 |
 | flows | 22 | 7 | 15 |
 | governor | 162 | 16 | 146 |
-| networks.instagram | 27 | 0 | 27 |
+| networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 588 | 5 | 583 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2718** | **151** | **2567** |
+| **all** | **2720** | **169** | **2551** |
 
 ## core
 
@@ -2273,29 +2273,31 @@ calling it raises `NotWired`.
 |---|---|---|---|---|
 | `instagram.actions` | Instagram actions | إجراءات إنستغرام | stub | `py:kazsocial.modules.networks.instagram.adapters.network:InstagramActions` |
 | `instagram.approval.private_reply` | Approval: One private reply to a comment | اعتماد: رد خاص واحد على تعليق | stub | `py:kazsocial.modules.networks.instagram.kinds:ACTION_KINDS` |
-| `instagram.comment.delete` | Delete a comment | حذف تعليق | stub | `py:kazsocial.modules.conversations.ports:NetworkPort.delete` |
+| `instagram.comment.delete` | Delete a comment | حذف تعليق | wired | `py:kazsocial.modules.conversations.ports:NetworkPort.delete` |
 | `instagram.comment.hide` | Hide a comment | إخفاء تعليق | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramPort.hide_comment` |
-| `instagram.comment.reply` | Reply to a comment in public | رد علني على تعليق | stub | `py:kazsocial.modules.conversations.ports:NetworkPort.reply` |
+| `instagram.comment.reply` | Reply to a comment in public | رد علني على تعليق | wired | `py:kazsocial.modules.conversations.ports:NetworkPort.reply` |
 | `instagram.deletion` | Clear a deletion on Instagram | مسح حذف على إنستغرام | stub | `py:kazsocial.modules.networks.instagram.kinds:on_network_deletion` |
-| `instagram.floor.disclosure` | Say when the reply is automated | اذكر متى يكون الرد آليًا | stub | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
-| `instagram.floor.engaged_first` | Reply only after the person acts | الرد فقط بعد أن يتصرف الشخص | stub | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
-| `instagram.floor.human_agent` | The human-agent tag is a person, manually | وسم الوكيل البشري لشخص، يدويًا | stub | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
-| `instagram.floor.human_escalation` | A person can take over the conversation | يمكن لشخص أن يتولى المحادثة | stub | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
-| `instagram.floor.no_hidden_reply` | Do not reply to a hidden comment | لا رد على تعليق مخفي | stub | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
-| `instagram.floor.no_live_public_reply` | No public reply to a live comment | لا رد علني على تعليق بث | stub | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
-| `instagram.floor.no_news_or_sponsor` | No news, sponsored or one-time notification | لا أخبار ولا إعلان مدفوع ولا إشعار لمرة واحدة | stub | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
-| `instagram.floor.no_story_media_cache` | Do not store story-mention media | لا تخزين لوسائط إشارة القصة | stub | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
-| `instagram.floor.one_private_reply` | One private reply to a comment | رد خاص واحد على تعليق | stub | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
-| `instagram.floor.publishing_limit` | Do not pass the publishing limit | لا تتجاوز حد النشر | stub | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
-| `instagram.floor.standard_window` | A free-form reply only inside the reply window | رد حر فقط داخل نافذة الرد | stub | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.disclosure` | Say when the reply is automated | اذكر متى يكون الرد آليًا | wired | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.engaged_first` | Reply only after the person acts | الرد فقط بعد أن يتصرف الشخص | wired | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.human_agent` | The human-agent tag is a person, manually | وسم الوكيل البشري لشخص، يدويًا | wired | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.human_escalation` | A person can take over the conversation | يمكن لشخص أن يتولى المحادثة | wired | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.no_hidden_reply` | Do not reply to a hidden comment | لا رد على تعليق مخفي | wired | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.no_live_public_reply` | No public reply to a live comment | لا رد علني على تعليق بث | wired | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.no_news_or_sponsor` | No news, sponsored or one-time notification | لا أخبار ولا إعلان مدفوع ولا إشعار لمرة واحدة | wired | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.no_story_media_cache` | Do not store story-mention media | لا تخزين لوسائط إشارة القصة | wired | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.one_private_reply` | One private reply to a comment | رد خاص واحد على تعليق | wired | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.publishing_limit` | Do not pass the publishing limit | لا تتجاوز حد النشر | wired | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
+| `instagram.floor.standard_window` | A free-form reply only inside the reply window | رد حر فقط داخل نافذة الرد | wired | `py:kazsocial.modules.networks.instagram.kinds:FLOORS` |
 | `instagram.insights.account` | Account insights | قراءات الحساب | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramPort.read_account_insights` |
 | `instagram.insights.media` | Media insights | قراءات الوسائط | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramPort.read_media_insights` |
-| `instagram.mention.reply` | Reply to a mention | رد على إشارة | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramReply` |
-| `instagram.network` | Instagram | إنستغرام | stub | `py:kazsocial.modules.networks.instagram.adapters.network:InstagramNetwork` |
-| `instagram.publish.carousel` | Publish a carousel | نشر مجموعة | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramPublish` |
-| `instagram.publish.image` | Publish an image | نشر صورة | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramPublish` |
+| `instagram.mention.reply` | Reply to a mention | رد على إشارة | wired | `py:kazsocial.modules.networks.instagram.ports:InstagramReply` |
+| `instagram.network` | Instagram | إنستغرام | wired | `py:kazsocial.modules.networks.instagram.adapters.network:InstagramNetwork` |
+| `instagram.network.deletions` | List Instagram deletions | سرد محذوفات إنستغرام | stub | `py:kazsocial.modules.networks.instagram.adapters.network:InstagramNetwork.deletions` |
+| `instagram.network.fetch_new` | Poll Instagram | استطلاع إنستغرام | stub | `py:kazsocial.modules.networks.instagram.adapters.network:InstagramNetwork.fetch_new` |
+| `instagram.publish.carousel` | Publish a carousel | نشر مجموعة | wired | `py:kazsocial.modules.networks.instagram.ports:InstagramPublish` |
+| `instagram.publish.image` | Publish an image | نشر صورة | wired | `py:kazsocial.modules.networks.instagram.ports:InstagramPublish` |
 | `instagram.publish.reel` | Publish a reel | نشر ريل | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramPublish` |
-| `instagram.publish.story` | Publish a story | نشر قصة | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramPublish` |
+| `instagram.publish.story` | Publish a story | نشر قصة | wired | `py:kazsocial.modules.networks.instagram.ports:InstagramPublish` |
 | `instagram.publishing_limit` | Publishing limit | حد النشر | stub | `py:kazsocial.modules.networks.instagram.ports:InstagramPort.publishing_limit` |
 | `instagram.table.account_details` | Instagram account details | تفاصيل حساب إنستغرام | stub | `table:instagram_account_details` |
 
