@@ -33,6 +33,8 @@ x-kazsocial: &kazsocial
   image: ${KAZSOCIAL_IMAGE:-kazsocial:latest}
   restart: unless-stopped
   read_only: true
+  # A stop waits for a message being sent.
+  stop_grace_period: 90s
   tmpfs: [/tmp]
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
