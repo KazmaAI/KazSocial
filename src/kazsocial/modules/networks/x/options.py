@@ -123,6 +123,7 @@ _DECLARED: tuple[Option, ...] = (
     _o("x.api.quota.ledger_postgres", "Post ledger: quota and duplicates (Postgres)",
        "سجل المنشورات: الحصة والتكرار (Postgres)",
        "py:kazsocial.modules.networks.x.adapters.quota_ledger:PostgresXQuotaLedger",
+       status=Status.WIRED,
        notes="Port from Kazma's x_api/ledger.py; never talks to X."),
     _o("x.api.rate_limit.local", "Rate limiter from X's headers", "محدِّد المعدل من ترويسات X",
        "py:kazsocial.modules.networks.x.adapters.rate_limit:HeaderRateLimiter", notes="One process."),
