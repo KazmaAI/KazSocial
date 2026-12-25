@@ -16,7 +16,7 @@ from kazsocial.config import deployment
 from kazsocial.kernel import loader
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.effects import Outcome
-from kazsocial.kernel.errors import ConfigError, RefusedBeforeEffect
+from kazsocial.kernel.errors import ConfigError, NotWired, RefusedBeforeEffect
 from kazsocial.kernel.jobs import JobRun
 from kazsocial.kernel.registry import registries_at_start
 from kazsocial.kernel.webhooks import address_of, challenge_headers, challenged_with
@@ -504,3 +504,38 @@ def test_work_binds_the_logs_organisation_and_trace_where_it_starts() -> None:
 
     found = run(scenario())
     assert found["tenant_id"] == str(ctx.tenant_id) and found["trace_id"] == ctx.trace_id
+
+
+def test_x_is_connected_to_what_its_adapter_and_client_use(monkeypatch) -> None:
+    runtime, _ = _composed(monkeypatch)
+    network = runtime.registry.network("x.network").config
+    assert network["api"] is runtime.x_client
+    assert network["signin"] is runtime.x["accounts"] and callable(network["app_id"])
+    assert network["activity"] is runtime.x["webhooks"] and network["auth"] is runtime.x["sign_in"]
+    assert network["quota"] is not None
+    client = runtime.x_client.config
+    assert client["accounts"] is runtime.x["records"] and client["rate_limit"] is not None
+    assert client["database"] is runtime.database
+    # Words are counted as the draft's own network counts them.
+    assert runtime.drafting._length == runtime.directory._length_of
+    assert runtime.drafting._limit == runtime.directory._limit_of
+
+
+def test_words_are_counted_in_the_networks_units_and_else_as_utf16() -> None:
+    class _Counts:
+        async def text_length(self, ctx, text):
+            return 7
+
+    class _Cannot:
+        async def text_length(self, ctx, text):
+            raise NotWired("made.up")
+
+    for network, units in ((_Counts(), 7), (_Cannot(), 2)):
+        desks = composition.DeskDirectory(
+            None, _Accounts(), SimpleNamespace(network=lambda name: network), None, None)
+        assert run(desks._length_of(_ctx(), "made-up", "ab")) == units
+
+
+class _Accounts:
+    async def get_account(self, ctx, account_id):
+        return SimpleNamespace(id=account_id, network="made.up")
