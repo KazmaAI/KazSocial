@@ -493,7 +493,9 @@ begin
         where tenant_id = NEW.tenant_id and network = NEW.network
           and external_id = NEW.external_id and withdrawn_at is not null
         order by withdrawn_at desc, id
-        limit 1;
+        limit 1
+        -- One that is leaving its address is waited for: its route goes with it.
+        for share;
     if found then
         NEW.first_connection_id := earlier.first_id;
         -- The address the platform already sends to. Not history.
