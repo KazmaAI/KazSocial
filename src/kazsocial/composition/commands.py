@@ -13,10 +13,13 @@ import os
 import signal
 import threading
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
+from kazsocial.modules.flows.ports import Flow, FlowApproval, FlowId, FlowStatus
+from kazsocial.modules.governor.ports import ApprovalMode, ApprovalPolicy, ApprovalPolicyId
 from kazsocial.modules.observability.adapters.logs import JsonLogging
 from kazsocial.modules.observability.adapters.logs import TextLogging
 from kazsocial.modules.observability.adapters.alerts import PostgresAlerts
@@ -814,6 +817,24 @@ async def _add_account(config, args, ask, secret, show, vault, runtime, ctx) -> 
         "Register this callback address at Meta and subscribe to messages. It is shown once:",
         "سجّل عنوان الاستدعاء هذا لدى ميتا واشترك في الرسائل. يظهر مرة واحدة:"))
     show(f"{public}/v1/hooks/x/{key}")
+    await _ask_first(ctx, runtime, account)
+    show(_say("A reply to a private message now waits for your approval.",
+              "صار الرد على الرسالة الخاصة ينتظر موافقتك."))
+
+
+async def _ask_first(ctx: Context, runtime: Runtime, account) -> None:
+    """The account's first flow: private messages are drafted and wait for a person."""
+    ctx = replace(ctx, permissions=ctx.permissions | {"approval_policy.manage", "behaviour.manage"})
+    policy = ApprovalPolicy(
+        ApprovalPolicyId(new_id()), f"Replies of {account.handle}",
+        frozenset({"conversations.send_private"}), ApprovalMode.SINGLE,
+        account_ids=frozenset({account.id}))
+    await runtime.rules["approvals"].save_policy(ctx, policy)
+    await runtime.flow.create(ctx, Flow(
+        id=FlowId(new_id()), name=f"Private messages of {account.handle}",
+        status=FlowStatus.ACTIVE, trigger_id="flows.interaction", action_id="flows.send_private",
+        approval=FlowApproval.POLICY, approval_policy_id=policy.id,
+        network_id=str(account.network)))
 
 
 async def _work(runtime: Runtime, stop) -> None:
