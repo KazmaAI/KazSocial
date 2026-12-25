@@ -23,10 +23,12 @@
 "conv_draft_versions.note" = { content = "cleared: conversations 0011, with the source interaction", person = "cleared: conversations 0011, with the source interaction", expiry = "cleared: kazsocial_erase_expired_derived and consent withdrawal; a hold on drafts keeps it", opt_out = "cleared: conversations 0011 on never_reply; a hold on drafts keeps it" }
 "conv_handles.handle" = { content = "kept: the author is not deleted", person = "removed: conversations 0001", expiry = "kept: who the person is, not a text", opt_out = "kept: needed to honour the opt-out" }
 "conv_inbox_items.labels" = { content = "removed: the inbox item is deleted", person = "cleared: conversations 0011", expiry = "kept: a member's labels", opt_out = "kept: a member's labels" }
+"conv_inbox_items.escalation_reason" = { content = "cleared: conversations 0056 and 0072, with the source interaction; a later reason is not kept", person = "cleared: conversations 0056 and 0072, with the source interaction; a later reason is not kept", expiry = "cleared: conversations 0056 and 0072, with the source interaction; a later reason is not kept; no hold keeps it", opt_out = "cleared: conversations 0056 and 0072, with the source interaction; a later reason is not kept; no hold keeps it" }
 "conv_interactions.text" = { content = "cleared: conversations 0001 network deletion", person = "cleared: conversations 0001 network deletion", expiry = "cleared: kazsocial_clear_expired_private_text for private text; public text has no expiry", opt_out = "cleared: conversations 0011 for private text; a public post is the network's to delete" }
 "conv_interactions.text_digest" = { content = "cleared: conversations 0033 network deletion", person = "cleared: conversations 0033 network deletion", expiry = "cleared: conversations 0033, when private text expires; a public digest stays with its text", opt_out = "cleared: conversations 0033 for private text; a public post is the network's to delete" }
 "conv_people.handle" = { content = "kept: the author is not deleted", person = "cleared: conversations 0001", expiry = "kept: who the person is, not a text", opt_out = "kept: needed to honour the opt-out" }
 "conv_people.display_name" = { content = "kept: the author is not deleted", person = "cleared: conversations 0001", expiry = "kept: who the person is, not a text", opt_out = "kept: needed to honour the opt-out" }
+"conv_people.search_folded" = { content = "kept: the folded name and handle; the author is not deleted", person = "cleared: conversations 0069, with the name and handle", expiry = "kept: who the person is, not a text", opt_out = "kept: needed to honour the opt-out" }
 "conv_publications.detail" = { content = "cleared: conversations 0011, with the source interaction", person = "cleared: conversations 0011, with the source interaction", expiry = "cleared: kazsocial_erase_expired_derived and consent withdrawal; a hold on drafts keeps it", opt_out = "cleared: conversations 0011 on never_reply; a hold on drafts keeps it" }
 "dead_letters.payload" = { content = "gap: no code writes it today and it names no source; its writer must clear it", person = "gap: no code writes it today and it names no source; its writer must clear it", expiry = "gap: no code writes it today and it names no source; its writer must clear it", opt_out = "gap: no code writes it today and it names no source; its writer must clear it" }
 "dead_letters.detail" = { content = "gap: no code writes it today and it names no source; its writer must clear it", person = "gap: no code writes it today and it names no source; its writer must clear it", expiry = "gap: no code writes it today and it names no source; its writer must clear it", opt_out = "gap: no code writes it today and it names no source; its writer must clear it" }
@@ -74,8 +76,8 @@
 [other]
 access_review_items = "principal_kind=member directory_group=member scope_kind=member decision=code note=member"
 access_reviews = "scope_kind=member status=code"
-agent_runs = "trigger=code trigger_ref=id status=code error_code=error trace_id=id"
-agent_steps = "kind=code name=code input_ref=id output_ref=id status=code error_code=error"
+agent_runs = "trigger=code trigger_ref=id status=code error_code=error trace_id=id draft_kind=code limit_kind=code"
+agent_steps = "kind=code name=code input_ref=id output_ref=id status=code error_code=error model=code"
 alert_firings = "alert_id=id severity=code fingerprint=error details=error"
 analytics_rollups = "metric=code granularity=code dimensions=org dimensions_key=org"
 api_keys = "name=secret kind=secret key_prefix=secret key_hash=secret scopes=secret"
@@ -86,6 +88,8 @@ approved_answers = "questions=org questions_folded=org answer_en=org answer_ar=o
 audience_notes = "visibility=code"
 audit_log = "actor_kind=code action=proof target_type=code target_id=id user_agent=proof trace_id=proof via=code details=proof prev_hash=digest row_hash=digest hash_alg=code"
 backup_runs = "kind=code status=code target=org snapshot_ref=id checksum=digest checks=org error_code=error initiated_by_kind=code"
+behaviour_occasions = "kind=code name_en=org name_ar=org country=org tone_note_en=org tone_note_ar=org"
+behaviour_versions = "record_kind=code snapshot=org"
 blackout_periods = "name=org reason=org note_en=org note_ar=org account_ids=id scope=code"
 blocklist_entries = "value=org value_folded=org match_kind=org language=code note=org"
 blocklists = "name=org kind=code action=code"
@@ -101,12 +105,13 @@ channel_connections = "kind=org name=org app_id=org external_tenant_ref=org webh
 channel_link_attempts = "kind=code chat_user_id=id"
 channel_links = "external_user_id=id external_chat_id=id display_name=member verification_code_hash=digest"
 channel_messages = "direction=code external_chat_id=id external_message_id=id kind=code callback_data=code"
+channel_pending_edits = "chat_id=member"
 channel_streams = "cursor=id"
 channel_outbox = "external_chat_id=id idempotency_key=id status=code error_code=error external_id=id detail=error"
 consent_records = "subject_kind=code subject_key_hash=digest purpose=code method=code evidence_ref=id policy_version=code"
 conv_account_holders = "account_key=digest"
 conv_accounts = "network=code reply_window=code external_id=id handle=member display_name=member status=code webhook_path_hash=digest erase_after_person=id erase_after_message=id"
-conv_draft_versions = "language=code"
+conv_draft_versions = "language=code person_reason=code"
 conv_drafts = "action=code state=code source_erased_cause=code"
 conv_identity_links = "state=code"
 conv_inbox_items = "status=code"
@@ -150,7 +155,7 @@ governor_decisions = "action=code outcome=code step=code reason_en=code reason_a
 health_checks = "name=code scope=code scope_ref=id state=code detail=error"
 idempotency_keys = "scope=id key=id request_digest=digest state=code response_content_type=code"
 instagram_account_details = "network=code page_id=id"
-invitations = "kind=code email=member email_folded=member role_keys=member token_hash=digest status=code"
+invitations = "kind=code email=member email_folded=member role_keys=member token_hash=digest status=code member_kind=code"
 invoices = "number=id status=code currency=code lines=member buyer_details=member provider=id provider_ref=id e_invoice_ref=id"
 ip_allowlists = "scope=code name=org cidrs=org surfaces=org description=org"
 job_attempts = "worker_id=id outcome=code error_code=error detail=error"
@@ -159,6 +164,7 @@ kb_chunks = "body=org body_folded=org language=code heading_path=org"
 kb_collections = "name=org description=org language=code visibility=code audience=org chunking=org embedding_model=org"
 kb_document_versions = "sha256=digest media_key=org mime_type=org note=org parser=org"
 kb_documents = "title=org source_kind=org format=org source_item_id=id source_url=org language=code status=code error_code=error"
+kb_file_deletions = "media_key=id"
 kb_sources = "kind=code uri=org include=org exclude=org cursor=id last_error_code=error"
 kb_sync_runs = "status=code cursor_before=id cursor_after=id error_code=error"
 kb_vectors = "model=org embedding=org"
@@ -207,7 +213,7 @@ profile_options = "option_id=id off_cause=org removed_with=org"
 profile_resets = "previous_profile_id=id previous_version=org choices=org"
 profile_rule_installs = "digest=digest modules=org"
 prompt_versions = "language=code system_text=org user_text=org state=code variables=org notes=org"
-prompts = "key=org purpose=org description=org"
+prompts = "key=org purpose=org description=org role=code title_en=org title_ar=org"
 public_actions = "action_id=org module_id=id visibility=code"
 runtime_jobs = "job=code bookmark=id last_error=error"
 push_subscriptions = "medium=secret endpoint=secret key_refs=secret device_label=secret"
@@ -239,7 +245,7 @@ tenant_plans = "plan_code=org limits=org currency=code period=code status=code b
 tenant_routes = "kind=code key=id"
 tenant_settings = "key=member value=member"
 tenants = "slug=org name_en=org name_ar=org kind=code status=code data_region=org law_profile=org default_locale=org timezone=code"
-tool_calls = "tool=code tier=code outcome=code"
+tool_calls = "tool=code tier=code outcome=code decision=code"
 tool_policies = "tool=org tier=code decision=code approver_role=org applies_to_role_ids=id notes=org"
 usage_counters = "metric=code period=code"
 usage_events = "metric=code source=code ref=org idempotency_key=org"
@@ -281,4 +287,4 @@ x_tokens = "kind=secret scopes=secret last_failure_code=secret"
 x_trends_snapshots = "place_name=public trends=public"
 x_usage_snapshots = "daily=public"
 x_user_metrics = "x_user_id=id"
-x_webhook_subscriptions = "webhook_id=id url=org status=code"
+x_webhook_subscriptions = "webhook_id=id url=org status=code activity_subscription_id=id mode=code"
