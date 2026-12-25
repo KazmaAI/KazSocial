@@ -7,6 +7,7 @@ import json
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
+import psycopg
 import pytest
 
 import test_gap_events as events
@@ -372,12 +373,18 @@ def test_joins_and_closes_at_once_leave_no_account_without_a_route(ready) -> Non
         world = await webhooks._platform(ready, *((name, "s") for name in names))
         for _ in range(5):
             key = await world.host.open_webhook(world.ctx, world.accounts["a0"].id)
-            await asyncio.gather(
+            results = await asyncio.gather(
                 *(world.host.join_webhook(world.ctx, world.accounts[name].id, key)
                   for name in names[1:]),
                 *(world.host.close_webhook(world.ctx, world.accounts[name].id)
                   for name in names[:3]),
                 return_exceptions=True)
+            # A join may be refused. A database error is a fault, but for the
+            # deadlock recorded as open (join against close), which Postgres ends.
+            assert [
+                error for error in results if isinstance(error, psycopg.Error)
+                and not isinstance(error, psycopg.errors.DeadlockDetected)
+            ] == []
             assert await ready.migrator.fetch_text(
                 "select count(*)::text from conv_accounts a where a.tenant_id = "
                 f"'{world.ctx.tenant_id}' and a.webhook_path_hash is not null and not exists ("
