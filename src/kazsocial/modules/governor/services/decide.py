@@ -1730,7 +1730,7 @@ class CircuitChange:
     refused: Bilingual | None = None
 
 
-_MODES = {
+_MODE_WORDS = {
     CircuitMode.OPEN: ("everyone", "الجميع"),
     CircuitMode.ALLOWLIST: ("only those named", "من سُمّوا فقط"),
     CircuitMode.CLOSED: ("closed to the public", "مغلقة أمام العموم"),
@@ -1752,7 +1752,7 @@ def circuit_lines(old: Circuit | None, new: Circuit) -> tuple[Bilingual, ...]:
             "The circuit is put away: the organisation's default applies.",
             "تُحفظ الدائرة جانبا ويسري الوضع الافتراضي للجهة."))
     if old is None or old.mode is not new.mode:
-        en, ar = _MODES[new.mode]
+        en, ar = _MODE_WORDS[new.mode]
         lines.append(_say(f"Who may use it: {en}.", f"من يستخدمها: {ar}."))
     if old is None or old.trust is not new.trust:
         en, ar = _TRUST[new.trust]
