@@ -176,3 +176,34 @@ factory with this shape is written yet: `x-client` owns it.
 - https://docs.x.com/x-api/account-activity/migrate/aaa-to-xaa-migration and
   https://docs.x.com/x-api/activity/event-payloads : the X Activity envelope
   (`data.event_type`, `data.filter.user_id`) and the event types.
+
+## What an organisation uses to run itself (2026-12-25)
+
+Built by reading; nothing was run but compile, import, collect-only and the two generators.
+
+- Workspaces: create, archive, restore, list, contents before deletion, delete by typed name.
+  Delete reads the foreign keys to `workspaces`: a key that refuses, or a row holding a secret
+  reference, blocks it; rows a key would set to null are deleted, so none turns organisation-wide.
+- Access: check, require, effective permissions, explain (English and Arabic), custom role, grant,
+  revoke. Members only; the database judges, so a taken-back right counts at once.
+- Settings: organisation and workspace, one per call, through `profiles.settings.change`.
+  Preferences: own language and time zone; muted notices through the channels store (handed in).
+- Organisation: profile, suspend, resume, transfer ownership, deletion after 30 days, cancel, purge.
+  A purge is refused while not due, under any legal hold, or while suspended.
+- Accounts: `conversations/services/accounts.py`; WhatsApp gained `connect_with_keys`, `renew_token`.
+- API keys: list, create, change, rotate, revoke, each with an end date.
+
+Migrations: tenancy 0014, privacy 0005, identity 0003, profiles 0023.
+
+Open:
+- A purge keeps the audit log (append-only) and the emptied `tenants` row it names.
+- The organisation works as before while a deletion waits (a frozen one could not sign in to cancel).
+- Object stores are all stubs: a purge is refused when `media_objects` has rows and none is given.
+- A workspace that ever had a connected account cannot be deleted: its account row refuses it.
+- An account change is audited before and after, not in the adapter's own transaction.
+- The WhatsApp app secret is not checked with Meta; `GET <id>/phone_numbers` is from memory of
+  Graph API and no page was read for it.
+- A sign-in renewal leaves the old vault secret of messenger and instagram in place.
+- A workspace's setting is held to the profile's floors, not to the organisation's stored value.
+  Nothing reads workspace settings yet.
+- Nothing builds these services at start: composition and runtime are other parts.

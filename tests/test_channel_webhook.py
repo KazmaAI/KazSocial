@@ -32,7 +32,7 @@ from kazsocial.modules.networks.x.ports import XAccountId, XPostRef
 from kazsocial.modules.networks.x.services.mentions import XMentionService
 from kazsocial.modules.profiles.services.profiles import add_module, apply_profile, load_registered
 from kazsocial.modules.security.adapters.http import PinnedHttpClient
-from test_personal_path import _Rules
+from test_personal_path import _Rules, answer_model
 from test_start import MemoryVault, _as_role, _conninfo, _wait_and_create, run
 
 _CONTAINER = f"kazsocial-pg18-hook-{uuid4().hex[:10]}"
@@ -168,12 +168,9 @@ def _slack_body(kind: str, user: str, channel: str, text: str, stamp: str) -> by
 
 def _model(seen: list[bytes]):
     async def handle(reader, writer) -> None:
-        seen.append(await reader.read(65536))
-        body = b'{"message":{"role":"assistant","content":"A fixed local answer."},"done":true}'
-        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body))
-        writer.write(body)
-        await writer.drain()
-        writer.close()
+        asked = await answer_model(reader, writer)
+        if asked is not None:  # ``seen`` counts drafting, not the content checks
+            seen.append(asked)
 
     return handle
 

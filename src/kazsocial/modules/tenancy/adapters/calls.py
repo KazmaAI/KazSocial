@@ -28,6 +28,17 @@ _REFUSALS = {
     ),
     "KZ005": ("tenancy.builtin_role", "A built-in role is fixed. الدور المدمج ثابت."),
     "KZ006": ("tenancy.role_in_use", "That role is in use. هذا الدور مستخدم."),
+    # 0014_organisation.
+    "KZ007": ("tenancy.name_mismatch", "The name does not match. الاسم غير مطابق."),
+    "KZ008": (
+        "tenancy.still_holds",
+        "Things are still there that must be removed first. ما زالت أشياء تلزم إزالتها أولًا.",
+    ),
+    "KZ009": (
+        "tenancy.legal_hold",
+        "A legal hold keeps this organisation. حجز قانوني يحفظ هذه الجهة.",
+    ),
+    "KZ010": ("tenancy.no_due_deletion", "No deletion is due. لا يوجد حذف حان موعده."),
 }
 
 

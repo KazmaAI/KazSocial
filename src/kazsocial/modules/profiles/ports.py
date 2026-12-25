@@ -106,8 +106,11 @@ class SettingChanger(Port):
     """Changes one setting of an organisation after its profile is applied."""
 
     @abstractmethod
-    async def change(self, ctx: Context, setting_id: str, value: SettingValue) -> None:
-        """Store *value* for the organisation in ``ctx``, or refuse and write nothing.
+    async def change(
+        self, ctx: Context, setting_id: str, value: SettingValue, *, workspace_id=None
+    ) -> None:
+        """Store *value* for the organisation in ``ctx`` (or one of its workspaces),
+        or refuse and write nothing.
 
         The actor is a member who holds ``settings.manage``
         (:class:`NotPermitted` otherwise). :class:`ProfileRefused` for an id
@@ -333,6 +336,20 @@ async def operation_open_in(
         if enabled is not True:
             return False
     return True
+
+
+async def option_on(database: object, ctx: object, option_id: str) -> bool:
+    """True when the organisation has *option_id* on, a floor of its profile included.
+
+    For a rule that restricts: it reads the option alone, whatever its module.
+    A read error raises.
+    """
+    async def work(session):
+        return await session.fetch_value(  # type: ignore[attr-defined]
+            "select kazsocial_option_enabled(%s, %s)",
+            (ctx.tenant_id, option_id))  # type: ignore[attr-defined]
+
+    return await database.transaction(ctx, work) is True  # type: ignore[attr-defined]
 
 
 async def operation_open(database: object, ctx: object, module_id: str, *option_ids: str) -> bool:

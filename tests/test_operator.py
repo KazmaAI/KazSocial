@@ -1,0 +1,205 @@
+"""The operator's parts: notices that cannot block, local files, the model policy, the config file."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from pathlib import Path
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+
+from kazsocial import composition
+from kazsocial.composition import policy_from
+from kazsocial.config import deployment
+from kazsocial.kernel import loader
+from kazsocial.kernel.context import Actor, ActorKind, Context
+from kazsocial.kernel.errors import ConfigError, RefusedBeforeEffect
+from kazsocial.kernel.jobs import JobRun
+from kazsocial.kernel.webhooks import challenge_headers, challenged_with
+from kazsocial.modules.audit import jobs as audit_jobs
+from kazsocial.modules.conversations.ports import Visibility
+from kazsocial.modules.events import jobs
+from kazsocial.modules.storage.adapters.objects.local import LocalObjectStore
+
+run = asyncio.run
+
+
+def _ctx() -> Context:
+    return Context(tenant_id=uuid4(), actor=Actor(ActorKind.SYSTEM, uuid4()), trace_id="t")
+
+
+class _Events:
+    """``domain_events`` rows, as the job's query selects them."""
+
+    def __init__(self) -> None:
+        self.rows: list[dict] = []
+
+    def add(self, seq: int) -> str:
+        key = str(uuid4())
+        self.rows.append({
+            "id": key, "seq": seq, "event_type": "x.happened", "workspace_id": None,
+            "aggregate_type": "thing", "aggregate_id": "1", "payload": {},
+        })
+        return key
+
+    async def transaction(self, ctx, work):
+        store = self
+
+        class _Session:
+            async def fetch_value(self, sql, params):
+                return 0  # nothing is old enough to settle
+
+            async def fetch_all(self, sql, params):
+                _, low, seen = params[:3]
+                found = [r for r in store.rows if r["seq"] > low and r["seq"] not in seen]
+                return sorted(found, key=lambda r: r["seq"])[:100]
+
+        return await work(_Session())
+
+
+class _Notifications:
+    def __init__(self, bad: str = "") -> None:
+        self.bad, self.got = bad, []
+
+    async def on_event(self, ctx, event_type, payload):
+        if payload["event_id"] == self.bad:
+            raise ValueError("secret words")
+        self.got.append(payload["event_id"])
+
+
+def test_a_late_event_with_a_lower_number_is_not_lost() -> None:
+    events, notices = _Events(), _Notifications()
+    later = events.add(2)
+    step = JobRun({"database": events, "notifications": notices})
+    run(jobs.JOBS[0].step(_ctx(), step))
+    earlier = events.add(1)
+    run(jobs.JOBS[0].step(_ctx(), step))
+    run(jobs.JOBS[0].step(_ctx(), step))
+    assert notices.got == [later, earlier]
+
+
+def test_an_event_that_always_fails_is_set_aside_and_the_rest_go_on(caplog) -> None:
+    events = _Events()
+    bad, good = events.add(1), events.add(2)
+    notices = _Notifications(bad)
+    step = JobRun({"database": events, "notifications": notices})
+    for _ in range(8):
+        run(jobs.JOBS[0].step(_ctx(), step))
+    assert notices.got == [good]
+    said = [r.getMessage() for r in caplog.records if "set aside" in r.getMessage()]
+    assert len(said) == 1 and bad in said[0] and "x.happened" in said[0]
+    assert "secret words" not in caplog.text
+
+
+def test_files_are_kept_apart_by_organisation_and_really_deleted(tmp_path: Path) -> None:
+    store = LocalObjectStore({"folder": str(tmp_path / "objects")})
+    one, two = _ctx(), _ctx()
+
+    async def go():
+        await store.put(one, "../../outside", b"abc")
+        assert await store.get(one, "../../outside") == b"abc"
+        assert await store.head(two, "../../outside") is None
+        assert [o.key for o in await store.list_objects(one)] == ["../../outside"]
+        assert await store.delete(one, "../../outside") is True
+        assert await store.delete(one, "../../outside") is False
+
+    run(go())
+    assert not [p for p in tmp_path.rglob("*") if p.is_file()]
+
+
+def test_a_file_under_hold_stays_and_a_large_one_is_refused(tmp_path: Path) -> None:
+    store = LocalObjectStore({"folder": str(tmp_path), "max_bytes": 4})
+    ctx = _ctx()
+
+    async def go():
+        await store.put(ctx, "a/1", b"abcd")
+        await store.set_retention(ctx, "a/1", retain_until=None, legal_hold=True)
+        with pytest.raises(RefusedBeforeEffect):
+            await store.delete_prefix(ctx, "a/")
+        with pytest.raises(RefusedBeforeEffect):
+            await store.put(ctx, "a/2", b"abcde")
+        assert await store.get(ctx, "a/1") == b"abcd"
+
+    run(go())
+
+
+def test_the_model_policy_stays_at_home_unless_the_profile_lets_text_out() -> None:
+    nothing = dict(local_only=False, redact=False, enforce=False, region=None)
+    assert policy_from(applied=False, **nothing).local_only
+    assert not policy_from(applied=True, **nothing).local_only
+    assert policy_from(applied=True, **{**nothing, "enforce": True}).local_only
+    bound = policy_from(applied=True, **{**nothing, "enforce": True, "region": "kw"})
+    assert bound.regions == frozenset({"kw"}) and not bound.local_only
+
+
+def test_the_challenge_reads_its_headers_only_while_asked() -> None:
+    assert dict(challenge_headers()) == {}
+    with challenged_with({"x-made-up": "1"}):
+        assert dict(challenge_headers()) == {"x-made-up": "1"}
+    assert dict(challenge_headers()) == {}
+
+
+def test_the_configuration_says_what_is_missing_and_holds_no_secret(tmp_path: Path) -> None:
+    path = tmp_path / "kazsocial.toml"
+    path.write_text('[database]\npassword = "made-up"\n', encoding="utf-8")
+    problems = " ".join(deployment.check_config(path))
+    assert "password" in problems and "made-up" not in problems
+    assert "public_url" in problems and "master_key_file" in problems
+    assert any("\u0600" <= letter <= "\u06ff" for letter in problems)
+
+
+def test_a_command_without_a_configuration_file_is_refused(monkeypatch, caplog) -> None:
+    monkeypatch.delenv("KAZSOCIAL_CONFIG", raising=False)
+    caplog.set_level(logging.ERROR)
+    assert deployment.main(["worker"]) != 0
+    assert "--config" in caplog.text
+    assert deployment.main(["add-bot", "--token", "made-up-secret"]) != 0
+    assert "made-up-secret" not in caplog.text
+
+
+def test_a_broken_audit_chain_is_told_to_the_operator(caplog) -> None:
+    class _Audit:
+        def __init__(self, broken_at):
+            self.broken_at = broken_at
+
+        async def verify_chain(self, ctx):
+            return SimpleNamespace(broken_at=self.broken_at)
+
+    step = audit_jobs.JOBS[0].step
+    run(step(_ctx(), JobRun({"audit": _Audit(None)})))
+    assert "broken" not in caplog.text
+    run(step(_ctx(), JobRun({"audit": _Audit(7)})))
+    assert "broken at record 7" in caplog.text
+
+
+def test_a_wired_eraser_left_out_stops_the_start() -> None:
+    modules = [m for m in loader.find_modules() if m.id == "governor"]
+    with pytest.raises(ConfigError, match="governor.erasure.subjects"):
+        composition._check_erasers(modules, ())
+    composition._check_erasers(modules, (SimpleNamespace(option_id="governor.erasure.subjects"),))
+
+
+def test_a_persons_request_about_their_data_is_recorded_before_the_agent() -> None:
+    seen: list = []
+
+    class _Conversations:
+        async def get_person(self, ctx, person_id):
+            return SimpleNamespace(external_user_id="made-up")
+
+    class _Consent:
+        async def answer(self, ctx, subject, text, **given):
+            seen.append(("answer", subject.key, given["question_ref"]))
+
+    class _Requests:
+        async def receive(self, ctx, kind, subject, *, channel):
+            seen.append(("request", kind.value, channel))
+
+    reader = composition._Privacy(None, _Conversations(), None, None, _Consent(), _Requests())
+    item = SimpleNamespace(
+        visibility=Visibility.PRIVATE, person_id=uuid4(), network="instagram.network",
+        text="delete my data", id=uuid4())
+    run(reader.read(_ctx(), item))
+    assert seen == [
+        ("answer", "instagram.network:made-up", ""), ("request", "delete", "private_message")]

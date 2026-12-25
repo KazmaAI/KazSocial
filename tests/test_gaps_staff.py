@@ -7,6 +7,7 @@ import shutil
 import sys
 import tomllib
 from datetime import date, datetime, timezone
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -574,17 +575,22 @@ def _bilingual(refused) -> None:
     assert any("a" <= letter.lower() <= "z" for letter in said)
 
 
+def _author(world):
+    """The world's own context, with the rights to set flows and circuits."""
+    return replace(world.ctx, permissions=frozenset({"behaviour.manage", "settings.manage"}))
+
+
 def test_a_flow_the_database_would_refuse_is_refused_in_words(ready) -> None:  # noqa: F811
     async def scenario() -> None:
         world = await private._sending_world(ready, False, "d4-flows")
         for name, changes in _bad_flows().items():
             with pytest.raises(ConfigError) as refused:
-                await world.flows.create(world.ctx, _a_flow(**changes))
+                await world.flows.create(_author(world), _a_flow(**changes))
             _bilingual(refused)
         twice = _a_flow()
-        await world.flows.create(world.ctx, twice)
+        await world.flows.create(_author(world), twice)
         with pytest.raises(ConfigError) as refused:
-            await world.flows.create(world.ctx, twice)
+            await world.flows.create(_author(world), twice)
         _bilingual(refused)
 
     run(scenario())
@@ -603,7 +609,7 @@ def test_a_circuit_the_database_would_refuse_is_refused_in_words(ready) -> None:
             circuit = Circuit(
                 id=new_id(), use=UseKind.SUMMON, mode=CircuitMode.OPEN, **changes)
             with pytest.raises(ConfigError) as refused:
-                await world.governor.save_circuit(world.ctx, circuit)
+                await world.governor.save_circuit(_author(world), circuit)
             _bilingual(refused)
 
     run(scenario())

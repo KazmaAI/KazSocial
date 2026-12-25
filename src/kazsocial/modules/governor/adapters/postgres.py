@@ -60,42 +60,46 @@ class PostgresPolicyStore(Adapter, PolicyStorePort):
         return await rule_sql.quiet_hours(self, ctx)
 
     async def save_quiet_hours(self, ctx: Context, quiet: QuietHours) -> QuietHoursId:
-        self._not_wired()
+        return await rule_sql.save_quiet_hours(self, ctx, quiet)
 
     async def blackout_periods(self, ctx: Context, since: datetime | None) -> tuple[BlackoutPeriod, ...]:
         return await rule_sql.blackout_periods(self, ctx, since)
 
     async def save_blackout_period(self, ctx: Context, period: BlackoutPeriod) -> BlackoutPeriodId:
-        self._not_wired()
+        return await rule_sql.save_blackout_period(self, ctx, period)
 
     async def engagement_rules(self, ctx: Context, account_id: ConnectedAccountId) -> EngagementRules | None:
-        self._not_wired()
+        return await rule_sql.engagement_rules(self, ctx, account_id)
 
     async def save_engagement_rules(self, ctx: Context, rules: EngagementRules) -> None:
-        self._not_wired()
+        return await rule_sql.save_engagement_rules(self, ctx, rules)
 
     async def posting_caps(self, ctx: Context, account_id: ConnectedAccountId) -> PostingCaps | None:
         return await rule_sql.posting_caps(self, ctx, account_id)
 
     async def save_posting_caps(self, ctx: Context, caps: PostingCaps) -> None:
-        self._not_wired()
+        return await rule_sql.save_posting_caps(self, ctx, caps)
 
     async def crisis_mode(self, ctx: Context, workspace_id: WorkspaceId) -> CrisisMode:
         return await rule_sql.crisis_mode(self, ctx, workspace_id)
 
     async def set_crisis_mode(self, ctx: Context, mode: CrisisMode) -> None:
-        self._not_wired()
+        return await rule_sql.set_crisis_mode(self, ctx, mode)
 
     async def raise_escalation(self, ctx: Context, escalation: Escalation) -> EscalationId:
-        self._not_wired()
+        return await rule_sql.raise_escalation(self, ctx, escalation)
 
     async def update_escalation(
-        self, ctx: Context, escalation_id: EscalationId, state: EscalationState, assignee: MemberId | None
+        self, ctx: Context, escalation_id: EscalationId, state: EscalationState,
+        assignee: MemberId | None, note: str = "",
     ) -> None:
-        self._not_wired()
+        return await rule_sql.update_escalation(self, ctx, escalation_id, state, assignee, note)
 
     async def escalations(self, ctx: Context, state: EscalationState | None) -> tuple[Escalation, ...]:
-        self._not_wired()
+        return await rule_sql.escalations(self, ctx, state)
+
+    async def allowed_since(self, ctx: Context, account_id: ConnectedAccountId, since) -> tuple[tuple, ...]:
+        return await rule_sql.allowed_since(self, ctx, account_id, since)
 
 
 class PostgresCircuitStore(Adapter, CircuitStorePort):

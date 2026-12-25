@@ -9,8 +9,8 @@ from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from kazsocial.kernel.context import Context
-from kazsocial.kernel.errors import PolicyRefused
+from kazsocial.kernel.context import ActorKind, Context
+from kazsocial.kernel.errors import NotPermitted, PolicyRefused
 from kazsocial.kernel.ids import MemberId, WorkspaceId
 from kazsocial.kernel.paging import PageOf, PageRequest
 from kazsocial.modules.conversations.ports import (
@@ -60,6 +60,28 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
     """Conversations kept in Postgres. The Personal path's methods run; the rest raise NotWired."""
 
     option_id = "conversations.store.postgres"
+
+    async def note_account_action(
+        self, ctx: Context, permission: str, workspace_id: WorkspaceId, account_id: UUID | None,
+        action: str,
+    ) -> None:
+        if ctx.actor.kind is not ActorKind.MEMBER:
+            raise NotPermitted(permission)
+
+        async def work(session):
+            await session.execute(
+                "select kazsocial_note_action(%s, %s, %s, %s, %s, %s, %s, %s)",
+                (ctx.tenant_id, ctx.actor.id, permission, workspace_id, action,
+                 "network_account", None if account_id is None else str(account_id),
+                 ctx.trace_id),
+            )
+
+        try:
+            await self.config["database"].transaction(ctx, work)
+        except Exception as exc:
+            if getattr(exc, "sqlstate", None) == "42501":
+                raise NotPermitted(permission) from None
+            raise
 
     async def save_account(self, ctx: Context, account: ConnectedAccount) -> ConnectedAccountId:
         try:

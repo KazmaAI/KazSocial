@@ -204,3 +204,43 @@ async def migrate_database(
             f"The migrate step failed ({type(exc).__name__}).",
             f"فشلت خطوة الترحيل ({type(exc).__name__}).",
         )) from None
+
+
+def operate(command: str, config: dict, args: dict, ask, show) -> None:
+    """The deployment's operator commands. ``api`` and ``all`` serve until stopped."""
+    import asyncio
+    import sys
+    import threading
+
+    from kazsocial import composition
+
+    factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
+
+    def run(name: str, stop=None) -> None:
+        with asyncio.Runner(loop_factory=factory) as runner:
+            runner.run(composition.operate(name, config, args, ask, show, stop))
+
+    if command not in ("api", "all"):
+        run(command)
+        return
+    from kazsocial.adapters.server_uvicorn import serve
+    from kazsocial.api.handlers import Deps
+    from kazsocial.api.http import Application
+
+    web = config.get("web", {})
+    application = Application(Deps(**composition.web_parts(config)))
+    stop = threading.Event()
+    worker = None
+    if command == "all":
+        # The worker has its own loop and its own parts, beside the web service.
+        worker = threading.Thread(target=run, args=("worker", stop), daemon=True)
+        worker.start()
+    try:
+        serve(
+            application, host=web.get("listen_host", "127.0.0.1"),
+            port=int(web.get("listen_port", 8080)), certfile=web.get("certificate_file"),
+            keyfile=web.get("certificate_key_file"))
+    finally:
+        stop.set()
+        if worker is not None:
+            worker.join(timeout=60)

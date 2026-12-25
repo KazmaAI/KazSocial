@@ -1,7 +1,9 @@
 # Install KazSocial as a Windows service (WinSW), running as a dedicated virtual service account.
 # Run in an elevated PowerShell from this folder, after installing KazSocial into
-# %ProgramFiles%\KazSocial\.venv and running the migrate step once:
-#   & "$env:ProgramFiles\KazSocial\.venv\Scripts\python.exe" -m kazsocial.config.deployment migrate
+# %ProgramFiles%\KazSocial\.venv (with the x, serve and documents extras), writing
+# %ProgramData%\KazSocial\kazsocial.toml from kazsocial.example.toml and running the migrate step once:
+#   & "$env:ProgramFiles\KazSocial\.venv\Scripts\kazsocial-deployment.exe" migrate `
+#       --config "$env:ProgramData\KazSocial\kazsocial.toml"
 param(
     [string]$WinSW = (Join-Path $PSScriptRoot 'kazsocial-service.exe')
 )

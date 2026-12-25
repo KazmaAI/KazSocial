@@ -101,6 +101,9 @@ def test_every_draft_and_flow_method_raises_not_wired() -> None:
     })
     _each_method_raises_its_option(FlowService(None), FlowService, {  # type: ignore[arg-type]
         "create": "flows.create",
+        "flows": "flows.list",
+        "get": "flows.get",
+        "try_message": "flows.try",
         "update": "flows.update",
         "pause": "flows.pause",
         "resume": "flows.resume",

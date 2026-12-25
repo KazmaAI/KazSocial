@@ -83,6 +83,9 @@ class Host:
         self._registry = registry
         self._conversations = conversations
         self._flows = flows
+        #: ``(ctx, interaction)``, set by the composition: what is done with a
+        #: message before the agent sees it.
+        self.before_agent = None
         self._effects = effects
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._wake = wake
@@ -132,6 +135,16 @@ class Host:
                 polled=(fetched.cursor, previous),
             )
         return 0
+
+    async def take_delivered(self, ctx, account, items) -> None:
+        """Store the items of a delivery whose signature the caller already checked.
+
+        For a platform that signs for a whole app, so no account's secret can
+        verify it. A fault raises, and the route asks for the delivery again.
+        """
+        operational = await self._operational(ctx, account, delivery=True)
+        adapter = self._registry.network(str(account.network))
+        await self._take(ctx, account, adapter, tuple(items), operational)
 
     async def webhook(self, ctx, account_id, headers, body: bytes) -> int:
         """Verify a webhook, parse it, and store it. A bad signature stores nothing.
@@ -937,6 +950,10 @@ class Host:
                 raise KillSwitchEngaged("suspended")
             # Switched off or signed out, perhaps for a while: not finished.
             raise _Closed
+        if self.before_agent is not None:
+            # Consent and requests about a person's data are read first, also from
+            # a person the agent never answers. A fault leaves the work for later.
+            await self.before_agent(ctx, item)
         lookup = getattr(self._flows, "_runs_for_interaction", None)
         if lookup is not None:
             runs = await lookup(ctx, interaction_id)
