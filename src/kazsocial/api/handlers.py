@@ -123,6 +123,7 @@ class Deps:
     effect_journal: object = None
     flow_store: object = None
     agent_records: object = None
+    agent_reasons: object = None
     x_auth: object = None
     kill_switch: object = None
     host: object = None

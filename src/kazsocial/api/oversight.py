@@ -9,7 +9,6 @@ from kazsocial.api.handlers import _need, _reads, route
 from kazsocial.api.http import ApiError, reply
 from kazsocial.kernel.errors import ConfigError, NotPermitted, PolicyRefused
 from kazsocial.modules.agent.ports import RunQuery, StepKind
-from kazsocial.modules.agent.services.reasons import REASONS
 
 _MOST = 100
 
@@ -93,11 +92,12 @@ async def agent_run(deps, r):
 @route("GET", "agent/runs/{run_id}/steps", asks=("agent.view",))
 async def agent_steps(deps, r):
     found = await _run(deps, r, "run_steps", r.id("run_id"))
-    asked = []
+    # The words of each reason, lent by the composition; a code with none is left out.
+    known, asked = deps.agent_reasons or {}, []
     for step in found:
         if step.kind is StepKind.ESCALATION:
             codes = step.summary.removeprefix("needs a person: ").split(", ")
-            asked += [REASONS[code] for code in codes if code in REASONS]
+            asked += [known[code] for code in codes if code in known]
     return reply({"items": found, "asked": asked, "next_cursor": None})
 
 

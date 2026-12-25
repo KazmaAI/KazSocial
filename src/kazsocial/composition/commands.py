@@ -58,6 +58,7 @@ from kazsocial.modules.channels.ports import ChannelConnection
 from kazsocial.modules.governor.adapters.approvals_postgres import PostgresKillSwitch
 from kazsocial.modules.effects.adapters.effects import PostgresEffectJournal
 from kazsocial.modules.agent.adapters.records import PostgresAgentRecords
+from kazsocial.modules.agent.services.reasons import REASONS
 from kazsocial.modules.storage.adapters.tenant_routes import PostgresTenantRoutes
 from kazsocial.modules.knowledge.services.admin import KnowledgeAdminService
 from kazsocial.modules.models.services.admin import ModelAdminService
@@ -479,6 +480,7 @@ def web_parts(config: Mapping) -> dict[str, object]:
         "host": runtime.host,
         "effects": runtime.effects, "effect_journal": PostgresEffectJournal(base),
         "flow_store": runtime.flows, "agent_records": PostgresAgentRecords(base),
+        "agent_reasons": REASONS,
         "app_events": _app_events(runtime),
         "trusted_proxies": frozenset(config.get("web", {}).get("trusted_proxies", ())),
     }
