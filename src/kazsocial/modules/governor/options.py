@@ -502,6 +502,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Approvals in Postgres', 'الاعتمادات في Postgres'),
         'py:kazsocial.modules.governor.adapters.approvals_postgres:PostgresApprovalStore',
+        status=Status.WIRED,
     ),
     Option(
         'approvals.kill_switch.postgres',

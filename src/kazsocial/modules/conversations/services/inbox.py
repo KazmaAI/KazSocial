@@ -197,6 +197,22 @@ class InboxService:
 
         return await database.transaction(ctx, work)
 
+    async def message(self, ctx: Context, interaction_id: InteractionId) -> ThreadMessage:
+        """One message, such as the one a draft answers. A private one's reading is audited."""
+        database = access.database_of(self._database, "conversations.inbox.message")
+
+        async def work(session):
+            found = await self._interaction(session, ctx, interaction_id)
+            messages = await exchange.inbound(session, ctx, [interaction_id])
+            if found["visibility"] == "private":
+                await access.audit(
+                    session, ctx, found["workspace_id"], "private.read", "interaction",
+                    interaction_id,
+                )
+            return messages[0]
+
+        return await database.transaction(ctx, work)
+
     async def _row(self, session, ctx: Context, item_id, *, lock: bool = False):
         row = await session.fetch_one(
             "select n.*, i.visibility from conv_inbox_items n "

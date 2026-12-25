@@ -3,10 +3,11 @@ its own right check (``api/reads.py``); no rule is decided here."""
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 import inspect
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from uuid import UUID
 
 from kazsocial.api.common import shown, tag
@@ -19,6 +20,7 @@ from kazsocial.kernel.errors import NotPermitted, NotWired, PolicyRefused
 from kazsocial.kernel.i18n import Locale
 from kazsocial.kernel.ids import new_id
 from kazsocial.modules.channels.ports import ChannelConnection
+from kazsocial.modules.conversations.ports import DraftState, DraftVersion
 from kazsocial.modules.governor.ports import DecisionKind, DecisionSurface, KillScope, RequestQuery
 from kazsocial.modules.identity.ports import DeviceInfo, SecondFactor, SignInOutcome
 from kazsocial.modules.security.ports import SecretValue, parse_secret_uri
@@ -88,6 +90,13 @@ class Deps:
     access: object = None
     role_store: object = None
     machine_access: object = None
+    inbox: object = None
+    threads: object = None
+    drafts: object = None
+    flows: object = None
+    metrics: object = None
+    health: object = None
+    alerts: object = None
     approvals: object = None
     x_auth: object = None
     kill_switch: object = None
@@ -109,6 +118,8 @@ class Handler:
     body_limit: int = 0
     #: Rights the service behind the handler asks of ``ctx`` itself; those held are set.
     asks: tuple[str, ...] = ()
+    #: ``If-Match`` names what was read; the service itself compares it.
+    seen: bool = False
 
 
 HANDLERS: dict[tuple[str, str], Handler] = {}
@@ -116,9 +127,9 @@ logger = logging.getLogger(__name__)
 
 
 def route(method: str, path: str, *, secret_body: bool = False, version=None, body_limit: int = 0,
-          asks: tuple[str, ...] = ()):
+          asks: tuple[str, ...] = (), seen: bool = False):
     def register(run):
-        HANDLERS[(method, f"/v1/{path}")] = Handler(run, version, secret_body, body_limit, asks)
+        HANDLERS[(method, f"/v1/{path}")] = Handler(run, version, secret_body, body_limit, asks, seen)
         return run
 
     return register
@@ -133,7 +144,7 @@ def _need(deps: Deps, r: Request, *names: str):
 
 def _reads(deps: Deps, r: Request, *names: str) -> Reads:
     _need(deps, r, *names)
-    return Reads(deps.may, deps.members, deps.channel_store, deps.conversations)
+    return Reads(deps.may, deps.members, deps.channel_store, deps.conversations, deps.drafts)
 
 
 def _device(r: Request) -> DeviceInfo:
@@ -235,6 +246,7 @@ async def _me(deps, r) -> dict:
     if deps.accounts is not None:
         user = await deps.accounts.profile(r.ctx)
         found.update(email=user.email, display_name=user.display_name, locale=user.locale)
+        found["second_step"] = await deps.accounts.second_step_on(r.ctx)
     return found
 
 
@@ -660,18 +672,24 @@ async def draft(deps, r):
 
 
 async def _draft_version(deps, r) -> str:
-    found, _ = await _reads(deps, r, "conversations").draft(r.ctx, r.id())
-    return _draft_tag(found)
+    return _draft_tag(await _reads(deps, r, "conversations").draft_head(r.ctx, r.id()))
 
 
 @route("PATCH", "drafts/{id}", version=_draft_version)
 async def edit_draft(deps, r):
-    """New words for a draft that waits for approval. Nothing else is edited here."""
-    service = _need(deps, r, "approvals")
-    number = await service.revise(
-        r.ctx, r.id(), r.text("text", 25000),
-        expected_version=int(r.headers["if-match"].strip('"').split("-")[0]),
-    )
+    """New words. A draft that waits for approval is asked about again."""
+    text = r.text("text", 25000)
+    seen = int(r.headers["if-match"].strip('"').split("-")[0])
+    found = await _reads(deps, r, "conversations").draft_head(r.ctx, r.id())
+    if found.state is DraftState.SUBMITTED:
+        service = _need(deps, r, "approvals")
+        number = await service.revise(r.ctx, r.id(), text, expected_version=seen)
+    else:
+        service = _need(deps, r, "drafts")
+        stored = await service.edit(r.ctx, DraftVersion(
+            id=new_id(), draft_id=r.id(), number=seen + 1, text=text,
+            language=r.text("language", 10), written_at=datetime.now(timezone.utc)))
+        number = stored.number
     await _wake(deps, r)
     return reply({"version": number})
 
@@ -733,4 +751,4 @@ def _hook(found) -> Response:
 
 
 # Each registers its handlers with ``route`` above.
-from kazsocial.api import governance, library, organisation, rules  # noqa: E402,F401
+from kazsocial.api import desk, governance, library, organisation, rules, watch  # noqa: E402,F401
