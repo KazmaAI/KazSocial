@@ -228,13 +228,14 @@ therefore keeps `max_text_length` 280.
   and user reads ask for `org_only`. Parody, a verified mark and follower
   counts are not a bot. `lookup_person` still sets `suspected_bot` false.
 - An unknown send is proved from the version in the effect key
-  (`action:target[:draft]:version[:eRevision]`). `0065` joins that version.
+  (`action:target[:draft]:version[:eRevision]`). `0070` joins that version.
   No publication column was added. `modules/flows` already writes the key
   and was not edited.
 - `conversations.publish` is `publish` with role `new`, and
-  `conversations.delete` is `delete` with role `external`. A new post is
-  not a reply, so the engaged-first floor allows it. A mention of someone
-  who did not write to us is refused on publish and on reply.
+  `conversations.delete` is `delete` with role `external`. Only a new post
+  with no interaction passes the engaged-first floor without an engagement.
+  A mention of someone who did not write to us is refused on publish and
+  on reply.
   `flows.post` still refuses a draft with no interaction. That file was
   not changed.
 - The guide lists a port default when the port marks it `@contract`.
@@ -242,3 +243,19 @@ therefore keeps `max_text_length` 280.
   matched, so `--write` was not run.
 - The new tests were traced by importing each function. Pytest was not run.
   The schema was not loaded.
+
+## What a reply or a quote answers
+
+`answered` reads `getPostsById` once, with `referenced_posts` and `author_id`
+expanded and `text` and `note_post` asked for. A reply contributes the
+replied-to post, then a quote contributes the quoted post. `note_post.text`
+is the words when X sends it. `ours` is true when that post's author is this
+account. A repost is neither. Nothing is written.
+
+A closed account, a failed read, or a post that is not a reply or a quote
+gives nothing and does not stop the draft. The posts in a successful
+response are `quota.record_read` on `getPostsById`. Mentions, the
+conversation read and reconcile do not call `record_read`.
+
+`asks_disclosure` stays unset. X's floor is the account's automated label,
+not a sentence in each reply.
