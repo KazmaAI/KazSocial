@@ -53,6 +53,8 @@ class MemberService:
         role_keys: tuple[str, ...],
         workspace_id: WorkspaceId | None = None,
         message: str = "",
+        *,
+        locale: Locale | None = None,
     ) -> Invitation:
         """Email an invitation in the invitee's language; it works once and expires.
 
@@ -65,11 +67,11 @@ class MemberService:
             ctx,
             InvitationRequest(
                 kind=InvitationKind.EMAIL, role_keys=role_keys, email=email,
-                workspace_id=workspace_id, message=message,
+                workspace_id=workspace_id, message=message, locale=locale or ctx.locale,
             ),
             MemberId(ctx.actor.id),
         )
-        await self.mail.invitation(str(invitation.email), token, Locale.EN, message)
+        await self.mail.invitation(str(invitation.email), token, locale or ctx.locale, message)
         return invitation
 
     async def create_invite_link(

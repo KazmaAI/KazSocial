@@ -12,6 +12,13 @@ _M = "identity"
 
 OPTIONS: tuple[Option, ...] = (
     Option(
+        'identity.mail.smtp',
+        _M,
+        B('Account mail over SMTP with TLS', 'بريد الحساب عبر SMTP مع TLS'),
+        'py:kazsocial.modules.identity.adapters.mail_smtp:SmtpMail',
+        status=Status.WIRED,
+    ),
+    Option(
         'identity.table.users',
         _M,
         B('Table: users (global)', 'جدول: المستخدمون (عامة)'),
