@@ -250,6 +250,20 @@ class Occasion:
     end: date
     country: str | None = None  # ISO 3166, such as "KW"
     tone_note: Bilingual | None = None
+    #: False for a date worked out by calendar arithmetic that depends on a sighting:
+    #: it changes nothing until staff confirm it.
+    confirmed: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class RecordVersion:
+    """One version of a behaviour record, and who made it (``behaviour_versions``)."""
+
+    record_kind: str
+    record_id: UUID
+    version: int
+    changed_by: MemberId
+    created_at: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -325,6 +339,24 @@ class BehaviourStorePort(Port):
     @abstractmethod
     async def archive(self, ctx: Context, kind: str, record_id: UUID) -> None:
         """Archive one record of *kind* (a table name above); archived records stop applying."""
+
+    @abstractmethod
+    async def versions(self, ctx: Context, kind: str, record_id: UUID) -> tuple[RecordVersion, ...]:
+        """The versions of one record, the newest first."""
+
+    @abstractmethod
+    async def restore(self, ctx: Context, kind: str, record_id: UUID, version: int) -> None:
+        """Make an earlier version current, as a new version."""
+
+    @abstractmethod
+    async def confirmed_occasions(
+        self, ctx: Context, start: date, end: date, country: str | None
+    ) -> tuple[Occasion, ...]:
+        """The occasions staff confirmed or wrote down, between *start* and *end*."""
+
+    @abstractmethod
+    async def save_occasion(self, ctx: Context, occasion_id: UUID, occasion: Occasion) -> UUID:
+        """Confirm, add or change an occasion."""
 
 
 class OccasionSourcePort(Port):

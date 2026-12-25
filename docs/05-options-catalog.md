@@ -15,7 +15,7 @@ calling it raises `NotWired`.
 | tenancy | 139 | 26 | 113 |
 | identity | 149 | 19 | 130 |
 | agent | 75 | 53 | 22 |
-| behaviour | 49 | 0 | 49 |
+| behaviour | 54 | 25 | 29 |
 | memory | 102 | 50 | 52 |
 | knowledge | 98 | 41 | 57 |
 | models | 98 | 17 | 81 |
@@ -28,7 +28,7 @@ calling it raises `NotWired`.
 | effects | 9 | 6 | 3 |
 | security | 58 | 11 | 47 |
 | privacy | 45 | 0 | 45 |
-| audit | 17 | 0 | 17 |
+| audit | 22 | 10 | 12 |
 | events | 29 | 1 | 28 |
 | api | 63 | 1 | 62 |
 | ui | 191 | 0 | 191 |
@@ -50,7 +50,7 @@ calling it raises `NotWired`.
 | networks.x | 605 | 16 | 589 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2763** | **426** | **2337** |
+| **all** | **2773** | **461** | **2312** |
 
 ## core
 
@@ -458,19 +458,22 @@ calling it raises `NotWired`.
 
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
-| `behaviour.archive` | Archive behaviour rules | أرشفة قواعد السلوك | stub | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.archive` |
-| `behaviour.automation_disclosure` | Automated account notice | التنويه بأن الحساب آلي | stub | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.automation_disclosure` |
-| `behaviour.brand_voice` | Brand voice | أسلوب الهوية | stub | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.save_brand_voice` |
-| `behaviour.brand_voice.check` | Brand voice check | فحص أسلوب الهوية | stub | `py:kazsocial.modules.behaviour.services.style:StyleService.check_voice` |
+| `behaviour.archive` | Archive behaviour rules | أرشفة قواعد السلوك | wired | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.archive` |
+| `behaviour.automation_disclosure` | Automated account notice | التنويه بأن الحساب آلي | wired | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.automation_disclosure` |
+| `behaviour.brand_voice` | Brand voice | أسلوب الهوية | wired | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.save_brand_voice` |
+| `behaviour.brand_voice.check` | Brand voice check | فحص أسلوب الهوية | wired | `py:kazsocial.modules.behaviour.services.style:StyleService.check_voice` |
 | `behaviour.data.brand_voices` | Brand voices | أساليب الهوية | stub | `table:brand_voices` |
+| `behaviour.data.occasions` | Confirmed occasions | المناسبات المؤكدة | stub | `table:behaviour_occasions` |
 | `behaviour.data.personas` | Personas | الشخصيات | stub | `table:personas` |
 | `behaviour.data.reply_styles` | Reply styles | أنماط الردود | stub | `table:reply_styles` |
 | `behaviour.data.response_templates` | Response templates | قوالب الردود | stub | `table:response_templates` |
 | `behaviour.data.stances` | Stances | المواقف | stub | `table:stances` |
+| `behaviour.data.versions` | Versions of behaviour records | إصدارات سجلات السلوك | stub | `table:behaviour_versions` |
 | `behaviour.dialect.reply.always_msa` | Arabic in replies: Always Modern Standard | العربية في الردود: الفصحى دائمًا | stub | `py:kazsocial.modules.behaviour.ports:DialectReplyPolicy.ALWAYS_MSA` |
 | `behaviour.dialect.reply.light_gulf` | Arabic in replies: Light Gulf | العربية في الردود: خليجية خفيفة | stub | `py:kazsocial.modules.behaviour.ports:DialectReplyPolicy.LIGHT_GULF` |
 | `behaviour.dialect.reply.mirror_asker` | Arabic in replies: Like the asker | العربية في الردود: مثل السائل | stub | `py:kazsocial.modules.behaviour.ports:DialectReplyPolicy.MIRROR_ASKER` |
-| `behaviour.disclaimers` | Legal disclaimers | إخلاء المسؤولية القانونية | stub | `py:kazsocial.modules.behaviour.services.style:StyleService.add_disclaimer` |
+| `behaviour.disclaimers` | Legal disclaimers | إخلاء المسؤولية القانونية | wired | `py:kazsocial.modules.behaviour.services.style:StyleService.add_disclaimer` |
+| `behaviour.history` | Who changed a behaviour record | من غيّر سجل السلوك | wired | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.history` |
 | `behaviour.language.reply.account_default` | Reply language: The account's language | لغة الرد: لغة الحساب | stub | `py:kazsocial.modules.behaviour.ports:ReplyLanguagePolicy.ACCOUNT_DEFAULT` |
 | `behaviour.language.reply.arabic` | Reply language: Arabic | لغة الرد: العربية | stub | `py:kazsocial.modules.behaviour.ports:ReplyLanguagePolicy.ARABIC` |
 | `behaviour.language.reply.both` | Reply language: Both languages | لغة الرد: اللغتان معًا | stub | `py:kazsocial.modules.behaviour.ports:ReplyLanguagePolicy.BOTH` |
@@ -486,27 +489,29 @@ calling it raises `NotWired`.
 | `behaviour.occasion.national_day` | Occasion: National Day | مناسبة: اليوم الوطني | stub | `py:kazsocial.modules.behaviour.ports:OccasionKind.NATIONAL_DAY` |
 | `behaviour.occasion.public_holiday` | Occasion: Public holiday | مناسبة: عطلة رسمية | stub | `py:kazsocial.modules.behaviour.ports:OccasionKind.PUBLIC_HOLIDAY` |
 | `behaviour.occasion.ramadan` | Occasion: Ramadan | مناسبة: شهر رمضان | stub | `py:kazsocial.modules.behaviour.ports:OccasionKind.RAMADAN` |
-| `behaviour.occasion_tone` | Ramadan and occasion tone | نبرة رمضان والمناسبات | stub | `py:kazsocial.modules.behaviour.services.style:StyleService.occasion_voice` |
-| `behaviour.occasions` | Occasions calendar | تقويم المناسبات | stub | `py:kazsocial.modules.behaviour.services.occasions:OccasionService.current` |
+| `behaviour.occasion_tone` | Ramadan and occasion tone | نبرة رمضان والمناسبات | wired | `py:kazsocial.modules.behaviour.services.style:StyleService.occasion_voice` |
+| `behaviour.occasions` | Occasions calendar | تقويم المناسبات | wired | `py:kazsocial.modules.behaviour.services.occasions:OccasionService.current` |
 | `behaviour.occasions.calendarific` | Public holidays: Calendarific | العطل الرسمية: Calendarific | stub | `py:kazsocial.modules.behaviour.adapters.occasions:CalendarificOccasions` |
 | `behaviour.occasions.calendars` | The organisation's calendars | تقويمات الجهة | stub | `py:kazsocial.modules.behaviour.adapters.occasions:CalendarTableOccasions` |
-| `behaviour.occasions.greeting` | Occasion greetings | التهاني بالمناسبات | stub | `py:kazsocial.modules.behaviour.services.occasions:OccasionService.greeting` |
-| `behaviour.occasions.islamic` | Islamic occasions | المناسبات الإسلامية | stub | `py:kazsocial.modules.behaviour.adapters.occasions:IslamicOccasions` |
+| `behaviour.occasions.confirm` | Confirming an occasion date | تأكيد تاريخ المناسبة | wired | `py:kazsocial.modules.behaviour.services.occasions:OccasionService.confirm` |
+| `behaviour.occasions.greeting` | Occasion greetings | التهاني بالمناسبات | wired | `py:kazsocial.modules.behaviour.services.occasions:OccasionService.greeting` |
+| `behaviour.occasions.islamic` | Islamic occasions | المناسبات الإسلامية | wired | `py:kazsocial.modules.behaviour.adapters.occasions:IslamicOccasions` |
 | `behaviour.occasions.nager_date` | Public holidays: Nager.Date | العطل الرسمية: Nager.Date | stub | `py:kazsocial.modules.behaviour.adapters.occasions:NagerDateOccasions` |
 | `behaviour.occasions.ramadan_hours` | Ramadan posting hours | ساعات النشر في رمضان | stub | `py:kazsocial.modules.behaviour.services.occasions:OccasionService.ramadan_hours` |
-| `behaviour.personas` | Personas | الشخصيات | stub | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.save_persona` |
-| `behaviour.policy.emoji` | Emoji rule | قاعدة الرموز التعبيرية | stub | `py:kazsocial.modules.behaviour.services.style:StyleService.check_emoji` |
-| `behaviour.policy.hashtags` | Hashtag rule | قاعدة الوسوم | stub | `py:kazsocial.modules.behaviour.services.style:StyleService.check_hashtags` |
-| `behaviour.policy.links` | Link rule | قاعدة الروابط | stub | `py:kazsocial.modules.behaviour.services.style:StyleService.check_links` |
-| `behaviour.profile` | Behaviour profile per account | ملف السلوك لكل حساب | stub | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.profile_for` |
-| `behaviour.reply_style` | Reply style choice | اختيار نمط الرد | stub | `py:kazsocial.modules.behaviour.services.style:StyleService.choose_style` |
-| `behaviour.reply_styles` | Reply styles | أنماط الردود | stub | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.save_reply_style` |
-| `behaviour.response_templates` | Response templates | قوالب الردود | stub | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.save_template` |
-| `behaviour.stances` | Declared stances: no invented opinions | المواقف المعلنة: لا آراء مختلقة | stub | `py:kazsocial.modules.behaviour.services.stances:StanceService.stance_for` |
-| `behaviour.stances.declare` | Declare a stance | إعلان موقف | stub | `py:kazsocial.modules.behaviour.services.stances:StanceService.declare` |
-| `behaviour.stances.no_opinion` | No-opinion reply | رد عدم إبداء الرأي | stub | `py:kazsocial.modules.behaviour.services.stances:StanceService.no_opinion_reply` |
-| `behaviour.store.postgres` | Behaviour rules in Postgres | قواعد السلوك في Postgres | stub | `py:kazsocial.modules.behaviour.adapters.behaviour_store:PostgresBehaviourStore` |
-| `behaviour.templates.fill` | Template filling | تعبئة القوالب | stub | `py:kazsocial.modules.behaviour.services.style:StyleService.fill_template` |
+| `behaviour.personas` | Personas | الشخصيات | wired | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.save_persona` |
+| `behaviour.policy.emoji` | Emoji rule | قاعدة الرموز التعبيرية | wired | `py:kazsocial.modules.behaviour.services.style:StyleService.check_emoji` |
+| `behaviour.policy.hashtags` | Hashtag rule | قاعدة الوسوم | wired | `py:kazsocial.modules.behaviour.services.style:StyleService.check_hashtags` |
+| `behaviour.policy.links` | Link rule | قاعدة الروابط | wired | `py:kazsocial.modules.behaviour.services.style:StyleService.check_links` |
+| `behaviour.profile` | Behaviour profile per account | ملف السلوك لكل حساب | wired | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.profile_for` |
+| `behaviour.reply_style` | Reply style choice | اختيار نمط الرد | wired | `py:kazsocial.modules.behaviour.services.style:StyleService.choose_style` |
+| `behaviour.reply_styles` | Reply styles | أنماط الردود | wired | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.save_reply_style` |
+| `behaviour.response_templates` | Response templates | قوالب الردود | wired | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.save_template` |
+| `behaviour.restore` | Restoring an earlier version | استعادة إصدار سابق | wired | `py:kazsocial.modules.behaviour.services.profile:BehaviourService.restore` |
+| `behaviour.stances` | Declared stances: no invented opinions | المواقف المعلنة: لا آراء مختلقة | wired | `py:kazsocial.modules.behaviour.services.stances:StanceService.stance_for` |
+| `behaviour.stances.declare` | Declare a stance | إعلان موقف | wired | `py:kazsocial.modules.behaviour.services.stances:StanceService.declare` |
+| `behaviour.stances.no_opinion` | No-opinion reply | رد عدم إبداء الرأي | wired | `py:kazsocial.modules.behaviour.services.stances:StanceService.no_opinion_reply` |
+| `behaviour.store.postgres` | Behaviour rules in Postgres | قواعد السلوك في Postgres | wired | `py:kazsocial.modules.behaviour.adapters.behaviour_store:PostgresBehaviourStore` |
+| `behaviour.templates.fill` | Template filling | تعبئة القوالب | wired | `py:kazsocial.modules.behaviour.services.style:StyleService.fill_template` |
 
 ## memory
 
@@ -1304,14 +1309,19 @@ calling it raises `NotWired`.
 | Id | English | العربية | Status | Anchor |
 |---|---|---|---|---|
 | `audit.append_only` | Append-only audit log | سجل تدقيق للإضافة فقط | stub | `table:audit_log` |
-| `audit.export.csv` | Audit export as CSV | تصدير سجل التدقيق بصيغة CSV | stub | `py:kazsocial.modules.audit.services.service:AuditService.export_csv` |
-| `audit.export.json` | Audit export as JSON | تصدير سجل التدقيق بصيغة JSON | stub | `py:kazsocial.modules.audit.services.service:AuditService.export_json` |
+| `audit.export.csv` | Audit export as CSV | تصدير سجل التدقيق بصيغة CSV | wired | `py:kazsocial.modules.audit.services.service:AuditService.export_csv` |
+| `audit.export.json` | Audit export as JSON | تصدير سجل التدقيق بصيغة JSON | wired | `py:kazsocial.modules.audit.services.service:AuditService.export_json` |
 | `audit.from_events` | Audit entries from domain events | قيود التدقيق من أحداث النظام | stub | `py:kazsocial.modules.audit.services.service:AuditService.record_event` |
-| `audit.hash_chain` | Hash-chain verification | التحقق من سلسلة التجزئة | stub | `py:kazsocial.modules.audit.services.service:AuditService.verify_chain` |
+| `audit.hash_chain` | Hash-chain verification | التحقق من سلسلة التجزئة | wired | `py:kazsocial.modules.audit.services.service:AuditService.verify_chain` |
+| `audit.log.append` | Write to the audit log | الكتابة في سجل التدقيق | wired | `py:kazsocial.modules.audit.adapters.audit:PostgresAuditLog.append` |
+| `audit.log.export` | Audit log as a file | سجل التدقيق في ملف | wired | `py:kazsocial.modules.audit.adapters.audit:PostgresAuditLog.export` |
+| `audit.log.head` | The newest audit entry | أحدث قيد تدقيق | wired | `py:kazsocial.modules.audit.adapters.audit:PostgresAuditLog.head` |
 | `audit.log.postgres` | Hash-chained audit log in Postgres | سجل تدقيق متسلسل بالتجزئة في بوستغريس | stub | `py:kazsocial.modules.audit.adapters.audit:PostgresAuditLog` |
-| `audit.record` | Record an audit entry | تسجيل قيد تدقيق | stub | `py:kazsocial.modules.audit.services.service:AuditService.record` |
+| `audit.log.query` | Read the audit log | قراءة سجل التدقيق | wired | `py:kazsocial.modules.audit.adapters.audit:PostgresAuditLog.query` |
+| `audit.log.verify` | Recompute the audit chain | إعادة حساب سلسلة التدقيق | wired | `py:kazsocial.modules.audit.adapters.audit:PostgresAuditLog.verify_chain` |
+| `audit.record` | Record an audit entry | تسجيل قيد تدقيق | wired | `py:kazsocial.modules.audit.services.service:AuditService.record` |
 | `audit.seal` | Signed checkpoints of the chain | نقاط تحقق موقّعة للسلسلة | stub | `py:kazsocial.modules.audit.services.service:AuditService.seal` |
-| `audit.search` | Search the audit log | البحث في سجل التدقيق | stub | `py:kazsocial.modules.audit.services.service:AuditService.search` |
+| `audit.search` | Search the audit log | البحث في سجل التدقيق | wired | `py:kazsocial.modules.audit.services.service:AuditService.search` |
 | `audit.siem.chronicle` | Google Security Operations (Chronicle) | عمليات الأمن من Google (Chronicle) | stub | `py:kazsocial.modules.observability.adapters.siem:ChronicleForwarder` |
 | `audit.siem.destinations` | SIEM destinations per organisation | وجهات SIEM لكل جهة | stub | `table:siem_destinations` |
 | `audit.siem.elastic` | Elastic Security | منصة Elastic Security | stub | `py:kazsocial.modules.observability.adapters.siem:ElasticForwarder` |

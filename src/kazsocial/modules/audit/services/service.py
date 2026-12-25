@@ -19,6 +19,7 @@ from kazsocial.modules.audit.ports import (
     AuditRecord,
     AuditSeal,
     ChainReport,
+    ExportFormat,
     SiemForwarderPort,
 )
 from kazsocial.modules.events.ports import DomainEvent
@@ -35,7 +36,7 @@ class AuditService:
 
     async def record(self, ctx: Context, entry: AuditEntry) -> AuditRecord:
         """Append one masked entry at the head of the tenant's chain."""
-        not_wired("audit.record")
+        return await self._log.append(ctx, entry)
 
     async def record_event(self, ctx: Context, event: DomainEvent) -> AuditRecord | None:
         """The audit entry for a domain event, when its type is audited."""
@@ -43,11 +44,14 @@ class AuditService:
 
     async def search(self, ctx: Context, query: AuditQuery) -> list[AuditRecord]:
         """Entries matching *query*, for auditors."""
-        not_wired("audit.search")
+        return await self._log.query(ctx, query)
 
     async def verify_chain(self, ctx: Context) -> ChainReport:
         """Recompute the chain; report and alert on the first break."""
-        not_wired("audit.hash_chain")
+        report = await self._log.verify_chain(ctx)
+        if report.broken_at is not None:
+            logger.critical("The audit chain breaks at entry %s.", report.broken_at)
+        return report
 
     async def seal(self, ctx: Context) -> AuditSeal:
         """Sign the head of the chain with the audit-seal key."""
@@ -55,13 +59,14 @@ class AuditService:
 
     async def export_csv(self, ctx: Context, query: AuditQuery) -> AsyncIterator[bytes]:
         """The entries as CSV, with their hashes; the export itself is audited."""
-        not_wired("audit.export.csv")
+        return await self._log.export(ctx, query, ExportFormat.CSV)
 
     async def export_json(
         self, ctx: Context, query: AuditQuery, *, lines: bool = True
     ) -> AsyncIterator[bytes]:
         """The entries as JSON lines (or one JSON array), with their hashes."""
-        not_wired("audit.export.json")
+        return await self._log.export(
+            ctx, query, ExportFormat.JSON_LINES if lines else ExportFormat.JSON)
 
     async def forward(self, ctx: Context) -> int:
         """Send new entries to each SIEM destination from its cursor; return how many were sent."""
