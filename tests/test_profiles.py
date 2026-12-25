@@ -240,8 +240,8 @@ _HELD = (
 )
 
 
-#: The government profile's options that are still stubs: none. Retention and holds are wired.
-_UNWIRED_GOVERNMENT: tuple[str, ...] = ()
+#: One of the government profile's options that is still a stub: the notice must name it.
+_UNWIRED_GOVERNMENT = ("privacy.residency.enforce",)
 
 
 def test_terms_need_an_https_page_and_a_date() -> None:

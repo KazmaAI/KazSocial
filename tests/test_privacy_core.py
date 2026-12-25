@@ -7,6 +7,7 @@ against small fakes, and the store against a recording session.
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -15,6 +16,13 @@ import pytest
 
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import NotPermitted, NotWired, RefusedBeforeEffect
+from kazsocial.modules.channels.adapters.subjects import ChannelSubjects
+from kazsocial.modules.conversations.adapters.subjects import ConversationSubjects
+from kazsocial.modules.flows.adapters.postgres import PostgresFlowStore
+from kazsocial.modules.governor.adapters.subjects import GovernorSubjects
+from kazsocial.modules.knowledge.adapters.postgres import PostgresKnowledgeStore
+from kazsocial.modules.memory.adapters.postgres import PostgresMemoryStore
+from kazsocial.modules.moderation.adapters.subjects import ModerationSubjects
 from kazsocial.modules.privacy.adapters.privacy import PostgresPrivacyStore
 from kazsocial.modules.privacy.ports import (
     ConsentRecord,
@@ -27,6 +35,8 @@ from kazsocial.modules.privacy.ports import (
     SubjectKind,
 )
 from kazsocial.modules.privacy.services.consent import ConsentService
+from kazsocial.modules.privacy.services.holds import LegalHoldService
+from kazsocial.modules.privacy.services.retention import RetentionService
 from kazsocial.modules.privacy.services.subjects import DataSubjectService
 from kazsocial.modules.privacy.words import question, read_answer, read_request, read_withdrawal
 
@@ -174,3 +184,86 @@ def test_the_migrations_exist_for_lifted_deletions_and_failed_erasures() -> None
     memory = (MODULES / "memory/migrations/0005_withdrawal_always.sql").read_text(encoding="utf-8")
     assert "function kazsocial_network_deletion_lifted" in conv
     assert "exception" in memory
+
+
+def _sql(path: str) -> str:
+    return (MODULES / path).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", ["access", "export", "erase", "rectify", "restrict", "object_to_processing"])
+def test_a_member_without_the_right_handles_no_request(name: str) -> None:
+    service = DataSubjectService(Store(), [])
+    extra = ({},) if name == "rectify" else ()
+    with pytest.raises(NotPermitted):
+        run(getattr(service, name)(_ctx(ActorKind.MEMBER), uuid4(), *extra))
+
+
+def test_reads_of_holds_rules_and_consents_need_a_right() -> None:
+    member = _ctx(ActorKind.MEMBER)
+    with pytest.raises(NotPermitted):
+        run(ConsentService(Store()).has_consent(member, PERSON, "audience_memory"))
+    with pytest.raises(NotPermitted):
+        run(LegalHoldService(Store()).decide(member, DataClass.DRAFTS, None))
+    with pytest.raises(NotPermitted):
+        run(RetentionService(Store(), []).sweep(member, now=NOW))
+
+
+def test_an_area_with_nothing_to_export_does_not_break_an_export() -> None:
+    async def collect() -> list[bytes]:
+        service = DataSubjectService(Store(), [PostgresKnowledgeStore()])
+        return [line async for line in await service.export(_ctx(), uuid4())]
+
+    assert run(collect()) == []
+
+
+def test_an_erasure_on_request_uses_the_deletion_path_with_its_own_cause() -> None:
+    sql = _sql("conversations/migrations/0055_erase_on_request.sql")
+    assert "function kazsocial_erase_on_request" in sql
+    assert "kazsocial_note_deletion" in sql and "kazsocial_legal_hold_keeps" in sql
+    assert "'requested'" in sql and "erase_requested_at" in sql
+    # The person stays: no tombstone of the person, only of their messages.
+    assert "'person', 'deleted'" not in sql
+    assert "kazsocial_requested_held" in _sql("memory/migrations/0006_requested_holds.sql")
+    assert "kazsocial_requested_held" in _sql("flows/migrations/0020_requested_holds.sql")
+    assert "kazsocial.erasure_cause" in _sql("channels/migrations/0015_requested_holds.sql")
+
+
+#: A table that names a person and has no eraser, with the reason.
+_NO_ERASER = {
+    "conv_identity_links": "two row ids and a consent mark; no words",
+    "conv_opt_out_reports": "a stop must still hold; ids only",
+    "conv_edit_ids": "ids only, so that a deleted message stays deleted",
+    "forget_ledger": "the record that the person was forgotten must outlive them",
+    "governor_circuits": "an allow list of row ids; no words",
+    "channel_links": "a member's own chat account, not an audience person",
+    "channel_link_attempts": "a count of a chat user's link tries; no words",
+}
+_NAMES_A_PERSON = r"(?:person_id|other_person_id|external_user_id|chat_user_id|allowed_person_ids)"
+
+
+def _tables_naming_a_person() -> set[str]:
+    found: set[str] = set()
+    for path in MODULES.glob("*/migrations/*.sql"):
+        sql = path.read_text(encoding="utf-8")
+        for match in re.finditer(r"^create table (\w+)\s*\((.*?)\n\);", sql, re.S | re.M):
+            if re.search(rf"^\s+{_NAMES_A_PERSON}\b", match[2], re.M):
+                found.add(match[1])
+        for match in re.finditer(r"^alter table (\w+)([^;]*);", sql, re.M):
+            if re.search(rf"add column {_NAMES_A_PERSON}\b", match[2]):
+                found.add(match[1])
+    return found
+
+
+def test_every_table_that_names_a_person_has_an_eraser_or_a_reason() -> None:
+    erasers = (
+        ConversationSubjects(), PostgresMemoryStore(), PostgresFlowStore(), GovernorSubjects(),
+        ModerationSubjects(), ChannelSubjects(), PostgresKnowledgeStore())
+
+    async def covered() -> set[str]:
+        return {table for eraser in erasers for table in await eraser.covered_tables(_ctx())}
+
+    reached = run(covered())
+    found = _tables_naming_a_person()
+    assert found - reached - set(_NO_ERASER) == set()
+    assert set(_NO_ERASER) <= found
+    assert not set(_NO_ERASER) & reached
