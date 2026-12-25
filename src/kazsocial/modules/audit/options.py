@@ -6,7 +6,7 @@ Moved from ``kazsocial/options/areas/platform.py``; the ids keep their prefixes.
 from __future__ import annotations
 
 from kazsocial.kernel.i18n import Bilingual as B
-from kazsocial.kernel.options import Option
+from kazsocial.kernel.options import Option, Status
 
 _M = "audit"
 
@@ -20,10 +20,12 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "audit.export.csv", _M, B("Audit export as CSV", "تصدير سجل التدقيق بصيغة CSV"),
         "py:kazsocial.modules.audit.services.service:AuditService.export_csv",
+        status=Status.WIRED,
     ),
     Option(
         "audit.export.json", _M, B("Audit export as JSON", "تصدير سجل التدقيق بصيغة JSON"),
         "py:kazsocial.modules.audit.services.service:AuditService.export_json",
+        status=Status.WIRED,
     ),
     Option(
         "audit.from_events", _M,
@@ -33,6 +35,32 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "audit.hash_chain", _M, B("Hash-chain verification", "التحقق من سلسلة التجزئة"),
         "py:kazsocial.modules.audit.services.service:AuditService.verify_chain",
+        status=Status.WIRED,
+    ),
+    Option(
+        "audit.log.append", _M, B("Write to the audit log", "الكتابة في سجل التدقيق"),
+        "py:kazsocial.modules.audit.adapters.audit:PostgresAuditLog.append",
+        status=Status.WIRED,
+    ),
+    Option(
+        "audit.log.query", _M, B("Read the audit log", "قراءة سجل التدقيق"),
+        "py:kazsocial.modules.audit.adapters.audit:PostgresAuditLog.query",
+        status=Status.WIRED,
+    ),
+    Option(
+        "audit.log.head", _M, B("The newest audit entry", "أحدث قيد تدقيق"),
+        "py:kazsocial.modules.audit.adapters.audit:PostgresAuditLog.head",
+        status=Status.WIRED,
+    ),
+    Option(
+        "audit.log.verify", _M, B("Recompute the audit chain", "إعادة حساب سلسلة التدقيق"),
+        "py:kazsocial.modules.audit.adapters.audit:PostgresAuditLog.verify_chain",
+        status=Status.WIRED,
+    ),
+    Option(
+        "audit.log.export", _M, B("Audit log as a file", "سجل التدقيق في ملف"),
+        "py:kazsocial.modules.audit.adapters.audit:PostgresAuditLog.export",
+        status=Status.WIRED,
     ),
     Option(
         "audit.log.postgres", _M,
@@ -43,6 +71,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "audit.record", _M, B("Record an audit entry", "تسجيل قيد تدقيق"),
         "py:kazsocial.modules.audit.services.service:AuditService.record",
+        status=Status.WIRED,
     ),
     Option(
         "audit.seal", _M, B("Signed checkpoints of the chain", "نقاط تحقق موقّعة للسلسلة"),
@@ -51,6 +80,7 @@ OPTIONS: tuple[Option, ...] = (
     Option(
         "audit.search", _M, B("Search the audit log", "البحث في سجل التدقيق"),
         "py:kazsocial.modules.audit.services.service:AuditService.search",
+        status=Status.WIRED,
     ),
     Option(
         "audit.siem.chronicle", _M,

@@ -120,6 +120,8 @@ TABLES: dict[str, TableInfo] = {
     "subject_policies": _t("governor", D.BEHAVIOUR),
     "reply_styles": _t("behaviour", D.BEHAVIOUR),
     "response_templates": _t("behaviour", D.BEHAVIOUR),
+    "behaviour_occasions": _t("behaviour", D.BEHAVIOUR),
+    "behaviour_versions": _t("behaviour", D.BEHAVIOUR),
     "escalation_rules": _t("governor", D.BEHAVIOUR),
     "escalations": _t("governor", D.BEHAVIOUR, True),
     "engagement_rules": _t("governor", D.BEHAVIOUR),

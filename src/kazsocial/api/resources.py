@@ -2767,6 +2767,8 @@ INTERNAL_TABLES: dict[str, str] = {
     "vault_secrets": "Encrypted secret values; only their references (/v1/secrets) are exposed.",
     "memory_vectors": "Embeddings of memory; reached only through memory search.",
     "kb_vectors": "Embeddings of knowledge; reached only through knowledge search.",
+    "behaviour_occasions": "Confirmed occasions; reached through the behaviour services.",
+    "behaviour_versions": "Earlier versions of behaviour records; reached through their history.",
     "kb_file_deletions": "Files waiting to be removed from the object store; internal.",
     "leases": "Worker leases; internal to the job runner.",
     "idempotency_keys": "Kept by the API itself for the Idempotency-Key header.",

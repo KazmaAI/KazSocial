@@ -88,3 +88,32 @@ The migrations were not applied. No parser was given a file.
 - `secret_refs` provider and version are not kept with a source.
 - Long lines that the line gate would refuse are in other modules (X client,
   conversations store, effects, several tests); not changed here.
+
+## Behaviour and audit (same branch)
+
+Not run: no test, no database. `tests/test_behaviour_core.py` (11) and
+`tests/test_audit_core.py` (5) collect. `behaviour/0002` was not applied.
+
+Built: `behaviour.store.postgres` (versions kept by a trigger that refuses a
+change with no member named; restore; confirmed occasions), the profile, style,
+stance and occasion services, the tabular Hijri calendar, careful defaults in
+both languages, `PostgresAuditLog` (append, query, head, verify, export) and the
+audit service's record, search, verify and CSV/JSON export.
+
+What holds: only a member with `behaviour.manage`, `stance.manage` or
+`template.manage` changes behaviour, and no method that changes it takes a
+person's message. `profile()` asks no right: drafting reads it. A calendar date
+changes nothing until staff confirm it. An audit entry keeps identifiers,
+numbers and flags only; a workspace member reads that workspace only.
+
+Open: Ramadan posting hours (needs prayer times); the calendar table, Nager.Date
+and Calendarific sources; reply language and dialect are stored and left to the
+agent; sealing, SIEM and audit from events. Without a seal, entries removed from
+the end of the chain are not noticed. A broken chain is logged, and
+`audit.chain_broken` is not published. A user agent is not recorded.
+
+For the runtime builder: `PostgresBehaviourStore` and `PostgresAuditLog` take
+`database`; `OccasionService((IslamicOccasions(),), store)`;
+`BehaviourService(store, occasions)`; `StanceService(store)`;
+`StyleService(store, models)`; `AuditService(log)`. For the agent: call
+`BehaviourService.profile_for`, not the store, to get the occasion's voice.
