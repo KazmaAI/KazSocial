@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 
+from kazsocial.modules.security.ports import SecretRef, SecretRefId
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.effects import EffectResult, Outcome
 from kazsocial.kernel.errors import PolicyRefused, RefusedBeforeEffect, UnknownOutcome
@@ -56,7 +57,7 @@ class _Vault:
 
     async def put(self, ctx, name, value, *, purpose):
         self.put_values.append(value.reveal())
-        return SimpleNamespace(uri=lambda: f"secret://{uuid4()}")
+        return SecretRef(SecretRefId(uuid4()))
 
 
 class _Effects:

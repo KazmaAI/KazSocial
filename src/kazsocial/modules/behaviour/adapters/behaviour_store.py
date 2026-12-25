@@ -95,6 +95,12 @@ def _pair(value: Bilingual | None) -> tuple[str | None, str | None]:
     return (None, None) if value is None else (value.en, value.ar)
 
 
+def _state(row: Mapping) -> str:
+    """The record's version: when it was last written."""
+    at = row.get("updated_at")
+    return "" if at is None else at.isoformat()
+
+
 def _persona(row: Mapping) -> Persona:
     voice = row["brand_voice_id"]
     return Persona(
@@ -106,7 +112,7 @@ def _persona(row: Mapping) -> Persona:
         dialect_reply=DialectReplyPolicy(row["dialect_reply"]), formality=Formality(row["formality"]),
         automation_disclosure=_both(row, "automation_disclosure"),
         workspace_id=None if row["workspace_id"] is None else WorkspaceId(row["workspace_id"]),
-        archived=row["archived"])
+        archived=row["archived"], version=_state(row))
 
 
 def _voice(row: Mapping) -> BrandVoice:
@@ -118,7 +124,7 @@ def _voice(row: Mapping) -> BrandVoice:
         links=LinkPolicy(row["links"]), link_allowlist=tuple(row["link_allowlist"]),
         signature=row["signature"],
         occasion=None if row["occasion"] is None else OccasionKind(row["occasion"]),
-        archived=row["archived"])
+        archived=row["archived"], version=_state(row))
 
 
 def _stance(row: Mapping) -> Stance | None:
@@ -129,14 +135,14 @@ def _stance(row: Mapping) -> Stance | None:
         StanceId(row["id"]), row["subject"], tuple(row["terms"]), view,
         StanceDisclosure(row["disclosure"]),
         declared_by=None if row["declared_by"] is None else MemberId(row["declared_by"]),
-        valid_from=row["valid_from"], valid_to=row["valid_to"], archived=row["archived"])
+        valid_from=row["valid_from"], valid_to=row["valid_to"], archived=row["archived"], version=_state(row))
 
 
 def _style(row: Mapping) -> ReplyStyle:
     return ReplyStyle(
         ReplyStyleId(row["id"]), row["name"], ReplyLength(row["length"]), Formality(row["formality"]),
         max_chars=row["max_length"], address_by_name=row["address_by_name"],
-        sign_off=row["sign_off"] or "", archived=row["archived"])
+        sign_off=row["sign_off"] or "", archived=row["archived"], version=_state(row))
 
 
 def _template(row: Mapping) -> ResponseTemplate:
@@ -144,13 +150,14 @@ def _template(row: Mapping) -> ResponseTemplate:
         ResponseTemplateId(row["id"]), TemplateKind(row["kind"] or "reply"), row["name"],
         Bilingual(row["text_en"], row["text_ar"]), variables=tuple(row["variables"]),
         occasion=None if row["occasion"] is None else OccasionKind(row["occasion"]),
-        archived=row["archived"])
+        archived=row["archived"], version=_state(row))
 
 
 def _occasion(row: Mapping) -> Occasion:
     return Occasion(
         OccasionKind(row["kind"]), Bilingual(row["name_en"], row["name_ar"]), row["starts_on"],
-        row["ends_on"], country=row["country"], tone_note=_both(row, "tone_note"))
+        row["ends_on"], country=row["country"], tone_note=_both(row, "tone_note"), id=row["id"],
+        version=_state(row))
 
 
 class PostgresBehaviourStore(Adapter, BehaviourStorePort):
@@ -269,15 +276,20 @@ class PostgresBehaviourStore(Adapter, BehaviourStorePort):
 
     # -- changing ------------------------------------------------------------
 
-    async def _change(self, ctx: Context, table: str, record_id: UUID, write) -> None:
-        """Check the right, name the member for the version, write and audit, in one transaction."""
+    async def _change(
+        self, ctx: Context, table: str, record_id: UUID, write, version: str | None = None
+    ) -> None:
+        """With *version*, refuse a record that is no longer in that state ("" is a new one).
+
+        Check the right, name the member for the version, write and audit, in one transaction."""
         _, permission = _kind(table)
         if ctx.actor.kind is not ActorKind.MEMBER:
             raise NotPermitted(permission)
 
         async def work(session):
             row = await session.fetch_one(
-                f"select workspace_id from {table} where tenant_id = %s and id = %s for update",
+                f"select workspace_id, updated_at from {table} "
+                "where tenant_id = %s and id = %s for update",
                 (ctx.tenant_id, record_id))
             workspace = ctx.workspace_id if row is None else row["workspace_id"]
             if ctx.workspace_id is not None and workspace != ctx.workspace_id:
@@ -287,6 +299,9 @@ class PostgresBehaviourStore(Adapter, BehaviourStorePort):
                 (ctx.tenant_id, ctx.actor.id, permission, workspace),
             ):
                 raise NotPermitted(permission)
+            if version is not None and version != ("" if row is None else _state(row)):
+                raise RefusedBeforeEffect(
+                    "It changed since you read it. تغيّر بعد أن قرأته.", reason="version")
             await session.execute(
                 "select set_config('kazsocial.behaviour_member', %s, true)", (str(ctx.actor.id),))
             await write(session, row is not None, workspace)
@@ -303,7 +318,9 @@ class PostgresBehaviourStore(Adapter, BehaviourStorePort):
                     "That name is taken. هذا الاسم مستخدم.", policy_id="behaviour.name") from None
             raise
 
-    async def _save(self, ctx: Context, table: str, record_id: UUID, values: tuple) -> None:
+    async def _save(
+        self, ctx: Context, table: str, record_id: UUID, values: tuple, version: str
+    ) -> None:
         columns, _ = _kind(table)
         marks = ["%s::jsonb" if c in _JSON else "%s" for c in columns]
         held = [json.dumps(v, ensure_ascii=False) if c in _JSON else v for c, v in zip(columns, values)]
@@ -319,14 +336,14 @@ class PostgresBehaviourStore(Adapter, BehaviourStorePort):
                     f"values (%s, %s, %s, {', '.join(marks)})",
                     (record_id, ctx.tenant_id, workspace, *held))
 
-        await self._change(ctx, table, record_id, write)
+        await self._change(ctx, table, record_id, write, version)
 
     async def save_persona(self, ctx: Context, persona: Persona) -> PersonaId:
         rules.check(persona)
         await self._save(ctx, "personas", persona.id, (
             persona.name, *_pair(persona.description), list(persona.account_ids), persona.brand_voice_id,
             persona.default_language, persona.reply_language.value, persona.dialect_reply.value,
-            persona.formality.value, *_pair(persona.automation_disclosure), persona.archived))
+            persona.formality.value, *_pair(persona.automation_disclosure), persona.archived), persona.version)
         return persona.id
 
     async def save_brand_voice(self, ctx: Context, voice: BrandVoice) -> BrandVoiceId:
@@ -335,7 +352,7 @@ class PostgresBehaviourStore(Adapter, BehaviourStorePort):
             voice.name, *_pair(voice.guidelines), list(voice.preferred_words), list(voice.avoided_words),
             list(voice.examples), voice.emoji.value, voice.hashtags.value, list(voice.approved_hashtags),
             voice.links.value, list(voice.link_allowlist), voice.signature,
-            None if voice.occasion is None else voice.occasion.value, voice.archived))
+            None if voice.occasion is None else voice.occasion.value, voice.archived), voice.version)
         return voice.id
 
     async def save_stance(self, ctx: Context, stance: Stance) -> StanceId:
@@ -343,21 +360,21 @@ class PostgresBehaviourStore(Adapter, BehaviourStorePort):
         terms = list(dict.fromkeys(t for t in map(fold, stance.terms) if t))
         await self._save(ctx, "stances", stance.id, (
             stance.subject, fold(stance.subject), terms, *_pair(stance.view), stance.disclosure.value,
-            ctx.actor.id, stance.valid_from, stance.valid_to, stance.archived))
+            ctx.actor.id, stance.valid_from, stance.valid_to, stance.archived), stance.version)
         return stance.id
 
     async def save_reply_style(self, ctx: Context, style: ReplyStyle) -> ReplyStyleId:
         rules.check(style)
         await self._save(ctx, "reply_styles", style.id, (
             style.name, style.length.value, style.formality.value, style.max_chars, style.address_by_name,
-            style.sign_off, style.archived))
+            style.sign_off, style.archived), style.version)
         return style.id
 
     async def save_response_template(self, ctx: Context, template: ResponseTemplate) -> ResponseTemplateId:
         rules.check(template)
         await self._save(ctx, "response_templates", template.id, (
             template.name, template.kind.value, *_pair(template.text), list(template.variables),
-            None if template.occasion is None else template.occasion.value, template.archived))
+            None if template.occasion is None else template.occasion.value, template.archived), template.version)
         return template.id
 
     async def save_occasion(self, ctx: Context, occasion_id: UUID, occasion: Occasion) -> UUID:
@@ -366,21 +383,26 @@ class PostgresBehaviourStore(Adapter, BehaviourStorePort):
             raise RefusedBeforeEffect("The end is before the start. النهاية قبل البداية.", reason="bad_dates")
         await self._save(ctx, "behaviour_occasions", occasion_id, (
             occasion.kind.value, *_pair(occasion.name), occasion.start, occasion.end, occasion.country,
-            *_pair(occasion.tone_note), False))
+            *_pair(occasion.tone_note), False), occasion.version)
         return occasion_id
 
-    async def _existing(self, ctx: Context, table: str, record_id: UUID, sql: str, params: tuple) -> None:
+    async def _existing(
+        self, ctx: Context, table: str, record_id: UUID, sql: str, params: tuple,
+        version: str | None = None,
+    ) -> None:
         async def write(session, exists: bool, workspace) -> None:
             if not exists or not await session.execute(sql, params):
                 raise _missing()
 
-        await self._change(ctx, table, record_id, write)
+        await self._change(ctx, table, record_id, write, version)
 
-    async def archive(self, ctx: Context, kind: str, record_id: UUID) -> None:
+    async def archive(
+        self, ctx: Context, kind: str, record_id: UUID, *, version: str | None = None
+    ) -> None:
         _kind(kind)
         await self._existing(
             ctx, kind, record_id, f"update {kind} set archived = true where tenant_id = %s and id = %s",
-            (ctx.tenant_id, record_id))
+            (ctx.tenant_id, record_id), version)
 
     async def restore(self, ctx: Context, kind: str, record_id: UUID, version: int) -> None:
         columns = ", ".join(_kind(kind)[0])

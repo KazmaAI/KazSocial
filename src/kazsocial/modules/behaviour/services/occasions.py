@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date, timedelta
+from uuid import UUID
 
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.errors import RefusedBeforeEffect, not_wired
@@ -42,9 +43,20 @@ class OccasionService:
             found += [o for o in await source.occasions(ctx, day, day, country) if o.kind not in announced]
         return tuple(found)
 
-    async def confirm(self, ctx: Context, occasion: Occasion) -> None:
-        """Staff write down an announced date, or an occasion of their own."""
-        await self._store.save_occasion(ctx, new_id(), replace(occasion, confirmed=True))
+    async def confirm(self, ctx: Context, occasion: Occasion) -> UUID:
+        """Staff write down an announced date, or an occasion of their own. Its id."""
+        return await self._store.save_occasion(
+            ctx, new_id(), replace(occasion, confirmed=True, version=""))
+
+    async def change(self, ctx: Context, occasion: Occasion) -> None:
+        """Change a written occasion, as ``current`` or the store gave it."""
+        if occasion.id is None or not occasion.version:
+            raise RefusedBeforeEffect("There is no such record. لا يوجد سجل كهذا.", reason="not_found")
+        await self._store.save_occasion(ctx, occasion.id, replace(occasion, confirmed=True))
+
+    async def remove(self, ctx: Context, occasion_id: UUID, version: str) -> None:
+        """Remove a written occasion; the calendar's expectation shows again."""
+        await self._store.archive(ctx, "behaviour_occasions", occasion_id, version=version)
 
     async def greeting(self, ctx: Context, occasion: Occasion, locale: Locale) -> str:
         """The organisation's greeting template for *occasion*."""

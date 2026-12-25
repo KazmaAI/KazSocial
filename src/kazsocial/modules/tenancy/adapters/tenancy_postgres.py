@@ -858,6 +858,31 @@ class PostgresSettingsStore(Adapter, SettingsStore):
                 raise NotPermitted("settings.manage") from None
             raise
 
+    async def set_settings(self, ctx: Context, values: Mapping[str, object]) -> None:
+        """:meth:`set_setting` for several of the organisation's, all or none. Each audited."""
+        if ctx.actor.kind is not ActorKind.MEMBER:
+            raise NotPermitted("settings.manage")
+        database = self.config.get("database")
+        if database is None:
+            raise ConfigError("The settings have no database. الإعدادات بلا قاعدة بيانات.")
+        encoded = [
+            (key, json.dumps(value, ensure_ascii=False, allow_nan=False))
+            for key, value in values.items()
+        ]
+
+        async def work(session):
+            for key, value in encoded:
+                await session.execute(
+                    "select kazsocial_change_tenant_setting(%s, %s, %s, %s::jsonb, %s)",
+                    (ctx.tenant_id, ctx.actor.id, key, value, ctx.trace_id))
+
+        try:
+            await database.transaction(ctx, work)
+        except Exception as exc:
+            if getattr(exc, "sqlstate", None) == "42501":
+                raise NotPermitted("settings.manage") from None
+            raise
+
     async def reset_setting(
         self, ctx: Context, scope: SettingScope, key: str, scope_id: UUID | None = None
     ) -> None:

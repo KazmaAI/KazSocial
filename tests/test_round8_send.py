@@ -134,8 +134,8 @@ def test_mastodon_looks_at_the_permit_again_before_it_posts() -> None:
         async def request(self, ctx, request):
             if request.method == "POST":
                 posted.append(request.url)
-                return SimpleNamespace(status_code=200, body=b'{"id":"9"}')
-            return SimpleNamespace(status_code=200, body=b'{"id":"1","visibility":"public"}')
+                return SimpleNamespace(status=200, body=b'{"id":"9"}')
+            return SimpleNamespace(status=200, body=b'{"id":"1","visibility":"public"}')
 
     adapter = MastodonNetwork({"settings": Settings(), "base_url": "http://127.0.0.1:9",
                                "http": Http()})

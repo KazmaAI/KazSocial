@@ -339,6 +339,7 @@
   "home.nothing_waits": "Nothing waits for your decision.",
   "home.notices": "Notices",
   "home.unread": "Not read yet: {count}.",
+  "home.unread_more": "Not read yet: {count} or more.",
   "home.open_notices": "Read them",
   "home.stopped": "What is stopped",
   "home.open_stop": "See why",
