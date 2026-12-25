@@ -683,6 +683,7 @@ async def approval_request(deps, r):
         "request": _request(view.request), "asked_version": view.asked_version,
         "current_version": view.current_version, "versions": view.versions,
         "can_decide": view.can_decide, "can_edit": view.can_edit, "why": view.why,
+        "own_words": view.own_words,
     }, headers=[("etag", f'"{view.current_version}"')])
 
 
@@ -711,6 +712,7 @@ async def _decide(deps, r, kind: DecisionKind):
         r.ctx, r.id(), kind, DecisionSurface.WEB,
         r.text("comment", 1000, required=False),
         seen_version=int(r.headers["if-match"].strip('"')),
+        own_words=r.text("own_words", 25000, required=False),
     )
     await _wake(deps, r)
     return reply(_request(found))

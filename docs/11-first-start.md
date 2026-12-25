@@ -157,8 +157,10 @@ The drafted reply appears in the **Approvals** page, and as a card in your Teleg
 connected the bot. Approve it in either place: the reply is sent. On X the first reading can take a few minutes, and only what arrived after the sign-in is
 read.
 
-Nobody may approve a reply they wrote themselves. A reply a member writes and submits needs a
-second member to approve it.
+A reply a member writes and submits needs another member to approve it. Where nobody else may
+approve, as when one person runs the organisation, its writer approves it in the **Approvals**
+page after confirming the exact words a second time, and the record says so. Once a second
+member may approve, this is refused. A policy that asks for a second person always refuses it.
 
 If nothing appears, see Trouble below.
 
@@ -222,7 +224,7 @@ secret is written to either.
 | `'...' is missing from the settings file` | Add the entry to `config/kazsocial.toml`. |
 | `set an https public_url` | `public_url` in the file must start with `https://`. |
 | The bot does not answer the code | Telegram must reach `public_url` over https, and the web service must run. A code works for 15 minutes at most: run `add-bot` again. |
-| `You cannot approve your own request` | Another member approves. |
+| `You cannot approve your own request` | Another member approves. If nobody else may, approve it in the Approvals page. |
 | `That callback address is not one the app lists` | `public_url` changed. Run `add-x-app` again and choose the new app. |
 | `No such X account is connected` | Sign in on the accounts page first; `--handle` is the account's X name. |
 | An account asks to sign in again | The platform refused its token. Connect it again. |
