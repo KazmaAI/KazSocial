@@ -142,6 +142,7 @@ def test_an_invitation_is_for_its_address_and_stops_when_revoked(ready) -> None:
         _, ctx, owner = await _organisation(s)
         address, invitation, token = await _invite(s, owner)
         other = await s.users.create_user(_email(), "sam", Locale.EN)
+        await s.users.update_user(other.id, {"email_verified": True})
         with pytest.raises(PolicyRefused):
             await s.members.redeem_invitation(ctx, invitation.id, other.id)
         await s.members.set_invitation_status(owner, invitation.id, InvitationStatus.REVOKED)

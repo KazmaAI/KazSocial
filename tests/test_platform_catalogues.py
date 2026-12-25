@@ -130,6 +130,7 @@ def test_wired_options_are_few_and_real() -> None:
         "secrets.kms.local",
         "secrets.vault.builtin",
         "security.http.pinned",
+        "security.rate_limit.memory",
         "security.signing.ed25519",
         "security.signing.hmac_sha256",
         "storage.migrations.postgres",

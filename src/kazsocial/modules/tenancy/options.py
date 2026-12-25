@@ -213,6 +213,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Create an organisation', 'إنشاء جهة'),
         'py:kazsocial.modules.tenancy.services.tenants:TenantService.provision',
+        status=Status.WIRED,
     ),
     Option(
         'tenancy.tenant.kind_defaults',
@@ -357,6 +358,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Invite by email', 'الدعوة عبر البريد الإلكتروني'),
         'py:kazsocial.modules.tenancy.services.members:MemberService.invite_by_email',
+        status=Status.WIRED,
     ),
     Option(
         'tenancy.invitations.link',
@@ -381,12 +383,14 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Revoke invitations', 'إلغاء الدعوات'),
         'py:kazsocial.modules.tenancy.services.members:MemberService.revoke_invitation',
+        status=Status.WIRED,
     ),
     Option(
         'tenancy.invitations.accept',
         _M,
         B('Accept an invitation', 'قبول دعوة'),
         'py:kazsocial.modules.tenancy.services.members:MemberService.accept_invitation',
+        status=Status.WIRED,
     ),
     Option(
         'tenancy.join_requests.create',
@@ -411,18 +415,21 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Suspend members', 'تعليق الأعضاء'),
         'py:kazsocial.modules.tenancy.services.members:MemberService.suspend',
+        status=Status.WIRED,
     ),
     Option(
         'tenancy.members.reactivate',
         _M,
         B('Reactivate members', 'إعادة تفعيل الأعضاء'),
         'py:kazsocial.modules.tenancy.services.members:MemberService.reactivate',
+        status=Status.WIRED,
     ),
     Option(
         'tenancy.members.offboard',
         _M,
         B('Offboard members and hand over their work', 'إنهاء عضوية الأعضاء وتسليم أعمالهم'),
         'py:kazsocial.modules.tenancy.services.members:MemberService.offboard',
+        status=Status.WIRED,
     ),
     Option(
         'tenancy.members.org_unit',
