@@ -11,6 +11,10 @@ from kazsocial.kernel.options import Option, Status
 _M = "moderation"
 
 OPTIONS: tuple[Option, ...] = (
+    Option("moderation.erasure.subjects", _M,
+           B("Verdicts on a person's words, for their requests",
+             "أحكام على كلام الشخص لطلباته"),
+           "py:kazsocial.modules.moderation.adapters.subjects:ModerationSubjects", status=Status.WIRED),
     Option(
         'moderation.provider.openai',
         _M,

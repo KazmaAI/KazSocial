@@ -127,7 +127,8 @@ SENSITIVE_CATEGORIES: frozenset[str] = frozenset({
 @dataclass(frozen=True, slots=True)
 class DataSubject:
     kind: SubjectKind
-    #: The X user id, the member id, or a contact's verified address; never a handle.
+    #: For an audience person "<network>:<their user id on it>", for a member their id,
+    #: for a contact the verified address; never a handle.
     key: str
 
 
@@ -264,7 +265,8 @@ class PrivacyStorePort(Port):
 
     @abstractmethod
     async def create_dsr(
-        self, ctx: Context, kind: DsrKind, subject: DataSubject, *, due_at: datetime
+        self, ctx: Context, kind: DsrKind, subject: DataSubject, *, due_at: datetime,
+        channel: str = "web",
     ) -> DsrId:
         """Record a data subject request."""
 
@@ -311,6 +313,14 @@ class PrivacyStorePort(Port):
     @abstractmethod
     async def breaches(self, ctx: Context) -> list[BreachRecord]:
         """Every recorded breach of the tenant."""
+
+
+def network_key(subject: DataSubject) -> tuple[str, str] | None:
+    """The network and the id in an audience person's key, or None for anyone else."""
+    network, _, external = subject.key.partition(":")
+    if subject.kind is not SubjectKind.AUDIENCE_PERSON or not network or not external:
+        return None
+    return network, external
 
 
 class ErasurePort(Port):

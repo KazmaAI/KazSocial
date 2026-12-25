@@ -64,6 +64,8 @@ _SUBJECTS = {
     ForgetScope.ENTITY: "entity",
 }
 _PEOPLE = frozenset({ForgetScope.PERSON, ForgetScope.NETWORK_PERSON})
+#: The scopes a network can take back, and what it calls their subject.
+_LIFTABLE = {ForgetScope.NETWORK_CONTENT: "content", ForgetScope.NETWORK_PERSON: "person"}
 
 #: Per table: the text a forget by text reads, and the owner kind of its vectors.
 _TEXT = {
@@ -151,7 +153,8 @@ async def append_forget(adapter, ctx, entry: ForgetEntry) -> int:
             "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
             "on conflict (tenant_id, subject_kind, subject_hash, scope) do update set "
             "keys = array(select distinct k from unnest(forget_ledger.keys || excluded.keys) k), "
-            "forms = excluded.forms, reason = excluded.reason, applied_at = null returning seq",
+            "forms = excluded.forms, reason = excluded.reason, applied_at = null, "
+             "created_at = now() returning seq",
             (new_id(), ctx.tenant_id, _SUBJECTS[entry.scope], subject, keys + extra,
              sorted(form.value for form in entry.forms), entry.scope.value, entry.person_id,
              entry.reason.value, ctx.actor.kind.value,
@@ -377,18 +380,32 @@ async def _remove_text(removal: _Removal, key: bytes, keys: list[bytes]) -> None
 
 async def apply_forget(adapter, ctx, entry: ForgetEntry) -> ErasureCounts:
     keys = _key_bytes(entry.keys)
+    scope = entry.scope
     key = None
     if entry.scope is ForgetScope.TEXT:
         key = await phrase_key(adapter, ctx)
         if key is None:
             raise ConfigError(
-                "The key for forgetting words is not configured. مفتاح نسيان الكلمات غير مهيأ.")
+                "The key for forgetting words is not configured. "
+                 "مفتاح نسيان الكلمات غير مهيأ.")
 
     async def work(session):
         await erase_lock(session, ctx)
         removal = _Removal(session, ctx, entry.reason not in _NETWORK)
         tenant = ctx.tenant_id
+        in_force = keys
+        if keys and scope in _LIFTABLE:
+            # A deletion the network lifted after it was recorded is not applied again.
+            in_force = [
+                item for item in keys
+                if not await session.fetch_value(
+                    "select kazsocial_network_deletion_lifted(%s, %s, %s, %s)",
+                    (tenant, _LIFTABLE[scope], item, entry.requested_at))
+            ]
         if not keys:
+            # A repair pass: what a withdrawn consent left behind goes now.
+            await session.execute("select kazsocial_memory_sweep_consent(%s)", (tenant,))
+        elif not in_force:
             pass
         elif entry.scope in _PEOPLE:
             people = await _ids(
@@ -559,10 +576,11 @@ async def expire_memory(adapter, ctx, data_class: MemoryDataClass, before: datet
     async def work(session):
         await erase_lock(session, ctx)
         removed = await session.execute(
-            f"delete from {table} t where t.tenant_id = %s and t.{aged} < %s "
+            f"delete from {table} where tenant_id = %s and id in ("
+            f"select t.id from {table} t where t.tenant_id = %s and t.{aged} < %s "
             "and not kazsocial_legal_hold_keeps(t.tenant_id, 'audience_memory', "
-            f"kazsocial_person_digest(t.tenant_id, {person}))",
-            (ctx.tenant_id, before),
+            f"kazsocial_person_digest(t.tenant_id, {person})) limit %s)",
+            (ctx.tenant_id, ctx.tenant_id, before, _BATCH),
         )
         await session.execute(_orphans("delete"), (ctx.tenant_id,))
         return removed
@@ -627,10 +645,15 @@ async def quality_findings(adapter, ctx, check: QualityCheck, limit: int) -> Qua
 async def _persons(session, ctx, subject: DataSubject) -> list:
     if subject.kind is not SubjectKind.AUDIENCE_PERSON:
         return []
+    # "<network>:<id>"; an id may hold colons of its own.
+    network, colon, external = subject.key.partition(":")
+    if not colon:
+        network, external = "", subject.key
     rows = await session.fetch_all(
         "select person_id, network from kazsocial_people_by_external(%s, %s)",
-        (ctx.tenant_id, subject.key),
+        (ctx.tenant_id, external),
     )
+    rows = [row for row in rows if not network or row["network"] == network]
     if len({row["network"] for row in rows}) > 1:
         # The same number on another network is another person.
         raise refused("ambiguous")

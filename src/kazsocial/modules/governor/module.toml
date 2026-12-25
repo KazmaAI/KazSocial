@@ -4,7 +4,10 @@ title_en = "Governor"
 title_ar = "الضابط"
 layer = 4
 kernel = ">=0.1,<1"
-requires = ["storage", "tenancy", "audit", "events", "jobs", "conversations", "moderation", "models", "profiles"]
+requires = [
+    "storage", "tenancy", "privacy", "audit", "events", "jobs", "conversations", "moderation", "models",
+    "profiles",
+]
 prefixes = ["governor.", "approvals."]
 table_prefixes = ["governor_", "approval_", "escalation_"]
 table_names = ["draft_comments", "delegations", "kill_switches", "subject_policies", "escalations", "engagement_rules",

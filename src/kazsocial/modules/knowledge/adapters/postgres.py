@@ -722,8 +722,11 @@ class PostgresKnowledgeStore(Adapter, KnowledgeStorePort, KnowledgeIndexPort, Er
         return []
 
     async def export(self, ctx: Context, subject: DataSubject) -> AsyncIterator[bytes]:
-        return
-        yield b""  # makes this an async generator
+        async def nothing() -> AsyncIterator[bytes]:
+            return
+            yield b""  # makes this an async generator
+
+        return nothing()
 
     async def erase(
         self, ctx: Context, subject: DataSubject, *, held: frozenset[DataClass] = frozenset()

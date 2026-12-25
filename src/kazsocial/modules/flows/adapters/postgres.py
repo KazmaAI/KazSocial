@@ -1,7 +1,7 @@
 """Flows and runs in Postgres, and this module's part of the forget path.
 
-Stub: every method raises NotWired. Erasure reaches ``flows``, ``flow_runs``
-and ``flow_answers`` after the forget ledger records the request. Retention of
+A person's request reaches ``flows`` and ``flow_runs``; answer slots go with the
+message's tombstone. Erasure comes after the forget ledger records the request. Retention of
 an interaction does not remove ``flow_answers``. A forget, or a deletion of
 the content on the network, does, by the keyed digest. Retention of the data
 class ``flows`` is the privacy rule for these tables.
@@ -9,6 +9,7 @@ class ``flows`` is the privacy rule for these tables.
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator, Mapping
 from datetime import datetime
 from uuid import UUID
@@ -27,7 +28,13 @@ from kazsocial.modules.flows.ports import (
     FlowStatus,
     FlowStorePort,
 )
-from kazsocial.modules.privacy.ports import DataClass, DataSubject, ErasurePort, ErasureReport
+from kazsocial.modules.privacy.ports import (
+    DataClass,
+    DataSubject,
+    ErasurePort,
+    ErasureReport,
+    network_key,
+)
 
 
 class PostgresFlowStore(Adapter, FlowStorePort, ErasurePort):
@@ -107,25 +114,86 @@ class PostgresFlowStore(Adapter, FlowStorePort, ErasurePort):
     async def runs_for_interaction(self, ctx: Context, interaction_id: InteractionId) -> list[FlowRun]:
         return await flow_sql.runs_for_interaction(self, ctx, interaction_id)
 
+    async def _run(self, ctx: Context, work):
+        return await flow_sql._db(self).transaction(ctx, work)
+
     async def count(self, ctx: Context, subject: DataSubject) -> list[ErasureReport]:
-        self._not_wired()
+        key = network_key(subject)
+        if key is None:
+            return []
+
+        async def work(session):
+            found = []
+            for table in ("flow_runs", "flows"):
+                total = await session.fetch_value(
+                    f"select count(*) from {table} where tenant_id = %s "
+                    "and person_id in (select kazsocial_subject_people(%s, %s, %s))",
+                    (ctx.tenant_id, ctx.tenant_id, *key))
+                found.append(ErasureReport(DataClass.FLOWS, table, total or 0))
+            return found
+
+        return await self._run(ctx, work)
 
     async def export(self, ctx: Context, subject: DataSubject) -> AsyncIterator[bytes]:
-        self._not_wired()
+        key = network_key(subject)
+
+        async def work(session):
+            if key is None:
+                return []
+            mine = "tenant_id = %s and person_id in (select kazsocial_subject_people(%s, %s, %s))"
+            params = (ctx.tenant_id, ctx.tenant_id, *key)
+            rows = [("flow_run", row) for row in await session.fetch_all(
+                f"select action_id, status, created_at from flow_runs where {mine}", params)]
+            rows += [("flow", row) for row in await session.fetch_all(
+                f"select name, subject, status, created_at from flows where {mine}", params)]
+            return rows
+
+        found = await self._run(ctx, work)
+
+        async def stream() -> AsyncIterator[bytes]:
+            for what, row in found:
+                line = {"record": what, **dict(row)}
+                yield json.dumps(line, ensure_ascii=False, default=str).encode() + b"\n"
+
+        return stream()
 
     async def erase(
         self, ctx: Context, subject: DataSubject, *, held: frozenset[DataClass] = frozenset()
     ) -> list[ErasureReport]:
-        self._not_wired()
+        """A flow made for this person stops and loses its words; their runs lose error text.
+
+        The database is asked what a hold keeps, so *held* is not read.
+        """
+        key = network_key(subject)
+        if key is None:
+            return []
+
+        async def work(session):
+            free = (
+                "tenant_id = %s and person_id in (select p from kazsocial_subject_people("
+                "%s, %s, %s) as p where not kazsocial_legal_hold_keeps("
+                "%s, 'flows', kazsocial_person_digest(%s, p)))")
+            params = (ctx.tenant_id, ctx.tenant_id, *key, ctx.tenant_id, ctx.tenant_id)
+            runs = await session.execute(
+                f"update flow_runs set card_last_error = '' where {free}", params)
+            flows = await session.execute(
+                f"update flows set status = 'archived', name = '', subject = '' where {free}",
+                params)
+            return [
+                ErasureReport(DataClass.FLOWS, "flow_runs", runs),
+                ErasureReport(DataClass.FLOWS, "flows", flows),
+            ]
+
+        return await self._run(ctx, work)
 
     async def rectify(self, ctx: Context, subject: DataSubject, changes: Mapping[str, object]) -> int:
-        self._not_wired()
+        return 0  # nothing here states a fact about the person
 
     async def restrict(self, ctx: Context, subject: DataSubject, *, restricted: bool) -> int:
-        self._not_wired()
+        return 0  # a restricted person is refused by conversations, which flows ask
 
     async def expire(self, ctx: Context, data_class: DataClass, before: datetime) -> ErasureReport:
-        self._not_wired()
+        return ErasureReport(data_class, "flow_runs", 0)
 
     async def covered_tables(self, ctx: Context) -> list[str]:
-        self._not_wired()
+        return ["flows", "flow_runs"]

@@ -59,7 +59,19 @@ class AesGcmEnvelopeCipher(Adapter, CipherPort):
         self._not_wired()
 
     async def blind_index(self, ctx: Context, table: str, column: str, folded_value: str) -> bytes:
-        self._not_wired()
+        """HMAC-SHA256 under a key of this organisation, table and column.
+
+        The key is derived from the master key, which stays in its adapter. A KMS
+        that cannot derive one has no blind index.
+        """
+        import hashlib
+        import hmac
+
+        derive = getattr(self._kms(), "derive", None)
+        if derive is None:
+            self._not_wired()
+        key = await derive(ctx, f"blind_index|{table}|{column}")
+        return hmac.new(key, folded_value.encode(), hashlib.sha256).digest()
 
     async def reencrypt(self, ctx: Context, blob: bytes) -> bytes:
         self._not_wired()
