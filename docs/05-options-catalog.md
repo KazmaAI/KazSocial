@@ -18,7 +18,7 @@ calling it raises `NotWired`.
 | behaviour | 54 | 25 | 29 |
 | memory | 102 | 50 | 52 |
 | knowledge | 102 | 45 | 57 |
-| models | 107 | 26 | 81 |
+| models | 107 | 27 | 80 |
 | tools | 43 | 4 | 39 |
 | moderation | 89 | 21 | 68 |
 | channels | 104 | 23 | 81 |
@@ -43,14 +43,14 @@ calling it raises `NotWired`.
 | conversations | 77 | 36 | 41 |
 | evals | 41 | 0 | 41 |
 | flows | 25 | 14 | 11 |
-| governor | 175 | 53 | 122 |
+| governor | 175 | 54 | 121 |
 | networks.instagram | 29 | 18 | 11 |
 | networks.messenger | 17 | 8 | 9 |
 | networks.whatsapp | 26 | 22 | 4 |
 | networks.x | 605 | 22 | 583 |
 | profiles | 18 | 8 | 10 |
 | runtime | 1 | 0 | 1 |
-| **all** | **2823** | **661** | **2162** |
+| **all** | **2823** | **663** | **2160** |
 
 ## core
 
@@ -767,7 +767,7 @@ calling it raises `NotWired`.
 | `model.language.fasttext` | fastText language identification | تحديد اللغة بنموذج fastText | stub | `py:kazsocial.modules.models.adapters.language:FastTextLanguageDetector` |
 | `model.language.lingua` | Lingua language detection | تحديد اللغة بمكتبة Lingua | stub | `py:kazsocial.modules.models.adapters.language:LinguaLanguageDetector` |
 | `model.language.model` | Language and dialect by a model | تحديد اللغة واللهجة بنموذج | stub | `py:kazsocial.modules.models.adapters.language:ModelLanguageDetector` |
-| `model.language.script` | Language by script | تحديد اللغة من نوع الحروف | stub | `py:kazsocial.modules.models.adapters.language:ScriptLanguageDetector` |
+| `model.language.script` | Language by script | تحديد اللغة من نوع الحروف | wired | `py:kazsocial.modules.models.adapters.language:ScriptLanguageDetector` |
 | `model.policy.local_only` | Local-only mode | وضع النماذج المحلية فقط | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.local_only` |
 | `model.policy.pii_redaction` | Personal data hidden from outside models | إخفاء البيانات الشخصية عن النماذج الخارجية | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.redact_for_outside` |
 | `model.policy.residency` | Processing region | منطقة المعالجة | stub | `py:kazsocial.modules.models.services.model_gateway:ModelGateway.enforce_residency` |
@@ -2336,7 +2336,7 @@ calling it raises `NotWired`.
 | `governor.subjects.versions` | Subject policy versions | إصدارات سياسات الموضوعات | wired | `py:kazsocial.modules.governor.services.subjects:SubjectPolicyService.policy_versions` |
 | `governor.timing` | Posting time decision | قرار وقت النشر | wired | `py:kazsocial.modules.governor.services.timing:TimingService.may_post` |
 | `governor.timing.next_allowed` | Next allowed posting time | أقرب وقت مسموح للنشر | wired | `py:kazsocial.modules.governor.services.timing:TimingService.next_allowed` |
-| `governor.tool_policies.postgres` | Tool policies in Postgres | سياسات الأدوات في Postgres | stub | `py:kazsocial.modules.governor.adapters.tool_policies:PostgresToolPolicyStore` |
+| `governor.tool_policies.postgres` | Tool policies in Postgres | سياسات الأدوات في Postgres | wired | `py:kazsocial.modules.governor.adapters.tool_policies:PostgresToolPolicyStore` |
 | `governor.tools.tier.danger` | Tool tier: Dangerous: approval every time | فئة الأداة: خطرة: موافقة في كل مرة | stub | `py:kazsocial.modules.governor.ports:ToolTier.DANGER` |
 | `governor.tools.tier.gated` | Tool tier: Needs approval | فئة الأداة: تحتاج إلى موافقة | stub | `py:kazsocial.modules.governor.ports:ToolTier.GATED` |
 | `governor.tools.tier.safe` | Tool tier: Safe | فئة الأداة: آمنة | stub | `py:kazsocial.modules.governor.ports:ToolTier.SAFE` |
