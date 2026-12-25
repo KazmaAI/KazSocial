@@ -578,3 +578,19 @@ def test_the_operators_x_app_is_recorded_for_the_sign_in() -> None:
         callback_urls=("https://a.example/v1/x-accounts/callback",))
     service = XAccountService(None, None, _Records(), None, None, None, None)
     assert run(service.register_own_app(_ctx(), app)) == app.id and saved == [app]
+
+
+def test_a_drafted_reply_never_waits_in_memory_for_a_person() -> None:
+    # A run that waited would be lost at a restart. The message is claimed again instead.
+    from kazsocial.modules.agent.services.drafting import DraftingService
+
+    asked = []
+
+    class _Agent:
+        async def run(self, ctx, request, *, may_wait=True):
+            asked.append(may_wait)
+            return SimpleNamespace(draft="made up")
+
+    drafting = DraftingService(_Agent(), None)
+    assert run(drafting._draft(_ctx(), None, "agent.draft.reply")) == "made up"
+    assert asked == [False]
