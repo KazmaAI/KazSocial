@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import dataclasses
+import socket
+import threading
 import uuid
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -123,3 +125,34 @@ def sample_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SampleTree:
     """An empty package for sample modules, importable for this test only."""
     monkeypatch.syspath_prepend(str(tmp_path))
     return SampleTree(tmp_path, f"kxsample_{uuid.uuid4().hex[:10]}")
+
+
+@pytest.fixture
+def no_socket(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Refuse every connection, except the pair an event loop makes to wake itself.
+
+    Where the system has no ``socketpair`` (Windows), Python builds it by
+    connecting to a listener of its own on 127.0.0.1. Only the connect made
+    inside that call, on that thread, goes through.
+    """
+    connect, pair = socket.socket.connect, socket.socketpair
+    own = threading.local()
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("the X client test opened a socket")
+
+    def guarded(sock: socket.socket, address: object) -> None:
+        if not getattr(own, "pairing", False):
+            refuse()
+        connect(sock, address)
+
+    def socketpair(*args: object, **kwargs: object):
+        own.pairing = True
+        try:
+            return pair(*args, **kwargs)
+        finally:
+            own.pairing = False
+
+    monkeypatch.setattr(socket.socket, "connect", guarded)
+    monkeypatch.setattr(socket, "socketpair", socketpair)
+    monkeypatch.setattr(socket, "create_connection", refuse)
