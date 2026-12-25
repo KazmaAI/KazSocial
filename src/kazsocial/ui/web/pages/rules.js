@@ -1,6 +1,7 @@
 // What the agent may do, said as sentences: approvals, who is answered, quiet hours,
 // limits, blocked words, content checks and crisis mode.
 
+import { may, mayChange } from "../rights.js";
 import { request } from "../api.js";
 import { h } from "../dom.js";
 import { t } from "../i18n.js";
@@ -34,6 +35,7 @@ export function rules() {
     perAccount("rules.limits", CAPS_AT, cap),
     group("rules.blocked", "/v1/blocklists", blocklist, blocklistForm),
     group("rules.checks", "/v1/moderation/policies", policy),
+    webRisk(),
     group("rules.subjects", "/v1/subject-policies", subject, subjectForm),
     trial()];
 }
@@ -52,7 +54,7 @@ function subject(s, reload) {
       body: (values) => values,
       done: reload,
     }), act(t("rules.remove"), {
-      body: t("rules.remove_body"), danger: true,
+      body: t("rules.remove_body"), danger: true, right: "stance.manage",
       run: () => removeRead(`/v1/subject-policies/${s.id}`), done: reload,
     }))];
 }
@@ -69,14 +71,14 @@ function group(title, path, draw, add) {
   const redraw = () => box.replaceChildren(section(t(title), path, (data) => [
     records(data.items.filter((item) => !item.archived), (item) => draw(item, redraw),
       t("rules.none")),
-    add && add(redraw)]));
+    add && mayChange(path) ? add(redraw) : null]));
   redraw();
   return box;
 }
 
 const sentence = (text) => h("p", null, text);
 
-const removal = (path, reload) => act(t("rules.remove"), {
+const removal = (path, reload) => mayChange(path) && act(t("rules.remove"), {
   body: t("rules.remove_body"), danger: true,
   run: () => request("DELETE", path), done: reload,
 });
@@ -112,10 +114,12 @@ function crisis(space, mode, reload) {
     sentence(t(`rules.crisis_means.${mode.level}`)),
     row(on
       ? act(t("rules.crisis_off"), {
+        right: "behaviour.manage",
         body: t("rules.crisis_off_body"),
         run: () => request("POST", `/v1/crisis-modes/${space.id}/deactivate`), done: reload,
       })
       : act(t("rules.crisis_on"), {
+        right: "behaviour.manage",
         body: t("rules.crisis_on_body"), danger: true,
         fields: [
           { name: "level", label: t("rules.level"), type: "select",
@@ -370,6 +374,7 @@ function blocklist(list, reload) {
     })),
     row(
       act(t("rules.add_words"), {
+        right: "moderation.manage",
         body: t("rules.add_words_body"),
         fields: [{ name: "values", label: t("rules.words"), type: "textarea", maxlength: 8000 }],
         run: (v) => request("POST", `/v1/blocklists/${list.id}/entries`,
@@ -401,4 +406,30 @@ function policy(p, reload) {
     }))),
     offered("DELETE /v1/moderation/policies/{id}") && row(
       removal(`/v1/moderation/policies/${p.id}`, reload))];
+}
+
+// Checking links with Google. The key is typed once and is never shown again.
+function webRisk() {
+  const path = "/v1/moderation/web-risk";
+  const box = h("div", { class: "stack" });
+  const redraw = () => box.replaceChildren(section(t("risk.title"), path, async () => {
+    const { data, etag } = await request("GET", path);
+    const state_of = data.key_set ? (data.in_use ? "risk.on" : "risk.idle") : "risk.off";
+    return [sentence(t("risk.intro")), sentence(t(state_of)),
+      may("moderation.manage") ? form({
+        label: t(data.key_set ? "risk.replace" : "risk.turn_on"),
+        fields: [{ name: "key", label: t("risk.key"), type: "password", maxlength: 200 }],
+        submit: async (values) => {
+          await request("POST", path, { body: values, ifMatch: data.key_set ? etag : undefined });
+          notice(t("more.saved"), "good");
+          redraw();
+        },
+      }) : null,
+      data.key_set ? act(t("risk.turn_off"), {
+        body: t("risk.turn_off_body"), danger: true, right: "moderation.manage",
+        run: () => request("DELETE", path, { ifMatch: etag }), done: redraw,
+      }) : null];
+  }));
+  redraw();
+  return box;
 }

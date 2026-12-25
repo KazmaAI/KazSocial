@@ -1,5 +1,6 @@
 // Parts the second half of the screens needs, on top of parts.js.
 
+import { may, mayChange } from "../rights.js";
 import { request } from "../api.js";
 import { h } from "../dom.js";
 import { has, language, t } from "../i18n.js";
@@ -80,7 +81,8 @@ export function words(text) {
 }
 
 // A button that asks first, in a dialog, and then does one thing.
-export function act(label, { body, fields, danger, run, done, quiet }) {
+export function act(label, { body, fields, danger, run, done, quiet, right }) {
+  if (right && !may(right)) return null;
   return button(label, () => dialog({
     title: label, body, fields: fields || [], label, danger,
     submit: async (values) => {
@@ -93,6 +95,7 @@ export function act(label, { body, fields, danger, run, done, quiet }) {
 
 // Reads a record, lets the person change it, and sends it back with the version read.
 export function edit(label, path, { fields, body, done }) {
+  if (!mayChange(path)) return null;
   return button(label, async () => {
     try {
       const { data, etag } = await request("GET", path);

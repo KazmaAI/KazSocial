@@ -4,7 +4,7 @@
 
 import { request } from "../api.js";
 import { h, link } from "../dom.js";
-import { t } from "../i18n.js";
+import { language, t } from "../i18n.js";
 import { badge, card, form, heading, loaded, notice } from "../parts.js";
 import { state } from "../state.js";
 import { act, both, choice, row } from "./more.js";
@@ -44,7 +44,7 @@ export function setup() {
   const box = h("div", { class: "stack" });
   const draw = () => box.replaceChildren(loaded(read, (found) => [
     h("ul", { class: "stack" }, found.steps.filter((s) => WHERE[s.id]).map(step)),
-    trial(),
+    trial(true),
     start(found, () => {
       state.menuChanged();
       draw();
@@ -62,7 +62,28 @@ function step({ id, done }) {
     h("p", null, link(WHERE[id], t(`setup.open.${id}`))));
 }
 
-export function trial() {
+// The whole answer, when the server can write one. It sends nothing.
+async function answerTo(text) {
+  let data;
+  try {
+    ({ data } = await request("POST", "/v1/agent/try", { body: { text }, quiet: true }));
+  } catch (failure) {
+    if (failure.status === 501) return [];
+    return [h("p", { class: "notice warning" }, failure.words)];
+  }
+  if (data.failed) return [h("p", { class: "notice warning" }, t("try.failed"))];
+  const why = (data.needs_person || "").split(" | ");
+  return [h("h3", null, t("try.answer")),
+    h("p", { class: "words", dir: "auto" }, data.answer),
+    data.sources.length
+      ? h("p", { class: "muted", dir: "auto" }, t("try.sources"), " ", data.sources.join("، "))
+      : null,
+    data.needs_person ? h("p", { class: "notice" }, t("try.person"), " ",
+      (language() === "ar" && why[1]) || why[0]) : null,
+    h("p", { class: "muted" }, t("try.nothing_sent"))];
+}
+
+export function trial(whole = false) {
   const out = h("div", { class: "stack", role: "status" });
   return card(h("h2", null, t("setup.try")), h("p", null, t("setup.try_body")), form({
     label: t("setup.try_button"),
@@ -70,7 +91,8 @@ export function trial() {
     submit: async (values) => {
       const { data } = await request("POST", "/v1/moderation/try", { body: values });
       out.replaceChildren(h("p", null, choice("setup.verdict", data.action)),
-        h("ul", null, (data.reasons || []).map((reason) => h("li", null, both(reason)))));
+        h("ul", null, (data.reasons || []).map((reason) => h("li", null, both(reason)))),
+        ...(whole ? await answerTo(values.text) : []));
     },
   }), out);
 }

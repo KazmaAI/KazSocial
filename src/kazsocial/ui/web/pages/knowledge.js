@@ -1,5 +1,6 @@
 // Collections of files and pages, their state, and a test of what the agent would find.
 
+import { may } from "../rights.js";
 import { request } from "../api.js";
 import { h } from "../dom.js";
 import { t } from "../i18n.js";
@@ -17,11 +18,12 @@ export function knowledge() {
   const draw = () => list.replaceChildren(section(
     t("know.collections"), "/v1/knowledge/collections", (data) => [
       records(data.items.filter((c) => !c.archived), (c) => collection(c, draw), t("know.none")),
-      data.items.length ? addPage(data.items) : null,
-      data.items.length ? addFile(data.items) : null,
+      data.items.length && may("knowledge.manage") ? addPage(data.items) : null,
+      data.items.length && may("knowledge.manage") ? addFile(data.items) : null,
     ]));
   draw();
-  return [heading(t("page.knowledge")), h("p", null, t("know.intro")), list, ask(), newCollection(draw)];
+  return [heading(t("page.knowledge")), h("p", null, t("know.intro")), list, ask(),
+    may("knowledge.manage") ? newCollection(draw) : null];
 }
 
 function collection(c, reload) {
@@ -33,7 +35,7 @@ function collection(c, reload) {
     row(
       h("button", { type: "button", onclick: () => inside.replaceChildren(documents(c)) },
         t("know.show")),
-      act(t("know.remove"), {
+      may("knowledge.manage") && act(t("know.remove"), {
         body: t("know.remove_body"), danger: true,
         run: () => request("DELETE", `/v1/knowledge/collections/${c.id}`), done: reload,
       })),
@@ -53,11 +55,11 @@ function documents(c) {
         d.state === "indexed" ? "good" : d.state === "failed" || d.state === "quarantined"
           ? "danger" : "warning") },
       { label: t("know.actions"), cell: (d) => row(
-        act(t("know.again"), {
+        may("knowledge.manage") && act(t("know.again"), {
           body: t("know.again_body"),
           run: () => request("POST", `/v1/knowledge/documents/${d.id}/reindex`), done: draw,
         }),
-        offered("DELETE /v1/knowledge/documents/{id}") && act(t("know.delete"), {
+        offered("DELETE /v1/knowledge/documents/{id}") && may("knowledge.manage") && act(t("know.delete"), {
           body: t("know.delete_body"), danger: true,
           run: () => removeRead(`/v1/knowledge/documents/${d.id}`), done: draw,
         })) },

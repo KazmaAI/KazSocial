@@ -10,7 +10,9 @@ from kazsocial.api.decode import build, fields
 from kazsocial.api.handlers import _need, route
 from kazsocial.api.http import reply
 from kazsocial.api.library import _ask
+from kazsocial.kernel.errors import NotWired
 from kazsocial.kernel.i18n import Bilingual
+from kazsocial.kernel.paging import PageRequest
 from kazsocial.modules.behaviour.ports import Occasion
 
 
@@ -77,3 +79,47 @@ async def remove_day(deps, r):
     found = await _day(deps, r)
     await service.remove(r.ctx, found.id, found.version)
     return reply()
+
+
+# --- trying the agent --------------------------------------------------------
+
+
+@route("POST", "agent/try", asks=("moderation.view",))
+async def try_agent(deps, r):
+    """The whole answer to a typed message: a draft and why. Nothing is sent."""
+    service = getattr(deps, "trying", None)
+    if service is None:
+        raise NotWired(r.route.option_id)
+    found = await service.answer(r.ctx, r.text("text", 4000))
+    return reply({
+        "answer": found.text, "language": found.language, "failed": found.failed,
+        "needs_person": found.needs_person, "sources": [c.title for c in found.sources if c.title],
+    })
+
+
+# --- what this member may press ----------------------------------------------
+
+#: The rights behind the screens' buttons. The server asks again at every change.
+BUTTON_RIGHTS = (
+    "alert.manage", "approval.request", "approval_policy.manage", "behaviour.manage",
+    "channel.manage", "draft.create", "draft.delete", "draft.edit", "kill_switch.engage",
+    "kill_switch.release", "knowledge.approve", "knowledge.manage", "member.invite",
+    "member.manage", "member.remove", "mention.manage", "moderation.manage",
+    "network_account.connect", "reply.publish", "role.assign", "stance.manage",
+    "workspace.create", "workspace.manage",
+)
+
+
+@route("GET", "me/rights")
+async def my_rights(deps, r):
+    """Held for the whole organisation or in any workspace, so no button is hidden wrongly."""
+    org = _need(deps, r, "org")
+    spaces = await org.list_workspaces(r.ctx, PageRequest(limit=50), False)
+    scopes = [None, *(space.id for space in spaces.items)]
+    held = []
+    for right in BUTTON_RIGHTS:
+        for scope in scopes:
+            if await deps.may(r.ctx, r.ctx.actor.id, right, scope):
+                held.append(right)
+                break
+    return reply({"items": held})

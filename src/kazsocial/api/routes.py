@@ -627,6 +627,9 @@ EXTRA_ROUTES: tuple[Route, ...] = (
        "تعديل مناسبة"),
     _x(DELETE, "occasions/{id}", "behaviour.manage", "behaviour", "Remove a special day",
        "حذف مناسبة"),
+    _x(POST, "agent/try", "moderation.view", "moderation",
+       "The agent's whole answer to a typed message; nothing is sent", "إجابة الوكيل كاملةً دون إرسال"),
+    _x(GET, "me/rights", "profile.self", "me", "What one may press", "ما يحق للعضو فعله"),
 )
 
 #: Every route of the API.

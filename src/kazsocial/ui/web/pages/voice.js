@@ -1,5 +1,6 @@
 // How the account speaks: its persona, its views on subjects, words and special days.
 
+import { mayChange } from "../rights.js";
 import { request } from "../api.js";
 import { h } from "../dom.js";
 import { language, t } from "../i18n.js";
@@ -29,12 +30,12 @@ function group(title, path, draw, add) {
   const redraw = () => box.replaceChildren(section(t(title), path, (data) => [
     records(data.items.filter((item) => !item.archived), (item) => draw(item, redraw),
       t("voice.none")),
-    add && add(redraw)]));
+    add && mayChange(path) ? add(redraw) : null]));
   redraw();
   return box;
 }
 
-const removal = (path, reload) => act(t("voice.remove"), {
+const removal = (path, reload) => mayChange(path) && act(t("voice.remove"), {
   body: t("voice.remove_body"), danger: true,
   run: () => request("DELETE", path), done: reload,
 });
@@ -198,7 +199,7 @@ function occasion(o, reload) {
     row(edit(t("voice.change"), `/v1/occasions/${o.id}`,
       { fields: occasionFields, body: occasionBody, done: reload }),
     act(t("voice.remove"), {
-      body: t("voice.remove_body"), danger: true,
+      body: t("voice.remove_body"), danger: true, right: "behaviour.manage",
       run: () => removeRead(`/v1/occasions/${o.id}`), done: reload,
     }))];
 }

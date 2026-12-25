@@ -1,5 +1,6 @@
 // The people of the organisation, their roles, invitations, workspaces, settings and API keys.
 
+import { may } from "../rights.js";
 import { download, request, save } from "../api.js";
 import { h, link } from "../dom.js";
 import { language, t } from "../i18n.js";
@@ -108,16 +109,16 @@ function member(m, reload) {
     facts([[t("field.email"), name(m.email)], [t("org.joined"), date(m.joined_at)]]),
     row(
       h("button", { type: "button", onclick: () => showRoles(m, roles) }, t("org.roles")),
-      m.status === "active" && act(t("org.suspend"), {
+      m.status === "active" && may("member.manage") && act(t("org.suspend"), {
         body: t("org.suspend_body"), danger: true,
         fields: [{ name: "reason", label: t("org.reason"), maxlength: 1000 }],
         run: (v) => request("POST", `/v1/members/${m.id}/suspend`, { body: v }), done: reload,
       }),
-      m.status === "suspended" && act(t("org.reactivate"), {
+      m.status === "suspended" && may("member.manage") && act(t("org.reactivate"), {
         body: t("org.reactivate_body"),
         run: () => request("POST", `/v1/members/${m.id}/reactivate`), done: reload,
       }),
-      m.status !== "removed" && act(t("org.remove"), {
+      m.status !== "removed" && may("member.remove") && act(t("org.remove"), {
         body: t("org.remove_body"), danger: true,
         run: () => request("POST", `/v1/members/${m.id}/offboard`, { body: {} }), done: reload,
       })),
@@ -138,11 +139,11 @@ function showRoles(m, box) {
     return [
       grants.length ? h("ul", null, grants.map((grant) => h("li", { class: "row" },
         name(called(grant.role_id)),
-        act(t("org.take_role"), {
+        may("role.assign") && act(t("org.take_role"), {
           body: t("org.take_role_body"), danger: true,
           run: () => request("DELETE", `/v1/members/${m.id}/roles/${grant.id}`), done: draw,
         })))) : h("p", { class: "muted" }, t("org.no_roles")),
-      roles.length ? row(act(t("org.give_role"), {
+      roles.length ? row(may("role.assign") && act(t("org.give_role"), {
         fields: [{ name: "role_id", label: t("org.role_label"), type: "select",
           options: roles.filter((r) => r.key !== "operator").map((r) => [r.id, titleOf(r)]) }],
         run: (v) => request("POST", `/v1/members/${m.id}/roles`, { body: v }), done: draw,
@@ -153,7 +154,8 @@ function showRoles(m, box) {
 
 export function invitations() {
   return [heading(t("page.invitations")), h("p", null, t("org.invite_intro")),
-    listed("org.sent", "/v1/invitations", invitation, "org.no_invitations", invite)];
+    listed("org.sent", "/v1/invitations", invitation, "org.no_invitations",
+      may("member.invite") ? invite : null)];
 }
 
 function invitation(i, reload) {
@@ -164,11 +166,11 @@ function invitation(i, reload) {
     facts([[t("org.roles"), (i.role_keys || []).map((key) => choice("org.role", key))
       .join(t("more.comma"))], [t("org.expires"), date(i.expires_at)]]),
     open && row(
-      offered("POST /v1/invitations/{id}/resend") && act(t("org.resend"), {
+      offered("POST /v1/invitations/{id}/resend") && may("member.invite") && act(t("org.resend"), {
         body: t("org.resend_body"),
         run: () => request("POST", `/v1/invitations/${i.id}/resend`), done: reload,
       }),
-      act(t("org.revoke"), {
+      may("member.invite") && act(t("org.revoke"), {
         body: t("org.revoke_body"), danger: true,
         run: () => request("DELETE", `/v1/invitations/${i.id}`), done: reload,
       })),
@@ -203,7 +205,7 @@ async function invite(done) {
 export function workspaces() {
   return [heading(t("page.workspaces")), h("p", null, t("org.workspaces_intro")),
     listed("org.workspaces", "/v1/workspaces?archived=true", workspace, "org.no_workspaces",
-      addWorkspace)];
+      may("workspace.create") ? addWorkspace : null)];
 }
 
 function workspace(w, reload) {
@@ -212,11 +214,11 @@ function workspace(w, reload) {
     row(h("h3", null, both({ en: w.name, ar: w.name_ar })),
       badge(choice("org.space", w.status), active ? "good" : "warning")),
     row(changeWorkspace(w, reload), active
-      ? act(t("org.archive"), {
+      ? may("workspace.manage") && act(t("org.archive"), {
         body: t("org.archive_body"), danger: true,
         run: () => request("POST", `/v1/workspaces/${w.id}/archive`), done: reload,
       })
-      : act(t("org.restore"), {
+      : may("workspace.manage") && act(t("org.restore"), {
         body: t("org.restore_body"),
         run: () => request("POST", `/v1/workspaces/${w.id}/restore`), done: reload,
       })),
@@ -224,7 +226,7 @@ function workspace(w, reload) {
 }
 
 function changeWorkspace(w, reload) {
-  return edit(t("more.change"), `/v1/workspaces/${w.id}`, {
+  return may("workspace.manage") && edit(t("more.change"), `/v1/workspaces/${w.id}`, {
     fields: (current) => [
       { name: "name", label: t("org.name_en"), value: current.name, dir: "ltr", maxlength: 200 },
       { name: "name_ar", label: t("org.name_ar"), value: current.name_ar, dir: "rtl",

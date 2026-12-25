@@ -1,5 +1,6 @@
 // The chat apps the organisation connected, and connecting the Telegram bot.
 
+import { may } from "../rights.js";
 import { request } from "../api.js";
 import { h, link } from "../dom.js";
 import { t } from "../i18n.js";
@@ -11,7 +12,8 @@ export function chat() {
   const draw = () => list.replaceChildren(section(t("bots.yours"), "/v1/channels", (data) => records(
     data.items, (bot) => one(bot, draw), t("bots.none"))));
   draw();
-  return [heading(t("page.chat_apps")), h("p", null, t("bots.intro")), list, connect(draw),
+  return [heading(t("page.chat_apps")), h("p", null, t("bots.intro")), list,
+    may("channel.manage") ? connect(draw) : null,
     card(h("h2", null, t("bots.members")), h("p", null, t("bots.members_body")),
       h("p", null, link("/me/chat-apps", t("bots.link_mine"))))];
 }
@@ -27,7 +29,7 @@ function one(bot, reload) {
     ]),
     health,
     row(
-      act(t("bots.test"), {
+      may("channel.manage") && act(t("bots.test"), {
         body: t("bots.test_body"), quiet: true,
         run: async () => {
           const { data } = await request("POST", `/v1/channels/${bot.id}/test`);
@@ -35,7 +37,7 @@ function one(bot, reload) {
             : `${t("bots.broken")} ${(data.problems || []).join(" ")}`;
         },
       }),
-      act(t("bots.remove"), {
+      may("channel.manage") && act(t("bots.remove"), {
         body: t("bots.remove_body"), danger: true,
         run: () => request("DELETE", `/v1/channels/${bot.id}`),
         done: reload,

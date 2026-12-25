@@ -7,6 +7,8 @@ export const state = {
   // "out", "in" (a member of an organisation), "choose" (signed in, none chosen).
   session: "out",
   member: null,
+  // What the member may press, or null when that is not known.
+  rights: null,
   // Where to go after signing in.
   after: "",
   // The second step of a sign-in that is under way.
