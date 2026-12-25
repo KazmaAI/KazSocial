@@ -12,6 +12,8 @@ import pytest
 
 from kazsocial.kernel.context import Actor, ActorKind, Context
 from kazsocial.kernel.errors import PolicyRefused
+from kazsocial.kernel.i18n import Locale
+from kazsocial.modules.channels.services.desk import card_words
 from kazsocial.modules.flows.services.loop import FlowService
 from test_start import run
 
@@ -34,3 +36,11 @@ def test_a_new_post_is_not_queued_for_a_send_that_does_not_exist() -> None:
     with pytest.raises(PolicyRefused) as refused:
         run(flow.submit_reply(CTX, uuid4()))
     assert refused.value.policy_id == "flows.post"
+
+
+def test_the_card_says_who_wrote_the_words() -> None:
+    version = SimpleNamespace(text="made up reply", needs_person=False)
+    assert card_words(version, Locale.EN, "Sam Example") == "made up reply\n\nWritten by Sam Example"
+    assert card_words(version, Locale.AR, "Sam Example") == "made up reply\n\nبقلم Sam Example"
+    # The agent's draft keeps its card as it was.
+    assert card_words(version, Locale.EN) == "made up reply"
