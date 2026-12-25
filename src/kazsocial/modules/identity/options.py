@@ -455,6 +455,7 @@ OPTIONS: tuple[Option, ...] = (
         _M,
         B('Two-step sign-in policy', 'سياسة التحقق بخطوتين'),
         'py:kazsocial.modules.identity.services.policies:AccessPolicyService.set_mfa_policy',
+        status=Status.WIRED,
     ),
     Option(
         'identity.policy.session',

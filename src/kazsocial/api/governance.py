@@ -244,7 +244,7 @@ async def _lists(deps, r):
     return await _ask(deps, r, "moderation.view", "moderation_store", "blocklists")
 
 
-def _checks(path: str, all_of, cls: type, allowed: tuple, service: str, save: str) -> None:
+def _checks(path: str, all_of, cls: type, allowed: tuple, service: str, save: str, drop: str) -> None:
     async def found(deps, r):
         return common.one(await all_of(deps, r), r.id())
 
@@ -268,15 +268,20 @@ def _checks(path: str, all_of, cls: type, allowed: tuple, service: str, save: st
         await getattr(target, save)(r.ctx, replace(await found(deps, r), **changes))
         return reply()
 
+    async def remove(deps, r):
+        await getattr(_need(deps, r, service), drop)(r.ctx, (await found(deps, r)).id)
+        return reply()
+
     route("GET", path)(listed)
     route("GET", path + "/{id}")(read)
+    route("DELETE", path + "/{id}", asks=_WRITE)(remove)
     route("POST", path, asks=_WRITE)(add)
     route("PATCH", path + "/{id}", version=version, asks=_WRITE)(change)
 
 
 _checks("moderation/policies", _policies, ModerationPolicy, _POLICY, "moderation_policies",
-        "save_policy")
-_checks("blocklists", _lists, Blocklist, _LIST, "blocklists", "save_list")
+        "save_policy", "delete_policy")
+_checks("blocklists", _lists, Blocklist, _LIST, "blocklists", "save_list", "delete_list")
 
 
 @route("POST", "blocklists/{blocklist_id}/entries", asks=_WRITE)

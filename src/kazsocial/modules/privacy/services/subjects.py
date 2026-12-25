@@ -89,6 +89,18 @@ class DataSubjectService:
             await self._store.update_dsr(ctx, dsr_id, DsrStatus.IN_PROGRESS)
         return proved
 
+    async def refuse(self, ctx: Context, dsr_id: DsrId, *, reason: str) -> None:
+        """Turn down an open request and keep why. The store writes the audit line."""
+        ctx.require("dsr.manage")
+        record = await self._known(ctx, dsr_id)
+        if record.status in (
+                DsrStatus.COMPLETED, DsrStatus.PARTIALLY_COMPLETED, DsrStatus.REJECTED):
+            raise RefusedBeforeEffect(
+                "That request is closed already. هذا الطلب مغلق بالفعل.", reason="closed")
+        if not reason.strip():
+            raise RefusedBeforeEffect("Say why. اذكر السبب.", reason="no_reason")
+        await self._store.update_dsr(ctx, dsr_id, DsrStatus.REJECTED, outcome=reason.strip())
+
     async def access(self, ctx: Context, dsr_id: DsrId) -> list[ErasureReport]:
         """What is kept about the subject, per area and table."""
         self._allowed(ctx)

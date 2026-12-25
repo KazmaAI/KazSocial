@@ -74,8 +74,8 @@ needs a change to KazSocial. A signature carried inside the body can be
 verified (see "A signature inside the body").
 
 Your module records its own floors the same way, in `kinds.py`, with the
-page and the date in the notes. A staff channel declares no floors (section 5).
-A staff channel declares no network id, no interaction kind and no floor.
+page and the date in the notes. A staff channel declares no network id, no
+interaction kind and no floor (section 5).
 
 ## 3. Start from the template
 
@@ -1154,7 +1154,19 @@ What you return is applied as a deletion by webhook: `DeletionKind.CONTENT`
 names a message, `PERSON` the person's platform id. Raise on any failure: it
 deletes nothing and moves no mark. `CredentialsRefused` asks for a new sign-in,
 and one account's read has 15 seconds. A network that reports deletions by
-webhook leaves `deletions` unwired.
+webhook leaves `deletions` unwired. One item is a `NetworkDeletion`
+(`from kazsocial.modules.conversations.ports`):
+
+<!-- contract:deletion -->
+| Field | Type | Default |
+|---|---|---|
+| `kind` | `DeletionKind` | `-` |
+| `external_id` | `str` | `-` |
+| `deleted_at` | `datetime` | `-` |
+<!-- /contract:deletion -->
+
+*`build_runtime` does not yet give the job
+its part (`host`); until it does, nothing is asked.*
 
 **A reply refused before anybody was asked.** A floor, a closed reply window, a
 governor rule or a missing approval desk can end a matched flow before anyone is
@@ -1544,6 +1556,10 @@ clears one object:
           and external_id = NEW.external_id;
 ```
 
+Give each table `created_at` and `updated_at`, and the second its trigger
+(`before update ... execute function kazsocial_touch_updated_at()`), as the
+starter does.
+
 A private interaction kind is a row in `conv_private_kinds`. The copy
 command replaces `00000000-0000-7000-8000-00000000f101` with a new uuid.
 The check refuses a uuid another installed module already inserts. The
@@ -1566,6 +1582,10 @@ core does the erasing and the holding.
 | The owner withdrew consent | Raise `kazsocial.kernel.errors.ConsentWithdrawn(message)` from `fetch_new`, a send or `reconcile`. An operator calls `runtime.host.erase_account(ctx, account_id)`. | For `ConsentWithdrawn`: the connection is closed for good, staff are told, and what was stored is erased as above. Connecting again makes a new account. |
 | Content may be kept only so long | Set `CONTENT_MAX_AGE = timedelta(days=30)` on your adapter class. | Clears the words of older messages and what was made from them by itself. |
 | A person must approve what goes out | From `check`, return `FloorVerdict(floor_id, False, reason, needs_person=True)`. | The reply waits until a person approves it. |
+
+**A restored backup.** The erasure list is built from the database's catalogue,
+so your tables are in it and a module adds nothing. It needs each table to have
+a primary key, which the list refuses to go without.
 
 **Withdrawn consent.** Raise `ConsentWithdrawn` only when the platform itself
 says the owner took the consent back. A token that expired, or any answer that
@@ -2627,6 +2647,24 @@ restriction, and a save with an older `last_seen` does not rename the person.
 A connection closed by withdrawn consent is never saved again: connect with a
 new id.
 
+**How the screens draw your platform.** Declare `CONNECT` on your adapter and
+the staff screen shows the platform by itself: its title is your module's
+`title_en` and `title_ar`. Without it the screen offers no way to connect.
+
+```python
+CONNECT = ConnectForm(
+    sign_in=False,  # True: start_connect and finish_connect work
+    keys=(
+        ConnectField("external_id", Bilingual("Box number", "رقم الصندوق")),
+        ConnectField("token", Bilingual("Token", "الرمز"), secret=True),
+    ),
+)
+```
+
+`keys` names what `connect_with_keys` reads. A field marked `secret` is typed as
+a password; you put it in the vault. Do not ask for `verify_token`: the core
+adds it.
+
 **A platform with no sign-in page** (a token from its console, a bot
 password). Leave `start_connect` and `finish_connect` unwired and wire
 `connect_with_keys` and `renew_token`. They are not abstract, so the generated
@@ -2650,9 +2688,11 @@ AccountConnectService(runtime.registry, runtime.store, runtime.host.open_webhook
   your `disconnect` if it cannot. So wire `disconnect` too.
 - `renew(ctx, account_id, token=...)` of the same service calls `renew_token`.
 
-`build_runtime` does not build this service, and its HTTP routes
-(`networks/{network_id}/accounts/keys` and the others) have no handler yet:
-your application builds it. [examples/line](../examples/line) shows the other
+The web application builds it and serves it
+(`POST networks/{network_id}/accounts/keys` and the others); `build_runtime`
+alone does not. Its `webhook_address` is the key: the address to give the
+platform is `<public address>/v1/hooks/x/<key>`.
+[examples/line](../examples/line) shows the other
 half, a table of your own for the token's reference (never the token), read at
 each send: `save_token_ref` in
 [its adapter](../examples/line/kazsocial_line_network/adapters/network.py).
@@ -3149,8 +3189,8 @@ them, and `tests/test_guide_contracts.py` fails when a guide is behind. Both
 guides print the same rows.
 
 **The methods.** Every method of `ChannelPort`, `ChannelLinkStore` and
-`NetworkPort`, with its parameters. Nothing in the product calls
-`ChannelPort.send_message` today: the desk sends cards.
+`NetworkPort`, with its parameters. The desk sends cards, and
+uses `send_message` to answer a typed command and for queued messages.
 
 <!-- contract:methods -->
 `ChannelPort`
@@ -3309,13 +3349,15 @@ stores them with the card (`channel_approval_cards.draft_id`,
 | `url` | `str \| None` | `None` |
 <!-- /contract:card -->
 
-A card lasts as long as its approval request. The core does not fill
-`expires_at`; a press after the card ran out is refused with a message
+A card lasts as long as its approval request, and the core fills
+`expires_at` from it; a press after the card ran out is refused with a message
 (`PolicyRefused`, policy `approval.member`).
 
 **The parsed message.** `parse_webhook` returns `IncomingMessage` items; it
 does not return a record of your own. `button_payload` is what the button
-carried, and `callback_ref` is what `acknowledge` takes. For a network,
+carried, and `callback_ref` is what `acknowledge` takes. `thread_ref` is kept
+with the message, but the core does not yet answer inside a thread: a typed
+command is answered in the chat, and `start_thread` is never called. For a network,
 `receive` returns `ReceivedInteraction` items instead.
 
 <!-- contract:parsed-message -->
@@ -3431,6 +3473,22 @@ once (its row leaves `pending`), and the effect journal claims one
 request-and-link key once. Store the effect under its platform id, and let
 that store refuse the second.
 
+**A fixture for a public key or a token.** `fixtures.py` may not import a
+signing library. Sign with a key you made up, with `fixture_signature` and
+`fixture_public_key` from `kazsocial.modules.security.ports`:
+
+```text
+SEED = "00" * 32   # Ed25519: 64 hex characters. RSA and ECDSA: a PEM private key.
+
+def sign(body):
+    signature = fixture_signature(SignatureAlgorithm.ED25519, SEED, TIMESTAMP + body)
+    return {"x-place-signature": signature.hex(), "x-place-timestamp": TIMESTAMP.decode()}
+
+SIGNED_WEBHOOK = {"secret": fixture_public_key(SignatureAlgorithm.ED25519, SEED),
+                  "wrong_secret": fixture_public_key(SignatureAlgorithm.ED25519, "11" * 32),
+                  ...}
+```
+
 One runnable example per algorithm, from the channel starter: HMAC-SHA256 with
 RFC 4231's vector, Ed25519 with RFC 8032's. The scheme is data: only these
 fields change between platforms.
@@ -3538,8 +3596,9 @@ nothing is stored. A press or a message the organisation's rules refuse does
 not raise: the delivery is answered 200, the other messages in it are handled,
 and a presser is told through `acknowledge`. A text decision (`approve <id>`)
 gets no answer, counted or refused. A database fault raises: answer it with HTTP 503, so the
-chat app sends again. The HTTP address `hooks/channels/{webhook_key}` is
-declared and has no server yet: your own HTTP server calls `receive_webhook`.
+chat app sends again. The web application serves it at
+`hooks/channels/{webhook_key}`; without it, your own HTTP server calls
+`receive_webhook`.
 
 **A verification ping.** `handshake` computes the answer: return a
 `WebhookReply` the app accepts, and `parse_webhook` returns `()` for the ping.
@@ -3644,16 +3703,14 @@ the governor denies. The same store writes quiet hours, blackout periods,
 posting caps, reply rules, crisis mode and escalations, and
 `PostgresApprovalStore` writes approval policies. Each write checks the right
 and leaves an audit line in the same transaction. A send past a posting cap is
-held until the cap allows it. Subject policies and escalation rules are not
-written yet (`NotWired`). `build_runtime` does not build the services that
-write the rules; an application that offers them builds them over these stores.
-The moderation store saves policies, verdicts and blocklists. With a
-before-publish policy, the governor's moderation step asks a person to approve
-each send. A `Governor` given `publish=` (the outgoing checks) judges the words
-instead: it allows, asks a person or refuses as the policy and the blocklists
-say. A `FlowService` given `triage=` sorts each new message first, and what
-triage holds reaches the governor's step. Give both or neither.
-`build_runtime` gives neither yet.
+held until the cap allows it. Subject policies are written there too;
+escalation rules are not yet (`NotWired`). The services that write the rules are
+built as `runtime.rules`.
+The moderation store saves policies, verdicts and blocklists. `build_runtime`
+gives the `Governor` the outgoing checks (`publish=`), which allow, ask a person
+or refuse as the policy and the blocklists say, and the `FlowService` `triage=`,
+which sorts each new message first. A composition of your own gives both or
+neither.
 
 The connection is a `ChannelConnection`. Its `secret_refs` name the bot token
 and the webhook secret in the vault; the composition passes the references,
@@ -4160,8 +4217,7 @@ knowledge, the HTTP API, and the UI.
    modules whose ports you import, and `storage` when a migration references
    `tenants`.
 4. For a network, declare the network id, kinds, public actions and floors.
-   For a channel, declare no network id. A staff channel declares no network id,
-   no interaction kind and no floor.
+   A staff channel declares no network id, no interaction kind and no floor.
    Declare held ids. Titles are English and Arabic.
 5. Add one option per capability. Point each anchor at real code or a
    real table.

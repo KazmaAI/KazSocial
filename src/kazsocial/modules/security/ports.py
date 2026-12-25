@@ -744,6 +744,27 @@ def _any_candidate(presented: str, scheme: SignatureScheme, check) -> bool:
     return matched
 
 
+def fixture_signature(algorithm: str, private_key: str, message: bytes) -> bytes:
+    """Sign *message* with a made-up key, for a module's ``fixtures.py`` and its tests.
+
+    A module may not import a signing library. *algorithm* is a
+    ``SignatureAlgorithm.ED25519``, a ``PublicKeyAlgorithm`` or a
+    ``TokenAlgorithm``. *private_key* is 64 hex characters (the seed) for
+    Ed25519 and a PEM private key for the others. ``ES256`` answers the 64 raw
+    bytes a token carries, ``ECDSA_P256`` DER. Never give it a real key.
+    """
+    from kazsocial.modules.security.adapters.signing import sign_fixture
+
+    return sign_fixture(str(algorithm), private_key, message)
+
+
+def fixture_public_key(algorithm: str, private_key: str) -> str:
+    """The public half of a made-up key, as the account's webhook secret takes it."""
+    from kazsocial.modules.security.adapters.signing import fixture_public
+
+    return fixture_public(str(algorithm), private_key)
+
+
 def verify_signed_request(
     scheme: SignatureScheme | TokenScheme,
     secret: str,

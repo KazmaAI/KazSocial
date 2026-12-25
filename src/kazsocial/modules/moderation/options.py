@@ -11,6 +11,20 @@ from kazsocial.kernel.options import Option, Status
 _M = "moderation"
 
 OPTIONS: tuple[Option, ...] = (
+    Option(
+        'moderation.blocklists.delete',
+        _M,
+        B('Remove a word list', 'إزالة قائمة كلمات'),
+        'py:kazsocial.modules.moderation.services.blocklists:BlocklistService.delete_list',
+        status=Status.WIRED,
+    ),
+    Option(
+        'moderation.policies.delete',
+        _M,
+        B('Remove a check policy', 'إزالة سياسة فحص'),
+        'py:kazsocial.modules.moderation.services.policies:ModerationPolicyService.delete_policy',
+        status=Status.WIRED,
+    ),
     Option("moderation.erasure.subjects", _M,
            B("Verdicts on a person's words, for their requests",
              "أحكام على كلام الشخص لطلباته"),

@@ -280,6 +280,26 @@ class InboxService:
 
         return await database.transaction(ctx, work)
 
+    async def person_names(
+        self, ctx: Context, interaction_id: InteractionId,
+    ) -> tuple[str, ...]:
+        """The names the writer of one message goes by, so that they can be taken out of a text."""
+        database = access.database_of(self._database, "conversations.inbox.message")
+
+        async def work(session):
+            await self._interaction(session, ctx, interaction_id)
+            row = await session.fetch_one(
+                "select p.display_name, p.handle from conv_interactions i join conv_people p "
+                "on p.tenant_id = i.tenant_id and p.id = i.person_id "
+                "where i.tenant_id = %s and i.id = %s",
+                (ctx.tenant_id, interaction_id),
+            )
+            if row is None:
+                return ()
+            return tuple(n for n in (row["display_name"], row["handle"]) if n)
+
+        return await database.transaction(ctx, work)
+
     async def _row(self, session, ctx: Context, item_id, *, lock: bool = False):
         row = await session.fetch_one(
             f"select {_SHOWN} from conv_inbox_items n "

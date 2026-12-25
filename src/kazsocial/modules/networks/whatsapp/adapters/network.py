@@ -33,9 +33,12 @@ from kazsocial.kernel.effects import EffectResult, Outcome
 from kazsocial.kernel.errors import (
     ConfigError, CredentialsRefused, DeliveryNotStarted, RefusedBeforeEffect,
 )
+from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.ids import WorkspaceId, new_id
 from kazsocial.kernel.permit import Permit
 from kazsocial.modules.conversations.ports import (
+    ConnectField,
+    ConnectForm,
     AccountStatus,
     ConnectedAccount,
     ConnectedAccountId,
@@ -125,6 +128,12 @@ class WhatsAppNetwork(Adapter, NetworkPort, WhatsAppPort):
     """WhatsApp, behind NetworkPort. A method with no documented call raises NotWired."""
 
     option_id = _NETWORK
+    CONNECT = ConnectForm(keys=(
+        ConnectField("external_id", Bilingual("Phone number id", "معرّف رقم الهاتف")),
+        ConnectField("messaging_account_id", Bilingual("Business account id", "معرّف حساب الأعمال")),
+        ConnectField("access_token", Bilingual("Access token", "رمز الوصول"), secret=True),
+        ConnectField("app_secret", Bilingual("App secret", "سرّ التطبيق"), secret=True),
+    ))
     EVENT_EFFECTS = EVENT_EFFECTS
     UNBLOCKING_KINDS = UNBLOCKING_KINDS
     runtime_needs = {"store": ("get_account", "save_account", "template_name")}

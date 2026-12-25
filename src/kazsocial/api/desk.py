@@ -255,3 +255,7 @@ async def draft_versions(deps, r):
 async def draft_version(deps, r):
     found = await _need(deps, r, "drafts").versions(r.ctx, r.id("draft_id"))
     return reply(common.one(found, r.id()))
+
+
+# Its routes are declared with the rest; registered from here.
+from kazsocial.api import additions  # noqa: E402,F401

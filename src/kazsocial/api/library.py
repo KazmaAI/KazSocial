@@ -326,6 +326,13 @@ async def verify_request(deps, r):
         r.ctx, r.id(), evidence=r.text("evidence", 2000))})
 
 
+@route("POST", "privacy/requests/{id}/refuse", version=_request_version, asks=_DSR)
+async def refuse(deps, r):
+    service = _need(deps, r, "subjects")
+    await service.refuse(r.ctx, r.id(), reason=r.text("reason", 1000))
+    return reply()
+
+
 @route("POST", "privacy/requests/{id}/fulfil", asks=_DSR)
 async def fulfil(deps, r):
     service = _need(deps, r, "subjects")

@@ -250,6 +250,11 @@ def _pattern(path: str) -> re.Pattern:
     return re.compile(re.sub(r"\\\{(\w+)\\\}", r"(?P<\1>[^/]+)", re.escape(path)) + r"\Z")
 
 
+#: What a person who has not passed the second step may still do in an organisation that
+#: asks one: see who they are and set up the app. Then they sign in again with its code.
+_BEFORE_SECOND_STEP = frozenset({"/v1/me", "/v1/me/totp", "/v1/me/totp/confirm"})
+
+
 class Application:
     """``Application(deps, handlers)`` is the ASGI callable.
 
@@ -524,8 +529,17 @@ class Application:
             tenant_id=session.tenant_id, actor=Actor(ActorKind.MEMBER, member.id),
             trace_id=request.request_id, locale=request.locale,
         )
+        if (getattr(session, "second_factor_at", None) is None
+                and request.route.path not in _BEFORE_SECOND_STEP
+                and await self.second_step_required(system)):
+            raise ApiError(403, "second_step_required")
         await self._permitted(request)
         return str(member.id)
+
+    async def second_step_required(self, ctx: Context) -> bool:
+        """Whether the organisation asks a second step of every member."""
+        policies = getattr(self.deps.sign_in, "policies", None)
+        return policies is not None and (await policies.get_policies(ctx)).mfa.required
 
     async def _key(self, request: Request, authorization: str) -> str:
         """A bearer key acts as its owner, within its scopes. Keys with no owner
