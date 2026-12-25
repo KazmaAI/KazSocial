@@ -626,6 +626,8 @@ network._posts_remaining<network.capabilities|x_quota_ledger
 rule_sql.blackout_periods<decide.check_quota|blackout_periods
 rule_sql.circuits<decide._effective_circuit|governor_circuits
 rule_sql.crisis_mode<decide.check_quota|crisis_modes
+rule_sql.engagement_rules<decide._engagement|engagement_rules
+rule_sql.escalations<decide.check_quota|escalations
 rule_sql.engaged_for<decide.check_stop_all|kazsocial_stop_covering
 rule_sql.engaged_for<service.perform|kazsocial_stop_covering
 rule_sql.get_decision<postgres.get|governor_decisions
@@ -755,6 +757,8 @@ network._posts_remaining<network._quota|x_quota_ledger
 rule_sql.blackout_periods<decide.check_quota|blackout_periods
 rule_sql.circuits<decide._effective_circuit|governor_circuits
 rule_sql.crisis_mode<decide.check_quota|crisis_modes
+rule_sql.engagement_rules<decide._engagement|engagement_rules
+rule_sql.escalations<decide.check_quota|escalations
 rule_sql.engaged_for<decide.check_stop_all|kazsocial_stop_covering
 rule_sql.engaged_for<desk._require_clear|kazsocial_stop_covering
 desk._stored_workspaces<desk._require_clear|channel_connections
@@ -878,6 +882,8 @@ network._posts_remaining<network._quota|x_quota_ledger
 rule_sql.blackout_periods<decide.check_quota|blackout_periods
 rule_sql.circuits<decide._effective_circuit|governor_circuits
 rule_sql.crisis_mode<decide.check_quota|crisis_modes
+rule_sql.engagement_rules<decide._engagement|engagement_rules
+rule_sql.escalations<decide.check_quota|escalations
 rule_sql.engaged_for<decide.check_stop_all|kazsocial_stop_covering
 rule_sql.engaged_for<service.perform|kazsocial_stop_covering
 rule_sql.get_decision<postgres.get|governor_decisions

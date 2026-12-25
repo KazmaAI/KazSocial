@@ -13,6 +13,7 @@ import re
 import subprocess
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from dataclasses import replace
 from uuid import UUID, uuid4
 
 import pytest
@@ -7099,11 +7100,12 @@ async def _subject_flow(ready: SimpleNamespace, caplog) -> None:
         trigger_id="flows.interaction", action_id="flows.answer",
         approval=FlowApproval.AUTOMATIC, subject="support",
     )
+    author = replace(world.ctx, permissions=frozenset({"behaviour.manage"}))
     with pytest.raises(PolicyRefused) as created:
-        await world.flows.create(world.ctx, flow)
+        await world.flows.create(author, flow)
     assert created.value.policy_id == "flows.subject"
     with pytest.raises(PolicyRefused) as updated:
-        await world.flows.update(world.ctx, flow)
+        await world.flows.update(author, flow)
     assert updated.value.policy_id == "flows.subject"
     await world.flows._store.create_flow(world.ctx, flow)
     with caplog.at_level(logging.WARNING, logger="kazsocial.modules.flows.services.loop"):
@@ -7272,8 +7274,9 @@ async def _circuit_scope_by_use(ready: SimpleNamespace) -> None:
         id=CircuitId(new_id()), account_id=case.account, use=UseKind.PRIVATE_MESSAGE,
         mode=CircuitMode.OPEN,
     )
-    await world.governor.save_circuit(world.ctx, mention)
-    await world.governor.save_circuit(world.ctx, private)
+    setter = replace(world.ctx, permissions=frozenset({"settings.manage"}))
+    await world.governor.save_circuit(setter, mention)
+    await world.governor.save_circuit(setter, private)
     flows = {}
     for name, circuit in (("mention", mention), ("private", private)):
         flow = Flow(

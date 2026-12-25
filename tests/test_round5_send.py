@@ -424,7 +424,7 @@ _CHANGES = {
         id=new_id(), reason=BlackoutReason.CUSTOM,
         start=world.now - timedelta(days=1), end=world.now + timedelta(days=1)),)),
     "posting-cap": _answers("posting_caps", lambda world: PostingCaps(
-        account_id=world.account_id, replies_per_day=1, dms_per_day=1)),
+        account_id=world.account_id, replies_per_day=0, dms_per_day=0)),
     "crisis": _answers("crisis_mode", lambda world: CrisisMode(
         world.workspace, CrisisLevel.ACTIVE)),
     "subject-forbidden": _answers("subject_policies", lambda world: (SubjectPolicy(

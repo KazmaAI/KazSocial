@@ -9,6 +9,7 @@ from uuid import UUID
 from kazsocial.kernel.context import Context
 from kazsocial.kernel.ids import MemberId, WorkspaceId
 from kazsocial.kernel.paging import PageOf, PageRequest
+from kazsocial.modules.governor.adapters import policy_sql
 from kazsocial.modules.conversations.ports import ConnectedAccountId
 from kazsocial.modules.governor.ports import (
     ApprovalDecision,
@@ -37,7 +38,7 @@ class PostgresApprovalStore(Adapter, ApprovalStore):
     """Policies, requests, decisions and delegations, in approval_policies, approval_requests,
     approval_decisions and delegations.
 
-    Stub: every method raises ``NotWired`` until it is wired.
+    The policy methods work; the rest raise ``NotWired``.
     """
 
     option_id = "approvals.store.postgres"
@@ -45,21 +46,21 @@ class PostgresApprovalStore(Adapter, ApprovalStore):
     async def list_policies(
         self, ctx: Context, workspace_id: WorkspaceId | None = None
     ) -> tuple[ApprovalPolicy, ...]:
-        self._not_wired()
+        return await policy_sql.list_policies(self, ctx, workspace_id)
 
     async def get_policy(self, ctx: Context, policy_id: ApprovalPolicyId) -> ApprovalPolicy:
-        self._not_wired()
+        return await policy_sql.get_policy(self, ctx, policy_id)
 
     async def save_policy(self, ctx: Context, policy: ApprovalPolicy) -> ApprovalPolicy:
-        self._not_wired()
+        return await policy_sql.save_policy(self, ctx, policy)
 
     async def delete_policy(self, ctx: Context, policy_id: ApprovalPolicyId) -> None:
-        self._not_wired()
+        await policy_sql.delete_policy(self, ctx, policy_id)
 
     async def matching_policies(
         self, ctx: Context, action: str, *, account_id: ConnectedAccountId | None, risk: RiskLevel
     ) -> tuple[ApprovalPolicy, ...]:
-        self._not_wired()
+        return await policy_sql.matching_policies(self, ctx, action, account_id)
 
     async def create_request(self, ctx: Context, request: ApprovalRequest) -> ApprovalRequest:
         self._not_wired()

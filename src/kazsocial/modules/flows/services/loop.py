@@ -28,7 +28,7 @@ from kazsocial.kernel.errors import (
     NotRecorded, NotWired, PolicyRefused, RefusedBeforeEffect, not_wired,
 )
 from kazsocial.kernel.fence import FenceSource, FencedText
-from kazsocial.kernel.i18n import Locale
+from kazsocial.kernel.i18n import Bilingual, Locale
 from kazsocial.kernel.ids import new_id
 from kazsocial.modules.agent.ports import AgentRequest
 from kazsocial.modules.behaviour.ports import DraftKind
@@ -526,6 +526,16 @@ def _refuse_incomplete_flow(flow: Flow) -> None:
         raise ConfigError(said)
 
 
+@dataclass(frozen=True, slots=True)
+class FlowTrial:
+    """What an example message would do, without storing or sending it."""
+
+    matched: tuple
+    asked: Bilingual
+    action_id: str = ""
+    approval_policy_id: object = None
+
+
 class FlowService:
     """Creates flows and runs the ones that match. Nothing here is wired."""
 
@@ -595,16 +605,64 @@ class FlowService:
         A subject-scoped flow is refused: no evaluator exists yet, and a flow
         that silently never matches is worse than a refusal.
         """
+        ctx.require("behaviour.manage")
         if isinstance(flow, Flow):
             self._refuse_unsupported_flow(flow)
             _refuse_incomplete_flow(flow)
         return await self._store.create_flow(ctx, flow)
 
     async def update(self, ctx: Context, flow: Flow) -> None:
-        """Replace a flow's trigger, conditions, action and approval."""
+        """Change a flow. A run waiting under it is checked against the new one before it sends."""
+        ctx.require("behaviour.manage")
         if isinstance(flow, Flow):
             self._refuse_unsupported_flow(flow)
-        not_wired("flows.update")
+            _refuse_incomplete_flow(flow)
+        await self._store.update_flow(ctx, flow)
+
+    async def flows(self, ctx: Context, status: FlowStatus | None = None) -> tuple[Flow, ...]:
+        """The organisation's flows, or those in one state."""
+        ctx.require("behaviour.view")
+        return tuple(await self._store.list_flows(ctx, status=status))
+
+    async def get(self, ctx: Context, flow_id: FlowId) -> Flow:
+        """One flow."""
+        ctx.require("behaviour.view")
+        found = await self._store.get_flow(ctx, flow_id)
+        if found is None:
+            raise ConfigError("The flow is not stored. التدفق غير مسجّل.")
+        return found
+
+    async def try_message(
+        self, ctx: Context, account_id, text: str, *, kind: str = "conversations.mention",
+        person_id=None, language: str | None = None,
+    ) -> FlowTrial:
+        """What an example message would match and ask. Nothing is stored and nothing is sent.
+
+        The governor's steps are not run: they are asked when a real message is decided.
+        """
+        ctx.require("behaviour.view")
+        account = await self._conversations.get_account(ctx, account_id)
+        now = datetime.now(timezone.utc)
+        private = kind == "conversations.private_message"
+        example = Interaction(
+            id=InteractionId(new_id()), account_id=account_id, network=account.network, kind=kind,
+            external_id="", visibility=Visibility.PRIVATE if private else Visibility.PUBLIC,
+            occurred_at=now, received_at=now, person_id=person_id, text=text, language=language,
+        )
+        found = await self._matching(ctx, example, account)
+        if not found:
+            return FlowTrial((), Bilingual("No flow matches.", "لا تدفق يطابقها."))
+        flow = await self._store.get_flow(ctx, found[0])
+        asked = (
+            Bilingual("A draft is kept and nothing is sent.", "تُحفظ مسودة ولا يُرسل شيء.")
+            if flow.action_id == "flows.draft" else
+            Bilingual("The flow's approval policy is asked.", "تُسأل سياسة اعتماد التدفق.")
+            if flow.approval is FlowApproval.POLICY else
+            Bilingual(
+                "The flow asks nobody; the organisation's checks still decide.",
+                "لا يسأل التدفق أحدا، وتبقى فحوص الجهة هي الحاكمة.")
+        )
+        return FlowTrial(tuple(found), asked, flow.action_id, flow.approval_policy_id)
 
     def _refuse_unsupported_flow(self, flow: Flow) -> None:
         """One rule for create and update: no flow that can never be evaluated."""
@@ -618,20 +676,31 @@ class FlowService:
 
     async def pause(self, ctx: Context, flow_id: FlowId) -> None:
         """Stop matching until resumed."""
-        not_wired("flows.pause")
+        ctx.require("behaviour.manage")
+        await self._store.set_status(ctx, flow_id, FlowStatus.PAUSED)
 
     async def resume(self, ctx: Context, flow_id: FlowId) -> None:
         """Match again."""
-        not_wired("flows.resume")
+        ctx.require("behaviour.manage")
+        flow = await self._store.get_flow(ctx, flow_id)
+        if flow is None or flow.status is FlowStatus.ARCHIVED:
+            raise ConfigError("The flow is not stored or is archived. التدفق غير مسجّل أو مؤرشف.")
+        self._refuse_unsupported_flow(flow)
+        _refuse_incomplete_flow(replace(flow, status=FlowStatus.ACTIVE))
+        await self._store.set_status(ctx, flow_id, FlowStatus.ACTIVE)
 
     async def archive(self, ctx: Context, flow_id: FlowId) -> None:
         """Keep the flow and stop matching it."""
-        not_wired("flows.archive")
+        ctx.require("behaviour.manage")
+        await self._store.set_status(ctx, flow_id, FlowStatus.ARCHIVED)
 
     async def match(self, ctx: Context, interaction_id: InteractionId) -> list[FlowId]:
         """Flows whose trigger and conditions match this interaction. Any network."""
         interaction = await self._conversations.get_interaction(ctx, interaction_id)
         account = await self._conversations.get_account(ctx, interaction.account_id)
+        return await self._matching(ctx, interaction, account)
+
+    async def _matching(self, ctx, interaction, account) -> list[FlowId]:
         found = []
         for flow in await self._store.list_flows(ctx, status=FlowStatus.ACTIVE):
             if not _trigger_matches(
@@ -1535,8 +1604,8 @@ class FlowService:
         marked unsent first, so a stop on the way still ends with cards going out.
         """
         if self._governor is None or decision.step not in (
-            CheckStep.NETWORK_FLOOR, CheckStep.QUOTA, CheckStep.SUBJECT, CheckStep.MODERATION,
-            CheckStep.APPROVAL,
+            CheckStep.NETWORK_FLOOR, CheckStep.CIRCUIT, CheckStep.QUOTA, CheckStep.SUBJECT,
+            CheckStep.MODERATION, CheckStep.APPROVAL,
         ):
             return False
         state = await self._waiting(ctx, waiting)

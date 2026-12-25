@@ -123,3 +123,42 @@ Give both or neither: triage without `publish=` flags and holds nothing.
   `no_forward_chat` and `no_general_assistant` are the weakest.
 - The composition's model is the drafting one; if it does not route by role,
   the moderation call fails and a person decides.
+
+## Setting the rules (brief rules-core)
+
+Built, not run (no tests on this PC):
+
+- Circuits, on `Governor`: `circuits`, `preview_circuit`, `save_circuit`, `set_circuit_mode`.
+  They check `settings.view` or `settings.manage`. An `open` circuit is refused where the
+  default circuit is `allowlist` or `closed`. Each save writes its audit line.
+- Flows: `flows`, `get`, `create`, `update`, `pause`, `resume`, `archive`, `try_message`,
+  with `behaviour.view` or `behaviour.manage`. "Publish" is `resume` of a paused flow.
+  `try_message` stores nothing and does not ask the governor.
+- Approval policies: list, save, switch off, simulate, three templates. One row is one
+  action, one account or all, one role at most. What the table cannot hold is refused.
+  A change closes the requests still pending under the policy.
+- Timing: quiet hours, blackout periods, posting caps (now counted from allowed
+  decisions; past a cap is a hold), next allowed time.
+- Engagement: bots, verified, followers, replies per person a day, read in the circuit
+  step. The never-reply list is a users blocklist that ignores or blocks.
+- Escalation: raise, acknowledge, resolve, list. An unfinished one makes its
+  conversation wait for a person. Crisis: declare, stand down, current.
+- A blocklist at the circuit step now follows the list's action.
+
+Still open:
+
+- `composition.py` builds none of the services that write rules (telegram-desk). Each
+  takes the stores `build_runtime` already has, plus `PostgresApprovalStore`.
+- Nothing sends staff a notice from `governor.crisis_changed` or
+  `governor.escalation_raised`.
+- Two sends decided at the same moment can both pass a cap; the check at the hand-off
+  then holds both.
+- Circuits have no organisation or workspace row: the organisation's default is the
+  setting `governor.circuit.default`.
+- Not saved because nothing reads them: languages, account age, replies to replies,
+  approval chains, several roles, risk, automatic-approval rules.
+- Subject policies and escalation rules are not written; `evaluate`, `overdue` and the
+  holding statement are stubs. Blackouts ignore `scope` and `allow_essential` (stricter).
+- The moderation reads behind `publish=` and `triage=` are still on no built path, so
+  `tests/test_could_not_tell.py` does not list them.
+

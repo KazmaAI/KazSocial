@@ -736,13 +736,20 @@ class PolicyStorePort(Port):
 
     @abstractmethod
     async def update_escalation(
-        self, ctx: Context, escalation_id: EscalationId, state: EscalationState, assignee: MemberId | None
+        self, ctx: Context, escalation_id: EscalationId, state: EscalationState,
+        assignee: MemberId | None, note: str = "",
     ) -> None:
         """Acknowledge, assign, resolve or dismiss an escalation."""
 
     @abstractmethod
     async def escalations(self, ctx: Context, state: EscalationState | None) -> tuple[Escalation, ...]:
-        """Escalations in *state*, or all of them, newest first."""
+        """Escalations in *state*; with none named, those not finished. Oldest first."""
+
+    @abstractmethod
+    async def allowed_since(
+        self, ctx: Context, account_id: ConnectedAccountId, since: datetime,
+    ) -> tuple[tuple, ...]:
+        """What was allowed for the account since then: (when, action, interaction, draft, decision)."""
 
 
 # -- the decision: circuits, the check order, decisions and permits ------------------
