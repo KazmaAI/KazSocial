@@ -30,6 +30,20 @@ const line = (text, path, action) => h("li", { class: "row wrap" }, h("span", nu
 const section = (title, lines, kind) => (lines.length
   ? card(h("h2", null, title), h("ul", { class: kind ? `stack ${kind}` : "stack" }, lines)) : null);
 
+// Unread notices may sit behind read ones, so later pages are read too, to a bound.
+const NOTICE_PAGES = 10;
+
+async function allNotices(get) {
+  let found = await get("/v1/me/notifications?limit=200");
+  for (let page = 1; found && found.next_cursor && page < NOTICE_PAGES; page += 1) {
+    const next = await get(
+      `/v1/me/notifications?limit=200&cursor=${encodeURIComponent(found.next_cursor)}`);
+    if (!next) break;
+    found = { items: found.items.concat(next.items), next_cursor: next.next_cursor };
+  }
+  return found;
+}
+
 async function parts() {
   const failures = [];
   const get = (path) => read(path, failures);
@@ -38,7 +52,7 @@ async function parts() {
     get("/v1/inbox?limit=25&state=open,assigned,escalated"),
     get("/v1/kill-switches"),
     get("/v1/alerts"),
-    get("/v1/me/notifications?limit=25"),
+    allNotices(get),
     get("/v1/me/channel-links"),
     get("/v1/x-accounts"),
     get("/v1/channels"),
@@ -80,7 +94,8 @@ async function parts() {
     mine.length || failures.length ? null : h("p", { class: "muted" }, t("home.nothing_waits")),
     section(t("home.stopped"), halted),
     section(t("home.wrong"), wrong),
-    unread ? section(t("home.notices"), [line(t("home.unread", { count: unread }),
+    unread ? section(t("home.notices"), [line(
+      t(notices.next_cursor ? "home.unread_more" : "home.unread", { count: unread }),
       "/me/notifications", t("home.open_notices"))]) : null,
     section(t("home.setup"), missing),
     failures.length ? h("p", { class: "notice danger", role: "alert" }, failures[0].words) : null,

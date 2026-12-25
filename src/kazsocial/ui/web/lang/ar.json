@@ -331,6 +331,7 @@
   "home.nothing_waits": "لا شيء ينتظر قرارك.",
   "home.notices": "الإشعارات",
   "home.unread": "غير مقروءة: {count}.",
+  "home.unread_more": "غير مقروءة: {count} أو أكثر.",
   "home.open_notices": "قراءتها",
   "home.stopped": "ما هو موقوف",
   "home.open_stop": "معرفة السبب",
