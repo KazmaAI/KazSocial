@@ -46,14 +46,13 @@ _WORDS = 160
 #: What a row joins so that one read says who wrote, what and who has it.
 _ABOUT = (
     "left join conv_people p on p.tenant_id = n.tenant_id and p.id = i.person_id "
-    "left join members m on m.tenant_id = n.tenant_id and m.id = n.assignee_id "
 )
 #: Words only for a public message that was neither deleted nor erased.
 _SHOWN = (
     "n.*, i.visibility, i.deleted_on_network_at, i.source_erased_at, a.network, "
     "a.handle as account_handle, coalesce(nullif(p.display_name, ''), p.handle) as person_name, "
     "p.handle as person_handle, p.deleted_on_network_at as person_deleted, "
-    "m.display_name as assignee_name, "
+    "kazsocial_member_name(n.tenant_id, n.assignee_id) as assignee_name, "
     "case when i.visibility = 'public' and i.deleted_on_network_at is null "
     f"and i.source_erased_at is null then left(i.text, {_WORDS}) else '' end as words"
 )
