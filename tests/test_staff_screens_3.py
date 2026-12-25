@@ -83,9 +83,10 @@ def test_settings_are_named_from_the_server() -> None:
 
 
 def test_a_file_is_downloaded_once_and_nothing_is_kept() -> None:
-    text = (WEB / "download.js").read_text(encoding="utf-8")
-    assert len(re.findall(r"\bfetch\(", text)) == 1
-    assert "Storage" not in text
+    text = (WEB / "api.js").read_text(encoding="utf-8")
+    body = text.split("export async function download")[1]
+    assert len(re.findall(r"\bfetch\(", body)) == 1
+    assert "Storage" not in body
     known = [(r.method.value, re.compile(re.sub(r"\{\w+\}", "[^/]+", r.path) + r"\Z"))
              for r in ROUTES]
     used = re.findall(r"download\(\s*[\"`](/v1/[^\"`?]*)", source("privacy"))

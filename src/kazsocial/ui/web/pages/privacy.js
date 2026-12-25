@@ -1,7 +1,6 @@
 // Privacy requests, legal holds, how long data is kept, and the audit record.
 
-import { request } from "../api.js";
-import { download } from "../download.js";
+import { download, request } from "../api.js";
 import { h } from "../dom.js";
 import { t } from "../i18n.js";
 import { badge, card, date, form, heading, name, notice, said, table } from "../parts.js";
