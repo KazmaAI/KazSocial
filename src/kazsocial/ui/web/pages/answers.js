@@ -3,7 +3,7 @@
 import { request } from "../api.js";
 import { h } from "../dom.js";
 import { language, t } from "../i18n.js";
-import { card, heading, said, table } from "../parts.js";
+import { card, heading, table } from "../parts.js";
 import { act, choice } from "./more.js";
 import { page } from "./approvals.js";
 
@@ -15,10 +15,10 @@ export function answers() {
     load: async (cursor) => (await request(
       "GET", `/v1/knowledge/approved-answers?limit=25${page(cursor)}`)).data,
     columns: [
-      { label: t("answers.question"), cell: (a) => said(a.questions.join("\n"), "") },
+      { label: t("answers.question"), cell: (a) => h("p", { dir: "auto" }, a.questions.join("\n")) },
       { label: t("answers.answer"), cell: (a) => [
-        said(a.answer[language()] || a.answer.en, ""),
-        said(a.answer[language() === "ar" ? "en" : "ar"], "")] },
+        h("p", { dir: "auto" }, a.answer[language()] || a.answer.en),
+        h("p", { dir: "auto", class: "muted" }, a.answer[language() === "ar" ? "en" : "ar"])] },
       { label: t("answers.state"), cell: (a) => choice("answers.state_of", a.state) },
       { label: t("answers.do"), cell: (a) => h("div", { class: "row" },
         a.state === "draft" ? act(t("answers.approve"), {

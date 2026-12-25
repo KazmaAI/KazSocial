@@ -193,7 +193,7 @@ const occasionBody = ({ name_en: en, name_ar: ar, country, ...rest }) =>
 function occasion(o, reload) {
   return [h("h3", null, name(o.name[language()] || o.name.en || o.name.ar)),
     facts([[t("days.kind"), choice("days.kind_of", o.kind)],
-      [t("voice.from"), date(o.start)], [t("voice.until"), date(o.end)],
+      [t("voice.from"), name(o.start)], [t("voice.until"), name(o.end)],
       [t("days.country"), o.country]]),
     row(edit(t("voice.change"), `/v1/occasions/${o.id}`,
       { fields: occasionFields, body: occasionBody, done: reload }),
