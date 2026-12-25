@@ -59,6 +59,11 @@ class _People:
 class _FlowStore:
     def __init__(self, flow: Flow) -> None:
         self.flow = flow
+        self.runs = []
+
+    async def start_run(self, ctx, run):
+        del ctx
+        self.runs.append(run)
 
     async def list_flows(self, ctx, status=None):
         del ctx, status
@@ -134,6 +139,7 @@ def _service(flow: Flow, visibility: Visibility, registries=None):
         "id": uuid4(), "account_id": people.account.id, "kind": "conversations.mention",
         "text": "hello", "language": "en", "external_id": "post-1",
         "person_id": uuid4(), "visibility": visibility,
+        "in_reply_to_external_id": "", "network": "x.network",
     })()
     people.drafts = []
     governor = _Governor()
@@ -185,15 +191,10 @@ def test_a_matching_draft_flow_does_not_send() -> None:
         circuit_scope=LimitScope.ANY, circuit_id=None,
     ), Visibility.PUBLIC)
 
-    async def go():
-        try:
-            await service.run(_ctx(), people.interaction.id)
-        except Exception:
-            return
-
-    _run(go())
+    _run(service.run(_ctx(), people.interaction.id))
     assert governor.actions == []
     assert people.drafts
+    assert [run.action_id for run in service._store.runs] == ["flows.draft"]
 
 
 def test_a_private_interaction_cannot_become_a_public_reply() -> None:
