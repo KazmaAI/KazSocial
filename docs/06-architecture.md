@@ -245,7 +245,7 @@ An address that has served two accounts stores no report that names none.
 | Knowledge | `kb_collections`, `kb_sources` (connectors, web and sitemap sources with a sync cursor), `kb_sync_runs`, `kb_documents`, `kb_document_versions`, `kb_chunks`, `kb_vectors`, `approved_answers` |
 | Models | `model_providers`, `model_routes` (role to model, with fallbacks), `model_usage`, `model_budgets`, `model_spend_reservations` |
 | Moderation | `moderation_policies`, `moderation_results`, `blocklists`, `blocklist_entries` |
-| Conversations | `conv_accounts`, `conv_account_holders` (one organisation holds a platform account, kept by a trigger; a digest only), `conv_people` (a keyed digest, never the key), `conv_handles`, `conv_identity_links`, `conv_threads` (status open, archived or blocked; a reply-window end stops a free-form private reply), `conv_interactions` (private text needs consent or an expiry), `conv_drafts`, `conv_draft_versions`, `conv_publications`, `conv_inbox_items`, `conv_intake_cursors` (one cursor per connected account and stream), `conv_intake_work` (one pending hand-off per stored interaction, claimed by one worker), `conv_poll_schedule` (when each polled account is read next, and the claim of the worker reading it), `conv_network_deletions` (tombstone of a deletion on a network, no content, kept until the account is deleted; docs/08-modules.md), `conv_message_templates` (a template a network approved), `conv_reply_tokens` (a platform's reply token, sealed, taken once and emptied when used, expired or erased), `conv_delivery_reports` (a platform's report that a send it accepted was not delivered, held until its publication has the id), `conv_opt_out_words` (the organisation's own opt-out words), `conv_opt_out_reports` (a public request to stop that waits for the id of the post it answers; no words), `conv_edit_ids` (the id a platform gave an edit, so that a deletion of it reaches the message; ids and times only; one of a message that is not stored expires after 30 days)|
+| Conversations | `conv_accounts`, `conv_account_holders` (one organisation holds a platform account, kept by a trigger; a digest only), `conv_people` (a keyed digest, never the key), `conv_handles`, `conv_identity_links`, `conv_threads` (status open, archived or blocked; a reply-window end stops a free-form private reply), `conv_interactions` (private text needs consent or an expiry), `conv_drafts`, `conv_draft_versions`, `conv_publications`, `conv_inbox_items`, `conv_intake_cursors` (one cursor per connected account and stream), `conv_intake_work` (one pending hand-off per stored interaction, claimed by one worker), `conv_poll_schedule` (when each polled account is read next, and the claim of the worker reading it), `conv_network_deletions` (tombstone of a deletion on a network, no content, kept until the account is deleted; docs/08-modules.md), `conv_message_templates` (a template a network approved), `conv_reply_tokens` (a platform's reply token, sealed, taken once and emptied when used, expired or erased), `conv_platform_notes` (a platform said consent is withdrawn or a message is gone; ids only), `conv_delivery_reports` (a platform's report that a send it accepted was not delivered, held until its publication has the id), `conv_opt_out_words` (the organisation's own opt-out words), `conv_opt_out_reports` (a public request to stop that waits for the id of the post it answers; no words), `conv_edit_ids` (the id a platform gave an edit, so that a deletion of it reaches the message; ids and times only; one of a message that is not stored expires after 30 days)|
 | Flows | `flows`, `flow_runs` (one answer per interaction, ids only; docs/08-modules.md), `flow_answers` (the slot that survives retention: account and a keyed digest of the post id, no text), `flow_reconciliations` (how often an unsettled send has been asked about, and when to ask again), `flow_holds` (since when quiet hours hold a reply) |
 | Channels | `channel_connections` (a bot or app per tenant), `channel_links` (a member's chat identity), `channel_link_attempts` (how many codes one sender tried), `channel_messages`, `channel_outbox`, `channel_approval_cards` (one card shows one subject to one linked member; deciding it writes a row of approval_decisions), `channel_card_cleanups` (staff cards whose words are gone, still to be replaced) |
 | Notifications | `notification_rules`, `notifications`, `push_subscriptions` (browser and phone push endpoints) |
@@ -266,8 +266,8 @@ An address that has served two accounts stores no report that names none.
 
 **A connection and its end.** A `conv_accounts` row is one connection of a
 platform account. Renewing its sign-in keeps the row. When the owner withdraws
-consent the row is marked `withdrawn_at` in the transaction that notes what the
-platform said, never opens again, takes no message and no send, nothing is asked
+consent the answer is noted first (below), the row is marked `withdrawn_at`,
+never opens again, takes no message and no send, nothing is asked
 of the platform through it, and what people wrote in it is erased. Connecting
 again makes a new row (`first_connection_id`).
 
@@ -286,7 +286,12 @@ or of **one connection**:
 The first kind is reached through `kazsocial_connections` (conversations 0049),
 or copied by triggers to every connection. A tombstone written only to erase an
 account has no `platform_at` and is not copied: the same message delivered to a
-new connection may be stored. The order of locks is written in that migration.
+new connection may be stored.
+
+**One lock per platform account.** A message's, a person's and a publication's
+id are locked under the first connection's id by `kazsocial_hold_ids`
+(conversations 0049), the application and the triggers alike, so one lock serves
+every connection. The order: the account row, then those ids sorted, then rows.
 Each of these facts has one write that keeps the strictest or latest of what it
 is told. A platform id is stored and compared in one form
 (`kazsocial_platform_id`); the effect journal keeps it as the platform gave it.
@@ -294,9 +299,17 @@ is told. A platform id is stored and compared in one form
 **A reservation** (`flow_answers`) lives exactly as long as something may still
 be, or was, delivered: a run that can still send or did, or a send of its effect
 that may still land or has. `kazsocial_flows_release_if_unsent` (flows 0018) ends
-it. When a send's own record cannot take what the platform said (consent
-withdrawn, or the message gone), the journal keeps that with the unknown outcome
-(`platform_said`) and it is applied from there until it is done.
+it. It locks the reservation first and decides afterwards.
+
+**What a platform said** (`conv_platform_notes`: consent withdrawn, or a
+message gone) is written first, alone, before the publication, the journal and
+the closing. From that commit the account, or that message on every connection,
+sends nothing (`kazsocial_platform_noted`), and a noted account takes in no
+message. The closing or clearing marks the note applied in its own transaction;
+`erase_due` applies what is open, the longest untried first. A send whose note
+cannot be written is left started in the journal, and reconciliation asks the
+platform again. A platform that cannot be asked ends it unknown for a person to
+look at; the note is then written only when the platform says it again.
 
 ## Events
 

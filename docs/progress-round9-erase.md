@@ -13,11 +13,11 @@ history. Renewing an expired sign-in keeps the account.
 
 ## Where it is kept
 
-- `conv_accounts.withdrawn_at` (conversations 0049) is set in the transaction
-  that notes what the platform said: a send's publication note, or
-  `require_sign_in(withdrawn=True)`. A trigger refuses any later change that
-  opens the row, and any new message or publication for it. The hand-off of a
-  send refuses it too. No sign-in time is compared to decide any of this.
+- `conv_accounts.withdrawn_at` (conversations 0049) is set by the closing that
+  applies a platform note, or by `require_sign_in(withdrawn=True)`, which writes
+  the note first. A trigger refuses any later change that opens the row, and any
+  new message or publication for it. The hand-off of a send refuses it too. No
+  sign-in time is compared to decide any of this.
 - A new row for the same platform account is made by the database: it names the
   first connection (`first_connection_id`), copies who asked to stop, was
   blocked or is restricted (platform id and marks, no name), and keeps the
@@ -29,13 +29,12 @@ history. Renewing an expired sign-in keeps the account.
 - A send holds its account id from start to end. Adapters are given only that
   id, and no vault name is made from a platform's account id, so an old send
   cannot use the new connection's token.
-- A gone message is closed by the note itself: the publication's transaction
-  writes its content tombstone.
+- A gone message stops from its note; applying the note writes its tombstone.
 - Erasing goes one person or message at a time, each committed, with its own
   time limit. One that fails does not stop the next. The content limits job
   runs before `erase_due`.
-- The order of locks: account row, then the advisory locks of message and
-  person ids (all, sorted), then rows.
+- The order of locks: account row, then the advisory locks of message, person
+  and publication ids (under the first connection's id, sorted), then rows.
 - A delivery to a closed or disconnected account stores identifiers only.
 - A request to stop with no author tags nobody, and its message gets no work.
 
@@ -74,9 +73,6 @@ Repaired here; nothing was run.
 - A reservation lives exactly as long as something may still be, or was,
   delivered (flows 0018; effects 0015 says which sends may). Intake locks the
   reservation it cancels work for, so its release waits and requeues.
-- What a platform said of a send whose record could not take it is kept in the
-  journal (`effect_journal.platform_said`) and applied at once and then by the
-  scheduled reconciliation until done.
 - One write each, strictest or latest, for deletions and edit times
   (conversations 0049). Edits of stored messages are recorded and carried. A
   record with a stored message on any connection is kept; others expire after 30
@@ -85,15 +81,36 @@ Repaired here; nothing was run.
   history before an erasing's cutoff goes by its own time. The edit ids' unique
   key is made of digests.
 
+## The simpler design, rules 2 and 3 (approved 2026-12-25; nothing run)
+
+Replaced, not layered.
+
+- **One note** (`conv_platform_notes`, `kazsocial_platform_noted`). Removed:
+  `effect_journal.platform_said`, its index and two functions,
+  `EffectResult.platform_said`, the loop's replay and its two special note
+  writes, `withdrawn` and `gone_id` of `set_publication_state`, the second
+  clearing after a send, and the rule that a `ConfigError` meant "nothing left".
+  Added: `NotRecorded`, which leaves the journal row started.
+- **One lock** (`kazsocial_hold_ids`). Removed: the loops over connections in
+  three triggers, the sibling locks of carried deletions and edits, the key
+  strings built in Python and in 0050.
+- An edit learned on a closed connection now clears the older words stored on
+  the open one (`kazsocial_withdraw_words`, the one write of a withdrawal). An
+  authorless stored message keeps its withdrawal time.
+- A release locks the reservation first and decides in a new statement.
+- A locked account no longer holds up the scheduled erasing; the content limit
+  holds the network's accounts before messages; an address change takes the
+  address locks before the account row; an unknown reply window is not loosened
+  by a copy of the same connection time.
+
+For the join: rule 1 (flows 0019) calls `kazsocial_platform_noted`, made by
+conversations 0049. It is not on the r9-guard branch by itself.
+
 ## Still open
 
-From the review of the joined version, not repaired: the five medium findings
-of the receiving half (lock order of addresses, of sibling deletion deliveries,
-of returning messages, of retention against erasing: deadlocks Postgres ends,
-and what was cut off is delivered or run again; and a reconnect that inherits an
-address while its route is being removed), and the low one (a closed connection
-can keep a route alive). Its test
-of joins and closes at once tolerates that deadlock and no other database error.
+From the review of the joined version, not repaired: the low finding (a closed
+connection can keep a route alive). The test of joins and closes at once still
+tolerates a deadlock; none is expected now.
 The content limit of 0042 still keeps the earlier handles of a person who wrote
 again.
 
@@ -106,6 +123,9 @@ again.
 - The core does not destroy a closed account's vault secrets or its
   `conv_accounts` row.
 - `_tombstone` takes the locks of an edit's chained ids after rows.
+- A platform that cannot be asked, when a note could not be written: the send
+  ends unknown for a person to look at, and nothing is noted until the platform
+  says it again.
 - A save of an open account with an older `connected_at` keeps the newer handle
   and secrets, and `require_sign_in` without withdrawal still refuses only the
   sign-in it names.
@@ -126,6 +146,14 @@ again.
 - `tests/test_could_not_tell.py`: `record_publication` now takes the account
   row first, a read added on both send paths.
 
+- `tests/test_round8_send.py` and `tests/test_round9_erase.py`: tests of the
+  journal's `platform_said` and of `gone_id` are replaced by tests of the note;
+  a message is cleared by the scheduled work where the worker stops before the
+  note is applied; a gone answer whose publication is not updated now ends
+  refused.
+- `tests/test_could_not_tell.py`: the reads of `platform_said` are removed, and
+  two reads are relabelled (`kazsocial_hold_ids`, `kazsocial_platform_noted`).
+- `tests/text_columns.toml`: the column removed, the new table added.
 - `tests/test_round7_inlet.py`,
   `test_a_floor_refusal_before_approval_is_told_to_staff_once`: staff are told
   no word of the message, public too.

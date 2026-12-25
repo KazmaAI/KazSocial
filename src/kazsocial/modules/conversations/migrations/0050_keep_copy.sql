@@ -34,9 +34,7 @@ begin
         where i.tenant_id = p_tenant and i.account_id = p_account
           and i.external_id = p_external;
     if author is not null then
-        -- The key of a person's id that intake and erasure hold (store_sql).
-        perform pg_advisory_xact_lock_shared(hashtextextended(
-            'kazsocial-person:' || p_tenant || ':' || p_account || ':' || author, 0));
+        perform kazsocial_hold_ids(p_tenant, p_account, '{}', '{}', '{}', array[author]);
     end if;
 end;
 $$;
@@ -81,9 +79,8 @@ begin
         perform kazsocial_hold_external(NEW.tenant_id, NEW.account_id, NEW.external_id);
         named := '= $3';
     else
-        perform pg_advisory_xact_lock(hashtextextended(
-            'kazsocial-person:' || NEW.tenant_id || ':' || NEW.account_id || ':'
-            || NEW.external_id, 0));
+        perform kazsocial_hold_ids(
+            NEW.tenant_id, NEW.account_id, '{}', array[NEW.external_id]);
         named := 'in (select i.external_id from conv_people p '
             'join conv_interactions i on i.tenant_id = p.tenant_id and i.person_id = p.id '
             'where p.tenant_id = $1 and p.account_id = $2 and p.external_user_id = $3 '

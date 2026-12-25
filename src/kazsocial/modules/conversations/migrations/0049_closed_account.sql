@@ -1,7 +1,7 @@
 -- 0049_closed_account: a connection whose consent was withdrawn is closed for good.
 --
--- The account row is the connection. withdrawn_at is set in the transaction that
--- notes what the platform said, and the row never opens again. Connecting the
+-- The account row is the connection. What the platform said is noted first
+-- (conv_platform_notes); closing sets withdrawn_at, and the row never opens again. Connecting the
 -- same platform account later makes a new row. Requests to stop carry over to
 -- it, and so does nothing else of what people wrote.
 --
@@ -33,7 +33,8 @@
 --      (kazsocial_hold_platform), before the first lookup;
 --   1. the conv_accounts row (for share to take in, for no key update to save,
 --      close or erase);
---   2. the advisory locks of message ids and person ids, all of them, sorted;
+--   2. the advisory locks of message, person and publication ids, all of them,
+--      sorted, under the first connection's id (kazsocial_hold_ids);
 --   3. rows.
 
 alter table conv_accounts add column withdrawn_at timestamptz;
@@ -72,6 +73,127 @@ create function kazsocial_message_copies(p_tenant uuid, p_interaction uuid)
     join conv_interactions o on o.tenant_id = i.tenant_id and o.external_id = i.external_id
         and o.account_id in (select kazsocial_connections(i.tenant_id, i.account_id))
     where i.tenant_id = p_tenant and i.id = p_interaction
+$$;
+
+-- THE ONE LOCK OF AN ID. A message's id, a person's id and a publication's id
+-- are held under the FIRST connection of the platform account, so one lock
+-- serves every connection, and what follows to the others takes none. All names
+-- of one call in one order, before rows. A name in a "seen" list only is shared.
+create function kazsocial_hold_ids(
+    p_tenant uuid, p_account uuid, p_messages text[], p_people text[],
+    p_seen_messages text[] default '{}', p_seen_people text[] default '{}')
+    returns void
+    language plpgsql
+    set search_path = public, pg_temp
+    as $$
+declare
+    v_first uuid;
+    v_lock record;
+begin
+    select coalesce(first_connection_id, id) into v_first from conv_accounts
+        where tenant_id = p_tenant and id = p_account;
+    v_first := coalesce(v_first, p_account);
+    for v_lock in
+        select names.key, bool_or(names.alone) as alone from (
+            select 'kazsocial-intake:' || p_tenant || ':' || v_first || ':' || n as key,
+                   true as alone from unnest(p_messages) n
+            union all
+            select 'kazsocial-person:' || p_tenant || ':' || v_first || ':' || n, true
+                from unnest(p_people) n
+            union all
+            select 'kazsocial-intake:' || p_tenant || ':' || v_first || ':' || n, false
+                from unnest(p_seen_messages) n
+            union all
+            select 'kazsocial-person:' || p_tenant || ':' || v_first || ':' || n, false
+                from unnest(p_seen_people) n
+        ) names
+        where names.key is not null
+        group by names.key
+        order by names.key collate "C"
+    loop
+        if v_lock.alone then
+            perform pg_advisory_xact_lock(hashtextextended(v_lock.key, 0));
+        else
+            perform pg_advisory_xact_lock_shared(hashtextextended(v_lock.key, 0));
+        end if;
+    end loop;
+end;
+$$;
+
+-- As 0022: every trigger that holds one message's id holds it by the rule above.
+create or replace function kazsocial_hold_external(p_tenant uuid, p_account uuid, p_external text)
+    returns void
+    language sql
+    as $$
+    select kazsocial_hold_ids(p_tenant, p_account, array[p_external], '{}')
+$$;
+
+-- What a platform said that ends the right to send: the account's consent is
+-- withdrawn, or the message is gone. Written first, alone, in its own short
+-- transaction, before the publication, the journal or the closing; it stops
+-- from that commit on. Ids only, never deleted. applied_at is set by the
+-- transaction that closes or clears, and by nothing else.
+create table conv_platform_notes (
+    id uuid primary key default gen_random_uuid(),
+    tenant_id uuid not null references tenants (id),
+    account_id uuid not null,
+    interaction_id uuid,
+    said text not null check (said in ('withdrawn', 'gone')),
+    said_at timestamptz not null default now(),
+    applied_at timestamptz,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    unique (tenant_id, id),
+    check ((said = 'gone') = (interaction_id is not null)),
+    foreign key (tenant_id, account_id) references conv_accounts (tenant_id, id) on delete cascade,
+    foreign key (tenant_id, interaction_id)
+        references conv_interactions (tenant_id, id) on delete cascade
+);
+create unique index conv_platform_notes_one on conv_platform_notes (
+    tenant_id, account_id,
+    coalesce(interaction_id, '00000000-0000-0000-0000-000000000000'::uuid));
+create index conv_platform_notes_open_idx on conv_platform_notes (tenant_id, updated_at)
+    where applied_at is null;
+create trigger conv_platform_notes_touch before update on conv_platform_notes
+    for each row execute function kazsocial_touch_updated_at();
+alter table conv_platform_notes enable row level security;
+alter table conv_platform_notes force row level security;
+create policy conv_platform_notes_tenant on conv_platform_notes using (tenant_id = current_setting('kazsocial.tenant_id')::uuid) with check (tenant_id = current_setting('kazsocial.tenant_id')::uuid);
+
+-- Whether a note stops this account, or this message on any connection.
+create function kazsocial_platform_noted(p_tenant uuid, p_account uuid, p_interaction uuid)
+    returns boolean
+    language sql
+    stable
+    as $$
+    select exists (
+        select 1 from conv_platform_notes
+        where tenant_id = p_tenant and account_id = p_account and said = 'withdrawn'
+    ) or exists (
+        select 1 from conv_platform_notes
+        where tenant_id = p_tenant and said = 'gone' and interaction_id in (
+            select c.interaction_id from kazsocial_message_copies(p_tenant, p_interaction) c)
+    )
+$$;
+
+-- Stored words go, with what was drafted and waiting for them. None come in.
+create function kazsocial_withdraw_words(p_tenant uuid, p_interaction uuid, p_edited_at timestamptz)
+    returns void
+    language plpgsql
+    as $$
+begin
+    update conv_interactions set text = '', text_expires_at = null, edited_at = p_edited_at,
+        revision = revision + 1, text_digest = null
+        where tenant_id = p_tenant and id = p_interaction;
+    update conv_drafts set superseded_at = now(),
+        state = case when state in ('published', 'rejected', 'discarded') then state
+                     else 'discarded' end
+        where tenant_id = p_tenant and in_reply_to_id = p_interaction and superseded_at is null;
+    delete from conv_reply_tokens where tenant_id = p_tenant and interaction_id = p_interaction;
+    update conv_intake_work set status = 'cancelled', claimed_at = null, claim_token = null,
+        claim_expires_at = null, next_attempt_at = null, last_error = 'the message was edited'
+        where tenant_id = p_tenant and interaction_id = p_interaction and status <> 'done';
+end;
 $$;
 
 create function kazsocial_hold_platform(p_tenant uuid, p_network text, p_external text)
@@ -334,10 +456,6 @@ begin
           and (p_external is null or (external_id = p_external and subject = p_subject))
         order by subject, external_id
     loop
-        -- The lock intake takes for this id on that row.
-        perform pg_advisory_xact_lock(hashtextextended(
-            case when said.subject = 'person' then 'kazsocial-person:' else 'kazsocial-intake:' end
-            || p_tenant || ':' || p_to || ':' || said.external_id, 0));
         perform kazsocial_note_deletion(
             p_tenant, p_to, said.external_id, said.subject, said.kind,
             said.platform_at, said.platform_at);
@@ -425,11 +543,13 @@ create or replace function kazsocial_withdrawn_before_stored()
 declare
     v_at timestamptz;
 begin
+    -- A record with no author is of a stored message that had none.
     select max(e.edited_at) into v_at from conv_edit_ids e
-        join conv_people p on p.tenant_id = e.tenant_id and p.id = NEW.person_id
         where e.tenant_id = NEW.tenant_id and e.account_id = NEW.account_id
           and e.external_id = NEW.external_id
-          and e.external_user_id = p.external_user_id
+          and (e.external_user_id = '' or e.external_user_id = (
+              select p.external_user_id from conv_people p
+              where p.tenant_id = NEW.tenant_id and p.id = NEW.person_id))
           and kazsocial_edit_kept(e.tenant_id, e.account_id, e.external_id, e.created_at);
     if v_at is not null and (NEW.edited_at is null or NEW.edited_at < v_at) then
         NEW.text := '';
@@ -457,11 +577,20 @@ begin
         where sibling <> NEW.account_id
           and not kazsocial_account_closed(NEW.tenant_id, sibling)
     loop
-        perform pg_advisory_xact_lock(hashtextextended(
-            'kazsocial-intake:' || NEW.tenant_id || ':' || other || ':' || NEW.external_id, 0));
+        -- The writer of the record holds the message's lock: it serves here too.
         perform kazsocial_keep_edit(
             NEW.tenant_id, other, NEW.edit_external_id, NEW.external_id,
             NEW.external_user_id, NEW.edited_at, NEW.created_at);
+        -- The older words stored there go, not only those still to come.
+        perform kazsocial_withdraw_words(i.tenant_id, i.id, NEW.edited_at)
+            from conv_interactions i
+            where i.tenant_id = NEW.tenant_id and i.account_id = other
+              and i.external_id = NEW.external_id and i.deleted_on_network_at is null
+              and (i.edited_at is null or i.edited_at < NEW.edited_at)
+              and (NEW.external_user_id = '' or exists (
+                  select 1 from conv_people p
+                  where p.tenant_id = i.tenant_id and p.id = i.person_id
+                    and p.external_user_id = NEW.external_user_id));
     end loop;
     return NEW;
 end;
@@ -606,7 +735,8 @@ as $$
             select 1 from conv_accounts a
                 where a.tenant_id = p_tenant and a.id = i.account_id
                   and a.withdrawn_at is not null
-        ) then 'closed'
+        ) or kazsocial_platform_noted(p_tenant, i.account_id, null) then 'closed'
+        when kazsocial_platform_noted(p_tenant, i.account_id, i.id) then 'deleted'
         when exists (
             select 1 from conv_people p
                 where p.tenant_id = p_tenant and p.id = any (p_people) and p.restricted
@@ -736,11 +866,8 @@ create or replace function kazsocial_apply_early_opt_out()
     as $$
 declare
     asked record;
-    other uuid;
 begin
-    for other in select kazsocial_connections(NEW.tenant_id, NEW.account_id) loop
-        perform kazsocial_hold_external(NEW.tenant_id, other, NEW.external_id);
-    end loop;
+    perform kazsocial_hold_external(NEW.tenant_id, NEW.account_id, NEW.external_id);
     for asked in
         delete from conv_opt_out_reports
             where tenant_id = NEW.tenant_id
@@ -771,11 +898,8 @@ create or replace function kazsocial_apply_opt_out_without_id()
     as $$
 declare
     asked record;
-    other uuid;
 begin
-    for other in select kazsocial_connections(NEW.tenant_id, NEW.account_id) loop
-        perform kazsocial_hold_external(NEW.tenant_id, other, '');
-    end loop;
+    perform kazsocial_hold_external(NEW.tenant_id, NEW.account_id, '');
     for asked in
         delete from conv_opt_out_reports
             where tenant_id = NEW.tenant_id
@@ -862,12 +986,8 @@ create or replace function kazsocial_apply_delivery_report()
     returns trigger
     language plpgsql
     as $$
-declare
-    other uuid;
 begin
-    for other in select kazsocial_connections(NEW.tenant_id, NEW.account_id) loop
-        perform kazsocial_hold_external(NEW.tenant_id, other, NEW.external_id);
-    end loop;
+    perform kazsocial_hold_external(NEW.tenant_id, NEW.account_id, NEW.external_id);
     update conv_publications
         set state = 'failed', delivery_failed_at = now(),
             detail = kazsocial_delivery_reason(tenant_id, draft_id, NEW.reason)

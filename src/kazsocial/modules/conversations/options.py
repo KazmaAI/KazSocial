@@ -57,6 +57,8 @@ OPTIONS: tuple[Option, ...] = (
     _table("conversations.table.network_deletions", "conv_network_deletions",
            "network deletions", "عمليات الحذف على المنصة"),
     _table("conversations.table.reply_tokens", "conv_reply_tokens", "reply tokens", "رموز الرد"),
+    _table("conversations.table.platform_notes", "conv_platform_notes",
+           "what a platform said", "ما قالته المنصة"),
     _table("conversations.table.delivery_reports", "conv_delivery_reports",
            "failed delivery reports", "بلاغات تعذّر التسليم"),
     _table("conversations.table.opt_out_words", "conv_opt_out_words",

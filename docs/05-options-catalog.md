@@ -40,7 +40,7 @@ calling it raises `NotWired`.
 | metering | 30 | 0 | 30 |
 | deployment | 35 | 5 | 30 |
 | plugins | 11 | 4 | 7 |
-| conversations | 73 | 8 | 65 |
+| conversations | 74 | 8 | 66 |
 | evals | 41 | 0 | 41 |
 | flows | 22 | 7 | 15 |
 | governor | 162 | 16 | 146 |
@@ -49,7 +49,7 @@ calling it raises `NotWired`.
 | networks.whatsapp | 17 | 0 | 17 |
 | networks.x | 588 | 5 | 583 |
 | profiles | 18 | 8 | 10 |
-| **all** | **2712** | **143** | **2569** |
+| **all** | **2713** | **143** | **2570** |
 
 ## core
 
@@ -2015,6 +2015,7 @@ calling it raises `NotWired`.
 | `conversations.table.opt_out_reports` | Table: early requests to stop | جدول: طلبات الإيقاف المبكرة | stub | `table:conv_opt_out_reports` |
 | `conversations.table.opt_out_words` | Table: added opt-out words | جدول: كلمات الإيقاف المضافة | stub | `table:conv_opt_out_words` |
 | `conversations.table.people` | Table: people on networks | جدول: الأشخاص على المنصات | stub | `table:conv_people` |
+| `conversations.table.platform_notes` | Table: what a platform said | جدول: ما قالته المنصة | stub | `table:conv_platform_notes` |
 | `conversations.table.private_kinds` | Table: private interaction kinds | جدول: أنواع التفاعل الخاص | stub | `table:conv_private_kinds` |
 | `conversations.table.publications` | Table: publications | جدول: المنشورات | stub | `table:conv_publications` |
 | `conversations.table.reply_tokens` | Table: reply tokens | جدول: رموز الرد | stub | `table:conv_reply_tokens` |

@@ -100,6 +100,17 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
         return await store_sql.require_sign_in(
             self, ctx, account_id, connected_at, withdrawn=withdrawn)
 
+    async def note_platform_said(
+        self, ctx: Context, account_id: ConnectedAccountId,
+        interaction_id: InteractionId | None = None,
+    ) -> None:
+        await store_sql.note_platform_said(self, ctx, account_id, interaction_id)
+
+    async def apply_platform_notes(
+        self, ctx: Context, account_id: ConnectedAccountId | None = None,
+    ) -> int:
+        return await store_sql.apply_platform_notes(self, ctx, account_id)
+
     async def erase_account(self, ctx: Context, account_id: ConnectedAccountId) -> int:
         return await store_sql.erase_account(self, ctx, account_id)
 
@@ -254,12 +265,10 @@ class PostgresConversationStore(Adapter, ConversationStorePort):
 
     async def set_publication_state(
         self, ctx: Context, publication_id: PublicationId, state: PublicationState, external_id: str | None,
-        detail: str, *, withdrawn: bool = False, gone_id: str | None = None,
+        detail: str,
     ) -> None:
         await store_sql.set_publication_state(
-            self, ctx, publication_id, state, external_id, detail,
-            withdrawn=withdrawn, gone_id=gone_id,
-        )
+            self, ctx, publication_id, state, external_id, detail)
 
     async def get_publication(self, ctx: Context, publication_id: PublicationId) -> Publication:
         return await store_sql.get_publication(self, ctx, publication_id)

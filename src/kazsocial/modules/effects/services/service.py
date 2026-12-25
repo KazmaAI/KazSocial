@@ -21,8 +21,7 @@ from uuid import UUID
 from kazsocial.kernel.context import ActorKind, Context
 from kazsocial.kernel.effects import IN_FLIGHT_S, EffectResult, Outcome
 from kazsocial.kernel.errors import (
-    ConfigError, DeliveryNotStarted, KillSwitchEngaged, NotPermitted, PolicyRefused,
-    RefusedBeforeEffect, not_wired,
+    ConfigError, DeliveryNotStarted, KillSwitchEngaged, NotPermitted, NotRecorded, PolicyRefused, RefusedBeforeEffect, not_wired,
 )
 from kazsocial.kernel.ids import WorkspaceId, new_id
 from kazsocial.kernel.permit import Permit
@@ -207,6 +206,8 @@ class EffectService:
             detail = exc.safe_message
             await self._journal.refuse(ctx, record.id, detail=detail)
             return EffectResult(Outcome.REFUSED, record.id, detail=detail)
+        except NotRecorded:
+            raise
         except Exception:
             result = EffectResult(
                 Outcome.UNKNOWN, record.id, detail="The outcome is unknown. النتيجة غير معروفة.",
