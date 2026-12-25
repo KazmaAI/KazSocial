@@ -109,10 +109,13 @@ async def documents(deps, r):
     return reply(found)
 
 
-@route("GET", "knowledge/documents/{id}")
+@route("GET", "knowledge/documents/{id}", asks=("knowledge.view",))
 async def document(deps, r):
     """With its state of processing."""
-    return common.shown(await _ask(deps, r, "knowledge.view", "knowledge_store", "document", r.id()))
+    found = await _ask(deps, r, "knowledge.view", "knowledge_store", "document", r.id())
+    if deps.knowledge_admin is None:
+        return common.shown(found)
+    return common.dated(found, await deps.knowledge_admin.version(r.ctx, r.id()))
 
 
 @route("GET", "knowledge/documents/{document_id}/versions")
@@ -341,14 +344,6 @@ async def fulfil(deps, r):
     if kind is DsrKind.RESTRICT:
         return reply({"changed": await service.restrict(r.ctx, r.id())})
     return reply({"changed": await service.object_to_processing(r.ctx, r.id())})
-
-
-@route("GET", "privacy/consents")
-async def consents(deps, r):
-    subject = DataSubject(
-        common.chosen(SubjectKind, r.query.get("kind"), "kind"), r.query.get("key", ""))
-    found = await _ask(deps, r, "privacy.view", "privacy_store", "consents", subject)
-    return common.paged(r, found)
 
 
 @route("POST", "privacy/consents", asks=("privacy.view", "consent.manage"))

@@ -130,8 +130,17 @@ class XAccountService:
         return "removed"
 
     async def refresh_tokens(self, ctx: Context, account_id: XAccountId) -> XTokenRecord:
-        """Refresh the account's OAuth 2.0 token now."""
-        not_wired("x.account.refresh")
+        """Refresh the account's OAuth 2.0 token now.
+
+        The sign-in adapter sends the refresh token once: an unknown outcome asks
+        for a new sign-in and is not tried again.
+        """
+        if self._auth is None or self._records is None:
+            raise NotWired("x.account.refresh")
+        if await self._records.get_account(ctx, account_id) is None:
+            raise PolicyRefused(_NO_ACCOUNT, policy_id="x.account.not_found")
+        await self._auth.oauth2_refresh(ctx, account_id)
+        return await self._records.current_token(ctx, account_id, XAuthKind.OAUTH2_USER)
 
     async def refresh_due(self, ctx: Context, *, within: timedelta = timedelta(minutes=15)) -> int:
         """Refresh every token that runs out within *within*; the number refreshed."""

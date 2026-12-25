@@ -14,7 +14,9 @@ the two generators and the structure rules.
   `allow`. It is written with the existing `BlocklistService`.
 - `GoogleWebRiskLinks` (`moderation.links.google_web_risk`), off until the
   setting `moderation.links.web_risk_key` holds the vault reference (32 hex
-  characters) of the organisation's own key.
+  characters) of the organisation's own key, and off while the profile or the
+  organisation switches the option off. It also needs `"database"` in its
+  config.
 - `HeuristicBotDetector` (`moderation.bots.heuristic`), with the counts from
   `conversations/0059_bot_counts` through `ModerationStorePort.bot_signals`.
   Triage now runs it for every message to an account.
@@ -80,23 +82,37 @@ keys page and the Google Cloud Service Specific Terms, section 44.
 `_moderation` still passes `UrlhausLinks({})`, so every link asks a person.
 It must pass instead:
 
-    web_risk = GoogleWebRiskLinks({"http": http, "secrets": vault, "settings": settings})
+    web_risk = GoogleWebRiskLinks(
+        {"http": http, "secrets": vault, "settings": settings, "database": database})
     links = BuiltInLinks({"store": store, "documents": knowledge_store, "outside": web_risk})
     DraftModeration((model,), PatternPiiDetector({}), links, store, rules)
 
 `knowledge_store` is the `PostgresKnowledgeStore`; `settings` is the
-`profiles.settings.read` reader made with `module_id="moderation"`. Without
-`documents` every link the agent writes asks; without `outside` Google is never
-asked. The bot check needs no change.
+`profiles.settings.read` reader made with `module_id="moderation"`. Without `documents` every
+link the agent writes asks; without `outside` Google is never asked.
+
+## Second task (25 December 2026): point 1 only
+
+- The bound of turns has its own check, `turn_limit` ("Many answers to one
+  sender"). Messages still waiting for an answer count too, all but the next
+  one.
+- `ThreadService.allow_turns` (`conversations.thread.allow_turns`,
+  `mention.manage`, audited) lets one conversation go on: the count starts
+  again from now for it. A message already held stays with the person.
+  Migration `conversations/0062_turns`. The web still needs a route for it.
+- A bot-count read that fails now keeps the message for later. A detector that
+  fails still asks a person.
+- A profile that switches the Web Risk option off is respected.
 
 ## Still open
 
-- Run the tests and `tests/test_schema_postgres.py` in January: two new
-  migrations, and two new SQL functions never run.
-- Nothing sets `conv_people.suspected_bot` yet: the network adapters must, from
-  the platform's own label.
-- No page or command helps a person store the Web Risk key and set the setting.
-- Turns are counted from what was published: messages that arrive together,
-  before any answer is sent, do not count against each other.
-- A profile's `options_off` for Web Risk is not read; the setting alone turns
-  it on.
+- Points 2 to 4 of the second task were not built: the platform's "automated"
+  statement into `conv_people.suspected_bot`, a service for the Web Risk key and
+  switch, and pictures and files that people send. **A message with an
+  attachment is still read without it.** For point 2: the XDK `User` model and
+  X's data dictionary have no "automated" field; the only bot statement is
+  `org_only`.
+- Run the tests and `tests/test_schema_postgres.py` in January: the new
+  migrations and SQL functions never ran.
+- `tests/test_could_not_tell.py` got the two bot-count reads. By reading, its
+  tables also lack triage's other reads.

@@ -197,6 +197,38 @@ class ThreadService:
             "status = %s", ("blocked" if blocked else "open",), "block.manage",
         )
 
+    async def allow_turns(self, ctx: Context, conversation_id: ConversationId) -> None:
+        """A person looked and lets this conversation go on, public or private.
+
+        The bound of answers to one sender counts again from now, for this
+        conversation. A message already held stays with the person.
+        """
+        database = access.database_of(self._database, "conversations.thread.allow_turns")
+
+        async def work(session):
+            row = await session.fetch_one(
+                "select account_id, visibility from conv_threads "
+                "where tenant_id = %s and id = %s for update",
+                (ctx.tenant_id, conversation_id),
+            )
+            if row is None:
+                raise access.missing("conversation")
+            see = "dm.view" if row["visibility"] == "private" else "mention.view"
+            workspace = await access.require(
+                session, ctx, row["account_id"], "conversation", (see,), ("mention.manage",),
+            )
+            await session.execute(
+                "update conv_threads set turns_allowed_at = now() "
+                "where tenant_id = %s and id = %s",
+                (ctx.tenant_id, conversation_id),
+            )
+            await access.audit(
+                session, ctx, workspace, "conversation.allow_turns", "conversation",
+                conversation_id,
+            )
+
+        await database.transaction(ctx, work)
+
     async def draft_reply(
         self, ctx: Context, conversation_id: ConversationId, *, text: str = "",
         language: str = "und",

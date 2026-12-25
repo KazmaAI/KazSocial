@@ -135,13 +135,15 @@ class DraftService:
 
     def __init__(
         self, store: ConversationStorePort, registries: object | None = None, database=None,
-        approvals=None,
+        approvals=None, flows=None,
     ) -> None:
         self._store = store
         self._registries = registries
         self._database = database
         #: The approval service: ``request(ctx, action, "draft", id, summary, risk, account)``.
         self._approvals = approvals
+        #: ``FlowService``: what sends an approved draft. None in a setup without it.
+        self._flows = flows
 
     async def _row(
         self, session, ctx: Context, draft_id, *need: str, lock: bool = False,
@@ -304,7 +306,9 @@ class DraftService:
     async def submit(self, ctx: Context, draft_id: DraftId) -> UUID:
         """Send the draft for approval. The result is the approval request id.
 
-        The approval service decides. What it raises leaves the draft as it was.
+        With ``flows`` a reply goes by the flows' own send path: the card, the
+        send after approval and the telling. Without it only a request is opened.
+        What either raises leaves the draft as it was.
         """
         if self._approvals is None:
             raise NotWired("conversations.draft.submit")
@@ -327,9 +331,12 @@ class DraftService:
 
         row, workspace = await database.transaction(ctx, check)
         summary = "A private reply is waiting." if row["private"] else "A draft is waiting."
-        request = await self._approvals.request(
-            ctx, row["action"], "draft", draft_id, summary, "high", row["account_id"],
-        )
+        if self._flows is not None:
+            request_id = await self._flows.submit_reply(ctx, draft_id)
+        else:
+            request_id = (await self._approvals.request(
+                ctx, row["action"], "draft", draft_id, summary, "high", row["account_id"],
+            )).id
 
         async def mark(session):
             # A version written meanwhile has ended the request already.
@@ -341,7 +348,7 @@ class DraftService:
             await access.audit(session, ctx, workspace, "draft.submit", "draft", draft_id)
 
         await database.transaction(ctx, mark)
-        return request.id
+        return request_id
 
     async def schedule(self, ctx: Context, draft_id: DraftId, at: datetime) -> None:
         """Book the draft. Scheduling owns the time."""

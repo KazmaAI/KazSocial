@@ -195,3 +195,28 @@ Still open:
   `await self.drafts.get(ctx, draft_id)` and
   `await self.drafts.versions(ctx, draft_id)`; drop its own `_require`.
 
+
+## A submitted reply is sent, and its card names the writer
+
+Built. No test was run and no database was used.
+
+- `FlowService.submit_reply` sends a member's submitted reply by the path every
+  reply takes: a waiting run, the card, the governor again after approval, the
+  final question, the journal, one attempt. It always asks the approval policy.
+  `DraftService` uses it when it is given `flows`.
+- The approval card of words a member wrote says who wrote them
+  (`kazsocial_member_name`, tenancy 0018).
+
+Still open:
+
+- Composition (telegram-desk) must pass it: `DraftService(..., approvals,
+  flows=flow)`. Until then submit only opens a request and nothing sends it.
+- A new post (one that answers no message) cannot be sent: `submit_reply`
+  refuses it. Keys, the waiting run, the final question and the approval match
+  are all bound to an interaction.
+- A refusal or an expiry is told to staff, as for every reply, not to the writer
+  in person.
+- Without a chat approval desk the submission is refused, as every reply is.
+- Not started: a time to send, the agent writing a post, deleting our own post.
+- Screens: the draft screen's "submit" uses `POST /v1/drafts/{id}/submit`
+  (staff-accounts, web-pages).

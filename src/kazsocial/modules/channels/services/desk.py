@@ -86,10 +86,14 @@ def can_reply(capabilities) -> bool:
     )
 
 
-def card_words(version, locale) -> str:
-    """The draft's words, and why the agent asked for a person, when it did."""
+def card_words(version, locale, writer: str = "") -> str:
+    """The draft's words, who wrote them when a member did, and why the agent
+    asked for a person, when it did."""
     if not version.needs_person:
-        return version.text
+        if not writer:
+            return version.text
+        lead = "بقلم" if locale == Locale.AR else "Written by"
+        return f"{version.text}\n\n{lead} {writer}"
     english, _, arabic = version.person_reason.partition(" | ")
     arabic_card = locale == Locale.AR
     reason = arabic if arabic_card else english
@@ -864,6 +868,8 @@ class ApprovalDesk:
     ):
         """Claim the request-and-link key, then send. A stored outcome is not sent."""
         text = version.text
+        # Read before the journal claims the send: a failed read is tried again.
+        writer = await self._writer(ctx, version)
         intent = EffectIntent(
             kind="channel.card", target=str(interaction.account_id),
             idempotency_key=card_effect_key(request_id, link.id),
@@ -893,7 +899,7 @@ class ApprovalDesk:
             )
             locale = _locale(connection.default_locale)
             card = replace(approval_card(
-                card_words(version, locale), card_id, locale,
+                card_words(version, locale, writer), card_id, locale,
                 buttons=Capability.BUTTONS in capabilities,
                 edit=self._revise is not None and can_reply(capabilities),
             ), expires_at=expires_at)
@@ -912,6 +918,19 @@ class ApprovalDesk:
             )
 
         return await effects.perform(ctx, intent, act, autonomous=True, retry_refused=True)
+
+    async def _writer(self, ctx: Context, version) -> str:
+        """The name of the member who wrote these words, on one line. Empty: the agent did."""
+        member = getattr(version, "written_by", None)
+        if member is None or getattr(version, "by_agent", False):
+            return ""
+
+        async def read(session):
+            return await session.fetch_value(
+                "select kazsocial_member_name(%s, %s)", (ctx.tenant_id, member),
+            )
+
+        return " ".join(str(await self._database.transaction(ctx, read) or "").split())[:80]
 
     def _adapter(self, connection: ChannelConnection):
         """The connection's own chat app. One injected adapter is the step 9 path."""

@@ -3,10 +3,12 @@ its own right check (``api/reads.py``); no rule is decided here."""
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+import html
 import inspect
 import logging
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from uuid import UUID
 
 from kazsocial.api.common import shown, tag
@@ -19,6 +21,7 @@ from kazsocial.kernel.errors import NotPermitted, NotWired, PolicyRefused
 from kazsocial.kernel.i18n import Locale
 from kazsocial.kernel.ids import new_id
 from kazsocial.modules.channels.ports import ChannelConnection
+from kazsocial.modules.conversations.ports import DraftState, DraftVersion
 from kazsocial.modules.governor.ports import DecisionKind, DecisionSurface, KillScope, RequestQuery
 from kazsocial.modules.identity.ports import DeviceInfo, SecondFactor, SignInOutcome
 from kazsocial.modules.security.ports import SecretValue, parse_secret_uri
@@ -96,6 +99,26 @@ class Deps:
     access: object = None
     role_store: object = None
     machine_access: object = None
+    account_connect: object = None
+    model_admin: object = None
+    knowledge_admin: object = None
+    x_records: object = None
+    subject_policies: object = None
+    draft_moderation: object = None
+    inbox: object = None
+    threads: object = None
+    drafts: object = None
+    flows: object = None
+    metrics: object = None
+    health: object = None
+    alerts: object = None
+
+    def __post_init__(self) -> None:
+        # The composition hands the three desk services over together, under ``inbox``.
+        if isinstance(self.inbox, Mapping):
+            desk = self.inbox
+            for name, key in (("inbox", "items"), ("threads", "threads"), ("drafts", "drafts")):
+                object.__setattr__(self, name, desk.get(key))
     approvals: object = None
     x_auth: object = None
     kill_switch: object = None
@@ -117,6 +140,8 @@ class Handler:
     body_limit: int = 0
     #: Rights the service behind the handler asks of ``ctx`` itself; those held are set.
     asks: tuple[str, ...] = ()
+    #: ``If-Match`` names what was read; the service itself compares it.
+    seen: bool = False
 
 
 HANDLERS: dict[tuple[str, str], Handler] = {}
@@ -124,9 +149,9 @@ logger = logging.getLogger(__name__)
 
 
 def route(method: str, path: str, *, secret_body: bool = False, version=None, body_limit: int = 0,
-          asks: tuple[str, ...] = ()):
+          asks: tuple[str, ...] = (), seen: bool = False):
     def register(run):
-        HANDLERS[(method, f"/v1/{path}")] = Handler(run, version, secret_body, body_limit, asks)
+        HANDLERS[(method, f"/v1/{path}")] = Handler(run, version, secret_body, body_limit, asks, seen)
         return run
 
     return register
@@ -141,7 +166,7 @@ def _need(deps: Deps, r: Request, *names: str):
 
 def _reads(deps: Deps, r: Request, *names: str) -> Reads:
     _need(deps, r, *names)
-    return Reads(deps.may, deps.members, deps.channel_store, deps.conversations)
+    return Reads(deps.may, deps.members, deps.channel_store, deps.conversations, deps.drafts)
 
 
 def _device(r: Request) -> DeviceInfo:
@@ -243,6 +268,7 @@ async def _me(deps, r) -> dict:
     if deps.accounts is not None:
         user = await deps.accounts.profile(r.ctx)
         found.update(email=user.email, display_name=user.display_name, locale=user.locale)
+        found["second_step"] = await deps.accounts.second_step_on(r.ctx)
     return found
 
 
@@ -512,11 +538,13 @@ async def disconnect(deps, r):
 
 
 async def _account(deps, r, record) -> dict:
-    status = None
+    shared = None
     if deps.conversations is not None:
-        status = await _reads(deps, r).account_status(r.ctx, record.id)
-    return {"id": record.id, "status": status, "restriction": record.x_status,
-            "scopes": record.scopes, "disconnected_at": record.disconnected_at}
+        shared = await _reads(deps, r).account(r.ctx, record.id)
+    return {"id": record.id, "status": shared and shared.status,
+            "handle": shared and shared.handle, "display_name": shared and shared.display_name,
+            "restriction": record.x_status, "scopes": record.scopes,
+            "disconnected_at": record.disconnected_at}
 
 
 @route("GET", "x-accounts")
@@ -542,11 +570,10 @@ async def x_connect(deps, r):
     return reply({"url": start.authorize_url, "expires_at": start.expires_at}, secret=True)
 
 
-@route("GET", "x-accounts/callback")
-async def x_callback(deps, r):
+async def _x_complete(deps, r, query) -> None:
     """The member's own session, the attempt's organisation, their right to connect."""
     auth, service = _need(deps, r, "x_auth", "x_accounts")
-    callback = await auth.parse_callback(r.query)
+    callback = await auth.parse_callback(query)
     if callback.error or not callback.state or not callback.code:
         raise ApiError(400, "x.refused")
     tenant = await auth.attempt_tenant(callback.state)
@@ -561,7 +588,28 @@ async def x_callback(deps, r):
     if not await deps.may(ctx, member.id, "network_account.connect", None):
         raise NotPermitted("network_account.connect")
     await service.complete_connection(ctx, callback)
-    return reply({"status": "connected"})
+
+
+@route("GET", "x-accounts/callback")
+async def x_callback(deps, r):
+    """The browser arrives here from X: a page that leads back to the accounts."""
+    await _x_complete(deps, r, r.query)
+    back = html.escape(deps.public_origin + "/network-accounts", quote=True)
+    page = (
+        "<!doctype html><html><head><meta charset=utf-8>"
+        f'<meta http-equiv="refresh" content="3;url={back}"><title>KazSocial</title></head>'
+        f'<body><p>The account is connected. <a href="{back}">Go back to your accounts</a>.</p>'
+        '<p dir="rtl" lang="ar">تم ربط الحساب. '
+        f'<a href="{back}">العودة إلى حساباتكم</a>.</p>'
+        "</body></html>")
+    return Response(200, page.encode(), "text/html; charset=utf-8", [])
+
+
+@route("POST", "x-accounts/{id}/refresh-token")
+async def x_refresh(deps, r):
+    """An unknown outcome is not retried: the service then asks to sign in again."""
+    token = await _need(deps, r, "x_accounts").refresh_tokens(r.ctx, r.id())
+    return reply({"expires_at": token.expires_at, "refreshed_at": token.refreshed_at})
 
 
 @route("DELETE", "x-accounts/{id}")
@@ -663,23 +711,29 @@ def _draft_tag(found) -> str:
 
 @route("GET", "drafts/{id}")
 async def draft(deps, r):
-    found, versions = await _reads(deps, r, "conversations").draft(r.ctx, r.id())
+    found, versions = await _reads(deps, r, "drafts").draft(r.ctx, r.id())
     return reply({"draft": found, "versions": versions}, headers=[("etag", _draft_tag(found))])
 
 
 async def _draft_version(deps, r) -> str:
-    found, _ = await _reads(deps, r, "conversations").draft(r.ctx, r.id())
-    return _draft_tag(found)
+    return _draft_tag(await _reads(deps, r, "drafts").draft_head(r.ctx, r.id()))
 
 
 @route("PATCH", "drafts/{id}", version=_draft_version)
 async def edit_draft(deps, r):
-    """New words for a draft that waits for approval. Nothing else is edited here."""
-    service = _need(deps, r, "approvals")
-    number = await service.revise(
-        r.ctx, r.id(), r.text("text", 25000),
-        expected_version=int(r.headers["if-match"].strip('"').split("-")[0]),
-    )
+    """New words. A draft that waits for approval is asked about again."""
+    text = r.text("text", 25000)
+    seen = int(r.headers["if-match"].strip('"').split("-")[0])
+    found = await _reads(deps, r, "drafts").draft_head(r.ctx, r.id())
+    if found.state is DraftState.SUBMITTED:
+        service = _need(deps, r, "approvals")
+        number = await service.revise(r.ctx, r.id(), text, expected_version=seen)
+    else:
+        service = _need(deps, r, "drafts")
+        stored = await service.edit(r.ctx, DraftVersion(
+            id=new_id(), draft_id=r.id(), number=seen + 1, text=text,
+            language=r.text("language", 10), written_at=datetime.now(timezone.utc)))
+        number = stored.number
     await _wake(deps, r)
     return reply({"version": number})
 
@@ -741,4 +795,6 @@ def _hook(found) -> Response:
 
 
 # Each registers its handlers with ``route`` above.
-from kazsocial.api import governance, library, organisation, rules  # noqa: E402,F401
+from kazsocial.api import (  # noqa: E402,F401
+    admin, connect, desk, governance, library, organisation, rules, setup, watch,
+)

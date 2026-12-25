@@ -47,6 +47,10 @@ _RATES = {
     RateClass.READ: 600, RateClass.WRITE: 120, RateClass.AUTH: 30, RateClass.BULK: 10,
     RateClass.WEBHOOK: 3000, RateClass.STREAM: 10,
 }
+#: Seconds for a body to arrive and for a read to answer; the longest query.
+BODY_SECONDS, UPLOAD_SECONDS, READ_SECONDS = 30, 300, 60
+QUERY_LIMIT = 8192
+_NOT_PERMITTED = "You do not have permission to do this. لا تملك صلاحية لذلك."
 _SECURITY_HEADERS = (
     ("strict-transport-security", "max-age=31536000; includeSubDomains"),
     ("x-content-type-options", "nosniff"),
@@ -60,6 +64,7 @@ _TITLES = {
     401: ("Sign in first.", "سجّل الدخول أولا."),
     403: ("This is not allowed.", "هذا غير مسموح."),
     404: ("Not found.", "غير موجود."),
+    408: ("The request took too long to arrive.", "تأخر وصول الطلب كثيرا."),
     405: ("That method is not served here.", "هذه الطريقة غير متاحة هنا."),
     409: ("This cannot be done now.", "لا يمكن تنفيذ ذلك الآن."),
     412: ("This changed since you read it.", "تغيّر هذا منذ قرأته."),
@@ -69,6 +74,7 @@ _TITLES = {
     429: ("Too many requests. Try again later.", "طلبات كثيرة. حاول لاحقا."),
     500: ("Something went wrong.", "حدث خطأ."),
     501: ("This is not built yet.", "هذا غير مبني بعد."),
+    503: ("Not ready. Try again shortly.", "غير جاهز. حاول بعد قليل."),
     502: ("It may or may not have happened. Check before trying again.",
           "قد يكون حدث وقد لا. تحقق قبل إعادة المحاولة."),
 }
@@ -205,7 +211,8 @@ def _status_of(exc: errors.KazSocialError) -> int:
     if isinstance(exc, (errors.RefusedBeforeEffect, errors.KillSwitchEngaged)):
         return 409
     if isinstance(exc, errors.ConfigError):
-        return 400
+        # What is not there and what may not be seen are said with the same words.
+        return 404 if " is not stored." in exc.safe_message else 400
     return 500
 
 
@@ -291,9 +298,10 @@ class Application:
         except ApiError as exc:
             response = problem(exc.status, exc.code, locale, request_id)
         except errors.KazSocialError as exc:
+            said = _NOT_PERMITTED if isinstance(exc, errors.NotPermitted) else exc.safe_message
             response = problem(
                 _status_of(exc), exc.code, locale, request_id,
-                "" if isinstance(exc, errors.NotWired) else _in(locale, exc.safe_message),
+                "" if isinstance(exc, errors.NotWired) else _in(locale, said),
                 getattr(exc, "option_id", ""),
             )
         except Exception as exc:  # its words may hold anything: only the kind is logged
@@ -340,6 +348,13 @@ class Application:
             known = True
         raise ApiError(405 if known else 404, "method_not_allowed" if known else "not_found")
 
+    async def _read(self, receive, headers: Mapping[str, str], limit: int, seconds: int) -> bytes:
+        """A body that comes too slowly is given up."""
+        try:
+            return await asyncio.wait_for(self._body(receive, headers, limit), seconds)
+        except TimeoutError:
+            raise ApiError(408, "too_slow") from None
+
     async def _body(self, receive, headers: Mapping[str, str], limit: int) -> bytes:
         """Counted as it arrives: a length header is not believed."""
         parts, size = [], 0
@@ -381,6 +396,8 @@ class Application:
         method = scope["method"]
         webhook = route.auth is RouteAuth.WEBHOOK
         ip = self._address(scope, headers)
+        if len(scope.get("query_string", b"")) > QUERY_LIMIT:
+            raise ApiError(413, "too_large")
         limit = _RATES[route.rate]
         name = route.rate.value
         self._note_rate(extra, name, await deps.limiter.hit_anonymous(
@@ -390,7 +407,7 @@ class Application:
         signed_in = route.auth in (RouteAuth.MEMBER, RouteAuth.USER)
         large = handler.body_limit if handler and signed_in else 0
         usual = WEBHOOK_LIMIT if webhook else BODY_LIMIT
-        body = b"" if large else await self._body(receive, headers, usual)
+        body = b"" if large else await self._read(receive, headers, usual, BODY_SECONDS)
         request = Request(
             route=route, method=method, path=scope["path"], params=params,
             query=dict(parse_qsl(scope.get("query_string", b"").decode("latin-1"),
@@ -409,7 +426,7 @@ class Application:
         if route.auth in (RouteAuth.MEMBER, RouteAuth.USER):
             credential = await self._authenticate(request, changes)
         if large:
-            request.body = await self._body(receive, headers, large)
+            request.body = await self._read(receive, headers, large, UPLOAD_SECONDS)
         if handler is not None and handler.asks and request.ctx is not None:
             held = [p for p in handler.asks
                     if await self.deps.may(request.ctx, request.ctx.actor.id, p, None)]
@@ -420,7 +437,13 @@ class Application:
             self._note_rate(extra, name, await deps.limiter.hit(
                 request.ctx, RateRule(f"api.{name}", limit, 60), credential), 60)
 
-        if route.needs_idempotency_key:
+        if method == "GET":
+            # Only a read is given up: a change that was cut off would be an unknown outcome.
+            try:
+                response = await asyncio.wait_for(self._checked(request, handler), READ_SECONDS)
+            except TimeoutError:
+                raise ApiError(503, "too_slow") from None
+        elif route.needs_idempotency_key:
             response = await self._once(request, handler, credential)
         else:
             response = await self._checked(request, handler)
@@ -436,7 +459,10 @@ class Application:
     async def _checked(self, request: Request, handler) -> Response:
         """``If-Match`` against the resource's own version, then the handler."""
         wanted = request.headers.get("if-match")
-        if handler.version is not None and request.method != "GET":
+        if handler.seen:
+            if wanted is None:
+                raise ApiError(412, "version")
+        elif handler.version is not None and request.method != "GET":
             if wanted is None or wanted != await handler.version(self.deps, request):
                 raise ApiError(412, "version")
         elif wanted is not None:

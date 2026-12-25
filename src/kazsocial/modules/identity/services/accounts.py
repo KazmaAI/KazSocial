@@ -59,6 +59,14 @@ class AccountService:
         """The signed-in person's account."""
         return await self._me(ctx)
 
+    async def second_step_on(self, ctx: Context) -> bool:
+        """Whether an authenticator app is set up."""
+        return await self.totp.enrolled((await self._me(ctx)).id)
+
+    async def organisations(self, ctx: Context) -> tuple:
+        """The organisations the signed-in person is a member of."""
+        return await self.users.tenants_of((await self._me(ctx)).id)
+
     async def update_profile(self, ctx: Context, changes: Mapping[str, object]) -> User:
         """Change one's display name and language."""
         if set(changes) - {"display_name", "locale"}:

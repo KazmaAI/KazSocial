@@ -373,7 +373,7 @@ _DECLARED: tuple[Option, ...] = (
     _svc("x.account.disconnect", "Disconnect an X account", "فصل حساب على X",
          "accounts:XAccountService.disconnect", status=Status.WIRED),
     _svc("x.account.refresh", "Refresh an account's tokens", "تجديد رموز وصول الحساب",
-         "accounts:XAccountService.refresh_tokens"),
+         "accounts:XAccountService.refresh_tokens", status=Status.WIRED),
     _svc("x.account.refresh_due", "Refresh tokens before they expire", "تجديد الرموز قبل انتهاء صلاحيتها",
          "accounts:XAccountService.refresh_due", notes="A periodic job.", requires=("x.account.refresh",)),
     _svc("x.account.list", "List connected accounts", "عرض الحسابات المرتبطة",
