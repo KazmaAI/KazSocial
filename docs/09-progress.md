@@ -20,19 +20,22 @@ order". This file says how far along that plan the code is.
      request; the shared hand-off refuses to send under the stale approval.
   2. A failed **read** behind the embedding call is raised instead of being swallowed into a
      words-only search; a missing/unreachable model still falls back.
-  Run on this PC with a Python 3.12 `.venv` and Docker pgvector: the new tests, all of
-  `test_private_approval.py` (69), `test_runtime_repair.py` (209), `test_knowledge_core.py`
-  (24), the moderation suites, `test_knowledge_documents.py`, `test_platform_adapters.py`
-  (370), `test_gates.py` and `test_kernel_gates.py` (204 together),
-  `test_step11_proof.py` + `test_company_path.py` + `test_agent_flow.py` (53), the two
-  affected `test_could_not_tell.py` shards (`approved-reply` parts 1 and 3 of 8), and
-  `test_schema_postgres.py` (96, disposable `kazsocial_test` container).
-  `test_round7_send.py` + `test_round9_guard.py` pass except one subprocess install test that
-  needs `uv` on `PATH`; it passes with `%USERPROFILE%\.local\bin` and `.venv\Scripts` on it
-  (the repo runner already provides this). The whole 5,439-test suite was **not** re-run, and
-  nothing has run on Linux CI. Next: finish any remaining targeted suite you want, run the full
-  `python scripts/run_tests.py --together 8` (Docker + Helm), then after 1 Jan 2027 push
-  `fix-rest2` and open the CI PR. Do not merge to `main` before a clean full run.
+  **The branch is green on the owner's PC: on 1 Jan 2027
+  `python scripts/run_tests.py --together 8` reported `5442 passed. Clean.`** (33 parts,
+  each with its own disposable Postgres; the 15 Helm tests and the 96 schema tests included).
+  The first full run the same day counted 5,439 passed with three not counted: two were the
+  missing `openssl` on the runner's `PATH` (the Discord example's signature cross-check and
+  `test_http_client.test_tls_is_verified`; Git's `usr\bin` provides it), and one was a real
+  gate miss in this branch's first fix — the new Governor helper was public; it is private
+  since `a31c8cf4`. The second run had `uv` (`%USERPROFILE%\.local\bin`), Helm 4.3.3
+  (`G:\GitHubRepos\KazSocial-Works\helm`) and OpenSSL (`C:\Program Files\Git\usr\bin`) on
+  `PATH` and was fully clean. Targeted runs before that covered `test_private_approval.py`
+  (69), `test_runtime_repair.py` (209), `test_knowledge_core.py` (24), the moderation and
+  knowledge-document suites, `test_platform_adapters.py` (370), the gate files (204), the
+  composition/company/agent proofs (53), and the two affected sweep shards.
+  **Nothing has run on Linux CI yet.** Next: push `fix-rest2` and open the January PR (the
+  hosted Ubuntu image already has Helm and OpenSSL); repair only what Linux finds; do not merge
+  to `main` before that run is clean.
 - **Branch.** `main` holds the first version, closed on 25 Dec 2026. Branch from it.
   Nothing goes to `main` before a clean full run. One on the owner's PC is enough (the
   owner, 25 Dec 2026). Do not open a pull request before 1 January 2027: it starts a run
@@ -1319,6 +1322,32 @@ nothing is built. Leave them so until the owner asks.
 
 ## Known debts
 
+### Security-core audit pass (31 Dec 2026 / 1 Jan 2027)
+
+`docs/reviews/2026-12-31-security-core-pass.md` (read-only first pass, starting at
+`security/adapters/websocket.py`): **0 critical, high or medium**, 6 low and 2
+informational. Per the finish line the lows are recorded here for later work rather
+than fixed in the green run:
+
+- WebSocket client has no post-handshake read/idle deadline (latent: it has no
+  production caller until a socket-mode gateway is wired) and does not validate
+  control-frame sizes/fragmentation exactly per RFC 6455.
+- Permit-free effect kinds are selected by broad name prefixes (`channel.`,
+  `webhook.`); a future network write misnamed with one would skip permit binding
+  (the stop switch and journal still apply).
+- Only the in-process rate limiter is wired; the shared/Redis limiter is a stub, so
+  limits multiply per process (database account lockout backstops brute force).
+- The local master-key file is read without an owner/mode/ACL check.
+- The runtime role password appears in `CREATE/ALTER ROLE ... PASSWORD` SQL text
+  (possible Postgres statement-log exposure; not injection).
+- Info: an X app-id registration oracle through differing webhook responses (all
+  deliveries stay HMAC-verified); log redaction masks URL/path token shapes but not
+  arbitrary bare secret arguments (no current call site logs one).
+
+The formal **whole** audit (the remaining modules, deployment/Helm/Compose
+hardening, dependency CVEs, OAuth/SCIM, the web UI) and the two outside proof
+rounds remain the finish gate before a real account.
+
 Found while the networks were built (25 Dec 2026), to do before a real account
 is connected:
 
@@ -1743,12 +1772,16 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
-- **31 Dec 2026**, branch `fix-rest2`: two `first-run-open.md` medium items fixed test-first
-  (re-ask when a moderation rule is added after approval; raise a failed embedding read
-  instead of degrading to words-only). New port read `outgoing_rules_changed_at`, governor
-  change check and voted-request replacement, two inventory lines, four new tests. Targeted
-  suites, gates, the two affected sweep shards and the Postgres schema all pass on the owner's
-  PC. The full suite and Linux CI are still to run; no PR before 1 Jan 2027.
+- **1 Jan 2027**, branch `fix-rest2` is green: `run_tests.py --together 8` reports
+  **5,442 passed, Clean** (the first run found one gate miss in the new helper, fixed in
+  `a31c8cf4`, and two OpenSSL-on-PATH skips; the second run had uv, Helm and OpenSSL on PATH).
+  Two `first-run-open.md` medium items are fixed test-first (re-ask when a moderation rule is
+  added after approval; raise a failed embedding read instead of degrading to words-only), with
+  a new port read `outgoing_rules_changed_at`, a governor change check and voted-request
+  replacement, two sweep inventory lines and three new tests. The README and stale debt notes
+  were reconciled, and the first security-core audit pass (0 critical/high/medium) is
+  `docs/reviews/2026-12-31-security-core-pass.md`. Linux CI is the next check; the PR opens
+  after the owner says to push.
 - **25 Dec 2026**, the first version is closed. With Helm 4.3.3 the chart tests pass
   (15 of 15 in `tests/test_round6_deploy.py`), so every test has passed on the owner's
   PC, and `round9` went to `main`. The audit and the proof rounds stay postponed, and no

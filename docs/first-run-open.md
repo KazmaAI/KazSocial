@@ -179,10 +179,14 @@ Two medium items from this file, fixed test-first on branch `fix-rest2` (from `m
   `test_a_model_connection_failure_still_falls_back_to_words` in
   `tests/test_knowledge_core.py`.
 
-Tests run on this PC (Python 3.12 venv, Docker pgvector): the new tests,
-`test_private_approval.py` (all), `test_runtime_repair.py` (all),
-`test_knowledge_core.py`, `test_knowledge_documents.py`, `test_moderation_flow.py`,
-`test_moderation_core.py`, `test_moderation_blocklists.py`, `test_platform_adapters.py`,
-`test_gates.py` and `test_kernel_gates.py`. The full suite and the Postgres schema test
-were still being run when this record was written; the branch is not merged and no PR is
-opened before 1 Jan 2027 (the owner's rule in `09-progress.md`).
+Tests on this PC (Python 3.12 venv, Docker pgvector): the new tests and the affected
+suites, then the whole runner. On 1 Jan 2027
+`python scripts/run_tests.py --together 8` reported **5,442 passed, Clean** (33 parts;
+the 96 schema tests and the 15 Helm tests included). The first full run found one real
+gate miss in this branch's first fix — the new Governor helper was public where the
+service-stub gate expects a private helper — corrected in `a31c8cf4`; its other two misses
+were the `openssl` binary missing from the runner's `PATH` (the Discord example's
+signature test and `test_http_client.test_tls_is_verified`), supplied by
+`C:\Program Files\Git\usr\bin`. The clean second run had uv, Helm 4.3.3 and OpenSSL on
+`PATH`. The branch is not merged; pushing and the January Linux-CI pull request wait for
+the owner's go-ahead.
