@@ -29,6 +29,7 @@ from kazsocial.modules.models.ports import (
     RerankPort,
     RerankRequest,
 )
+from kazsocial.modules.storage.ports import could_not_tell
 
 _MOST_HITS = 50
 _MOST_CHARS = 2000
@@ -70,8 +71,15 @@ class KnowledgeSearch:
                 result = await self._embeddings.embed(
                     ctx, EmbeddingRequest((asked,), purpose=EmbeddingPurpose.QUERY))
                 vector = result.vectors[0] if result.vectors else None
-            except KazSocialError:
-                vector = None  # No model to ask: the words answer.
+            except KazSocialError as exc:
+                # No model, or a model that cannot be reached: the words answer.
+                # A read that did not happen (the route or secret in the database
+                # did not answer) is not "no model": surface it, so the draft is
+                # held and retried instead of being grounded on a silent
+                # words-only search. A connection failure still falls back.
+                if could_not_tell(exc) and not isinstance(exc, ConnectionError):
+                    raise
+                vector = None
         if mode is SearchMode.VECTOR and vector is not None:
             terms = ()
         return await self._index.search_index(ctx, IndexQuery(

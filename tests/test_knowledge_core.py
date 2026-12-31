@@ -15,7 +15,7 @@ from uuid import uuid4
 import pytest
 
 from kazsocial.kernel.context import Actor, ActorKind, Context
-from kazsocial.kernel.errors import NotWired, RefusedBeforeEffect
+from kazsocial.kernel.errors import KazSocialError, NotWired, RefusedBeforeEffect
 from kazsocial.kernel.i18n import Bilingual
 from kazsocial.kernel.ids import TenantId, WorkspaceId
 from kazsocial.modules.knowledge.adapters.parsers import (
@@ -49,7 +49,7 @@ from kazsocial.modules.knowledge.services.answers import ApprovedAnswerService
 from kazsocial.modules.knowledge.services.ingest import IngestService
 from kazsocial.modules.knowledge.services.search import KnowledgeSearch
 from kazsocial.modules.models.ports import EmbeddingResult, MediaRef, TokenUsage
-from kazsocial.modules.storage.ports import ObjectInfo, ScanStatus, ScanVerdict
+from kazsocial.modules.storage.ports import CouldNotTell, ObjectInfo, ScanStatus, ScanVerdict
 from kazsocial.modules.tenancy.ports import PageOf
 
 
@@ -299,6 +299,39 @@ def test_search_falls_back_to_words_and_never_asks_for_restricted() -> None:
     query: IndexQuery = index.queries[0]
     assert query.vector is None and query.limit == 50 and query.folded_terms
     assert KnowledgeAudience.RESTRICTED not in query.audiences
+
+
+class _BrokenReadEmbeddings:
+    """The model path could not read what it needs (its route or secret in the database)."""
+
+    async def embed(self, ctx, request):
+        raise CouldNotTell("the model route")
+
+
+class _ModelConnectionLost(KazSocialError, ConnectionError):
+    """A model provider that is unreachable, as one wrapped error type."""
+
+
+class _UnreachableModelEmbeddings:
+    async def embed(self, ctx, request):
+        raise _ModelConnectionLost("model unreachable")
+
+
+def test_a_failed_read_behind_embedding_is_not_swallowed_into_words_only() -> None:
+    # fix-sweep: a database read the embedding path needed is not "no model".
+    index = Index()
+    search = KnowledgeSearch(index, _BrokenReadEmbeddings(), None)
+    with pytest.raises(CouldNotTell):
+        run(search.search(context(), "when do you open", (), SearchMode.HYBRID, None, 50))
+    assert index.queries == [], "the search must not continue on words alone after a failed read"
+
+
+def test_a_model_connection_failure_still_falls_back_to_words() -> None:
+    index = Index()
+    search = KnowledgeSearch(index, _UnreachableModelEmbeddings(), None)
+    run(search.search(context(), "when do you open", (), SearchMode.HYBRID, None, 50))
+    query: IndexQuery = index.queries[0]
+    assert query.vector is None and query.folded_terms
 
 
 def test_a_hit_is_fenced_and_names_its_source_and_version() -> None:

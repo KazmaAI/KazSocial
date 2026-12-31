@@ -2,8 +2,9 @@
 
 ## fix-rest2
 
-- (no test) medium: a moderation rule added after a person approved is not judged at the hand-off;
-  the earlier yes lets the reply go. On purpose (docs/progress-moderation-core.md). Repair: ask again.
+Settled on branch `fix-rest2` (31 Dec 2026): the moderation rule added after a
+person approved is now detected at the hand-off and the same words are asked
+again under a new request. See "Settled by `fix-rest2`" below.
 
 ## fix-rest7
 
@@ -109,9 +110,8 @@ whose read failed (voice, subjects, knowledge, tools, the words a post answers);
 Critical and high: none found open.
 
 - `test_a_failed_read_neither_ends_nor_releases_nor_sends`: the test was out of date. `get_account` reads `kazsocial_platform_noted`, so the sweep names that function. The same reads stay gates or asides. Part 1 of each phase passed, faults included. The unread note that `embed` swallows a failed database read was not what failed, and it was left.
-- medium, from reading, not reproduced: `knowledge/services/search.py` catches every KazSocialError from
-  `embed`, a failed database read included, so the search goes on by words only and the draft is not marked.
-  Claims are still checked. Repair: re-raise when `could_not_tell(exc)` and it is not a ConnectionError.
+- settled 31 Dec 2026 on branch `fix-rest2`: the failed read behind `embed` is re-raised and no longer
+  silently degrades to words-only search. See "Settled by `fix-rest2`" below.
 - low: the sweep is slow, about 5 minutes a part and over an hour for 12 parts one after another.
   Run the 24 parts side by side, each with its own database (`-k "approved-reply and part2of8"`).
 
@@ -145,3 +145,43 @@ Critical and high: none found open.
 ## Settled by later-5
 
 - `test_every_network_module_matches_the_contract`: the check was wrong (medium). It called WhatsApp `send_private` with `person-harbour`. The adapter accepts only a user id or a phone number, and that refusal is right; the template is not looked at until the address matches. A module may declare one made-up address as `fixtures.ADDRESS`. A module that declares none is still sent `person-harbour` or `thread-harbour`. A send that sends nothing still fails. The account the check sends from, when an address is declared, is the one `SIGNED_WEBHOOK` already names.
+
+## Settled by `fix-rest2` (31 Dec 2026)
+
+Two medium items from this file, fixed test-first on branch `fix-rest2` (from `main`).
+
+- **A moderation rule added after approval no longer rides the old yes (fix-rest2).**
+  The outgoing moderation rules now carry one change time:
+  `ModerationStorePort.outgoing_rules_changed_at` (the greatest `updated_at` of the
+  active before-publish policies, active blocklists and their entries; Postgres
+  implementation in `moderation/adapters/store.py`). The governor compares it with the
+  newest `approve` decision on the request (`Governor.moderation_basis_changed`).
+  - On the approved-resume path, before the send is claimed, `FlowService._publish_approved`
+    detects the change, marks the cards unsent, supersedes the approved-but-unclaimed
+    request and opens a new person request (`Governor._reask_after_rule_change`), then
+    raises `approval.replaced`, which keeps the run waiting. The worker sends the new
+    card; approving it sends the same words once.
+  - The shared hand-off `Governor.recheck` stops a moderation ASK that the old approval
+    would otherwise have covered, so direct and recovery paths cannot send under the new
+    rule either. A failed read raises and the work retries; it never reads as unchanged.
+  - Test: `tests/test_private_approval.py::test_a_moderation_rule_added_after_approval_is_asked_again`
+    (fails on `main` with the reply sent; passes after the fix, including the second
+    approval and exactly one send). The two new reads are recorded as GATE reads in
+    `tests/test_could_not_tell.py` (`approved-reply` send table).
+- **A failed read behind the embedding call is no longer swallowed (fix-sweep).**
+  `knowledge/services/search.py` caught every `KazSocialError` from `embed` and degraded
+  to words-only. It now re-raises when `could_not_tell(exc)` and the error is not a
+  `ConnectionError`; a missing model (`NotWired`) and an unreachable model still fall back
+  to words. The agent's per-part wrapper already turns the propagated read failure into a
+  held, retried knowledge part. Tests:
+  `test_a_failed_read_behind_embedding_is_not_swallowed_into_words_only` and
+  `test_a_model_connection_failure_still_falls_back_to_words` in
+  `tests/test_knowledge_core.py`.
+
+Tests run on this PC (Python 3.12 venv, Docker pgvector): the new tests,
+`test_private_approval.py` (all), `test_runtime_repair.py` (all),
+`test_knowledge_core.py`, `test_knowledge_documents.py`, `test_moderation_flow.py`,
+`test_moderation_core.py`, `test_moderation_blocklists.py`, `test_platform_adapters.py`,
+`test_gates.py` and `test_kernel_gates.py`. The full suite and the Postgres schema test
+were still being run when this record was written; the branch is not merged and no PR is
+opened before 1 Jan 2027 (the owner's rule in `09-progress.md`).

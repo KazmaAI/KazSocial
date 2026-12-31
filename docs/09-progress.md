@@ -12,6 +12,27 @@ order". This file says how far along that plan the code is.
 
 *25 Dec 2026.* If you take over the work, read this section first.
 
+- **31 Dec 2026, branch `fix-rest2` (local only: not merged, not pushed, no PR).** Two medium
+  items of [first-run-open.md](first-run-open.md) are fixed test-first, and their detail, tests
+  and read-inventory lines are recorded under "Settled by `fix-rest2`" there:
+  1. A moderation rule added **after** a person approved no longer rides that old yes. The
+     approved-resume path detects the changed rules and asks the same person again under a new
+     request; the shared hand-off refuses to send under the stale approval.
+  2. A failed **read** behind the embedding call is raised instead of being swallowed into a
+     words-only search; a missing/unreachable model still falls back.
+  Run on this PC with a Python 3.12 `.venv` and Docker pgvector: the new tests, all of
+  `test_private_approval.py` (69), `test_runtime_repair.py` (209), `test_knowledge_core.py`
+  (24), the moderation suites, `test_knowledge_documents.py`, `test_platform_adapters.py`
+  (370), `test_gates.py` and `test_kernel_gates.py` (204 together),
+  `test_step11_proof.py` + `test_company_path.py` + `test_agent_flow.py` (53), the two
+  affected `test_could_not_tell.py` shards (`approved-reply` parts 1 and 3 of 8), and
+  `test_schema_postgres.py` (96, disposable `kazsocial_test` container).
+  `test_round7_send.py` + `test_round9_guard.py` pass except one subprocess install test that
+  needs `uv` on `PATH`; it passes with `%USERPROFILE%\.local\bin` and `.venv\Scripts` on it
+  (the repo runner already provides this). The whole 5,439-test suite was **not** re-run, and
+  nothing has run on Linux CI. Next: finish any remaining targeted suite you want, run the full
+  `python scripts/run_tests.py --together 8` (Docker + Helm), then after 1 Jan 2027 push
+  `fix-rest2` and open the CI PR. Do not merge to `main` before a clean full run.
 - **Branch.** `main` holds the first version, closed on 25 Dec 2026. Branch from it.
   Nothing goes to `main` before a clean full run. One on the owner's PC is enough (the
   owner, 25 Dec 2026). Do not open a pull request before 1 January 2027: it starts a run
@@ -1709,6 +1730,12 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **31 Dec 2026**, branch `fix-rest2`: two `first-run-open.md` medium items fixed test-first
+  (re-ask when a moderation rule is added after approval; raise a failed embedding read
+  instead of degrading to words-only). New port read `outgoing_rules_changed_at`, governor
+  change check and voted-request replacement, two inventory lines, four new tests. Targeted
+  suites, gates, the two affected sweep shards and the Postgres schema all pass on the owner's
+  PC. The full suite and Linux CI are still to run; no PR before 1 Jan 2027.
 - **25 Dec 2026**, the first version is closed. With Helm 4.3.3 the chart tests pass
   (15 of 15 in `tests/test_round6_deploy.py`), so every test has passed on the owner's
   PC, and `round9` went to `main`. The audit and the proof rounds stay postponed, and no

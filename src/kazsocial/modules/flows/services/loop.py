@@ -2119,7 +2119,16 @@ class FlowService:
                 and await self._latest_request(ctx, record) is None
             ):
                 raise PolicyRefused(_POST_EDITED, policy_id="flows.edited")
-            waiting, _state = await self._adopt_request(ctx, record, waiting, state)
+            waiting, state = await self._adopt_request(ctx, record, waiting, state)
+            if await self._moderation_rules_moved(ctx, state.request_id):
+                # A moderation rule was added or changed after the person's yes.
+                # That yes covered the old rules, so the same words are asked again.
+                await self._reask_for_new_moderation(ctx, record, waiting, state)
+                raise PolicyRefused(
+                    "The moderation rules changed after the approval; a person is asked again. "
+                    "تغيّرت قواعد المراجعة بعد الاعتماد، فيُسأل شخص مرة أخرى.",
+                    policy_id="approval.replaced",
+                )
             _run_id, result = await self._execute(ctx, record, waiting=waiting)
             return result
         except PolicyRefused as exc:
@@ -2163,6 +2172,43 @@ class FlowService:
             ctx, waiting.id, request_id, record.approval_policy_id,
         )
         return True
+
+    async def _moderation_rules_moved(self, ctx: Context, request_id) -> bool:
+        """Whether outgoing moderation rules changed after the approval's yes.
+
+        A read that could not happen keeps the work waiting and retries; it
+        never reads as "unchanged". A stand-in governor cannot prove a change
+        and answers False.
+        """
+        governor = self._governor
+        if governor is None or request_id is None:
+            return False
+        try:
+            return await governor.moderation_basis_changed(ctx, request_id)
+        except CouldNotTell:
+            raise
+        except Exception as exc:
+            if not is_answer(exc):
+                raise CouldNotTell("the moderation rules") from exc
+            return True
+
+    async def _reask_for_new_moderation(self, ctx: Context, record: SendRecord, waiting, state) -> None:
+        """Supersede the stale approval and put a fresh card for the same words."""
+        await flow_sql.cards_unsent(self._store, ctx, waiting.id)
+        request_id = await self._governor._reask_after_rule_change(
+            ctx, state.request_id, record.proposed(), record.draft.id,
+            record.version.number, record.approval_policy_id,
+        )
+        if request_id is None:
+            # Already claimed or closed: do not open a duplicate. The hand-off
+            # guard or recovery settles the send that may be under way.
+            raise PolicyRefused(
+                "The approval no longer permits this send. الاعتماد لم يعد يسمح بهذا الإرسال.",
+                policy_id="governor.permit",
+            )
+        await self._store.set_waiting_request(
+            ctx, waiting.id, request_id, record.approval_policy_id,
+        )
 
     async def _latest_request(self, ctx, record: SendRecord):
         """The newest request for this exact binding, whatever its status."""

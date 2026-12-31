@@ -904,6 +904,56 @@ def test_every_gate_is_asked_again_after_the_wait(ready, name) -> None:
     run(scenario())
 
 
+def test_a_moderation_rule_added_after_approval_is_asked_again(ready) -> None:
+    """fix-rest2: a rule added after the person's yes cannot ride that approval to a send."""
+
+    async def scenario() -> None:
+        world = await _asking_world(ready, "public-reply", "rest2-moderation")
+        from kazsocial.modules.moderation.adapters.store import PostgresModerationStore
+
+        # Read the organisation's real moderation rules, not the empty test stand-in.
+        world.governor._moderation = PostgresModerationStore({"database": world.ready.app})
+
+        await world.flows.reply_now(world.ctx, world.interaction.id, world.draft_id)
+        (request,) = world.desk.requests
+        await repair._matrix_approve(world, request)
+
+        # A before-publish rule is added only after the person approved the words.
+        await world.ready.migrator.execute(
+            "insert into moderation_policies "
+            "(id, tenant_id, name, stage, rules, active) values ("
+            f"'{new_id()}', '{world.tenant}', 'rule-added-after-approval', "
+            "'before_publish', "
+            '\'[{"check": "toxicity", "threshold": 0.5, '
+            '"action": "require_approval", "provider_option": null}]\'::jsonb, true)'
+        )
+
+        await world.flows._resume_completed(world.ctx)
+
+        assert world.sender.sent == [], "the stale approval must not send under the new rule"
+        run = await _run_of(world)
+        assert run.status.value == "waiting_for_approval"
+        state = await world.flows._waiting(world.ctx, run)
+        new_request = state.request_id
+        assert str(new_request) != str(request), "the person is asked again under a new request"
+
+        # The same reviewer approves the same words under the new rule: one send, no duplicate.
+        reviewer = await world.ready.migrator.fetch_text(
+            "select m.id from members m join users u on u.id = m.user_id "
+            f"where m.tenant_id = '{world.tenant}' "
+            f"and u.email = 'reviewer-m-{world.label}-{world.tenant}@repair.test'"
+        )
+        await world.ready.migrator.execute(
+            "insert into approval_decisions (id, tenant_id, request_id, decided_by, decision, channel) "
+            f"values ('{new_id()}', '{world.tenant}', '{new_request}', '{reviewer}', 'approve', 'desk')"
+        )
+        await world.flows._resume_completed(world.ctx)
+        assert world.sender.sent == ["First wording."]
+        assert (await _run_of(world)).status.value == "done"
+
+    run(scenario())
+
+
 def test_a_wait_past_the_bound_ends_the_approved_reply(ready) -> None:
     async def scenario() -> None:
         world, _calls = await _rate_limited_approval(ready, "limit-far", wait={"days": 30})

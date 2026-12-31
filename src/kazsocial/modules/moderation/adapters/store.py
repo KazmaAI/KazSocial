@@ -452,6 +452,24 @@ class PostgresModerationStore(Adapter, ModerationStorePort):
         rows = await _db(self).transaction(ctx, work)
         return _hits(rows, folded_text or "", external_user_id, domains)
 
+    async def outgoing_rules_changed_at(self, ctx: Context) -> datetime | None:
+        async def work(session):
+            # The same rows check_moderation reads: active before-publish
+            # policies, active lists and the entries of active lists.
+            return await session.fetch_value(
+                "select greatest("
+                "(select max(updated_at) from moderation_policies "
+                "where tenant_id = %s and stage = 'before_publish' and active), "
+                "(select max(updated_at) from blocklists "
+                "where tenant_id = %s and active), "
+                "(select max(e.updated_at) from blocklist_entries e "
+                "join blocklists b on b.tenant_id = e.tenant_id and b.id = e.blocklist_id "
+                "where e.tenant_id = %s and b.active))",
+                (ctx.tenant_id, ctx.tenant_id, ctx.tenant_id),
+            )
+
+        return await _db(self).transaction(ctx, work)
+
     async def web_risk_key(self, ctx: Context) -> LinkKey | None:
         async def work(session):
             return await session.fetch_one(
