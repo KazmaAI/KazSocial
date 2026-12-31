@@ -24,12 +24,13 @@ the vault. The answer and the log do not contain it.
 
 ## Open
 
-- **The first organisation still needs the `first-org` command.** A page for it was
-  built and taken out: the web service signs in to the database with the narrow role
-  and is not given the owner's password (Compose, Helm), and row security hid the
-  existing organisation from an owner that is no superuser, so the page never closed.
-  A safe page needs a small service of its own that holds the owner's password, runs
-  after the migration and ends when the organisation exists.
+- **The first organisation is made with the `first-org` operator command, which exists
+  and is documented in `docs/11-first-start.md`.** What is deferred is only an in-browser
+  page for it. A page was built and taken out: the web service signs in to the database
+  with the narrow role and is not given the owner's password (Compose, Helm), and row
+  security hid the existing organisation from an owner that is no superuser, so the page
+  never closed. A safe page needs a small service of its own that holds the owner's
+  password, runs after the migration and ends when the organisation exists.
 - Rows of `conv_connect_attempts` that expired are never deleted (low: a hash and ids).
 - Nothing here was run against Meta or X. The tests use each platform's stand-in.
 - The full suite was not run.

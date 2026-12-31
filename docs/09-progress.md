@@ -1322,10 +1322,11 @@ nothing is built. Leave them so until the owner asks.
 Found while the networks were built (25 Dec 2026), to do before a real account
 is connected:
 
-- **A sign-in at a platform must be finished by the member who began it.** The
-  state that Instagram's and Messenger's `start_connect` keeps names the
-  organisation and workspace, not the member. The web route has to tie it to the
-  browser session too.
+- **Settled 25 Dec 2026 (web-connect): a platform sign-in is finished only by the
+  member and browser session that began it.** The state is stored as a hash in
+  `conv_connect_attempts` with the member and session, used once and expired;
+  another member or session cannot spend it. Proved by
+  `test_a_sign_in_is_finished_only_by_who_began_it_in_that_session`.
 - **Staff sign-in counts tries in one process**, checks a new password against the
   default policy and not the organisation's, and cannot yet require a second step.
 - **WhatsApp: a person's new number does not carry an earlier stop or block.**
@@ -1340,8 +1341,13 @@ Found while the second half was built (25 Dec 2026), left for later work:
 
 - **Exporting a whole organisation** is not built: most modules have no export
   of their own, and an answer cannot be streamed. The button is hidden.
-- **Escalation to the next person** is not built. The steps, in order, are in
-  `docs/progress-x-signin.md`.
+- **Escalation to the next person in an approval chain is built** (25 Dec 2026,
+  `docs/progress-escalation.md`, `tests/test_approval_chain.py`): when a step's
+  minutes pass, the next role or member is asked once, the first valid decision
+  counts once, and time never approves. Still open: the staff form does not edit
+  a chain, and the *moderation-rule* escalation path
+  (`save_escalation_rule`, `evaluate`, the flow holding a reply) stays unwired;
+  its steps are in `docs/progress-x-signin.md`.
 - **An opening line that says it is automated** is added after the model writes,
   but a person's later edit can take it out: nothing asks again at the send.
 - **X says of few accounts that they are bots** (`org_only` alone). The rest is
@@ -1349,8 +1355,12 @@ Found while the second half was built (25 Dec 2026), left for later work:
 - **The web service** has no limit for slow headers or for the number of
   connections (the proxy must set one), counts its limits per process, and takes
   no address ranges in `web.trusted_proxies`.
-- **By web alone only X can be connected.** WhatsApp, Instagram and Messenger, and
-  the first organisation, need a command on the server (`docs/11-first-start.md`).
+- **WhatsApp, Instagram and Messenger can now be connected from the web**
+  (25 Dec 2026, `docs/progress-web-connect.md`); their app secrets and the first
+  organisation still use operator commands on the server (`first-org` exists,
+  `docs/11-first-start.md`). A browser page that creates the first organisation
+  is deliberately deferred: the web service holds the narrow database role, not
+  the owner password.
 - **The first flows name an approval policy for the whole organisation,** so a
   stricter policy added later for one account does not change them.
 - **Routes with no handler** are listed in `docs/13-routes-not-built.md`.
@@ -1494,8 +1504,11 @@ Found by the seventh outside builder (an Instagram module from the guide alone,
   bearer tokens checked against a key set cannot be declared either.
 - **A module cannot join a conversation** through the journal, so on Matrix a
   person accepts each invitation in the platform's app.
-- **The image runs the database step only.** The API, worker, scheduler and
-  dispatcher roles are not wired.
+- **The image and Compose wire `migrate`, `api`, `worker` and `all`** (one image,
+  `python -m kazsocial.config.deployment <role>`; `deploy/compose/docker-compose.yml`
+  runs migrate first, then api and worker). The `scheduler` and `dispatcher`
+  roles are still not wired and sit behind the `not-wired` Compose profile; the
+  worker runs the periodic jobs in a single deployment.
 - **A staff text decision** (`approve <id>`) is not answered in the chat app.
 - **Templates with parameters**, and a screen or flow that sends a template.
 - **A suspended organisation's network webhook** is answered 401, so a deletion
