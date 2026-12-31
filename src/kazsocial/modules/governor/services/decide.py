@@ -272,7 +272,7 @@ class Governor:
             if found.outcome is Outcome.ASK and request_id is not None and not found.unread:
                 if (
                     found.step is CheckStep.MODERATION
-                    and await self.moderation_basis_changed(ctx, request_id)
+                    and await self._moderation_basis_changed(ctx, request_id)
                 ):
                     # The yes this request carries predates the rule now asking:
                     # it covered the rules as they were, not this new one. Stop;
@@ -1747,7 +1747,7 @@ class Governor:
             (request_id,),
         ) is True
 
-    async def moderation_basis_changed(self, ctx: Context, request_id) -> bool:
+    async def _moderation_basis_changed(self, ctx: Context, request_id) -> bool:
         """Whether outgoing moderation rules moved after this request's last yes.
 
         The comparison is with the newest ``approve`` decision on the request,

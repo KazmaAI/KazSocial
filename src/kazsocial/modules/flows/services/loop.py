@@ -2184,7 +2184,7 @@ class FlowService:
         if governor is None or request_id is None:
             return False
         try:
-            return await governor.moderation_basis_changed(ctx, request_id)
+            return await governor._moderation_basis_changed(ctx, request_id)
         except CouldNotTell:
             raise
         except Exception as exc:

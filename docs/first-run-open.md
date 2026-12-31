@@ -155,7 +155,8 @@ Two medium items from this file, fixed test-first on branch `fix-rest2` (from `m
   `ModerationStorePort.outgoing_rules_changed_at` (the greatest `updated_at` of the
   active before-publish policies, active blocklists and their entries; Postgres
   implementation in `moderation/adapters/store.py`). The governor compares it with the
-  newest `approve` decision on the request (`Governor.moderation_basis_changed`).
+  newest `approve` decision on the request (`Governor._moderation_basis_changed`, a
+  private cross-module helper like `_a_person_approved`).
   - On the approved-resume path, before the send is claimed, `FlowService._publish_approved`
     detects the change, marks the cards unsent, supersedes the approved-but-unclaimed
     request and opens a new person request (`Governor._reask_after_rule_change`), then
