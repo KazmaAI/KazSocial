@@ -33,9 +33,12 @@ order". This file says how far along that plan the code is.
   (69), `test_runtime_repair.py` (209), `test_knowledge_core.py` (24), the moderation and
   knowledge-document suites, `test_platform_adapters.py` (370), the gate files (204), the
   composition/company/agent proofs (53), and the two affected sweep shards.
-  **Nothing has run on Linux CI yet.** Next: push `fix-rest2` and open the January PR (the
-  hosted Ubuntu image already has Helm and OpenSSL); repair only what Linux finds; do not merge
-  to `main` before that run is clean.
+  **Linux CI is green too.** The branch is PR [#6](https://github.com/KazmaAI/KazSocial/pull/6);
+  after the repository became public (MIT, see decision 2 and `LICENSE`), run
+  [53059943079](https://github.com/KazmaAI/KazSocial/actions/runs/53059943079) passed `quick`
+  and all eight test jobs on Ubuntu (the hosted image supplies Helm and OpenSSL; no Linux-only
+  fix was needed). Both checks the plan asked for — the full PC run and the Linux run — are
+  clean. The PR waits for the owner's word to merge to `main`.
 - **Branch.** `main` holds the first version, closed on 25 Dec 2026. Branch from it.
   Nothing goes to `main` before a clean full run. One on the owner's PC is enough (the
   owner, 25 Dec 2026). Do not open a pull request before 1 January 2027: it starts a run
@@ -1780,8 +1783,8 @@ the connection, so the webhook route is tenant-bound end to end.
   a new port read `outgoing_rules_changed_at`, a governor change check and voted-request
   replacement, two sweep inventory lines and three new tests. The README and stale debt notes
   were reconciled, and the first security-core audit pass (0 critical/high/medium) is
-  `docs/reviews/2026-12-31-security-core-pass.md`. Linux CI is the next check; the PR opens
-  after the owner says to push.
+  `docs/reviews/2026-12-31-security-core-pass.md`. The repo became public under MIT and PR #6
+  went green on Linux CI (run 53059943079); it waits for the owner's word to merge.
 - **25 Dec 2026**, the first version is closed. With Helm 4.3.3 the chart tests pass
   (15 of 15 in `tests/test_round6_deploy.py`), so every test has passed on the owner's
   PC, and `round9` went to `main`. The audit and the proof rounds stay postponed, and no
