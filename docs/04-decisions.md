@@ -6,7 +6,7 @@ Each decision has a proposal and a status. The status changes to
 | # | Decision | Proposal | Status |
 |---|---|---|---|
 | 1 | Name | KazSocial | **Decided**, 24 Dec 2026 |
-| 2 | Licence | Apache-2.0 | Proposed |
+| 2 | Licence | MIT | **Decided by the owner**, 1 Jan 2027 (the earlier Apache-2.0 proposal is superseded) |
 | 3 | Language | Python | Proposed |
 | 4 | Storage | Postgres with pgvector, one store | Proposed |
 | 5 | Tenancy model | Organisation → Workspace → X account, with row-level security | Proposed |
@@ -30,11 +30,15 @@ The name is **KazSocial**. KazmaX was a placeholder. The Python package is
 rename is one commit, made after the fifth round's repairs were merged. The
 rename is done: the code and these documents say KazSocial.
 
-## 2. Licence: Apache-2.0
+## 2. Licence: MIT (decided by the owner, 1 Jan 2027)
 
-It includes an explicit patent grant, which the legal teams of companies and
-government bodies look for. Kazma uses MIT. Code copied from Kazma can move
-to Apache-2.0 because the copyright holder is the same.
+The repository is released under the **MIT licence**; the text is in
+[`LICENSE`](../LICENSE). This supersedes the earlier Apache-2.0 proposal. The
+owner chose MIT to match Kazma, which uses MIT, at the moment the repository
+became public. Code copied from Kazma is under the same copyright holder, so
+the move is clean. The Apache-2.0 proposal's explicit patent grant was
+considered for company and government legal teams, but the owner's final
+choice is MIT.
 
 ## 3. Language: Python
 

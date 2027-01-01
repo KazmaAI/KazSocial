@@ -81,6 +81,12 @@ is where its lessons, designs and some copied code come from. The
 [from-Kazma document](docs/01-from-kazma.md) says exactly what is taken and
 what is left behind.
 
+## License
+
+[MIT](LICENSE) — decided by the copyright holder when the repository became
+public on 1 Jan 2027 (decision 2 in [docs/04-decisions.md](docs/04-decisions.md)
+records the change from the earlier Apache-2.0 proposal).
+
 ## Documents
 
 | Document | What it covers |
