@@ -15,6 +15,14 @@ rounds are still pending before a real account is connected. Most of the
 ~2,852 declared options are intentional stubs for later platforms and features.
 Start at [docs/09-progress.md](docs/09-progress.md).
 
+> **Maintenance note.** This project is not maintained on a frequent schedule;
+> changes and fixes may arrive when the maintainer has time or receives help from
+> contributors, so response times and new features are best-effort. The clean
+> first-install walkthrough in [docs/11-first-start.md](docs/11-first-start.md)
+> (Docker Compose from an empty machine to one approved reply) is written but has
+> **not yet been run end-to-end and verified**, so first-time setup may still have
+> rough edges. The automated suite and Linux CI on `main` are green.
+
 ## What works today
 
 - **One governed send path.** Drafts pass content checks, floors, caps, quiet
