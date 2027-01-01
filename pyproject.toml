@@ -8,7 +8,7 @@ version = "0.0.0"
 description = "KazSocial: an open-source framework for an AI agent on X with memory, controlled from chat apps."
 readme = "README.md"
 requires-python = ">=3.12"
-# The licence is still open: docs/04-decisions.md, decision 2.
+license = { text = "MIT" }  # Decision 2, decided by the owner 1 Jan 2027; see LICENSE.
 # Runtime dependencies are added only when an option is wired; every
 # declared option imports its third-party packages inside its methods.
 dependencies = [

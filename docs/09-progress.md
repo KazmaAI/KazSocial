@@ -12,6 +12,33 @@ order". This file says how far along that plan the code is.
 
 *25 Dec 2026.* If you take over the work, read this section first.
 
+- **31 Dec 2026, branch `fix-rest2` (local only: not merged, not pushed, no PR).** Two medium
+  items of [first-run-open.md](first-run-open.md) are fixed test-first, and their detail, tests
+  and read-inventory lines are recorded under "Settled by `fix-rest2`" there:
+  1. A moderation rule added **after** a person approved no longer rides that old yes. The
+     approved-resume path detects the changed rules and asks the same person again under a new
+     request; the shared hand-off refuses to send under the stale approval.
+  2. A failed **read** behind the embedding call is raised instead of being swallowed into a
+     words-only search; a missing/unreachable model still falls back.
+  **The branch is green on the owner's PC: on 1 Jan 2027
+  `python scripts/run_tests.py --together 8` reported `5442 passed. Clean.`** (33 parts,
+  each with its own disposable Postgres; the 15 Helm tests and the 96 schema tests included).
+  The first full run the same day counted 5,439 passed with three not counted: two were the
+  missing `openssl` on the runner's `PATH` (the Discord example's signature cross-check and
+  `test_http_client.test_tls_is_verified`; Git's `usr\bin` provides it), and one was a real
+  gate miss in this branch's first fix — the new Governor helper was public; it is private
+  since `a31c8cf4`. The second run had `uv` (`%USERPROFILE%\.local\bin`), Helm 4.3.3
+  (`G:\GitHubRepos\KazSocial-Works\helm`) and OpenSSL (`C:\Program Files\Git\usr\bin`) on
+  `PATH` and was fully clean. Targeted runs before that covered `test_private_approval.py`
+  (69), `test_runtime_repair.py` (209), `test_knowledge_core.py` (24), the moderation and
+  knowledge-document suites, `test_platform_adapters.py` (370), the gate files (204), the
+  composition/company/agent proofs (53), and the two affected sweep shards.
+  **Linux CI is green too.** The branch is PR [#6](https://github.com/KazmaAI/KazSocial/pull/6);
+  after the repository became public (MIT, see decision 2 and `LICENSE`), run
+  [53059943079](https://github.com/KazmaAI/KazSocial/actions/runs/53059943079) passed `quick`
+  and all eight test jobs on Ubuntu (the hosted image supplies Helm and OpenSSL; no Linux-only
+  fix was needed). Both checks the plan asked for — the full PC run and the Linux run — are
+  clean. The PR waits for the owner's word to merge to `main`.
 - **Branch.** `main` holds the first version, closed on 25 Dec 2026. Branch from it.
   Nothing goes to `main` before a clean full run. One on the owner's PC is enough (the
   owner, 25 Dec 2026). Do not open a pull request before 1 January 2027: it starts a run
@@ -1298,13 +1325,40 @@ nothing is built. Leave them so until the owner asks.
 
 ## Known debts
 
+### Security-core audit pass (31 Dec 2026 / 1 Jan 2027)
+
+`docs/reviews/2026-12-31-security-core-pass.md` (read-only first pass, starting at
+`security/adapters/websocket.py`): **0 critical, high or medium**, 6 low and 2
+informational. Per the finish line the lows are recorded here for later work rather
+than fixed in the green run:
+
+- WebSocket client has no post-handshake read/idle deadline (latent: it has no
+  production caller until a socket-mode gateway is wired) and does not validate
+  control-frame sizes/fragmentation exactly per RFC 6455.
+- Permit-free effect kinds are selected by broad name prefixes (`channel.`,
+  `webhook.`); a future network write misnamed with one would skip permit binding
+  (the stop switch and journal still apply).
+- Only the in-process rate limiter is wired; the shared/Redis limiter is a stub, so
+  limits multiply per process (database account lockout backstops brute force).
+- The local master-key file is read without an owner/mode/ACL check.
+- The runtime role password appears in `CREATE/ALTER ROLE ... PASSWORD` SQL text
+  (possible Postgres statement-log exposure; not injection).
+- Info: an X app-id registration oracle through differing webhook responses (all
+  deliveries stay HMAC-verified); log redaction masks URL/path token shapes but not
+  arbitrary bare secret arguments (no current call site logs one).
+
+The formal **whole** audit (the remaining modules, deployment/Helm/Compose
+hardening, dependency CVEs, OAuth/SCIM, the web UI) and the two outside proof
+rounds remain the finish gate before a real account.
+
 Found while the networks were built (25 Dec 2026), to do before a real account
 is connected:
 
-- **A sign-in at a platform must be finished by the member who began it.** The
-  state that Instagram's and Messenger's `start_connect` keeps names the
-  organisation and workspace, not the member. The web route has to tie it to the
-  browser session too.
+- **Settled 25 Dec 2026 (web-connect): a platform sign-in is finished only by the
+  member and browser session that began it.** The state is stored as a hash in
+  `conv_connect_attempts` with the member and session, used once and expired;
+  another member or session cannot spend it. Proved by
+  `test_a_sign_in_is_finished_only_by_who_began_it_in_that_session`.
 - **Staff sign-in counts tries in one process**, checks a new password against the
   default policy and not the organisation's, and cannot yet require a second step.
 - **WhatsApp: a person's new number does not carry an earlier stop or block.**
@@ -1319,8 +1373,13 @@ Found while the second half was built (25 Dec 2026), left for later work:
 
 - **Exporting a whole organisation** is not built: most modules have no export
   of their own, and an answer cannot be streamed. The button is hidden.
-- **Escalation to the next person** is not built. The steps, in order, are in
-  `docs/progress-x-signin.md`.
+- **Escalation to the next person in an approval chain is built** (25 Dec 2026,
+  `docs/progress-escalation.md`, `tests/test_approval_chain.py`): when a step's
+  minutes pass, the next role or member is asked once, the first valid decision
+  counts once, and time never approves. Still open: the staff form does not edit
+  a chain, and the *moderation-rule* escalation path
+  (`save_escalation_rule`, `evaluate`, the flow holding a reply) stays unwired;
+  its steps are in `docs/progress-x-signin.md`.
 - **An opening line that says it is automated** is added after the model writes,
   but a person's later edit can take it out: nothing asks again at the send.
 - **X says of few accounts that they are bots** (`org_only` alone). The rest is
@@ -1328,8 +1387,12 @@ Found while the second half was built (25 Dec 2026), left for later work:
 - **The web service** has no limit for slow headers or for the number of
   connections (the proxy must set one), counts its limits per process, and takes
   no address ranges in `web.trusted_proxies`.
-- **By web alone only X can be connected.** WhatsApp, Instagram and Messenger, and
-  the first organisation, need a command on the server (`docs/11-first-start.md`).
+- **WhatsApp, Instagram and Messenger can now be connected from the web**
+  (25 Dec 2026, `docs/progress-web-connect.md`); their app secrets and the first
+  organisation still use operator commands on the server (`first-org` exists,
+  `docs/11-first-start.md`). A browser page that creates the first organisation
+  is deliberately deferred: the web service holds the narrow database role, not
+  the owner password.
 - **The first flows name an approval policy for the whole organisation,** so a
   stricter policy added later for one account does not change them.
 - **Routes with no handler** are listed in `docs/13-routes-not-built.md`.
@@ -1473,8 +1536,11 @@ Found by the seventh outside builder (an Instagram module from the guide alone,
   bearer tokens checked against a key set cannot be declared either.
 - **A module cannot join a conversation** through the journal, so on Matrix a
   person accepts each invitation in the platform's app.
-- **The image runs the database step only.** The API, worker, scheduler and
-  dispatcher roles are not wired.
+- **The image and Compose wire `migrate`, `api`, `worker` and `all`** (one image,
+  `python -m kazsocial.config.deployment <role>`; `deploy/compose/docker-compose.yml`
+  runs migrate first, then api and worker). The `scheduler` and `dispatcher`
+  roles are still not wired and sit behind the `not-wired` Compose profile; the
+  worker runs the periodic jobs in a single deployment.
 - **A staff text decision** (`approve <id>`) is not answered in the chat app.
 - **Templates with parameters**, and a screen or flow that sends a template.
 - **A suspended organisation's network webhook** is answered 401, so a deletion
@@ -1709,6 +1775,16 @@ the connection, so the webhook route is tenant-bound end to end.
 
 ## Log
 
+- **1 Jan 2027**, branch `fix-rest2` is green: `run_tests.py --together 8` reports
+  **5,442 passed, Clean** (the first run found one gate miss in the new helper, fixed in
+  `a31c8cf4`, and two OpenSSL-on-PATH skips; the second run had uv, Helm and OpenSSL on PATH).
+  Two `first-run-open.md` medium items are fixed test-first (re-ask when a moderation rule is
+  added after approval; raise a failed embedding read instead of degrading to words-only), with
+  a new port read `outgoing_rules_changed_at`, a governor change check and voted-request
+  replacement, two sweep inventory lines and three new tests. The README and stale debt notes
+  were reconciled, and the first security-core audit pass (0 critical/high/medium) is
+  `docs/reviews/2026-12-31-security-core-pass.md`. The repo became public under MIT and PR #6
+  went green on Linux CI (run 53059943079); it waits for the owner's word to merge.
 - **25 Dec 2026**, the first version is closed. With Helm 4.3.3 the chart tests pass
   (15 of 15 in `tests/test_round6_deploy.py`), so every test has passed on the owner's
   PC, and `round9` went to `main`. The audit and the proof rounds stay postponed, and no

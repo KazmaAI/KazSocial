@@ -270,6 +270,14 @@ class Governor:
             if found is None:
                 continue
             if found.outcome is Outcome.ASK and request_id is not None and not found.unread:
+                if (
+                    found.step is CheckStep.MODERATION
+                    and await self._moderation_basis_changed(ctx, request_id)
+                ):
+                    # The yes this request carries predates the rule now asking:
+                    # it covered the rules as they were, not this new one. Stop;
+                    # the waiting path asks the person again under a new request.
+                    return found
                 watched = watched or found.step in (
                     CheckStep.NETWORK_FLOOR, CheckStep.CIRCUIT, CheckStep.QUOTA,
                     CheckStep.SUBJECT, CheckStep.MODERATION, CheckStep.APPROVAL,
@@ -1198,6 +1206,33 @@ class Governor:
             ctx, proposed, draft_id, version, named_policy, person_required=True,
         )
 
+    async def _reask_after_rule_change(
+        self, ctx: Context, request_id, proposed: ProposedAction, draft_id, version: int,
+        named_policy=None,
+    ):
+        """Supersede an approved, unclaimed request whose rules moved and ask again.
+
+        Unlike ``_ask_a_person`` the earlier request may carry a person's yes.
+        That yes covered the moderation rules as they were when it was given,
+        not a rule added afterwards, so the person decides the same words under
+        the new rule. Only a request that has not been claimed or executed is
+        replaced; a send already under way is settled by its journal instead.
+        """
+
+        async def work(session):
+            return await session.fetch_value(
+                "update approval_requests set status = 'superseded' where id = %s "
+                "and status = 'approved' and claimed_at is null and executed_at is null "
+                "returning id",
+                (request_id,),
+            )
+
+        if await self._database.transaction(ctx, work) is None:
+            return None
+        return await self._open_request(
+            ctx, proposed, draft_id, version, named_policy, person_required=True,
+        )
+
     async def _open_request(
         self, ctx: Context, proposed: ProposedAction, draft_id, version: int, named_policy=None,
         *, person_required: bool = False,
@@ -1711,6 +1746,32 @@ class Governor:
             ctx, "select required_approvals > 0 from approval_requests where id = %s",
             (request_id,),
         ) is True
+
+    async def _moderation_basis_changed(self, ctx: Context, request_id) -> bool:
+        """Whether outgoing moderation rules moved after this request's last yes.
+
+        The comparison is with the newest ``approve`` decision on the request,
+        so a rule added while several approvers were still deciding is not
+        treated as newer than the final yes. A store with no version read (the
+        test stand-ins) cannot prove a change and answers False; the real
+        Postgres store answers it. A failed read raises, so the caller fails
+        closed and retries rather than sending.
+        """
+        version = getattr(self._moderation, "outgoing_rules_changed_at", None)
+        if version is None or self._database is None:
+            return False
+        approved_at = await self._value(
+            ctx,
+            "select max(decided_at) from approval_decisions "
+            "where tenant_id = %s and request_id = %s and decision = 'approve'",
+            (ctx.tenant_id, request_id),
+        )
+        if approved_at is None:
+            return False
+        changed_at = await version(ctx)
+        if changed_at is None:
+            return False
+        return changed_at > approved_at
 
     async def _value(self, ctx: Context, sql: str, args: tuple):
         if self._database is None:

@@ -479,6 +479,16 @@ class ModerationStorePort(Port):
     ) -> tuple[BlocklistHit, ...]:
         """Every entry that matches."""
 
+    @abstractmethod
+    async def outgoing_rules_changed_at(self, ctx: Context) -> datetime | None:
+        """When the outgoing moderation rules were last added or changed.
+
+        The greatest ``updated_at`` of the active before-publish policies, the
+        active blocklists and their entries, or ``None`` when the organisation
+        has none. The hand-off compares it with the approval's time: a rule
+        added after a person said yes cannot ride that yes to a send.
+        """
+
 
 #: Every enum of this port, with its titles in English and Arabic.
 ENUM_TITLES: Final[dict[type[StrEnum], dict[Any, Bilingual]]] = {
